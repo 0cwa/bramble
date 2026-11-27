@@ -33,6 +33,7 @@ import {
 	keepRecords,
 	normalizePassword,
 	trustedKeys,
+	unionRecords,
 } from "../sync/admission";
 import { admissionStore } from "../sync/admission-store";
 import { type InviteAdmission, joinerRoster } from "../sync/transport/enroll-judge";
@@ -210,6 +211,42 @@ export function useSyncEnrollment(deps: SyncEnrollmentDeps): SyncEnrollment {
 		}
 	}, [shell, storage, syncKey, ensureClock]);
 
+	/** Let in each waiting device a record under a key this device trusts names, now that it has one. */
+	const letInWaiting = useCallback(
+		async (state: AdmissionState): Promise<void> => {
+			const store = admissionStore(storage, syncKey);
+			const waiting = await store.waiting();
+			if (waiting.length === 0) return;
+			const group = await storage.getMeta<{ groupKey: string; roster: RosterPayload }>(
+				syncKey("sync.group"),
+			);
+			if (!group?.groupKey) return;
+			const all = unionRecords(
+				group.roster.records ?? [],
+				waiting.flatMap((w) => w.records),
+			);
+			const trusted = trustedKeys(state.key, all);
+			const letIn = waiting.filter(
+				(w) => admits(w.entry, w.records, trusted) && mayEnroll(group.roster, w.entry),
+			);
+			if (letIn.length === 0) return;
+			const merged = mergeRosters(group.roster, {
+				devices: letIn.map((w) => w.entry),
+				revoked: [],
+				records: letIn.flatMap((w) => w.records),
+			});
+			const kept = keepRecords(merged.records ?? [], merged.devices, state);
+			const { records: _all, ...roster } = merged;
+			await storage.setMeta(syncKey("sync.group"), {
+				groupKey: group.groupKey,
+				roster: kept.length > 0 ? { ...roster, records: kept } : roster,
+			});
+			await store.setWaiting(waiting.filter((w) => !letIn.includes(w)));
+			await shell.syncRosterChanged?.().catch(() => {});
+		},
+		[shell, storage, syncKey],
+	);
+
 	/**
 	 * Derive this device's group admission key from a typed master password, store it, publish an
 	 * `admit` record for this device, and keep only the records it now trusts. Does nothing outside
@@ -236,6 +273,7 @@ export function useSyncEnrollment(deps: SyncEnrollmentDeps): SyncEnrollment {
 			const held = await store.state();
 			const records = group.roster.records ?? [];
 			if (held?.slotId === slotId && admits(own, records, trustedKeys(held.key, records))) {
+				await letInWaiting(held);
 				return isBehind(held.key, records, held.previous) ? "behind" : "ready";
 			}
 			const pw = normalizePassword(password);
@@ -264,9 +302,10 @@ export function useSyncEnrollment(deps: SyncEnrollmentDeps): SyncEnrollment {
 				roster: kept.length > 0 ? { ...roster, records: kept } : roster,
 			});
 			await shell.syncRosterChanged?.().catch(() => {});
+			await letInWaiting(state);
 			return isBehind(key, kept, state.previous) ? "behind" : "ready";
 		},
-		[shell, storage, syncKey, readDecodedBlob],
+		[shell, storage, syncKey, readDecodedBlob, letInWaiting],
 	);
 
 	/**

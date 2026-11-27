@@ -9,8 +9,10 @@ import { limit, type MailboxContext } from "./context";
 import { accountKeyOf, MAX_MEMBERS } from "./protocol";
 import type { MailboxState } from "./state";
 
-const desired = (ctx: MailboxContext, roster: RosterPayload) =>
-	[...new Set([...activeSigKeys(roster), ctx.sigKey])].sort();
+/** The roster's keys and this device's, plus devices waiting to be checked, which stay listed so
+ * they keep collecting until they are let in. */
+const desired = (ctx: MailboxContext, roster: RosterPayload, waiting: string[]) =>
+	[...new Set([...activeSigKeys(roster), ...waiting, ctx.sigKey])].sort();
 
 const is = (err: unknown, code: string) => err instanceof MailboxApiError && err.code === code;
 
@@ -19,6 +21,7 @@ export async function ensureActive(
 	ctx: MailboxContext,
 	state: MailboxState,
 	roster: RosterPayload,
+	waiting: string[] = [],
 ): Promise<"active" | "waiting"> {
 	if (state.active) return "active";
 	try {
@@ -27,7 +30,7 @@ export async function ensureActive(
 		if (is(err, "not_eligible")) return "waiting";
 		if (!is(err, "not_found")) throw err;
 		try {
-			await ctx.api.create({ members: desired(ctx, roster) });
+			await ctx.api.create({ members: desired(ctx, roster, waiting) });
 			// Nobody else is active yet, so there is nobody to ask for a catch-up.
 			state.active = true;
 			state.account = ctx.api.account ? await accountKeyOf(ctx.api.account) : null;
@@ -84,8 +87,9 @@ export async function pruneMembers(
 	ctx: MailboxContext,
 	state: MailboxState,
 	roster: RosterPayload,
+	waiting: string[] = [],
 ): Promise<void> {
-	const want = desired(ctx, roster);
+	const want = desired(ctx, roster, waiting);
 	if (!due(ctx, state, want)) return;
 	const remove = (await ctx.api.members()).members
 		.map((m) => m.sigKey)
@@ -99,8 +103,9 @@ export async function reconcileMembers(
 	ctx: MailboxContext,
 	state: MailboxState,
 	roster: RosterPayload,
+	waiting: string[] = [],
 ): Promise<void> {
-	const want = desired(ctx, roster);
+	const want = desired(ctx, roster, waiting);
 	if (!due(ctx, state, want)) return;
 	const fingerprint = want.join(",");
 	const listed = (await ctx.api.members()).members.map((m) => m.sigKey);

@@ -42,6 +42,7 @@ export interface InProcessMailboxPlatform {
 		sync: VaultSyncPort;
 		readEntries(): Promise<EntriesPayload>;
 		readRoster(): Promise<RosterPayload>;
+		readWaiting?(): Promise<string[]>;
 		writeRoster(roster: RosterPayload): Promise<void>;
 		verifyRoster(rosterJson: string): Promise<string | null>;
 	};

@@ -655,6 +655,7 @@ export function mailboxVaultDeps(vaultId: string): {
 	sync: VaultSyncPort;
 	readEntries(): Promise<EntriesPayload>;
 	readRoster(): Promise<RosterPayload>;
+	readWaiting(): Promise<string[]>;
 	writeRoster(roster: RosterPayload): Promise<void>;
 	verifyRoster(rosterJson: string): Promise<string | null>;
 } {
@@ -679,6 +680,8 @@ export function mailboxVaultDeps(vaultId: string): {
 		}),
 		readEntries: () => store.readEntriesPayload(),
 		readRoster,
+		readWaiting: async () =>
+			(await admission.waiting()).flatMap((w) => (w.entry.sigKey ? [w.entry.sigKey] : [])),
 		// Merged again into what is stored now, as P2P's roster push does.
 		async writeRoster(roster) {
 			const group = await mobileStorage.getMeta<GroupConfig>(groupMetaKey);

@@ -32,9 +32,10 @@ async function activate(
 	ctx: MailboxContext,
 	state: MailboxState,
 	roster: RosterPayload,
+	waiting: string[] = [],
 ): Promise<"active" | "waiting" | "account_required" | "account_unknown"> {
 	try {
-		return await ensureActive(ctx, state, roster);
+		return await ensureActive(ctx, state, roster, waiting);
 	} catch (err) {
 		if (
 			err instanceof MailboxApiError &&
@@ -68,7 +69,7 @@ export function mailboxSync(
 
 	async function round(state: MailboxState): Promise<MailboxStatus> {
 		let local = await ctx.vault.readLocal();
-		const joined = await activate(ctx, state, local.roster);
+		const joined = await activate(ctx, state, local.roster, local.waiting);
 		if (joined !== "active") return joined;
 		// A new number the service refuses leaves the mailbox on its old account: this round still runs.
 		const account = await ensureAccount(ctx, state);
@@ -94,7 +95,7 @@ export function mailboxSync(
 		const drain = await drainInbox(ctx, state);
 		if (drain.deactivated) {
 			// Removed, or an old deactivation replayed: activate again and finish next round.
-			await activate(ctx, state, local.roster);
+			await activate(ctx, state, local.roster, local.waiting);
 			return "retry";
 		}
 		if (drain.interrupted) return "retry";
@@ -109,7 +110,7 @@ export function mailboxSync(
 			});
 		}
 		// A device revoked in what was just merged leaves before this round sends anything.
-		if (drain.held === 0) await pruneMembers(ctx, state, local.roster);
+		if (drain.held === 0) await pruneMembers(ctx, state, local.roster, local.waiting);
 		await posting(() => answerRequests(ctx, state, local));
 		await uploadWanted(ctx, drain.wanted, local.roster);
 		const posted = refused ?? (await postChanges(ctx, state, local));
@@ -120,7 +121,7 @@ export function mailboxSync(
 
 		// After a full merge, so a roster entry that rode a delta is known before membership is judged.
 		const clean = drain.held === 0 && (posted === "posted" || posted === "nothing");
-		if (clean && !refused) await reconcileMembers(ctx, state, local.roster);
+		if (clean && !refused) await reconcileMembers(ctx, state, local.roster, local.waiting);
 		const outcome = refused ?? posted;
 		if (account === "unknown") return "account_unknown";
 		if (account === "full") return "quota_exceeded";

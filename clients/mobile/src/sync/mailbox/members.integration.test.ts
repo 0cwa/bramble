@@ -72,6 +72,22 @@ describe("membership", () => {
 		});
 	});
 
+	it("a waiting device is not removed from the mailbox's list", async () => {
+		const [a, b, x] = (await testGroup(box, ["a", "b", "x"])) as [
+			TestDevice,
+			TestDevice,
+			TestDevice,
+		];
+		a.roster.current.devices = a.roster.current.devices.filter((d) => d.id !== "x");
+		await a.ctx.api.create({ members: [a.sigKey, b.sigKey, x.sigKey] });
+		a.state.active = true;
+		await reconcileMembers(a.ctx, a.state, a.roster.current, [x.sigKey]);
+		expect(x.sigKey in (await statuses(a))).toBe(true);
+		a.state.reconciled = null;
+		await reconcileMembers(a.ctx, a.state, a.roster.current);
+		expect(x.sigKey in (await statuses(a))).toBe(false);
+	});
+
 	it("switching off deactivates but stays eligible", async () => {
 		const [a, b] = (await testGroup(box, ["a", "b"])) as [TestDevice, TestDevice];
 		await ensureActive(a.ctx, a.state, a.roster.current);

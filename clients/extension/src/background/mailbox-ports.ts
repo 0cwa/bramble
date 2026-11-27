@@ -88,6 +88,10 @@ export function mailboxVaultPort(vaultId: string, current: () => boolean): Mailb
 		rejected: refusedFor(vaultId),
 		readEntries: async () => (await readLocalState(ctx)).payload,
 		readRoster: rosterNow,
+		readWaiting: async () =>
+			(await vaultAdmission(vaultId).waiting()).flatMap((w) =>
+				w.entry.sigKey ? [w.entry.sigKey] : [],
+			),
 		// Through the P2P path's own writer, so the devices list refreshes the same way.
 		writeRoster: (roster) => syncApplyRoster(vaultId, encodeRoster(roster)),
 		verifyRoster: async (rosterJson) => {

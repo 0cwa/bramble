@@ -5,6 +5,7 @@ import type { SyncEvent } from "../adapters/shell";
 import type { Platform } from "../context/PlatformContext";
 import type { AdmissionRecord } from "../sync/admission";
 import { canonicalLink, isBehind, trustedKeys, unionRecords } from "../sync/admission";
+import { type WaitingDevice, waitingReason } from "../sync/admission-store";
 import { encodePairingCode } from "../sync/enrollment";
 import type { RosterEntry, RosterPayload } from "../sync/roster";
 import { PER_VAULT_SYNC_KEYS } from "../sync/sync-keys";
@@ -400,5 +401,47 @@ describe("changing the master password", () => {
 		);
 		const state = v.meta.get("sync.admission:v1") as { key: string; previous: string[] };
 		expect(isBehind(state.key, records(v.meta), state.previous)).toBe(false);
+	});
+});
+
+describe("devices waiting to be checked", () => {
+	const tablet: RosterEntry = { ...peer, id: "device-3", publicKey: "dGFibGV0", label: "Tablet" };
+	const recordFor = (key: string): AdmissionRecord => ({
+		kind: "admit",
+		key,
+		devices: [{ id: tablet.id, publicKey: tablet.publicKey, addedAt: tablet.addedAt }],
+		sig: "s",
+	});
+	async function withWaiting(key: string) {
+		const p = makePlatform({ groupKey: "Z2s=", roster: { devices: [own, peer], revoked: [] } });
+		p.meta.set("sync.waiting:v1", [{ entry: tablet, records: [recordFor(key)], at: 1 }]);
+		const vault = mountVault(p.platform);
+		await waitFor(() => expect(vault.state().ready).toBe(true));
+		await act(() => vault.actions().unlock("master"));
+		return { ...p, ...vault };
+	}
+	const rosterIds = (meta: Map<string, unknown>) =>
+		(meta.get("sync.group:v1") as { roster: RosterPayload }).roster.devices.map((d) => d.id).sort();
+
+	it("typing the password lets in a waiting device its key admits", async () => {
+		const v = await withWaiting("adm-master");
+		await waitFor(() => expect(rosterIds(v.meta)).toEqual(["device-1", "device-2", "device-3"]));
+		expect(v.meta.get("sync.waiting:v1")).toEqual([]);
+	});
+
+	it("a waiting device admitted under another password stays, with the reason", async () => {
+		const v = await withWaiting("adm-other");
+		await waitFor(() => expect(v.meta.get("sync.admission:v1")).toBeDefined());
+		await act(async () => {});
+		expect(rosterIds(v.meta)).toEqual(["device-1", "device-2"]);
+		const [waiting] = v.meta.get("sync.waiting:v1") as WaitingDevice[];
+		const state = v.meta.get("sync.admission:v1") as { key: string };
+		expect(waitingReason(waiting as WaitingDevice, state.key, records(v.meta))).toBe(
+			"other_password",
+		);
+		expect(waitingReason(waiting as WaitingDevice, null, [])).toBe("no_key");
+		expect(waitingReason({ ...(waiting as WaitingDevice), records: [] }, state.key, [])).toBe(
+			"no_record",
+		);
 	});
 });

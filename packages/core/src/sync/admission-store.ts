@@ -6,9 +6,12 @@ import { z } from "zod";
 import type { StorageAdapter } from "../adapters/storage";
 import {
 	ADMISSION_STATE_KEY,
+	type AdmissionRecord,
 	AdmissionRecordSchema,
 	type AdmissionState,
 	AdmissionStateSchema,
+	admits,
+	trustedKeys,
 	WAITING_KEY,
 } from "./admission";
 import { RosterEntrySchema } from "./roster";
@@ -24,6 +27,20 @@ export const WaitingDeviceSchema = z.object({
 });
 export type WaitingDevice = z.infer<typeof WaitingDeviceSchema>;
 export const WaitingListSchema = z.array(WaitingDeviceSchema);
+
+/** Why a device still waits: this device has no key yet, its records are under a password this
+ * device doesn't trust, or it came with none (added by an older build). */
+export function waitingReason(
+	w: WaitingDevice,
+	own: string | null,
+	records: AdmissionRecord[],
+): "no_key" | "other_password" | "no_record" {
+	if (own === null) return "no_key";
+	if (w.records.length === 0) return "no_record";
+	return admits(w.entry, w.records, trustedKeys(own, [...records, ...w.records]))
+		? "no_record"
+		: "other_password";
+}
 
 /** One entry per device, the newest of each, the newest eight. */
 export function mergeWaiting(held: WaitingDevice[], added: WaitingDevice[]): WaitingDevice[] {
