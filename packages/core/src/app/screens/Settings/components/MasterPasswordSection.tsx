@@ -48,6 +48,8 @@ export function MasterPasswordSection() {
 	// or first-time on a key-only vault); null = form closed.
 	const [formMode, setFormMode] = useState<null | "change" | "set">(null);
 	const [pwSuccess, setPwSuccess] = useState<null | "changed" | "set">(null);
+	/** A recovery-code change in a synced vault: the other devices still use the old password. */
+	const [othersOld, setOthersOld] = useState(false);
 	const [formError, setFormError] = useState<string | null>(null);
 	const [confirmingDisable, setConfirmingDisable] = useState(false);
 	const [disableError, setDisableError] = useState<string | null>(null);
@@ -113,7 +115,11 @@ export function MasterPasswordSection() {
 					);
 					return;
 				}
-				await changeMasterPassword(newPassword);
+				const { othersOnOldPassword } = await changeMasterPassword(
+					newPassword,
+					withRecoveryCode ? undefined : currentPassword,
+				);
+				setOthersOld(othersOnOldPassword);
 				setPwSuccess("changed");
 			} else {
 				await setMasterPassword(newPassword);
@@ -236,6 +242,11 @@ export function MasterPasswordSection() {
 			{pwSuccess && !formMode && (
 				<p className="text-xs text-primary pl-12">
 					{pwSuccess === "changed" ? t`Master password updated.` : t`Master password set.`}
+				</p>
+			)}
+			{pwSuccess === "changed" && othersOld && !formMode && (
+				<p className="text-xs text-muted-foreground pl-12">
+					{t`Your other devices still use the old master password. Change it there too.`}
 				</p>
 			)}
 

@@ -5314,6 +5314,10 @@ msgstr "이제 다른 기기에서는 이 보관함을 더 이상 읽을 수 없
 msgid "Your other devices keep using it. Off here, this device syncs only when it's online with them."
 msgstr "다른 기기들은 계속 사용합니다. 이 기기에서 끄면 그 기기들과 온라인 상태일 때만 동기화됩니다."
 
+#: packages/core/src/app/screens/Settings/components/MasterPasswordSection.tsx
+msgid "Your other devices still use the old master password. Change it there too."
+msgstr "다른 기기에서 여전히 이전 마스터 비밀번호를 사용 중입니다. 해당 기기에서도 변경하세요."
+
 #: packages/core/src/app/screens/Settings/components/RotateSecretSection.tsx
 msgid "Your other devices stop being able to read this vault. They all share the key being replaced, so each one has to be paired again from Device sync."
 msgstr "다른 기기에서는 이 보관함을 더 이상 읽을 수 없게 됩니다. 모든 기기가 교체되는 키를 공유하므로 각 기기를 기기 동기화에서 다시 페어링해야 합니다."

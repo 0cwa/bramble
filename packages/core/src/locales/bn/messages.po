@@ -5748,6 +5748,10 @@ msgstr "আপনার অন্য ডিভাইসগুলো আর এ�
 msgid "Your other devices keep using it. Off here, this device syncs only when it's online with them."
 msgstr "আপনার অন্যান্য ডিভাইসগুলি এটি ব্যবহার করা চালিয়ে যায়। এখানে বন্ধ থাকলে, এই ডিভাইসটি কেবল তখনই সিঙ্ক হয় যখন এটি সেগুলির সাথে অনলাইনে থাকে।"
 
+#: packages/core/src/app/screens/Settings/components/MasterPasswordSection.tsx
+msgid "Your other devices still use the old master password. Change it there too."
+msgstr "আপনার অন্যান্য ডিভাইসগুলো এখনও পুরোনো মাস্টার পাসওয়ার্ড ব্যবহার করছে। সেখানেও সেটি পরিবর্তন করুন।"
+
 #: packages/core/src/app/screens/Settings/components/RotateSecretSection.tsx
 msgid "Your other devices stop being able to read this vault. They all share the key being replaced, so each one has to be paired again from Device sync."
 msgstr "আপনার অন্য ডিভাইসগুলো আর এই ভল্ট পড়তে পারবে না। যে কি বদলানো হচ্ছে, সব ডিভাইস সেটিই ব্যবহার করে। তাই ডিভাইস সিঙ্ক থেকে প্রতিটি ডিভাইস আবার যুক্ত করতে হবে।"

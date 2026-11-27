@@ -5760,6 +5760,10 @@ msgstr "I suoi altri dispositivi non possono più leggere questo Vault. Li assoc
 msgid "Your other devices keep using it. Off here, this device syncs only when it's online with them."
 msgstr "I suoi altri dispositivi continuano a usarla. Se è disattivata qui, questo dispositivo si sincronizza solo quando è online con loro."
 
+#: packages/core/src/app/screens/Settings/components/MasterPasswordSection.tsx
+msgid "Your other devices still use the old master password. Change it there too."
+msgstr "Gli altri dispositivi utilizzano ancora la vecchia password principale. Cambiarla anche lì."
+
 #: packages/core/src/app/screens/Settings/components/RotateSecretSection.tsx
 msgid "Your other devices stop being able to read this vault. They all share the key being replaced, so each one has to be paired again from Device sync."
 msgstr "I suoi altri dispositivi smetteranno di poter leggere questo Vault. Condividono tutti la chiave che viene sostituita, per cui ognuno dovrà essere associato di nuovo da Sincronizzazione dispositivi."

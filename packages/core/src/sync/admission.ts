@@ -147,9 +147,15 @@ export function admits(
 	);
 }
 
-/** Whether the group's password changed past this device's: a link leads forward from its key. */
-export function isBehind(own: string, records: AdmissionRecord[]): boolean {
-	return records.some((r) => r.kind === "link" && r.from === own);
+/** Whether the group's password changed past this device's: a link leads forward from its key to
+ * one that isn't among this device's own earlier keys (changed back, or a change that never landed). */
+export function isBehind(
+	own: string,
+	records: AdmissionRecord[],
+	previous: string[] = [],
+): boolean {
+	const mine = new Set(previous);
+	return records.some((r) => r.kind === "link" && r.from === own && !mine.has(r.to));
 }
 
 /**

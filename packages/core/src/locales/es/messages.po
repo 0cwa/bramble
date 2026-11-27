@@ -5760,6 +5760,10 @@ msgstr "Sus otros dispositivos ya no pueden leer esta bóveda. Vincule cada uno 
 msgid "Your other devices keep using it. Off here, this device syncs only when it's online with them."
 msgstr "Sus otros dispositivos siguen usándolo. Desactivado aquí, este dispositivo solo se sincroniza cuando está en línea con ellos."
 
+#: packages/core/src/app/screens/Settings/components/MasterPasswordSection.tsx
+msgid "Your other devices still use the old master password. Change it there too."
+msgstr "Sus otros dispositivos todavía usan la antigua contraseña maestra. Cámbiela también allí."
+
 #: packages/core/src/app/screens/Settings/components/RotateSecretSection.tsx
 msgid "Your other devices stop being able to read this vault. They all share the key being replaced, so each one has to be paired again from Device sync."
 msgstr "Sus otros dispositivos dejan de poder leer esta bóveda. Todos comparten la clave que se está reemplazando, por lo que cada uno debe vincularse de nuevo desde Device sync."

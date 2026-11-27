@@ -103,6 +103,12 @@ describe("admission records", () => {
 		expect(isBehind("k1", [link("k1", "k2")])).toBe(true);
 		expect(isBehind("k2", [link("k1", "k2")])).toBe(false);
 	});
+
+	it("a link to one of this device's own earlier keys isn't a change elsewhere", () => {
+		// Changed back (k1 -> k2 -> k1), or a change whose slot never got written.
+		expect(isBehind("k1", [link("k1", "k2"), link("k2", "k1")], ["k2"])).toBe(false);
+		expect(isBehind("k1", [link("k1", "k2"), link("k1", "k3")], ["k2"])).toBe(true);
+	});
 });
 
 describe("keepRecords", () => {

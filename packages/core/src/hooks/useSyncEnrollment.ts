@@ -27,6 +27,7 @@ import {
 	admits,
 	admittedDevice,
 	canonicalAdmit,
+	canonicalLink,
 	groupAdmissionSalt,
 	isBehind,
 	keepRecords,
@@ -101,7 +102,20 @@ type SyncEnrollment = Pick<UseVault, "inviteDevice" | "joinGroup" | "removeDevic
 	ensureOwnEntrySigned: () => Promise<void>;
 	/** Derive this device's group admission key from a typed master password. Internal. */
 	ensureGroupAdmission: (password: string) => Promise<GroupAdmission>;
+	/** Carry the group admission to a new master password. Internal. */
+	changeGroupPassword: (
+		current: string | null,
+		next: string,
+		nextSlotId: string,
+	) => Promise<boolean>;
 };
+
+/** This device's keys before `key`, oldest first, once each: what a change back or a change that
+ * never landed leaves behind is still its own. */
+function earlierKeys(held: AdmissionState | null, key: string): string[] {
+	if (!held) return [];
+	return [...new Set([...held.previous, held.key])].filter((k) => k !== key);
+}
 
 /** Where a device stands with its group's admission key: it has one, the group's password changed
  * past it, or it can't have one (no group, no password slot, or a host without admission). */
@@ -222,14 +236,12 @@ export function useSyncEnrollment(deps: SyncEnrollmentDeps): SyncEnrollment {
 			const held = await store.state();
 			const records = group.roster.records ?? [];
 			if (held?.slotId === slotId && admits(own, records, trustedKeys(held.key, records))) {
-				return isBehind(held.key, records) ? "behind" : "ready";
+				return isBehind(held.key, records, held.previous) ? "behind" : "ready";
 			}
 			const pw = normalizePassword(password);
 			const salt = await groupAdmissionSalt(group.groupKey);
 			const key = await derive(pw, salt);
-			const previous =
-				held && held.key !== key ? [...held.previous, held.key] : (held?.previous ?? []);
-			const state: AdmissionState = { slotId, key, previous };
+			const state: AdmissionState = { slotId, key, previous: earlierKeys(held, key) };
 			// Stored before the record goes out, so a run cut short repeats cleanly.
 			await store.setState(state);
 			const devices = [admittedDevice(own)];
@@ -252,9 +264,75 @@ export function useSyncEnrollment(deps: SyncEnrollmentDeps): SyncEnrollment {
 				roster: kept.length > 0 ? { ...roster, records: kept } : roster,
 			});
 			await shell.syncRosterChanged?.().catch(() => {});
-			return isBehind(key, kept) ? "behind" : "ready";
+			return isBehind(key, kept, state.previous) ? "behind" : "ready";
 		},
 		[shell, storage, syncKey, readDecodedBlob],
+	);
+
+	/**
+	 * Carry this device's place in the group's admission to a new master password. With the current
+	 * password: a link from the old key to the new, and one record under the new key for this device
+	 * and every live device a kept record admitted under the old key. Without it (a recovery-code
+	 * reset): only this device's record, so the others don't trust the new key until they share the
+	 * password. Stored and published before the slot is written; a slot write that fails leaves the
+	 * device on its old key at the next unlock. True when the others still use the old password.
+	 */
+	const changeGroupPassword = useCallback(
+		async (current: string | null, next: string, nextSlotId: string): Promise<boolean> => {
+			const derive = shell.syncAdmissionPublicKey;
+			const sign = shell.syncAdmissionSign;
+			if (!derive || !sign) return false;
+			const readGroup = () =>
+				storage.getMeta<{ groupKey: string; roster: RosterPayload }>(syncKey("sync.group"));
+			const group = await readGroup();
+			if (!group?.groupKey) return false;
+			const ownPub = await shell.syncDevicePublicKey();
+			const live = activeDevices(group.roster);
+			const own = live.find((d) => d.publicKey === ownPub);
+			if (!own) return false;
+			const salt = await groupAdmissionSalt(group.groupKey);
+			const nextPw = normalizePassword(next);
+			const key = await derive(nextPw, salt);
+			const records = group.roster.records ?? [];
+			const published: AdmissionRecord[] = [];
+			const devices = [admittedDevice(own)];
+			if (current !== null) {
+				const currentPw = normalizePassword(current);
+				const old = await derive(currentPw, salt);
+				if (old !== key) {
+					const sig = await sign(currentPw, salt, canonicalLink(old, key));
+					published.push({ kind: "link", from: old, to: key, sig });
+					const trustedOld = trustedKeys(old, records);
+					for (const d of live) {
+						if (d.id !== own.id && admits(d, records, trustedOld)) devices.push(admittedDevice(d));
+					}
+				}
+			}
+			const sig = await sign(nextPw, salt, canonicalAdmit(devices));
+			published.push({ kind: "admit", key, devices, sig });
+			const store = admissionStore(storage, syncKey);
+			const state: AdmissionState = {
+				slotId: nextSlotId,
+				key,
+				previous: earlierKeys(await store.state(), key),
+			};
+			await store.setState(state);
+			const fresh = await readGroup();
+			if (!fresh) return false;
+			const kept = keepRecords(
+				[...(fresh.roster.records ?? []), ...published],
+				fresh.roster.devices,
+				state,
+			);
+			const { records: _old, ...roster } = fresh.roster;
+			await storage.setMeta(syncKey("sync.group"), {
+				groupKey: fresh.groupKey,
+				roster: kept.length > 0 ? { ...roster, records: kept } : roster,
+			});
+			await shell.syncRosterChanged?.().catch(() => {});
+			return current === null;
+		},
+		[shell, storage, syncKey],
 	);
 
 	// Generate a fresh one-time pairing code and start listening for a device to join.
@@ -502,5 +580,12 @@ export function useSyncEnrollment(deps: SyncEnrollmentDeps): SyncEnrollment {
 		[shell, storage, syncKey, ensureClock],
 	);
 
-	return { inviteDevice, joinGroup, removeDevice, ensureOwnEntrySigned, ensureGroupAdmission };
+	return {
+		inviteDevice,
+		joinGroup,
+		removeDevice,
+		ensureOwnEntrySigned,
+		ensureGroupAdmission,
+		changeGroupPassword,
+	};
 }

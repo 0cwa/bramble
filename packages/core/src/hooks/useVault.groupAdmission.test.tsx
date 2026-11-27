@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { SyncEvent } from "../adapters/shell";
 import type { Platform } from "../context/PlatformContext";
 import type { AdmissionRecord } from "../sync/admission";
-import { canonicalLink } from "../sync/admission";
+import { canonicalLink, isBehind, trustedKeys, unionRecords } from "../sync/admission";
 import { encodePairingCode } from "../sync/enrollment";
 import type { RosterEntry, RosterPayload } from "../sync/roster";
 import { PER_VAULT_SYNC_KEYS } from "../sync/sync-keys";
@@ -19,6 +19,13 @@ afterEach(cleanup);
 
 const SLOT_ID = new Uint8Array(16).fill(7);
 const SLOT_ID_B64 = btoa(String.fromCharCode(...SLOT_ID));
+const b64 = (n: number, fill: number) => btoa(String.fromCharCode(...new Uint8Array(n).fill(fill)));
+
+// The written password slot: `pending` once encoded, `current` once the write lands.
+const blob = vi.hoisted(() => ({
+	current: new Uint8Array(16).fill(7) as Uint8Array,
+	pending: null as Uint8Array | null,
+}));
 
 vi.mock("../vault-format", async (importOriginal) => ({
 	...(await importOriginal<typeof import("../vault-format")>()),
@@ -26,7 +33,7 @@ vi.mock("../vault-format", async (importOriginal) => ({
 		slots: [
 			{
 				kind: 0x01,
-				slotId: new Uint8Array(16).fill(7),
+				slotId: blob.current,
 				salt: new Uint8Array(16).fill(9),
 				verifier: new Uint8Array(32),
 				wrapIv: new Uint8Array(12),
@@ -36,6 +43,10 @@ vi.mock("../vault-format", async (importOriginal) => ({
 		entriesIv: new Uint8Array(12),
 		entriesCiphertext: new Uint8Array(0),
 	}),
+	encodeVaultBlob: (b: { slots: Array<{ kind: number; slotId: Uint8Array }> }) => {
+		blob.pending = b.slots.find((x) => x.kind === 0x01)?.slotId ?? null;
+		return new Uint8Array([1, 2, 3]);
+	},
 }));
 
 const OWN_PUB = "b3duLXB1Yg==";
@@ -57,6 +68,9 @@ const peer: RosterEntry = {
 };
 
 function makePlatform(group: { groupKey: string; roster: RosterPayload } | null) {
+	blob.current = new Uint8Array(16).fill(7);
+	blob.pending = null;
+	const failWrites = { value: false };
 	let locked = true;
 	const meta = new Map<string, unknown>([
 		[VAULT_REGISTRY_KEY, { vaults: [{ id: "v1", label: "", createdAt: 1 }] }],
@@ -79,7 +93,11 @@ function makePlatform(group: { groupKey: string; roster: RosterPayload } | null)
 			removeMeta: async (k: string) => void meta.delete(k),
 			hasVault: async () => true,
 			readVaultBlob: async () => new Uint8Array([1]),
-			writeVaultBlob: async () => {},
+			writeVaultBlob: async () => {
+				if (failWrites.value) throw new Error("disk full");
+				if (blob.pending) blob.current = blob.pending;
+			},
+			restoreVaultFromBackup: async () => false,
 		},
 		crypto: {
 			isLocked: async () => locked,
@@ -93,6 +111,14 @@ function makePlatform(group: { groupKey: string; roster: RosterPayload } | null)
 			lock: async () => {
 				locked = true;
 			},
+			generateSalt: async () => b64(16, 9),
+			generateSlotId: async () => b64(16, 8),
+			wrapVekPassword: async () => ({
+				verifier: b64(32, 1),
+				wrapIv: b64(12, 1),
+				wrappedVek: b64(48, 1),
+			}),
+			verifyPasswordSlot: async () => true,
 		},
 		autofill: { clearIndex: async () => {}, setIndex: async () => {} },
 		shell: {
@@ -119,6 +145,7 @@ function makePlatform(group: { groupKey: string; roster: RosterPayload } | null)
 	} as unknown as Platform;
 	return {
 		platform,
+		failWrites,
 		meta,
 		syncAdmissionPublicKey,
 		syncAdmissionSign,
@@ -277,5 +304,101 @@ describe("joining and inviting with the group key", () => {
 				v.actions().inviteDevice("wss://relay.example", undefined, "master"),
 			).rejects.toThrow(/old master password/);
 		});
+	});
+});
+
+describe("changing the master password", () => {
+	const NEW_SLOT_B64 = b64(16, 8);
+	const tablet: RosterEntry = { ...peer, id: "device-3", publicKey: "dGFibGV0", label: "Tablet" };
+	const admitted = (key: string, ...entries: RosterEntry[]): AdmissionRecord => ({
+		kind: "admit",
+		key,
+		devices: entries.map((e) => ({
+			id: e.id,
+			publicKey: e.publicKey,
+			...(e.sigKey ? { sigKey: e.sigKey } : {}),
+			addedAt: e.addedAt,
+		})),
+		sig: "s",
+	});
+
+	async function changed(current: string | undefined) {
+		const v = await unlocked({
+			groupKey: "Z2s=",
+			roster: {
+				devices: [own, peer, tablet],
+				revoked: [],
+				records: [admitted("adm-master", peer)],
+			},
+		});
+		await waitFor(() => expect(v.meta.get("sync.admission:v1")).toBeDefined());
+		await act(() => v.actions().changeMasterPassword("master-2", current));
+		return v;
+	}
+
+	it("changing the password publishes a link the old key signed", async () => {
+		const v = await changed("master");
+		expect(records(v.meta)).toContainEqual({
+			kind: "link",
+			from: "adm-master",
+			to: "adm-master-2",
+			sig: "sig-master",
+		});
+		expect(v.meta.get("sync.admission:v1")).toEqual({
+			slotId: NEW_SLOT_B64,
+			key: "adm-master-2",
+			previous: ["adm-master"],
+		});
+	});
+
+	it("devices admitted under the old key are admitted under the new one", async () => {
+		const v = await changed("master");
+		const mine = records(v.meta).find((r) => r.kind === "admit" && r.key === "adm-master-2");
+		expect(mine?.kind === "admit" && mine.devices.map((d) => d.id).sort()).toEqual([
+			"device-1",
+			"device-2",
+		]);
+	});
+
+	it("a device still on the old password trusts the new key, and one on the new doesn't trust the old", async () => {
+		const v = await changed("master");
+		expect(trustedKeys("adm-master", records(v.meta)).has("adm-master-2")).toBe(true);
+		expect(trustedKeys("adm-master-2", records(v.meta)).has("adm-master")).toBe(false);
+	});
+
+	it("the same change on two devices makes one link", async () => {
+		const one = await changed("master");
+		const linksA = records(one.meta).filter((r) => r.kind === "link");
+		cleanup();
+		const two = await changed("master");
+		const linksB = records(two.meta).filter((r) => r.kind === "link");
+		expect(linksA).toEqual(linksB);
+		expect(unionRecords(linksA, linksB)).toHaveLength(1);
+	});
+
+	it("a change with a recovery code publishes no link", async () => {
+		const v = await changed(undefined);
+		expect(records(v.meta).some((r) => r.kind === "link")).toBe(false);
+		expect(records(v.meta).some((r) => r.kind === "admit" && r.key === "adm-master-2")).toBe(true);
+	});
+
+	it("a failed slot write leaves the device on its old key", async () => {
+		const v = await unlocked({ groupKey: "Z2s=", roster: { devices: [own, peer], revoked: [] } });
+		await waitFor(() => expect(v.meta.get("sync.admission:v1")).toBeDefined());
+		v.failWrites.value = true;
+		await act(async () => {
+			await expect(v.actions().changeMasterPassword("master-2", "master")).rejects.toThrow();
+		});
+		v.failWrites.value = false;
+		await act(() => v.actions().lock());
+		await act(() => v.actions().unlock("master"));
+		await waitFor(() =>
+			expect(v.meta.get("sync.admission:v1")).toMatchObject({
+				slotId: SLOT_ID_B64,
+				key: "adm-master",
+			}),
+		);
+		const state = v.meta.get("sync.admission:v1") as { key: string; previous: string[] };
+		expect(isBehind(state.key, records(v.meta), state.previous)).toBe(false);
 	});
 });

@@ -5760,6 +5760,10 @@ msgstr "Ihre anderen Geräte können diesen Tresor nicht mehr lesen. Koppeln Sie
 msgid "Your other devices keep using it. Off here, this device syncs only when it's online with them."
 msgstr "Ihre anderen Geräte verwenden es weiter. Wenn es hier deaktiviert ist, synchronisiert dieses Gerät nur, wenn es gleichzeitig mit ihnen online ist."
 
+#: packages/core/src/app/screens/Settings/components/MasterPasswordSection.tsx
+msgid "Your other devices still use the old master password. Change it there too."
+msgstr "Ihre anderen Geräte verwenden noch das alte Master-Passwort. Ändern Sie es auch dort."
+
 #: packages/core/src/app/screens/Settings/components/RotateSecretSection.tsx
 msgid "Your other devices stop being able to read this vault. They all share the key being replaced, so each one has to be paired again from Device sync."
 msgstr "Ihre anderen Geräte können diesen Tresor nicht mehr lesen. Sie alle teilen den zu ersetzenden Schlüssel, daher muss jedes erneut über die Gerätesynchronisierung gekoppelt werden."

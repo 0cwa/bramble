@@ -5784,6 +5784,10 @@ msgstr "Your other devices can no longer read this vault. Pair each of them agai
 msgid "Your other devices keep using it. Off here, this device syncs only when it's online with them."
 msgstr "Your other devices keep using it. Off here, this device syncs only when it's online with them."
 
+#: packages/core/src/app/screens/Settings/components/MasterPasswordSection.tsx
+msgid "Your other devices still use the old master password. Change it there too."
+msgstr "Your other devices still use the old master password. Change it there too."
+
 #: packages/core/src/app/screens/Settings/components/RotateSecretSection.tsx
 msgid "Your other devices stop being able to read this vault. They all share the key being replaced, so each one has to be paired again from Device sync."
 msgstr "Your other devices stop being able to read this vault. They all share the key being replaced, so each one has to be paired again from Device sync."
