@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import type { AdmissionRecord } from "./admission";
 import { HLC_MAX_DRIFT_MS, type Hlc } from "./hlc";
 import {
 	activeDevices,
@@ -24,6 +25,7 @@ import {
 	revokeDevice,
 	sanitizeRemoteRoster,
 	signRosterEntry,
+	splitRemoteRoster,
 	verifyRemoteRoster,
 } from "./roster";
 
@@ -34,6 +36,19 @@ const device = (id: string, wall: number, label = id): RosterEntry => ({
 	label,
 	addedAt: wall,
 	hlc: hlc(wall, id),
+});
+
+/** An `admit` record naming `entries`; whether its key is trusted is the gate's business. */
+const record = (key: string, ...entries: RosterEntry[]): AdmissionRecord => ({
+	kind: "admit",
+	key,
+	devices: entries.map((e) => ({
+		id: e.id,
+		publicKey: e.publicKey,
+		...(e.sigKey ? { sigKey: e.sigKey } : {}),
+		addedAt: e.addedAt,
+	})),
+	sig: `sig-${key}`,
 });
 
 const ids = (r: RosterPayload) =>
@@ -117,8 +132,6 @@ describe("roster entry signing foundation (Item A)", () => {
 describe("a joiner adding itself to the roster it was sent", () => {
 	const inviter = device("laptop", 1);
 	const own = { ...device("phone", 3), publicKey: "pk-phone", sigKey: "sk-phone" };
-	const admitted = { ...own, admission: { by: "laptop", sig: "s", stableSig: "st" } };
-	const firstTime: RosterPayload = { devices: [inviter], revoked: [] };
 	const removed = revokeDevice(
 		{
 			devices: [inviter, { ...device("old", 1), publicKey: "pk-phone", sigKey: "sk-phone" }],
@@ -128,16 +141,10 @@ describe("a joiner adding itself to the roster it was sent", () => {
 		hlc(2, "laptop"),
 	);
 
-	it("keeps the admitted copy, so its next re-stamp still carries the admission", () => {
-		for (const group of [firstTime, removed]) {
-			const joined = addDevice(addDevice(group, admitted), own);
-			expect(joined.devices.find((d) => d.id === "phone")?.admission?.stableSig).toBe("st");
-		}
-	});
-
-	it("sees a re-added device's own entry at once, not only after gossip", () => {
+	it("sees a re-added device's own entry at once, when a record names it", () => {
 		expect(isActiveDevice(addDevice(removed, own), "phone")).toBe(false);
-		expect(isActiveDevice(addDevice(addDevice(removed, admitted), own), "phone")).toBe(true);
+		const named = { ...removed, records: [record("K", own)] };
+		expect(isActiveDevice(addDevice(named, own), "phone")).toBe(true);
 	});
 });
 
@@ -203,57 +210,56 @@ describe("verifyRemoteRoster (TOFU id->key binding, Item A)", () => {
 		);
 	});
 
-	// A member with a published admission key admits a new device.
-	const admitted = (id: string, wall: number, by: string, sig = "adm-valid"): RosterEntry => ({
-		...signed(id, wall, `sk-${id}`),
-		admissionKey: `adm-${id}`,
-		admission: { by, sig },
-	});
-	const withAdmissionKey = (id: string, wall: number) => ({
-		...signed(id, wall, `sk-${id}`),
-		admissionKey: `adm-${id}`,
-	});
+	const admitted = (e: RosterEntry) => e.id === "phone";
 
-	it("admits a brand-new id with a valid admission by a current member", () => {
-		const local: RosterPayload = { devices: [withAdmissionKey("laptop", 1)], revoked: [] };
-		const remote: RosterPayload = { devices: [admitted("phone", 5, "laptop")], revoked: [] };
-		expect(idsOf(verifyRemoteRoster(local, remote, isValid, admValid))).toEqual(["phone"]);
-	});
-
-	it("drops a brand-new id whose admission does not verify (rogue-injection)", () => {
-		const local: RosterPayload = { devices: [withAdmissionKey("laptop", 1)], revoked: [] };
-		// A compromised member conjures `rogue` with a self-made, unverifiable admission.
+	it("with the flags off, a new device is let in with or without a record", () => {
 		const remote: RosterPayload = {
-			devices: [admitted("rogue", 5, "laptop", "forged")],
+			devices: [signed("phone", 5, "sk-phone"), signed("solo", 5, "sk-solo")],
 			revoked: [],
 		};
-		expect(verifyRemoteRoster(local, remote, isValid, admValid).devices).toEqual([]);
-	});
-
-	it("tolerates a brand-new unadmitted id in phase 1 (verify-if-present)", () => {
-		const remote: RosterPayload = { devices: [device("newbie", 5)], revoked: [] };
-		expect(idsOf(verifyRemoteRoster(emptyRoster(), remote, isValid, admValid))).toEqual(["newbie"]);
+		const { roster, waiting } = splitRemoteRoster(emptyRoster(), remote, isValid, admitted);
+		expect(idsOf(roster)).toEqual(["phone", "solo"]);
+		expect(waiting).toEqual([]);
 	});
 
 	it("phase-2 require.signatures rejects an unsigned new id", () => {
 		const remote: RosterPayload = { devices: [device("newbie", 5)], revoked: [] };
-		const out = verifyRemoteRoster(emptyRoster(), remote, isValid, admValid, { signatures: true });
+		const out = verifyRemoteRoster(emptyRoster(), remote, isValid, () => true, {
+			signatures: true,
+		});
 		expect(out.devices).toEqual([]);
 	});
 
-	it("phase-2 require.admission rejects an unadmitted new id but keeps a validly-admitted one", () => {
-		const local: RosterPayload = { devices: [withAdmissionKey("laptop", 1)], revoked: [] };
-		const unadmitted: RosterPayload = { devices: [signed("solo", 5, "sk-solo")], revoked: [] };
-		expect(
-			verifyRemoteRoster(local, unadmitted, isValid, admValid, { admission: true }).devices,
-		).toEqual([]);
-		const admittedRemote: RosterPayload = {
-			devices: [admitted("phone", 5, "laptop")],
+	it("with admission required, a new device without an admitting record waits", () => {
+		const remote: RosterPayload = {
+			devices: [signed("phone", 5, "sk-phone"), signed("solo", 5, "sk-solo")],
 			revoked: [],
 		};
-		expect(
-			idsOf(verifyRemoteRoster(local, admittedRemote, isValid, admValid, { admission: true })),
-		).toEqual(["phone"]);
+		const { roster, waiting } = splitRemoteRoster(emptyRoster(), remote, isValid, admitted, {
+			admission: true,
+		});
+		expect(idsOf(roster)).toEqual(["phone"]);
+		expect(waiting.map((e) => e.id)).toEqual(["solo"]);
+	});
+
+	it("with admission required, a known device needs no record", () => {
+		const local: RosterPayload = { devices: [signed("laptop", 1, "sk-laptop")], revoked: [] };
+		const remote: RosterPayload = { devices: [signed("laptop", 9, "sk-laptop")], revoked: [] };
+		const { roster, waiting } = splitRemoteRoster(local, remote, isValid, () => false, {
+			admission: true,
+		});
+		expect(idsOf(roster)).toEqual(["laptop"]);
+		expect(waiting).toEqual([]);
+	});
+
+	it("a legacy admission that fails never drops a device", () => {
+		const legacy = { ...signed("phone", 5, "sk-phone"), admission: { by: "laptop", sig: "junk" } };
+		const remote: RosterPayload = { devices: [legacy], revoked: [] };
+		expect(idsOf(verifyRemoteRoster(emptyRoster(), remote, isValid, () => false))).toEqual([
+			"phone",
+		]);
+		const on = splitRemoteRoster(emptyRoster(), remote, isValid, () => false, { admission: true });
+		expect(on.waiting.map((e) => e.id)).toEqual(["phone"]);
 	});
 });
 
@@ -440,9 +446,19 @@ describe("revocation by key", () => {
 		expect(ids(merged)).toEqual(["laptop"]);
 	});
 
-	it("a device re-added with an admission is active again, with its old key", () => {
-		const back = { ...device("phone-2", 9), sigKey: "P", admission: { by: "laptop", sig: "s" } };
-		expect(ids(addDevice(revoked(), back))).toEqual(["laptop", "phone-2"]);
+	it("a device re-added that a record names is active again, with its old key", () => {
+		const back = { ...device("phone-2", 9), sigKey: "P" };
+		const named = { ...revoked(), records: [record("K", back)] };
+		expect(ids(addDevice(named, back))).toEqual(["laptop", "phone-2"]);
+	});
+
+	it("an entry on a revoked key lives only while a record names it", () => {
+		const back = { ...device("phone-2", 9), sigKey: "P" };
+		const legacy = { ...back, admission: { by: "laptop", sig: "s" } };
+		expect(ids(addDevice(revoked(), legacy))).toEqual(["laptop"]);
+		expect(
+			ids(addDevice({ ...revoked(), records: [record("K", { ...back, addedAt: 3 })] }, back)),
+		).toEqual(["laptop"]);
 	});
 
 	it("revoked keys survive a merge with a roster that lacks them", () => {
@@ -471,32 +487,10 @@ describe("revocation by key", () => {
 	});
 });
 
-describe("admissions on known devices", () => {
-	const alias = { ...device("ghost", 1), sigKey: "P", sig: "s" };
-	const forged = { ...alias, hlc: hlc(2, "ghost"), admission: { by: "laptop", sig: "junk" } };
-
-	it("a known device can't attach an admission that doesn't verify", () => {
-		const out = verifyRemoteRoster(
-			{ devices: [alias], revoked: [] },
-			{ devices: [forged], revoked: [] },
-			() => true,
-			() => false,
-		);
-		expect(out.devices.map((d) => d.id)).toEqual(["ghost"]);
-		expect(out.devices[0]?.admission).toBeUndefined();
-	});
-
-	it("a known device's admission that verifies is taken", () => {
-		const out = verifyRemoteRoster(
-			{ devices: [alias], revoked: [] },
-			{ devices: [forged], revoked: [] },
-			() => true,
-			() => true,
-		);
-		expect(out.devices[0]?.admission).toEqual({ by: "laptop", sig: "junk" });
-	});
-
-	it("a revoked device's alias can't keep its key alive with a made-up admission", () => {
+describe("a revoked device's alias", () => {
+	it("can't keep its key alive with a made-up legacy admission", () => {
+		const alias = { ...device("ghost", 1), sigKey: "P", sig: "s" };
+		const forged = { ...alias, hlc: hlc(2, "ghost"), admission: { by: "laptop", sig: "junk" } };
 		const phone = { ...device("phone", 1), sigKey: "P", sig: "s" };
 		const laptop = device("laptop", 1);
 		const local: RosterPayload = { devices: [laptop, phone, alias], revoked: [] };
@@ -526,61 +520,51 @@ describe("devices that share keys", () => {
 	it("removing a device names the others that would go with it", () => {
 		const roster = { devices: [phone, again, device("tablet", 1)], revoked: [] };
 		expect(alsoRemoved(roster, "phone").map((d) => d.id)).toEqual(["phone-2"]);
-		const admitted = { ...again, admission: { by: "laptop", sig: "s" } };
-		expect(alsoRemoved({ devices: [phone, admitted], revoked: [] }, "phone")).toEqual([]);
+		const named = { devices: [phone, again], revoked: [], records: [record("K", again)] };
+		expect(alsoRemoved(named, "phone")).toEqual([]);
 	});
 });
 
-describe("devices agree about a re-stamped admitted entry", () => {
-	// An admission here is the admitter's key over the entry's canonical form, checked against the
-	// verifying device's own roster, as the hosts do.
-	const keyed = (
-		id: string,
-		wall: number,
-		pub: string,
-		sig: string,
-		adm?: string,
-	): RosterEntry => ({
-		...device(id, wall),
-		publicKey: pub,
-		sigKey: sig,
-		sig: "s",
-		...(adm ? { admissionKey: adm } : {}),
-	});
-	const admit = (entry: RosterEntry, by: RosterEntry): RosterEntry => ({
-		...entry,
-		admission: { by: by.id, sig: `${by.admissionKey}|${canonicalRosterEntry(entry)}` },
-	});
-	const verify = (local: RosterPayload, remote: RosterPayload) =>
-		verifyRemoteRoster(
-			local,
-			remote,
-			() => true,
-			(e) => {
-				const by = local.devices.find((d) => d.id === e.admission?.by);
-				return (
-					!!by?.admissionKey && e.admission?.sig === `${by.admissionKey}|${canonicalRosterEntry(e)}`
-				);
-			},
-		);
+describe("records in the roster", () => {
+	const laptop = device("laptop", 1);
+	const phone = device("phone", 2);
+	const one = record("K1", phone);
+	const two = record("K2", laptop);
 
-	it("removing a stale twin leaves every device agreeing about the live one", () => {
-		const laptop = keyed("laptop", 1, "pk-laptop", "sk-laptop", "K");
-		const stale = keyed("phoneA", 2, "pk-phone", "sk-phone");
-		const live = keyed("phoneB", 10, "pk-phone", "sk-phone");
-		// One device holds the admitted copy, another the joiner's own unadmitted one.
-		let x: RosterPayload = { devices: [laptop, stale, admit(live, laptop)], revoked: [] };
-		let z: RosterPayload = { devices: [laptop, stale, live], revoked: [] };
-		// The live phone re-stamps its own entry (an invite publishing its admission key).
-		const restamped = { ...live, admissionKey: "KP", hlc: hlc(20, "phoneB") };
-		x = mergeRemoteRoster(x, verify(x, { devices: [restamped], revoked: [] }));
-		z = mergeRemoteRoster(z, verify(z, { devices: [restamped], revoked: [] }));
-		x = revokeDevice(x, "phoneA", hlc(30, "laptop"));
-		for (let round = 0; round < 5; round++) {
-			z = mergeRemoteRoster(z, verify(z, x));
-			x = mergeRemoteRoster(x, verify(x, z));
+	it("merging two rosters unions their records, either way round", () => {
+		const a: RosterPayload = { devices: [laptop, phone], revoked: [], records: [one] };
+		const b: RosterPayload = { devices: [laptop, phone], revoked: [], records: [two, one] };
+		for (const merged of [mergeRosters(a, b), mergeRosters(b, a)]) {
+			expect(merged.records).toHaveLength(2);
+			expect(merged.records).toEqual(expect.arrayContaining([one, two]));
 		}
-		expect(ids(x)).toEqual(ids(z));
+		expect(encodeRoster(mergeRosters(a, b))).toBe(encodeRoster(mergeRosters(b, a)));
+	});
+
+	it("an old roster without records merges with a new one", () => {
+		const old: RosterPayload = { devices: [laptop], revoked: [] };
+		const fresh: RosterPayload = { devices: [phone], revoked: [], records: [one] };
+		expect(mergeRemoteRoster(old, fresh).records).toEqual([one]);
+		expect(mergeRemoteRoster(fresh, old).records).toEqual([one]);
+		expect(JSON.parse(encodeRoster(mergeRosters(old, old)))).not.toHaveProperty("records");
+	});
+
+	it("revoking a device keeps the records", () => {
+		const roster: RosterPayload = { devices: [laptop, phone], revoked: [], records: [one, two] };
+		expect(revokeDevice(roster, "laptop", hlc(5, "phone")).records).toHaveLength(2);
+	});
+
+	it("a remote roster's records survive sanitizing and verification", () => {
+		const remote: RosterPayload = { devices: [phone], revoked: [], records: [one] };
+		expect(sanitizeRemoteRoster(remote).records).toEqual([one]);
+		expect(
+			verifyRemoteRoster(
+				emptyRoster(),
+				remote,
+				() => true,
+				() => true,
+			).records,
+		).toEqual([one]);
 	});
 });
 

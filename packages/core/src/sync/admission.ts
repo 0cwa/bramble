@@ -98,6 +98,11 @@ export function recordId(record: AdmissionRecord): string {
 	return JSON.stringify([key, message]);
 }
 
+const byId = (a: AdmissionRecord, b: AdmissionRecord) => {
+	const [x, y] = [recordId(a), recordId(b)];
+	return x < y ? -1 : x > y ? 1 : 0;
+};
+
 /** `own` and every key reachable from it through links. Nothing, without a key of its own. */
 export function trustedKeys(own: string | null, records: AdmissionRecord[]): Set<string> {
 	const trusted = new Set<string>();
@@ -119,6 +124,17 @@ export function trustedKeys(own: string | null, records: AdmissionRecord[]): Set
 const sameDevice = (a: AdmittedDevice, b: AdmittedDevice) =>
 	JSON.stringify(deviceTuple(a)) === JSON.stringify(deviceTuple(b));
 
+/** Whether any record names this entry's id and keys, whatever its key. */
+export function named(entry: RosterEntry, records: AdmissionRecord[]): boolean {
+	const wanted = admittedDevice(entry);
+	return records.some((r) => r.kind === "admit" && r.devices.some((d) => sameDevice(d, wanted)));
+}
+
+/** Union of two record lists: one copy of each, in one order everywhere. */
+export function unionRecords(a: AdmissionRecord[], b: AdmissionRecord[]): AdmissionRecord[] {
+	return [...new Map([...a, ...b].map((r) => [recordId(r), r])).values()].sort(byId);
+}
+
 /** Whether a record under a trusted key names this entry's id and keys. */
 export function admits(
 	entry: RosterEntry,
@@ -135,11 +151,6 @@ export function admits(
 export function isBehind(own: string, records: AdmissionRecord[]): boolean {
 	return records.some((r) => r.kind === "link" && r.from === own);
 }
-
-const byId = (a: AdmissionRecord, b: AdmissionRecord) => {
-	const [x, y] = [recordId(a), recordId(b)];
-	return x < y ? -1 : x > y ? 1 : 0;
-};
 
 /**
  * The records worth storing and passing on, in one order everywhere. With a key: those under a
