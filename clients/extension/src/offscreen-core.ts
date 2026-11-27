@@ -25,7 +25,6 @@ import {
 	emptyRoster,
 	encodeRoster,
 	mayEnroll,
-	type RosterEntry,
 	type RosterPayload,
 } from "@core/sync/roster";
 import { blobLinkDialer } from "@core/sync/transport/blob-link";

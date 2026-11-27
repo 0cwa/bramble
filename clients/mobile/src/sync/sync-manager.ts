@@ -29,7 +29,7 @@ import { admissionStore, WaitingListSchema } from "@core/sync/admission-store";
 import type { VaultSyncPort } from "@core/sync/apply-remote";
 import { blobArrived } from "@core/sync/blob-arrivals";
 import { answerBlobStatus } from "@core/sync/blob-status";
-import { addDevice, mayEnroll, mergeRosters } from "@core/sync/roster";
+import { mayEnroll, mergeRosters } from "@core/sync/roster";
 import { syncKeyFor, vaultSyncGroups } from "@core/sync/sync-keys";
 import {
 	type BlobSyncSession,

@@ -37,12 +37,7 @@ import { admissionStore } from "../sync/admission-store";
 import { type InviteAdmission, joinerRoster } from "../sync/transport/enroll-judge";
 import { base64ToBytes, bytesToBase64 } from "../util/bytes";
 import { defaultDeviceLabel } from "../util/device-label";
-import {
-	findPasswordSlot,
-	findRecoverySlots,
-	type PasswordSlot,
-	type VaultBlob,
-} from "../vault-format";
+import { findPasswordSlot, findRecoverySlots, type VaultBlob } from "../vault-format";
 import type { JoinUnlock, UseVault } from "./useVault";
 
 /** Sign this device's own roster entry when the host is signing-capable (Item A); otherwise return
@@ -151,30 +146,6 @@ export function useSyncEnrollment(deps: SyncEnrollmentDeps): SyncEnrollment {
 		await storage.setMeta(syncKey("sync.group"), { groupKey, roster });
 		return groupKey;
 	}, [storage, syncKey, shell, ensureClock]);
-
-	/**
-	 * Merge an updated own-entry into the stored roster, re-reading it first.
-	 *
-	 * The read-modify-write window spans a signing round trip to the host, and the background's
-	 * roster merge writes the same key. Writing back a snapshot taken before that trip drops
-	 * whatever landed in between (a peer's entry, a revocation), since the merge can only keep what
-	 * is in one of its two inputs. Re-reading closes all but an instant of that. It does NOT protect
-	 * a concurrent change to THIS entry, which is last-writer-wins and needs re-signing over the new
-	 * body; see ensureOwnEntrySigned, the one path where that race is worth the extra round trip.
-	 */
-	const mergeOwnEntry = useCallback(
-		async (entry: RosterEntry): Promise<void> => {
-			const fresh = await storage.getMeta<{ groupKey: string; roster: RosterPayload }>(
-				syncKey("sync.group"),
-			);
-			if (!fresh) return; // the group went away underneath us (disconnected mid-flight)
-			await storage.setMeta(syncKey("sync.group"), {
-				groupKey: fresh.groupKey,
-				roster: addDevice(fresh.roster, entry),
-			});
-		},
-		[storage, syncKey],
-	);
 
 	/**
 	 * Backfill this device's roster signature (Item A phase-1 migration). A device enrolled before
