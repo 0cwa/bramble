@@ -24,6 +24,7 @@ import {
 	type SyncEvent,
 	type WireRecoverySlot,
 } from "@core/index";
+import { admissionStore, WaitingListSchema } from "@core/sync/admission-store";
 import type { VaultSyncPort } from "@core/sync/apply-remote";
 import { blobArrived } from "@core/sync/blob-arrivals";
 import { answerBlobStatus } from "@core/sync/blob-status";
@@ -37,7 +38,7 @@ import {
 import { startEnroll } from "@core/sync/transport/enroll-host";
 import type { MeshSession } from "@core/sync/transport/peer-session";
 import { relayOrDefault } from "@core/sync/transport/relay-url";
-import { startRosterSync, verifyRosterEnvelope } from "@core/sync/transport/roster-sync";
+import { judgeRosterEnvelope, startRosterSync } from "@core/sync/transport/roster-sync";
 import { parseRegistry, VAULT_REGISTRY_KEY } from "@core/vault/vault-registry";
 import { mobileCrypto } from "../adapters/crypto";
 import { mobileFiles } from "../adapters/files";
@@ -490,6 +491,7 @@ async function startRoster(): Promise<void> {
 	const groupMetaKey = syncKeyFor(GROUP_KEY, vaultId);
 	const group = await mobileStorage.getMeta<GroupConfig>(groupMetaKey);
 	if (!group?.groupKey) return; // not enrolled in a group yet
+	const admission = admissionStore(mobileStorage, (k) => syncKeyFor(k, vaultId));
 	const { privateKey, publicKey } = await deviceKeypair();
 	const relay = relayOrDefault(await mobileStorage.getMeta<string>(RELAY_KEY));
 	const iceUrl = (await mobileStorage.getMeta<string>(ICE_KEY)) ?? "";
@@ -524,6 +526,11 @@ async function startRoster(): Promise<void> {
 				...g,
 				roster: mergeRemoteRoster(g.roster, decodeRoster(rosterJson)),
 			});
+			emit({ kind: "roster" });
+		},
+		fetchAdmission: () => admission.state(),
+		pushWaiting: async (json) => {
+			await admission.addWaiting(WaitingListSchema.parse(JSON.parse(json)));
 			emit({ kind: "roster" });
 		},
 		fetchLocalPayload: async () => encodeEntriesPayload(await blobStore.readEntriesPayload()),
@@ -646,6 +653,7 @@ export function mailboxVaultDeps(vaultId: string): {
 } {
 	const store = makeBlobStore(vaultId);
 	const groupMetaKey = syncKeyFor(GROUP_KEY, vaultId);
+	const admission = admissionStore(mobileStorage, (k) => syncKeyFor(k, vaultId));
 	// Never an empty roster: reconciling against one would remove every other member.
 	const readRoster = async () => {
 		const group = await mobileStorage.getMeta<GroupConfig>(groupMetaKey);
@@ -676,11 +684,16 @@ export function mailboxVaultDeps(vaultId: string): {
 		},
 		async verifyRoster(rosterJson) {
 			const local = await readRoster();
-			return verifyRosterEnvelope(
-				{ roster: local, wasm: await loadSyncCrypto() },
+			const judged = await judgeRosterEnvelope(
+				{ roster: local, wasm: await loadSyncCrypto(), fetchAdmission: () => admission.state() },
 				rosterJson,
 				local,
 			);
+			if (judged && judged.waiting.length > 0) {
+				await admission.addWaiting(judged.waiting);
+				emit({ kind: "roster" });
+			}
+			return judged?.roster ?? null;
 		},
 	};
 }

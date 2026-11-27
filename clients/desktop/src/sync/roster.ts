@@ -31,6 +31,7 @@ import {
 	type StorageAdapter,
 	SYNC_LAST_SYNCED_KEY,
 } from "@core/index";
+import { admissionStore, WaitingListSchema } from "@core/sync/admission-store";
 import type { VaultSyncPort } from "@core/sync/apply-remote";
 import { blobArrived } from "@core/sync/blob-arrivals";
 import { answerBlobStatus } from "@core/sync/blob-status";
@@ -43,7 +44,7 @@ import {
 } from "@core/sync/transport/blob-sync";
 import type { MeshSession } from "@core/sync/transport/peer-session";
 import { relayOrDefault } from "@core/sync/transport/relay-url";
-import { startRosterSync, verifyRosterEnvelope } from "@core/sync/transport/roster-sync";
+import { judgeRosterEnvelope, startRosterSync } from "@core/sync/transport/roster-sync";
 import { parseRegistry, VAULT_REGISTRY_KEY } from "@core/vault/vault-registry";
 import { desktopCrypto } from "../adapters/crypto";
 import { desktopFiles } from "../adapters/files";
@@ -269,6 +270,7 @@ async function startRoster(): Promise<void> {
 	const groupMetaKey = syncKeyFor(GROUP_KEY, vaultId);
 	const group = await desktopStorage.getMeta<GroupConfig>(groupMetaKey);
 	if (!group?.groupKey) return; // not enrolled in a group yet
+	const admission = admissionStore(desktopStorage, (k) => syncKeyFor(k, vaultId));
 
 	const { privateKey, publicKey } = await deviceKeypair();
 	const relay = relayOrDefault(await desktopStorage.getMeta<string>(RELAY_KEY));
@@ -307,6 +309,11 @@ async function startRoster(): Promise<void> {
 			});
 			emit({ kind: "roster" });
 			await endRemovedLinks(vaultId).catch(() => {});
+		},
+		fetchAdmission: () => admission.state(),
+		pushWaiting: async (json) => {
+			await admission.addWaiting(WaitingListSchema.parse(JSON.parse(json)));
+			emit({ kind: "roster" });
 		},
 		fetchLocalPayload: async () => encodeEntriesPayload(await blobStore.readEntriesPayload()),
 		pushRemotePayload: async (json) => {
@@ -444,6 +451,7 @@ export function mailboxVaultDeps(vaultId: string): {
 	writeRoster(roster: RosterPayload): Promise<void>;
 	verifyRoster(rosterJson: string): Promise<string | null>;
 } {
+	const admission = admissionStore(desktopStorage, (k) => syncKeyFor(k, vaultId));
 	const store = makeBlobStore(vaultId);
 	const groupMetaKey = syncKeyFor(GROUP_KEY, vaultId);
 	// Never an empty roster: reconciling against one would remove every other member.
@@ -476,7 +484,16 @@ export function mailboxVaultDeps(vaultId: string): {
 		},
 		async verifyRoster(rosterJson) {
 			const local = await readRoster();
-			return verifyRosterEnvelope({ roster: local, wasm: desktopSyncCrypto }, rosterJson, local);
+			const judged = await judgeRosterEnvelope(
+				{ roster: local, wasm: desktopSyncCrypto, fetchAdmission: () => admission.state() },
+				rosterJson,
+				local,
+			);
+			if (judged && judged.waiting.length > 0) {
+				await admission.addWaiting(judged.waiting);
+				emit({ kind: "roster" });
+			}
+			return judged?.roster ?? null;
 		},
 	};
 }

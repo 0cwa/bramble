@@ -18,6 +18,7 @@ import type {
 	WrappedFileKey,
 } from "@core/adapters/crypto";
 import { buildCryptoAdapter } from "@core/adapters/crypto-wasm";
+import { type AdmissionState, AdmissionStateSchema } from "@core/sync/admission";
 import { decodeEntriesPayload } from "@core/sync/entries-payload";
 import {
 	admitEntry,
@@ -37,9 +38,9 @@ import {
 import { type EnrollWasm, startEnroll } from "@core/sync/transport/enroll-host";
 import type { MeshSession } from "@core/sync/transport/peer-session";
 import {
+	judgeRosterEnvelope,
 	type RosterSyncWasm,
 	startRosterSync,
-	verifyRosterEnvelope,
 } from "@core/sync/transport/roster-sync";
 import { base64ToBytes } from "@core/util/bytes";
 import type { PortableVaultBlob } from "@core/wasm";
@@ -117,6 +118,10 @@ export interface SyncBridge {
 	pushRemotePayload: (vaultId: string, payloadJson: string) => Promise<void>;
 	fetchLocalRoster: (vaultId: string) => Promise<string>;
 	pushRemoteRoster: (vaultId: string, rosterJson: string) => Promise<void>;
+	/** The vault's group admission state, null when this device has no key yet. */
+	fetchAdmission?: (vaultId: string) => Promise<AdmissionState | null>;
+	/** New devices the vault's session could not let in yet (JSON `WaitingDevice[]`). */
+	pushWaiting?: (vaultId: string, waitingJson: string) => Promise<void>;
 	/** An attachment arrived from a peer: a backup that was waiting for it can run now. */
 	blobArrived?: () => void;
 	/** Frames to the desktop app over the native link, which the background owns. Bridged rather
@@ -251,6 +256,10 @@ async function startSyncSessions(opts: RosterSyncMsg, bridge: SyncBridge): Promi
 		},
 		fetchLocalRoster: () => bridge.fetchLocalRoster(opts.vaultId),
 		pushRemoteRoster: (json: string) => bridge.pushRemoteRoster(opts.vaultId, json),
+		fetchAdmission: async () => (await bridge.fetchAdmission?.(opts.vaultId)) ?? null,
+		pushWaiting: async (json: string) => {
+			await bridge.pushWaiting?.(opts.vaultId, json);
+		},
 	};
 	// The desktop app on this machine syncs over the link only, never the relay.
 	let desktopKey = await Promise.race([
@@ -1029,11 +1038,17 @@ export async function handleHostMessage(type: string, payload: unknown): Promise
 			}
 			case "SYNC_ROSTER_VERIFY": {
 				const w = await getWasm();
-				const { rosterJson, localJson } = RosterVerifyHostMsgSchema.parse(payload);
+				const { rosterJson, localJson, admissionJson } = RosterVerifyHostMsgSchema.parse(payload);
 				const local = decodeRoster(localJson);
+				const state =
+					admissionJson === null ? null : AdmissionStateSchema.parse(JSON.parse(admissionJson));
 				return {
 					ok: true,
-					data: await verifyRosterEnvelope({ roster: local, wasm: w }, rosterJson, local),
+					data: await judgeRosterEnvelope(
+						{ roster: local, wasm: w, fetchAdmission: async () => state },
+						rosterJson,
+						local,
+					),
 				};
 			}
 			case "SYNC_ROSTER_ADMISSION_PUBKEY": {

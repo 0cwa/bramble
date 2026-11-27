@@ -84,6 +84,9 @@ export type ApplyRemoteMsg = z.infer<typeof ApplyRemoteMsgSchema>;
 /** offscreen -> background: a peer's roster (JSON) to merge locally (revocations propagate). */
 export const ApplyRosterMsgSchema = z.object({ vaultId: z.string(), rosterJson: z.string() });
 
+/** offscreen -> background (SYNC_PUSH_WAITING): new devices a vault's session could not let in yet. */
+export const PushWaitingMsgSchema = z.object({ vaultId: z.string(), waitingJson: z.string() });
+
 /** offscreen -> background: which vault a pinned sync callback is for. */
 export const SyncVaultMsgSchema = z.object({ vaultId: z.string() });
 
@@ -116,6 +119,8 @@ export const SigVerifyHostMsgSchema = z.object({
 export const RosterVerifyHostMsgSchema = z.object({
 	rosterJson: z.string(),
 	localJson: z.string(),
+	/** This device's group admission state, JSON, or null when it has no key yet. */
+	admissionJson: z.string().nullable().default(null),
 });
 
 /** shell -> background (SYNC_ADMISSION_PUBKEY) / background -> offscreen (SYNC_ROSTER_ADMISSION_PUBKEY):

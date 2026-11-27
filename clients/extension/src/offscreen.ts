@@ -7,6 +7,7 @@
 // can't read it; this document can). On Firefox the same host runs in the background
 // event page instead — see offscreen-client.ts.
 
+import { AdmissionStateSchema } from "@core/sync/admission";
 import { handleHostMessage, type SyncBridge, setSyncBridge } from "./offscreen-core";
 import { api } from "./platform-api";
 import { isExtensionSender } from "./sender";
@@ -39,6 +40,18 @@ const chromeBridge: SyncBridge = {
 			payload: { vaultId, rosterJson },
 		});
 		if (!r?.ok) throw new Error(r?.error ?? "roster merge failed");
+	},
+	fetchAdmission: async (vaultId) => {
+		const r = await api.runtime.sendMessage({ type: "SYNC_ADMISSION_STATE", payload: { vaultId } });
+		const parsed = AdmissionStateSchema.safeParse(r?.ok ? r.data : null);
+		return parsed.success ? parsed.data : null;
+	},
+	pushWaiting: async (vaultId, waitingJson) => {
+		const r = await api.runtime.sendMessage({
+			type: "SYNC_PUSH_WAITING",
+			payload: { vaultId, waitingJson },
+		});
+		if (!r?.ok) throw new Error(r?.error ?? "keeping waiting devices failed");
 	},
 	blobArrived: () => {
 		void api.runtime.sendMessage({ type: "BLOB_ARRIVED" }).catch(() => {});

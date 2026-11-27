@@ -22,6 +22,7 @@ import {
 	SYNC_LAST_SYNCED_KEY,
 	type VaultSyncPort,
 } from "@core/sync";
+import { admissionStore, WaitingListSchema } from "@core/sync/admission-store";
 import { blobArrived } from "@core/sync/blob-arrivals";
 import { syncKeyFor } from "@core/sync/sync-keys";
 import { withVaultWriteLock } from "@core/vault/write-lock";
@@ -35,6 +36,7 @@ import {
 	ApplyRemoteMsgSchema,
 	ApplyRosterMsgSchema,
 	BlobStatusMsgSchema,
+	PushWaitingMsgSchema,
 	RosterSignEntryMsgSchema,
 	type RosterSyncMsg,
 	type SyncEventMsg,
@@ -589,6 +591,18 @@ export async function syncLocalRoster(vaultId: string): Promise<string> {
 	return group ? encodeRoster(group.roster) : EMPTY_ROSTER;
 }
 
+/** A vault's group admission state and waiting list, where its sync group is kept. */
+export const vaultAdmission = (vaultId: string) =>
+	admissionStore(extensionStorage, (k) => syncKeyFor(k, vaultId));
+
+/** New devices a vault's session could not let in yet: keep them, and nudge the popup. */
+export async function syncPushWaiting(vaultId: string, waitingJson: string): Promise<void> {
+	await vaultAdmission(vaultId).addWaiting(WaitingListSchema.parse(JSON.parse(waitingJson)));
+	api.runtime
+		.sendMessage({ type: "SYNC_EVENT", payload: { kind: "roster" } satisfies SyncEventMsg })
+		.catch(() => {});
+}
+
 /** A peer's roster arrived: merge revocations/additions, persist, and nudge the popup. */
 export async function syncApplyRoster(vaultId: string, rosterJson: string): Promise<void> {
 	const ctx = await pinnedCtx(vaultId);
@@ -636,6 +650,21 @@ on(
 		return { ok: true };
 	}),
 );
+on(
+	"SYNC_ADMISSION_STATE",
+	extensionOnly(async (message) => ({
+		ok: true,
+		data: await vaultAdmission(SyncVaultMsgSchema.parse(message.payload).vaultId).state(),
+	})),
+);
+on(
+	"SYNC_PUSH_WAITING",
+	extensionOnly(async (message) => {
+		const { vaultId, waitingJson } = PushWaitingMsgSchema.parse(message.payload);
+		await syncPushWaiting(vaultId, waitingJson);
+		return { ok: true };
+	}),
+);
 
 // The vault copy from the desktop app, which can arrive before any sync session exists.
 setEnrollFrameSink((frame) => {
@@ -651,6 +680,8 @@ setInProcessSyncBridge({
 	pushRemotePayload: (vaultId, payloadJson) => syncApplyRemote(vaultId, payloadJson).then(() => {}),
 	fetchLocalRoster: syncLocalRoster,
 	pushRemoteRoster: syncApplyRoster,
+	fetchAdmission: (vaultId) => vaultAdmission(vaultId).state(),
+	pushWaiting: syncPushWaiting,
 	blobArrived,
 	linkSend: sendSyncFrame,
 	linkBlobSend: sendBlobFrame,
