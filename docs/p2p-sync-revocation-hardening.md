@@ -2,8 +2,9 @@
 
 Status: **Item A implemented + phase-1 shipped 2026-07-09** - roster-entry signing + password-authority
 admission producer, device-tested on browsers + iOS; *enforcement* is still deferred (verify-if-present
-today, gated on the feature flags + the `admissionKey`-pinning prerequisite below). The phase-2 flip is
-NOT done; see [Phase-1 rollout status: the migration clock](#phase-1-rollout-status-the-migration-clock-as-of-2026-07-17)
+today, gated on the feature flags). **The per-device admission key is superseded (2026-11-27)** by one
+admission key per group: see [Group admission key](#group-admission-key-2026-11-27). The phase-2 flip is
+NOT done; see [Phase-1 rollout status: the migration clock](#phase-1-rollout-status-the-migration-clock-as-of-2026-08-22)
 for ship dates + the flip prerequisites. **Item B (group-key rotation) deferred** (accept the metadata
 residual). The design/threat sections below are the original scoping;
 the "Producer + verify-side status", "Decisions & residuals", and transport-fix sections at the end
@@ -310,6 +311,9 @@ Multi-device acceptance runs on Chrome profiles (not Android-gated).
 
 ## Rogue-injection close: password-authority admission (2026-07-08)
 
+> Superseded on 2026-11-27 by [Group admission key](#group-admission-key-2026-11-27). Kept as the
+> record of what shipped: released builds still publish and check this per-device key.
+
 Impersonation (A1) and re-add (B1) are closed by signing + sticky tombstones. The remaining A1
 variant - a compromised *member* conjuring a brand-new rogue device id as a revocation backup - is
 NOT closeable by member-level admission signatures (a compromised member is a valid admitter). It IS
@@ -345,7 +349,8 @@ entry whose id, keys or `addedAt` changed has to verify again.
   derives its admission key -> signs the joiner's entry -> attaches `admission` -> zeroizes. The
   enrollment host signs before the bundle goes, and the bundle carries the admitted entry, so the
   joiner's own copy and its later re-stamps hold the admission. The
-  joiner derives + publishes its own `admissionKey` at join. New UX: a password prompt on "Add device".
+  joiner was meant to derive + publish its own `admissionKey` at join; that was never built (only an
+  inviting device publishes one, at its first invite). New UX: a password prompt on "Add device".
 - *Verify (`verifyRemoteRoster`):* a brand-new id is admitted only if its `admission.sig` verifies
   against a *current, live* member's anchored `admissionKey`. Known ids: TOFU. Tombstoned: dead
   (sticky). Verify-if-present in phase 1; phase-2 "require" (with #4) flips the teeth on.
@@ -375,7 +380,8 @@ password slot may not invite at all (`MasterPasswordRequiredError`, see below). 
 producer is platform-agnostic, so mobile signs + admits automatically once its shell exposes the four
 methods (`syncSigningPublicKey` / `signRoster` / `syncAdmissionPublicKey` / `syncAdmissionSign`).
 
-**BLOCKER before flipping `rosterRequireAdmission` (phase 2): pin `admissionKey`.** The signature
+**BLOCKER before flipping `rosterRequireAdmission` (phase 2): pin `admissionKey`.** (Resolved
+differently on 2026-11-27: the group admission key below has nothing to pin.) The signature
 model above says `admissionKey` is "TOFU-anchored like `sigKey`", but `verifyRemoteRoster` does NOT
 yet pin it: for a known id it pins `sigKey` only. A compromised member holds the device's `sigKey`
 **secret** (it sits in `chrome.storage.local` in the clear), so it can rewrite an existing member's
@@ -394,6 +400,83 @@ test pass, NOT with the producer release. Tracked as a flip prerequisite in the 
 Same-priority note for `rosterRequireSignatures`: `sigKey` pinning is already implemented, so that
 flip is sound as coded - but it closes **impersonation only**, not rogue-injection (a rogue new id
 with a valid self-signature passes the signatures gate; only a sound admission gate stops it).
+
+## Group admission key (2026-11-27)
+
+Pinning the per-device key could not be finished:
+
+- Most devices never published one. Joiners never did, and an inviting device publishes only at its
+  first invite, so pinning the first key seen would trust whatever a compromised device published
+  first.
+- A password change re-derives the key, which looks exactly like the swap pinning exists to stop.
+- What released builds actually carry is admission `{ by, sig }`. `stableSig`, `canonicalAdmission`
+  and `revokedKeys` were only ever on main. A released build drops a new device whose admission
+  fails, and any re-stamp of an admitted entry makes it fail.
+- Nothing attached to another device's entry spreads: the roster keeps the local copy of an entry
+  when two copies carry the same stamp, only the owner can re-stamp, and a build that doesn't know a
+  field strips it.
+
+So admission moves to one key per group.
+
+**The key.** `salt = SHA-256("bramble/admission-salt/v1\n" + groupKeyB64)`, first 16 bytes, and
+`key = roster_admission_public_key(password.normalize("NFC"), salt)`. The salt comes from the group
+key alone, so a joiner can derive the key from the pairing code before the vault is sent. No new
+native crypto: the shipped functions take any salt.
+
+**Trust is each device's own.** A device stores `sync.admission = { slotId, key, previous }`: the key
+derived under its current password slot, and its earlier keys. It trusts `key` plus every key
+reachable through `link` records forward from it, recomputed at each password change. Trust never only
+grows, or a leaked old password would admit devices forever.
+
+**Records.** `roster.records` is a top-level list merged by union:
+
+- `admit { key, devices, sig }` vouches for devices by id, publicKey, sigKey and addedAt.
+- `link { from, to, sig }` is signed by the old key at a password change.
+
+A device keeps a record whose signature is valid and whose key it trusts, plus links from its own
+earlier keys. A device with no key yet keeps at most four valid records per device.
+
+**Who signs.** A new device signs its own record at join, and it rides the device's first message to
+the inviter, so the inviter checks it before the confirm prompt and before the vault is sent: a joiner
+that can't prove the master password gets nothing. The inviter signs only for a joiner on an old
+build, and only before the flip. A password change re-signs, under the new key, the records that
+verified under the old one. No device vouches for devices merely because they are in its roster, or a
+rogue already there would be laundered.
+
+**The gate.** With `rosterRequireAdmission` on, a brand-new id is merged only if an `admit` record
+under a trusted key names it. Known ids are untouched. The legacy `admission` is never checked again,
+on or off.
+
+**A device with no key waits, it doesn't trust.** A device that hasn't had its master password typed
+since updating can check nothing. After the flip it refuses new devices: each goes on a waiting list,
+a card under the vault list asks for the master password, and the mailbox keeps that device listed.
+The card can be closed and never gates the vault; a synced vault must have a master password and
+can't turn it off, so asking for it is fair. A vault that began syncing with a key before 2026-11-04
+and has no password is told to turn one on.
+
+**A device on an old password doesn't invite.** If a link leads forward from its key, it asks for the
+password to be changed there first.
+
+**Legacy fields.** New builds publish no `admissionKey` and attach no `admission`, and a device removes
+a legacy `admission` from its own entry when it re-stamps it. An entry on a revoked key lives only
+while a kept `admit` record names it.
+
+**Rollout.** Three releases: this code with both flags off, then `rosterRequireSignatures`, then
+`rosterRequireAdmission`. The flip is global, so a group that isn't ready degrades to "a new device
+waits".
+
+**Costs, accepted 2026-11-27.**
+
+- One master password entry per existing device, from a card that can be ignored.
+- A device reset with a recovery code can't add devices the others accept until they share its
+  password. One master password across a vault's devices is fine.
+- Devices on different passwords can guess each other's password offline (Argon2id, 64 MiB). The
+  password strength meter covers it, and with one password everywhere there is nothing new.
+- A group that isn't ready when the flip ships makes new devices wait.
+
+**Residuals.** A released-build member keeps accepting unadmitted devices until it updates. A removed
+device whose holder knows the current password can still sign records: revocation and VEK rotation are
+separate work, as is who may remove devices.
 
 ## Decisions & residuals (2026-07-09)
 
@@ -473,11 +556,14 @@ Checklist before flipping `rosterRequireSignatures` / `rosterRequireAdmission` -
    `{ kind: "hello", rtc }` and nothing else. The signal in its place is local and directly
    observable: every live entry in the roster carries a `sigKey`. Settings -> Sync shows it, per
    device, and flags the unsigned ones.
-2. [ ] **`admissionKey` pinned** (the flip prerequisite above): anchor the admission key to
-   first-seen. Inert in phase 1, so it did not block the producer release, but it MUST land WITH the
-   `rosterRequireAdmission` flip + a multi-device test pass, NOT before.
-3. [ ] Mixed-version device matrix re-run: an old unsigned entry is rejected post-flip; an
-   upgraded-and-re-emitted entry is accepted; a new-id-via-gossip is rejected.
-4. [ ] `rosterRequireSignatures` may flip before `rosterRequireAdmission` (`sigKey` pinning is already
-   done, so that flip is sound as coded) - but on its own it closes impersonation only, not
-   rogue-injection. `rosterRequireAdmission` is the one with teeth.
+2. [ ] **Group admission key** built: records and trust, the gate, the joiner's proof, password-change
+   links ([Group admission key](#group-admission-key-2026-11-27)).
+3. [ ] **Waiting devices** handled: the waiting list, the card asking for the password, and the mailbox
+   keeping a waiting device listed.
+4. [ ] Mixed-version device matrix re-run with both flags on: a device a released build added waits;
+   a device with no key makes a new device wait, then lets it in once the password is typed; a
+   flagged inviter refuses a released-build joiner; current builds keep syncing both ways.
+5. [ ] `rosterRequireSignatures` flipped and released on all five targets (`sigKey` pinning is
+   already done, so that flip is sound as coded, but on its own it closes impersonation only).
+6. [ ] `rosterRequireAdmission` flipped once every device in the owner's own groups shows confirmed,
+   with nothing waiting. This is the one with teeth.
