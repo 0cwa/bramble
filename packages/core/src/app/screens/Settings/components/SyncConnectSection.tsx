@@ -19,6 +19,7 @@ import {
 import { type AdmissionState, admits, isBehind, trustedKeys } from "../../../../sync/admission";
 import {
 	admissionStore,
+	liveWaiting,
 	type WaitingDevice,
 	waitingReason,
 } from "../../../../sync/admission-store";
@@ -459,6 +460,9 @@ export function SyncConnectSection() {
 			// Remove THIS vault's group (namespaced), matching what refreshGroup + the sync engine
 			// read; removing the flat "sync.group" left the namespaced key so the panel stayed "Synced".
 			await storage.removeMeta(syncKey("sync.group")); // leave the group: nothing to resume
+			// This device's place in that group's admission goes with it.
+			await storage.removeMeta(syncKey("sync.admission"));
+			await storage.removeMeta(syncKey("sync.waiting"));
 			await refreshGroup();
 			note("✅ Disconnected — this device is now offline-only.");
 		});
@@ -570,7 +574,7 @@ export function SyncConnectSection() {
 								</Trans>
 							</p>
 						)}
-						{waiting.map((w) => {
+						{(group ? liveWaiting(waiting, group.roster) : []).map((w) => {
 							const label = nameOf(w.entry) || t`A device`;
 							const reason = waitingReason(w, admission?.key ?? null, records);
 							return (

@@ -231,7 +231,8 @@ export function splitRemoteRoster(
 ): { roster: RosterPayload; waiting: RosterEntry[] } {
 	const anchored = new Map<string, string>(); // known id -> its established (first-seen) sigKey
 	for (const d of local.devices) if (d.sigKey) anchored.set(d.id, d.sigKey);
-	const known = new Set(local.devices.map((d) => d.id));
+	// Known by id AND key: an id that comes back under another key is a new device, whatever its id.
+	const knownKey = new Map(local.devices.map((d) => [d.id, d.publicKey]));
 	const tombstoned = new Set(local.revoked.map((t) => t.id)); // revoked ids stay dead (B1)
 	const waiting: RosterEntry[] = [];
 	const devices = remote.devices.flatMap((entry): RosterEntry[] => {
@@ -246,7 +247,8 @@ export function splitRemoteRoster(
 		} else if (require.signatures) {
 			return [];
 		}
-		if (known.has(entry.id) || isAdmitted(entry) || !require.admission) return [entry];
+		const known = knownKey.get(entry.id) === entry.publicKey;
+		if (known || isAdmitted(entry) || !require.admission) return [entry];
 		waiting.push(entry);
 		return [];
 	});

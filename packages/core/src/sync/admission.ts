@@ -160,8 +160,9 @@ export function isBehind(
 
 /**
  * The records worth storing and passing on, in one order everywhere. With a key: those under a
- * trusted key that name a device in the roster, and links from a trusted key or this device's own
- * earlier ones. Without one: at most four per roster device and four links, by signing key.
+ * trusted key that name a device in the roster, links from a trusted key or this device's own
+ * earlier ones, and up to four links into a trusted key. Without one: at most four per roster
+ * device and four links, by signing key.
  */
 export function keepRecords(
 	records: AdmissionRecord[],
@@ -175,9 +176,15 @@ export function keepRecords(
 	if (state !== null) {
 		const trusted = trustedKeys(state.key, unique);
 		const own = new Set([state.key, ...state.previous]);
-		return unique.filter((r) =>
-			r.kind === "admit" ? trusted.has(r.key) && names(r) : trusted.has(r.from) || own.has(r.from),
-		);
+		// A link into a trusted key, from one this device never had, is kept for the devices still on
+		// that older password, a few at most: holding it grants this device nothing, since trust only
+		// walks forward from its own key.
+		let inbound = 0;
+		return unique.filter((r) => {
+			if (r.kind === "admit") return trusted.has(r.key) && names(r);
+			if (trusted.has(r.from) || own.has(r.from)) return true;
+			return trusted.has(r.to) && ++inbound <= UNKEYED_KEEP;
+		});
 	}
 	const perDevice = new Map<string, number>();
 	let links = 0;

@@ -5,6 +5,7 @@
 // hostHttp, which runs a transfer in the host so a long upload outlives the service worker.
 
 import { fetchTransport } from "@core/adapters/http";
+import { liveWaiting, waitingSigKeys } from "@core/sync/admission-store";
 import {
 	createMailboxVaultPort,
 	type MailboxCryptoPort,
@@ -89,9 +90,7 @@ export function mailboxVaultPort(vaultId: string, current: () => boolean): Mailb
 		readEntries: async () => (await readLocalState(ctx)).payload,
 		readRoster: rosterNow,
 		readWaiting: async () =>
-			(await vaultAdmission(vaultId).waiting()).flatMap((w) =>
-				w.entry.sigKey ? [w.entry.sigKey] : [],
-			),
+			waitingSigKeys(liveWaiting(await vaultAdmission(vaultId).waiting(), await rosterNow())),
 		// Through the P2P path's own writer, so the devices list refreshes the same way.
 		writeRoster: (roster) => syncApplyRoster(vaultId, encodeRoster(roster)),
 		verifyRoster: async (rosterJson) => {

@@ -14,7 +14,8 @@ import {
 	trustedKeys,
 	WAITING_KEY,
 } from "./admission";
-import { RosterEntrySchema } from "./roster";
+import { SIG_KEY_RE } from "./mailbox/protocol";
+import { RosterEntrySchema, type RosterPayload } from "./roster";
 
 /** How many devices may wait at once: any member can name new ones, and each costs a prompt. */
 const MAX_WAITING = 8;
@@ -34,12 +35,43 @@ export function waitingReason(
 	w: WaitingDevice,
 	own: string | null,
 	records: AdmissionRecord[],
-): "no_key" | "other_password" | "no_record" {
+): "no_key" | "other_password" | "no_record" | "ready" {
 	if (own === null) return "no_key";
 	if (w.records.length === 0) return "no_record";
+	// Admissible already: it comes in with the next roster that carries it.
 	return admits(w.entry, w.records, trustedKeys(own, [...records, ...w.records]))
-		? "no_record"
+		? "ready"
 		: "other_password";
+}
+
+/** The waiting devices the roster doesn't hold yet and hasn't removed: one admitted elsewhere, or
+ * removed elsewhere, waits no longer. */
+export function liveWaiting(list: WaitingDevice[], roster: RosterPayload): WaitingDevice[] {
+	const gone = new Set([...roster.devices.map((d) => d.id), ...roster.revoked.map((t) => t.id)]);
+	const keys = new Set(roster.devices.map((d) => d.publicKey));
+	return list.filter((w) => !gone.has(w.entry.id) && !keys.has(w.entry.publicKey));
+}
+
+/** The waiting devices' signing keys a mailbox may list: canonical ones only, as the roster's. */
+export function waitingSigKeys(list: WaitingDevice[]): string[] {
+	return [
+		...new Set(
+			list.flatMap((w) =>
+				w.entry.sigKey && SIG_KEY_RE.test(w.entry.sigKey) ? [w.entry.sigKey] : [],
+			),
+		),
+	];
+}
+
+/** The device the vault list's card names: the newest still waiting, and only while this device has
+ * no key, since then the master password is what lets it in. */
+export function cardDevice(
+	list: WaitingDevice[],
+	roster: RosterPayload,
+	state: AdmissionState | null,
+): WaitingDevice | null {
+	if (state !== null) return null;
+	return liveWaiting(list, roster).at(-1) ?? null;
 }
 
 /** One entry per device, the newest of each, the newest eight. */

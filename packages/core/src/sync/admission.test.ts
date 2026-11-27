@@ -130,9 +130,16 @@ describe("keepRecords", () => {
 		expect(kept).toEqual(want.map(recordId).sort());
 	});
 
-	it("a link from a stranger's key into a trusted one is not kept", () => {
+	it("a link into a trusted key is kept, so a device still on the old password can hear it", () => {
+		// A device that joined after the change (on k2) relays k1 -> k2 to one still on k1.
 		const state: AdmissionState = { slotId: "s", key: "k2", previous: [] };
-		expect(keepRecords([link("k9", "k2")], devices, state)).toEqual([]);
+		expect(keepRecords([link("k1", "k2")], devices, state)).toEqual([link("k1", "k2")]);
+	});
+
+	it("keeps at most four links into trusted keys", () => {
+		const state: AdmissionState = { slotId: "s", key: "k2", previous: [] };
+		const links = ["a", "b", "c", "d", "e", "f"].map((k) => link(k, "k2"));
+		expect(keepRecords(links, devices, state)).toHaveLength(4);
 	});
 
 	it("a record that names no device in the roster is not kept", () => {

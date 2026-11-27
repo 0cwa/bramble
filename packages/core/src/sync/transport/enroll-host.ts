@@ -16,7 +16,7 @@ import {
 	type RosterPayload,
 	type WireRecoverySlot,
 } from "..";
-import type { AdmissionRecord } from "../admission";
+import { type AdmissionRecord, recordMessage } from "../admission";
 import { type PairingSas, pairingSas } from "../pairing-sas";
 import { carriesRevokedKey, emptyRoster, mergeRosters } from "../roster";
 import type { Channel } from "./channel";
@@ -93,7 +93,12 @@ interface CryptoWasm {
 	): Awaitable<boolean>;
 }
 
-export type EnrollWasm = NostrWasm & EnrollHandshakeWasm & CryptoWasm;
+export type EnrollWasm = NostrWasm &
+	EnrollHandshakeWasm &
+	CryptoWasm & {
+		/** Ed25519 verify, for the records the inviter sends: without it they are dropped. */
+		roster_verify?(publicB64: string, message: string, sigB64: string): boolean | Promise<boolean>;
+	};
 export type EnrollRole = "inviter" | "joiner";
 type Report = (status: string) => void;
 
@@ -349,6 +354,26 @@ export function makeEnrollHandler(
 	};
 }
 
+/** The bundle's roster with only the records whose signature holds: an inviter is trusted with the
+ * vault, not with vouching for devices, and a stored record is never checked again. */
+async function withVerifiedRecords(
+	wasm: EnrollWasm,
+	roster: RosterPayload,
+): Promise<RosterPayload> {
+	const { records, ...rest } = roster;
+	if (!records?.length) return rest;
+	const verify = wasm.roster_verify;
+	const held: AdmissionRecord[] = [];
+	for (const record of records) {
+		const { key, message } = recordMessage(record);
+		const ok = verify
+			? await Promise.resolve(verify(key, message, record.sig)).catch(() => false)
+			: false;
+		if (ok) held.push(record);
+	}
+	return held.length > 0 ? { ...rest, records: held } : rest;
+}
+
 /** What the inviter is told when its judge refuses a joiner. */
 const REFUSED = {
 	password: "That device's master password doesn't match this one. Nothing was sent.",
@@ -582,5 +607,8 @@ export async function receiveBundle(
 	// inviter has stopped by now and never reads it; an unread frame is cheaper than a truncation.
 	await sendSecure(channel, opts.wasm, sess.sessionId, RECEIPT);
 	opts.report("vault received ✅, finishing setup");
-	opts.onJoined?.({ vaultBlobB64: bytesToBase64(bytes), roster: bundle.roster });
+	opts.onJoined?.({
+		vaultBlobB64: bytesToBase64(bytes),
+		roster: await withVerifiedRecords(opts.wasm, bundle.roster),
+	});
 }

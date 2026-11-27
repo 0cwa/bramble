@@ -85,6 +85,7 @@ function mount(
 			approveEnrollment,
 			stopEnrollInvite: async () => {},
 			syncDevicePublicKey: opts.syncDevicePublicKey ?? (async () => "me"),
+			stopSyncSpike: async () => {},
 		},
 		storage: {
 			getMeta: async (k: string) => (k === "sync.group" ? opts.group : opts.meta?.[k]),
@@ -538,5 +539,22 @@ describe("what each device needs", () => {
 		fireEvent.click(screen.getByRole("button", { name: "Continue" }));
 		await screen.findByText("Incorrect master password");
 		expect(h.confirmSyncPassword).toHaveBeenCalledWith("wrong");
+	});
+
+	it("disconnecting forgets the admission state and the waiting list", async () => {
+		mount({ group: group(), meta: keyed });
+		fireEvent.click(await screen.findByRole("button", { name: "Disconnect" }));
+		fireEvent.click(await screen.findByRole("button", { name: "Confirm disconnect" }));
+		await vi.waitFor(() =>
+			expect(h.removeMeta.mock.calls.map((c) => (c as unknown[])[0])).toEqual(
+				expect.arrayContaining(["sync.group", "sync.admission", "sync.waiting"]),
+			),
+		);
+	});
+
+	it("a device admitted elsewhere no longer shows as waiting", async () => {
+		mount({ group: group(), meta: { "sync.waiting": [{ entry: phone, records: [], at: 1 }] } });
+		await screen.findByText("Laptop");
+		expect(screen.queryByText("Phone is waiting to sync with this device")).toBeNull();
 	});
 });

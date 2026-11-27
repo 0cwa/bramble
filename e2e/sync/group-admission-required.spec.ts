@@ -129,11 +129,8 @@ test.describe("with admission required", () => {
 		});
 	});
 
-	test("a device added by a released build waits on a flagged device", async () => {
-		test.skip(!process.env.BRAMBLE_OLD_EXTENSION, "needs BRAMBLE_OLD_EXTENSION too");
-	});
-
-	test("a flagged inviter refuses a joiner from a released build", async () => {
-		test.skip(!process.env.BRAMBLE_OLD_EXTENSION, "needs BRAMBLE_OLD_EXTENSION too");
-	});
+	// Unwritten: both need an older extension build too (BRAMBLE_OLD_EXTENSION). Marked fixme, not
+	// skipped, so neither can pass with no assertions.
+	test.fixme("a device added by a released build waits on a flagged device", async () => {});
+	test.fixme("a flagged inviter refuses a joiner from a released build", async () => {});
 });

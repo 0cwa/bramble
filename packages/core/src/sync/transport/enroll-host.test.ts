@@ -101,7 +101,11 @@ function mockWasm(overrides: Partial<EnrollWasm> = {}): EnrollWasm {
 }
 
 const bundleJson = (
-	over: { primaryPasswordCheck?: typeof CHECK; recoverySlots?: WireRecoverySlot[] } = {},
+	over: {
+		primaryPasswordCheck?: typeof CHECK;
+		recoverySlots?: WireRecoverySlot[];
+		roster?: ReturnType<typeof emptyRoster>;
+	} = {},
 ) =>
 	encodeEnrollmentBundle({
 		vek: b64(32),
@@ -130,6 +134,29 @@ function joinerOpts(wasm: EnrollWasm, over: Partial<EnrollOptions> = {}): Enroll
 		...over,
 	};
 }
+
+describe("receiveBundle — the records the inviter sends", () => {
+	it("keeps only records whose signature holds", async () => {
+		const record = (sig: string): AdmissionRecord => ({
+			kind: "admit",
+			key: "K",
+			devices: [{ id: "rogue", publicKey: "pk-rogue", addedAt: 1 }],
+			sig,
+		});
+		const onJoined = vi.fn();
+		const wasm = mockWasm({
+			verify_password_slot: () => true,
+			roster_verify: (_k: string, _m: string, sig: string) => sig === "good",
+		} as Partial<EnrollWasm>);
+		const roster = { ...emptyRoster(), records: [record("good"), record("junk")] };
+		await receiveBundle(
+			joinerOpts(wasm, { password: "correct", onJoined }),
+			joinerPeer(bundleJson({ primaryPasswordCheck: CHECK, roster })),
+			sess,
+		);
+		expect(onJoined.mock.calls[0]?.[0].roster.records).toEqual([record("good")]);
+	});
+});
 
 describe("receiveBundle — provable password match", () => {
 	it("aborts (no VEK adopted, no vault built) when the typed password doesn't match", async () => {

@@ -250,6 +250,29 @@ describe("verifyRemoteRoster (TOFU id->key binding, Item A)", () => {
 		expect(waiting).toEqual([]);
 	});
 
+	it("with admission required, a known unsigned id that comes back with other keys waits", () => {
+		const local: RosterPayload = { devices: [device("phone", 1)], revoked: [] };
+		const rekeyed = { ...signed("phone", 9, "sk-rogue"), publicKey: "pk-rogue" };
+		const remote: RosterPayload = { devices: [rekeyed], revoked: [] };
+		const { roster, waiting } = splitRemoteRoster(local, remote, isValid, () => false, {
+			admission: true,
+		});
+		expect(roster.devices).toEqual([]);
+		expect(waiting.map((e) => e.publicKey)).toEqual(["pk-rogue"]);
+		// The honest backfill only adds a signing key to the same device: still known.
+		const backfilled = signed("phone", 9, "sk-phone");
+		const same = splitRemoteRoster(
+			local,
+			{ devices: [backfilled], revoked: [] },
+			isValid,
+			() => false,
+			{
+				admission: true,
+			},
+		);
+		expect(idsOf(same.roster)).toEqual(["phone"]);
+	});
+
 	it("a legacy admission that fails never drops a device", () => {
 		const legacy = { ...signed("phone", 5, "sk-phone"), admission: { by: "laptop", sig: "junk" } };
 		const remote: RosterPayload = { devices: [legacy], revoked: [] };

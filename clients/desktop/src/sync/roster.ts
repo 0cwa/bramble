@@ -30,7 +30,12 @@ import {
 	type StorageAdapter,
 	SYNC_LAST_SYNCED_KEY,
 } from "@core/index";
-import { admissionStore, WaitingListSchema } from "@core/sync/admission-store";
+import {
+	admissionStore,
+	liveWaiting,
+	WaitingListSchema,
+	waitingSigKeys,
+} from "@core/sync/admission-store";
 import type { VaultSyncPort } from "@core/sync/apply-remote";
 import { blobArrived } from "@core/sync/blob-arrivals";
 import { answerBlobStatus } from "@core/sync/blob-status";
@@ -473,7 +478,7 @@ export function mailboxVaultDeps(vaultId: string): {
 		readEntries: () => store.readEntriesPayload(),
 		readRoster,
 		readWaiting: async () =>
-			(await admission.waiting()).flatMap((w) => (w.entry.sigKey ? [w.entry.sigKey] : [])),
+			waitingSigKeys(liveWaiting(await admission.waiting(), await readRoster())),
 		// Merged again into what is stored now, as P2P's roster push does.
 		async writeRoster(roster) {
 			const group = await desktopStorage.getMeta<GroupConfig>(groupMetaKey);

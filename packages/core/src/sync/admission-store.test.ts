@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { admissionStore, mergeWaiting, type WaitingDevice } from "./admission-store";
+import {
+	admissionStore,
+	cardDevice,
+	liveWaiting,
+	mergeWaiting,
+	type WaitingDevice,
+	waitingReason,
+	waitingSigKeys,
+} from "./admission-store";
 import type { RosterEntry } from "./roster";
 
 const entry = (id: string): RosterEntry => ({
@@ -54,5 +62,46 @@ describe("the waiting list", () => {
 		m.values.set("sync.waiting:v1", "junk");
 		expect(await store.waiting()).toEqual([]);
 		expect(await store.state()).toBeNull();
+	});
+});
+
+describe("what still waits", () => {
+	const roster = (devices: RosterEntry[], revoked: string[] = []) => ({
+		devices,
+		revoked: revoked.map((id) => ({ id, hlc: { wall: 1, counter: 0, node: id } })),
+	});
+
+	it("a device the roster now holds, or removed, is no longer waiting", () => {
+		const list = [waiting("in", 1), waiting("gone", 2), waiting("still", 3)];
+		expect(liveWaiting(list, roster([entry("in")], ["gone"])).map((w) => w.entry.id)).toEqual([
+			"still",
+		]);
+	});
+
+	it("only canonical signing keys are listed with the mailbox", () => {
+		const good = btoa(String.fromCharCode(...new Uint8Array(32).fill(3)));
+		const list = [
+			{ ...waiting("a", 1), entry: { ...entry("a"), sigKey: good } },
+			{ ...waiting("b", 2), entry: { ...entry("b"), sigKey: "not-a-key" } },
+			waiting("c", 3),
+		];
+		expect(waitingSigKeys(list)).toEqual([good]);
+	});
+
+	it("the card names a waiting device only while this device has no key", () => {
+		const list = [waiting("phone", 1)];
+		expect(cardDevice(list, roster([]), null)?.entry.id).toBe("phone");
+		expect(cardDevice(list, roster([]), { slotId: "s", key: "K", previous: [] })).toBeNull();
+		expect(cardDevice(list, roster([entry("phone")]), null)).toBeNull();
+	});
+
+	it("a device its records already admit isn't said to have none", () => {
+		const record = {
+			kind: "admit" as const,
+			key: "K",
+			devices: [{ id: "phone", publicKey: "pk-phone", addedAt: 1 }],
+			sig: "s",
+		};
+		expect(waitingReason({ ...waiting("phone", 1), records: [record] }, "K", [])).toBe("ready");
 	});
 });

@@ -126,9 +126,6 @@ test("a device added after a password change is confirmed on one still on the ol
 	).toBeVisible();
 });
 
-test("a released extension and the current app pair and sync both ways", async () => {
-	test.skip(
-		!process.env.BRAMBLE_OLD_EXTENSION,
-		"needs BRAMBLE_OLD_EXTENSION, an older extension build; mixed-versions.spec.ts covers the pairing",
-	);
-});
+// Unwritten: needs an older extension build (BRAMBLE_OLD_EXTENSION). Marked fixme, not skipped, so it
+// can't pass with no assertions; mixed-versions.spec.ts covers pairing against an older build.
+test.fixme("a released extension and the current app pair and sync both ways", async () => {});
