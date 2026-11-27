@@ -23,6 +23,7 @@ import { useListAttach } from "../hooks/useListAttach";
 import { useMailboxExpiry } from "../hooks/useMailboxExpiry";
 import { useReviewNudge } from "../hooks/useReviewNudge";
 import { useSupportAsk } from "../hooks/useSupportAsk";
+import { useWaitingDevice } from "../hooks/useWaitingDevice";
 import { useWhatsNew } from "../hooks/useWhatsNew";
 import { toListItem } from "../screens/VaultHome/list-item";
 import {
@@ -104,17 +105,24 @@ export function VaultHomeRoute() {
 	const whatsNew = useWhatsNew();
 	const slot = useCardSlot();
 	const mailboxExpiry = useMailboxExpiry();
+	const waitingDevice = useWaitingDevice();
 	// After the update, What's new (which may still be loading: undefined) and the mailbox's paid
 	// time, on an open no card has been closed in.
 	const supportAsk = useSupportAsk(
-		slot.closed || !!appUpdate || whatsNew !== null || !!mailboxExpiry,
+		slot.closed || !!appUpdate || !!waitingDevice || whatsNew !== null || !!mailboxExpiry,
 	);
 	// The store-review ask. Called unconditionally (it counts sessions whether or not it ever
 	// asks) and usually null. Entries are the whole vault, archived included: an archived entry
 	// is still one this person put there, which is all the signal is measuring. iOS's own prompt
 	// waits while the list has a card, may get one (the notes still loading), or closed one.
 	const reviewNudge = useReviewNudge(entries.length, {
-		hold: slot.closed || !!appUpdate || whatsNew !== null || !!mailboxExpiry || !!supportAsk,
+		hold:
+			slot.closed ||
+			!!appUpdate ||
+			!!waitingDevice ||
+			whatsNew !== null ||
+			!!mailboxExpiry ||
+			!!supportAsk,
 	});
 	const defaultManager = useDefaultPasswordManager();
 	const offerDefaultManager =
@@ -229,6 +237,15 @@ export function VaultHomeRoute() {
 							? {
 									onAccept: () => defaultManager?.set(true),
 									onDismiss: () => void update("defaultManagerPromptDismissed", true),
+								}
+							: null,
+						waitingDevice: waitingDevice
+							? {
+									label: waitingDevice.entry.label || t`A device`,
+									onEnterPassword: () =>
+										void navigate({ to: "/settings", search: { tab: "sync" } }),
+									// Closed for this open only: it comes back while the device still waits.
+									onClose: () => {},
 								}
 							: null,
 					}}

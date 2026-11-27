@@ -255,6 +255,11 @@ msgstr "{importedFiles, plural, one {# pièce jointe les accompagnait.} other {#
 msgid "{importedFiles, plural, one {Added # attachment} other {Added # attachments}}"
 msgstr "{importedFiles, plural, one {# pièce jointe ajoutée} other {# pièces jointes ajoutées}}"
 
+#: packages/core/src/app/components/WaitingDeviceCard.tsx
+#: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
+msgid "{label} is waiting to sync with this device"
+msgstr "{label} est en attente de synchronisation avec cet appareil"
+
 #: packages/core/src/app/bulk-actions/archive.tsx
 msgid "{moving, plural, one {Archive # entry?} other {Archive # entries?}}"
 msgstr "{moving, plural, one {Archiver # entrée ?} other {Archiver # entrées ?}}"
@@ -392,6 +397,11 @@ msgstr "5 minutes"
 #: packages/core/src/app/entry-modes/card.tsx
 msgid "A card number is 12 to 19 digits."
 msgstr "Un numéro de carte comporte entre 12 et 19 chiffres."
+
+#: packages/core/src/app/routes/VaultHomeRoute.tsx
+#: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
+msgid "A device"
+msgstr "Un appareil"
 
 #: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
 msgid "A device has connected with your pairing code. Check that it is showing these exact symbols, then approve. Your vault has not been sent yet."
@@ -577,6 +587,14 @@ msgstr "Ajouter une URL"
 #: packages/core/src/app/screens/Settings/components/BrowserUnlockKeysSection.tsx
 msgid "Added {added}"
 msgstr "Ajouté {added}"
+
+#: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
+msgid "Added by an older version of Bramble. Update that device, then enter your master password on it."
+msgstr "Ajouté par une ancienne version de Bramble. Mettez à jour cet appareil, puis saisissez votre mot de passe principal dessus."
+
+#: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
+msgid "Added from a device using a different master password. Make the passwords match."
+msgstr "Ajouté depuis un appareil utilisant un mot de passe principal différent. Faites correspondre les mots de passe."
 
 #. placeholder {0}: next.length
 #: packages/core/src/app/entry-modes/tags.tsx
@@ -1879,6 +1897,7 @@ msgstr "Déconnectez cet appareil de la synchronisation avant de désactiver le 
 #: packages/core/src/app/components/ReviewNudgeCard.tsx
 #: packages/core/src/app/components/SupportCard.tsx
 #: packages/core/src/app/components/UpdateCard.tsx
+#: packages/core/src/app/components/WaitingDeviceCard.tsx
 #: packages/core/src/app/components/WhatsNewCard.tsx
 msgid "Dismiss"
 msgstr "Ignorer"
@@ -2016,6 +2035,11 @@ msgstr "Entrez un nouveau mot de passe"
 msgid "Enter just the server's address, like https://mailbox.example.com"
 msgstr "Saisissez uniquement l’adresse du serveur, par exemple https://mailbox.example.com"
 
+#: packages/core/src/app/components/WaitingDeviceCard.tsx
+#: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
+msgid "Enter master password"
+msgstr "Saisir le mot de passe principal"
+
 #. placeholder {0}: link.summary.name
 #: packages/core/src/app/screens/VaultSetup/components/DesktopLinkCard.tsx
 msgid "Enter the master password of {0}, the vault in your desktop app. This browser will use it too."
@@ -2046,12 +2070,20 @@ msgid "Enter your current password"
 msgstr "Entrez votre mot de passe actuel"
 
 #: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
+msgid "Enter your master password so this device can check which devices may sync with it."
+msgstr "Saisissez votre mot de passe principal afin que cet appareil puisse vérifier quels appareils peuvent se synchroniser avec lui."
+
+#: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
 msgid "Enter your master password to authorize the new device. This proves the request came from you, not just a device that was already unlocked."
 msgstr "Entrez votre mot de passe maître pour autoriser le nouvel appareil. Cela prouve que la demande vient bien de vous, et non d'un simple appareil déjà déverrouillé."
 
 #: packages/core/src/app/screens/Settings/components/BrowserPairingSection.tsx
 msgid "Enter your master password to connect a browser. This vault is copied to it, so the request has to come from you and not just from a device that was already unlocked."
 msgstr "Saisissez votre mot de passe principal pour connecter un navigateur. Ce coffre-fort y est copié, la demande doit donc provenir de vous et non d'un appareil déjà déverrouillé."
+
+#: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
+msgid "Enter your master password to finish securing sync"
+msgstr "Saisissez votre mot de passe principal pour terminer la sécurisation de la synchronisation."
 
 #: packages/core/src/app/screens/Auth/Auth.tsx
 msgid "Enter your master password to unlock your vault"
@@ -3116,6 +3148,10 @@ msgstr "Non sauvegardées : les pièces jointes de ce coffre ne peuvent pas êtr
 #: packages/core/src/app/entry-modes/login.tsx
 msgid "Not checked for breaches yet"
 msgstr "Pas encore de vérification des fuites de données"
+
+#: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
+msgid "Not confirmed"
+msgstr "Non confirmé"
 
 #: packages/core/src/app/screens/Settings/components/BackupSection.tsx
 #~ msgid "Not finished: Bramble was closed before this backup completed. It will run again next time you open Bramble."
@@ -4967,6 +5003,10 @@ msgstr "Ce coffre se synchronise déjà avec l’application de bureau."
 msgid "This vault has no master password to change."
 msgstr "Ce coffre n’a pas de mot de passe principal à modifier."
 
+#: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
+msgid "This vault has no master password. Turn one on to let new devices sync here."
+msgstr "Ce coffre-fort n'a pas de mot de passe principal. Définissez-en un pour permettre à de nouveaux appareils de se synchroniser ici."
+
 #: packages/core/src/hooks/useVault.tsx
 msgid "This vault has no password set."
 msgstr "Ce coffre n’a pas de mot de passe défini."
@@ -5739,6 +5779,10 @@ msgstr "Votre domaine"
 #: packages/core/src/app/screens/Settings/components/SshAgentSection.tsx
 msgid "Your home folder's path is too long for the agent's socket."
 msgstr "Le chemin de votre dossier personnel est trop long pour la socket de l’agent."
+
+#: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
+msgid "Your master password was changed on another device. Change it here too."
+msgstr "Votre mot de passe principal a été modifié sur un autre appareil. Modifiez-le également ici."
 
 #: packages/core/src/app/screens/Settings/components/RecoveryCodeSection.tsx
 msgid "Your new recovery code"

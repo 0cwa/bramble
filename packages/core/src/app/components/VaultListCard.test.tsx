@@ -64,6 +64,13 @@ function Cards({ only }: { only?: (keyof VaultListCards)[] }) {
 				defaultManager: offer("defaultManager")
 					? { onAccept: end("defaultManager"), onDismiss: end("defaultManager") }
 					: null,
+				waitingDevice: offer("waitingDevice")
+					? {
+							label: "Pixel",
+							onEnterPassword: end("waitingDevice"),
+							onClose: end("waitingDevice"),
+						}
+					: null,
 			}}
 		/>
 	);
@@ -86,6 +93,33 @@ const showing = () => ({
 	support: !!screen.queryByText("Support Bramble"),
 	review: !!screen.queryByText(/Say something nice/),
 	defaultManager: !!screen.queryByText(/default password manager/),
+});
+
+describe("a device waiting to sync", () => {
+	const waiting = () => screen.queryByText("Pixel is waiting to sync with this device");
+
+	it("shows a waiting device under the vault list", () => {
+		mount(["waitingDevice"]);
+		expect(waiting()).toBeTruthy();
+		expect(screen.getByRole("button", { name: "Enter master password" })).toBeTruthy();
+	});
+
+	it("can be closed, and the vault stays usable", () => {
+		mount(["waitingDevice"]);
+		fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+		expect(waiting()).toBeNull();
+		expect(screen.queryByRole("button")).toBeNull();
+	});
+
+	it("an app update is shown ahead of a waiting device, which is shown ahead of what's new", () => {
+		mount(["appUpdate", "waitingDevice"]);
+		expect(waiting()).toBeNull();
+		expect(showing().update).toBe(true);
+		cleanup();
+		mount(["waitingDevice", "whatsNew"]);
+		expect(waiting()).toBeTruthy();
+		expect(showing().whatsNew).toBe(false);
+	});
 });
 
 describe("VaultListCard", () => {
@@ -170,6 +204,7 @@ describe("VaultListCard", () => {
 							supportAsk: null,
 							reviewNudge: null,
 							defaultManager: null,
+							waitingDevice: null,
 						}}
 					/>
 				</CardSlotProvider>

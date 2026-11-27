@@ -255,6 +255,11 @@ msgstr "{importedFiles, plural, one {সাথে #টি সংযুক্ত�
 msgid "{importedFiles, plural, one {Added # attachment} other {Added # attachments}}"
 msgstr "{importedFiles, plural, one {#টি সংযুক্তি যোগ হয়েছে} other {#টি সংযুক্তি যোগ হয়েছে}}"
 
+#: packages/core/src/app/components/WaitingDeviceCard.tsx
+#: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
+msgid "{label} is waiting to sync with this device"
+msgstr "{label} এই ডিভাইসের সাথে সিঙ্ক হওয়ার জন্য অপেক্ষা করছে"
+
 #: packages/core/src/app/bulk-actions/archive.tsx
 msgid "{moving, plural, one {Archive # entry?} other {Archive # entries?}}"
 msgstr "{moving, plural, one {#টি এন্ট্রি আর্কাইভ করবেন?} other {#টি এন্ট্রি আর্কাইভ করবেন?}}"
@@ -392,6 +397,11 @@ msgstr "৫ মিনিট"
 #: packages/core/src/app/entry-modes/card.tsx
 msgid "A card number is 12 to 19 digits."
 msgstr "কার্ড নম্বর ১২ থেকে ১৯ ডিজিটের হয়।"
+
+#: packages/core/src/app/routes/VaultHomeRoute.tsx
+#: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
+msgid "A device"
+msgstr "একটি ডিভাইস"
 
 #: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
 msgid "A device has connected with your pairing code. Check that it is showing these exact symbols, then approve. Your vault has not been sent yet."
@@ -577,6 +587,14 @@ msgstr "URL যোগ করুন"
 #: packages/core/src/app/screens/Settings/components/BrowserUnlockKeysSection.tsx
 msgid "Added {added}"
 msgstr "{added} যোগ করা হয়েছে"
+
+#: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
+msgid "Added by an older version of Bramble. Update that device, then enter your master password on it."
+msgstr "Bramble-এর পুরোনো সংস্করণ থেকে যোগ করা হয়েছে। সেই ডিভাইসটি আপডেট করুন, তারপর সেটিতে আপনার মাস্টার পাসওয়ার্ড দিন।"
+
+#: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
+msgid "Added from a device using a different master password. Make the passwords match."
+msgstr "ভিন্ন মাস্টার পাসওয়ার্ড ব্যবহার করে এমন একটি ডিভাইস থেকে যোগ করা হয়েছে। পাসওয়ার্ডগুলো মিলিয়ে নিন।"
 
 #. placeholder {0}: next.length
 #: packages/core/src/app/entry-modes/tags.tsx
@@ -1875,6 +1893,7 @@ msgstr "মাস্টার পাসওয়ার্ড বন্ধ কর
 #: packages/core/src/app/components/ReviewNudgeCard.tsx
 #: packages/core/src/app/components/SupportCard.tsx
 #: packages/core/src/app/components/UpdateCard.tsx
+#: packages/core/src/app/components/WaitingDeviceCard.tsx
 #: packages/core/src/app/components/WhatsNewCard.tsx
 msgid "Dismiss"
 msgstr "সরিয়ে দিন"
@@ -2016,6 +2035,11 @@ msgstr "নতুন পাসওয়ার্ড দিন"
 msgid "Enter just the server's address, like https://mailbox.example.com"
 msgstr "শুধু সার্ভারের ঠিকানা লিখুন, যেমন https://mailbox.example.com"
 
+#: packages/core/src/app/components/WaitingDeviceCard.tsx
+#: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
+msgid "Enter master password"
+msgstr "মাস্টার পাসওয়ার্ড লিখুন"
+
 #. placeholder {0}: link.summary.name
 #: packages/core/src/app/screens/VaultSetup/components/DesktopLinkCard.tsx
 msgid "Enter the master password of {0}, the vault in your desktop app. This browser will use it too."
@@ -2046,12 +2070,20 @@ msgid "Enter your current password"
 msgstr "আপনার বর্তমান পাসওয়ার্ড দিন"
 
 #: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
+msgid "Enter your master password so this device can check which devices may sync with it."
+msgstr "আপনার মাস্টার পাসওয়ার্ড লিখুন যাতে এই ডিভাইসটি যাচাই করতে পারে কোন ডিভাইসগুলো এর সাথে সিঙ্ক হতে পারে।"
+
+#: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
 msgid "Enter your master password to authorize the new device. This proves the request came from you, not just a device that was already unlocked."
 msgstr "নতুন ডিভাইসকে অনুমোদন দিতে আপনার মাস্টার পাসওয়ার্ড দিন। এতে প্রমাণ হয় যে অনুরোধটি আপনিই করেছেন, শুধু আগে থেকে আনলক থাকা কোনো ডিভাইস থেকে আসেনি।"
 
 #: packages/core/src/app/screens/Settings/components/BrowserPairingSection.tsx
 msgid "Enter your master password to connect a browser. This vault is copied to it, so the request has to come from you and not just from a device that was already unlocked."
 msgstr "ব্রাউজার কানেক্ট করতে আপনার মাস্টার পাসওয়ার্ড দিন। এই ভল্টটি সেখানে কপি হবে, তাই অনুরোধটি আপনার কাছ থেকেই আসতে হবে, শুধু আগে থেকে আনলক থাকা কোনো ডিভাইস থেকে নয়।"
+
+#: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
+msgid "Enter your master password to finish securing sync"
+msgstr "সিঙ্ক সুরক্ষা সম্পন্ন করতে আপনার মাস্টার পাসওয়ার্ড লিখুন"
 
 #: packages/core/src/app/screens/Auth/Auth.tsx
 msgid "Enter your master password to unlock your vault"
@@ -3116,6 +3148,10 @@ msgstr "ব্যাকআপ হয়নি: ভল্ট লক থাকা 
 #: packages/core/src/app/entry-modes/login.tsx
 msgid "Not checked for breaches yet"
 msgstr "এখনও ব্রিচ পরীক্ষা করা হয়নি"
+
+#: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
+msgid "Not confirmed"
+msgstr "নিশ্চিত নয়"
 
 #: packages/core/src/app/screens/Settings/components/BackupSection.tsx
 #~ msgid "Not finished: Bramble was closed before this backup completed. It will run again next time you open Bramble."
@@ -4963,6 +4999,10 @@ msgstr "এই ভল্ট আগে থেকেই ডেস্কটপ অ�
 msgid "This vault has no master password to change."
 msgstr "এই ভল্টে বদলানোর মতো কোনো মাস্টার পাসওয়ার্ড নেই।"
 
+#: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
+msgid "This vault has no master password. Turn one on to let new devices sync here."
+msgstr "এই ভল্টে কোনো মাস্টার পাসওয়ার্ড নেই। নতুন ডিভাইস যাতে এখানে সিঙ্ক করতে পারে, তার জন্য একটি চালু করুন।"
+
 #: packages/core/src/hooks/useVault.tsx
 msgid "This vault has no password set."
 msgstr "এই ভল্টে কোনো পাসওয়ার্ড সেট করা নেই।"
@@ -5727,6 +5767,10 @@ msgstr "আপনার ডোমেইন"
 #: packages/core/src/app/screens/Settings/components/SshAgentSection.tsx
 msgid "Your home folder's path is too long for the agent's socket."
 msgstr "আপনার হোম ফোল্ডারের পাথ এজেন্টের সকেটের জন্য খুব দীর্ঘ।"
+
+#: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
+msgid "Your master password was changed on another device. Change it here too."
+msgstr "আপনার মাস্টার পাসওয়ার্ড অন্য একটি ডিভাইসে পরিবর্তন করা হয়েছে। এখানেও এটি পরিবর্তন করুন।"
 
 #: packages/core/src/app/screens/Settings/components/RecoveryCodeSection.tsx
 msgid "Your new recovery code"

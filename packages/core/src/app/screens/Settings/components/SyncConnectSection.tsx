@@ -16,6 +16,12 @@ import {
 	type RosterPayload,
 	SYNC_LAST_SYNCED_KEY,
 } from "../../../../sync";
+import { type AdmissionState, admits, isBehind, trustedKeys } from "../../../../sync/admission";
+import {
+	admissionStore,
+	type WaitingDevice,
+	waitingReason,
+} from "../../../../sync/admission-store";
 import { deriveIceUrl } from "../../../../sync/transport/ice";
 import { DEFAULT_RELAY, relayOrDefault } from "../../../../sync/transport/relay-url";
 import { formatAgo, formatDate } from "../../../../util/format-date";
@@ -94,7 +100,8 @@ function DeviceNameField({
  */
 export function SyncConnectSection() {
 	const { shell, storage } = usePlatform();
-	const { inviteDevice, removeDevice, verifyMasterPassword } = useVaultActions();
+	const { inviteDevice, removeDevice, verifyMasterPassword, confirmSyncPassword } =
+		useVaultActions();
 	const { hasPasswordSlot } = useVault();
 	const navigate = useNavigate();
 	const { syncKey } = useVaultRegistry();
@@ -141,16 +148,27 @@ export function SyncConnectSection() {
 	// while loading so we don't flash the onboarding UI over an existing group.
 	const [group, setGroup] = useState<SyncGroup | null | undefined>(undefined);
 	const [myPub, setMyPub] = useState<string | null>(null);
+	// This device's group admission key, null until its master password is typed, and the devices
+	// it couldn't check yet. See docs/p2p-sync-revocation-hardening.md, "Group admission key".
+	const [admission, setAdmission] = useState<AdmissionState | null>(null);
+	const [waiting, setWaiting] = useState<WaitingDevice[]>([]);
 	// The device's sync key failed to load, as opposed to not having loaded yet.
 	const [keyUnreadable, setKeyUnreadable] = useState(false);
 	// Epoch ms of the last successful reconcile with a peer (null = never / not loaded).
 	const [lastSynced, setLastSynced] = useState<number | null>(null);
 
 	const refreshGroup = useCallback(async () => {
-		const [g, pub] = await Promise.all([
+		const store = admissionStore(storage, syncKey);
+		const [g, pub, held, list] = await Promise.all([
 			storage.getMeta<SyncGroup>(syncKey("sync.group")),
 			shell.syncDevicePublicKey().catch(() => undefined),
+			store.state(),
+			store.waiting(),
 		]);
+		// Kept as they were when unchanged: a fresh copy each read re-renders, and the read runs again.
+		const same = <T,>(a: T, b: T) => JSON.stringify(a) === JSON.stringify(b);
+		setAdmission((prev) => (same(prev, held) ? prev : held));
+		setWaiting((prev) => (same(prev, list) ? prev : list));
 		setGroup(g ?? null);
 		setMyPub(pub ?? null);
 		setKeyUnreadable(pub === undefined);
@@ -214,7 +232,12 @@ export function SyncConnectSection() {
 	// key covers that and the background's own merges. A no-op where subscribeMeta is absent; those
 	// hosts emit the in-process "roster" event handled above.
 	useEffect(() => {
-		return storage.subscribeMeta?.(syncKey("sync.group"), () => void refreshGroupRef.current());
+		const offs = ["sync.group", "sync.admission", "sync.waiting"].map((k) =>
+			storage.subscribeMeta?.(syncKey(k), () => void refreshGroupRef.current()),
+		);
+		return () => {
+			for (const off of offs) off?.();
+		};
 	}, [storage, syncKey]);
 
 	// "Last synced": read the persisted stamp on mount, and on the extension live-refresh via
@@ -344,6 +367,12 @@ export function SyncConnectSection() {
 	// predates it stays unsigned until Bramble is opened on it (the backfill in useSyncEnrollment).
 	// Surfaced because enforcement is what phase 2 turns on. See docs/p2p-sync-revocation-hardening.md.
 	const unsigned = devices.filter((d) => !d.sigKey);
+	const records = group?.roster.records ?? [];
+	const trusted = admission ? trustedKeys(admission.key, records) : null;
+	// Only a device with a key can say which devices nobody it trusts has confirmed.
+	const unconfirmed = (d: RosterEntry) =>
+		trusted !== null && d.publicKey !== myPub && !admits(d, records, trusted);
+	const behind = admission ? isBehind(admission.key, records, admission.previous) : false;
 	// "This device" first, then most-recently-added.
 	const sortedDevices = [...devices].sort((a, b) =>
 		a.publicKey === myPub ? -1 : b.publicKey === myPub ? 1 : b.addedAt - a.addedAt,
@@ -363,24 +392,35 @@ export function SyncConnectSection() {
 			await refreshGroup();
 		});
 	// "Add device" entry point: confirm the master password first (it admission-signs the joiner).
-	const beginAddDevice = () => {
-		if (!hasPasswordSlot) return void setPwRequiredOpen(true);
+	// The same prompt derives this device's admission key when it has none yet.
+	const [gateFor, setGateFor] = useState<"invite" | "confirm">("invite");
+	const openGate = (purpose: "invite" | "confirm") => {
+		setGateFor(purpose);
 		setGatePassword("");
 		setGateError(null);
 		setPwGateOpen(true);
+	};
+	const beginAddDevice = () => {
+		if (!hasPasswordSlot) return void setPwRequiredOpen(true);
+		openGate("invite");
 	};
 	const confirmGate = async () => {
 		setGateBusy(true);
 		setGateError(null);
 		try {
-			if (!(await verifyMasterPassword(gatePassword))) {
+			const ok =
+				gateFor === "confirm"
+					? await confirmSyncPassword(gatePassword)
+					: await verifyMasterPassword(gatePassword);
+			if (!ok) {
 				setGateError(t`Incorrect master password`);
 				return;
 			}
 			const password = gatePassword;
 			setPwGateOpen(false);
 			setGatePassword("");
-			await addDevice(password);
+			if (gateFor === "confirm") await refreshGroup();
+			else await addDevice(password);
 		} finally {
 			setGateBusy(false);
 		}
@@ -505,6 +545,57 @@ export function SyncConnectSection() {
 							</p>
 						)}
 
+						{!hasPasswordSlot ? (
+							<p className="-mt-2 text-xs text-warning">
+								<Trans>
+									This vault has no master password. Turn one on to let new devices sync here.
+								</Trans>
+							</p>
+						) : (
+							admission === null && (
+								<div className="-mt-2 flex items-center justify-between gap-2">
+									<p className="text-xs text-warning">
+										<Trans>Enter your master password to finish securing sync</Trans>
+									</p>
+									<Button variant="secondary" size="sm" onClick={() => openGate("confirm")}>
+										<Trans>Enter master password</Trans>
+									</Button>
+								</div>
+							)
+						)}
+						{behind && (
+							<p className="-mt-2 text-xs text-warning">
+								<Trans>
+									Your master password was changed on another device. Change it here too.
+								</Trans>
+							</p>
+						)}
+						{waiting.map((w) => {
+							const label = nameOf(w.entry) || t`A device`;
+							const reason = waitingReason(w, admission?.key ?? null, records);
+							return (
+								<div key={w.entry.id} className="-mt-2 text-xs">
+									<p>{t`${label} is waiting to sync with this device`}</p>
+									{reason === "other_password" && (
+										<p className="text-muted-foreground">
+											<Trans>
+												Added from a device using a different master password. Make the passwords
+												match.
+											</Trans>
+										</p>
+									)}
+									{reason === "no_record" && (
+										<p className="text-muted-foreground">
+											<Trans>
+												Added by an older version of Bramble. Update that device, then enter your
+												master password on it.
+											</Trans>
+										</p>
+									)}
+								</div>
+							);
+						})}
+
 						{unsigned.length > 0 && (
 							<p className="-mt-2 text-xs text-warning">
 								<Plural
@@ -552,6 +643,11 @@ export function SyncConnectSection() {
 												{!d.sigKey && (
 													<span className="shrink-0 text-[10px] uppercase tracking-wide text-warning border border-amber-500/40 rounded px-1 py-px">
 														<Trans>Unsigned</Trans>
+													</span>
+												)}
+												{unconfirmed(d) && (
+													<span className="shrink-0 text-[10px] uppercase tracking-wide text-warning border border-amber-500/40 rounded px-1 py-px">
+														<Trans>Not confirmed</Trans>
 													</span>
 												)}
 											</div>
@@ -715,10 +811,17 @@ export function SyncConnectSection() {
 							<Trans>Confirm it's you</Trans>
 						</h2>
 						<p className="text-xs text-muted-foreground">
-							<Trans>
-								Enter your master password to authorize the new device. This proves the request came
-								from you, not just a device that was already unlocked.
-							</Trans>
+							{gateFor === "confirm" ? (
+								<Trans>
+									Enter your master password so this device can check which devices may sync with
+									it.
+								</Trans>
+							) : (
+								<Trans>
+									Enter your master password to authorize the new device. This proves the request
+									came from you, not just a device that was already unlocked.
+								</Trans>
+							)}
 						</p>
 						<PasswordField
 							label={t`Master password`}

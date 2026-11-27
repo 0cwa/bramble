@@ -9,6 +9,7 @@ import { MailboxExpiryCard } from "./MailboxExpiryCard";
 import { ReviewNudgeCard } from "./ReviewNudgeCard";
 import { SupportCard } from "./SupportCard";
 import { UpdateCard } from "./UpdateCard";
+import { WaitingDeviceCard, type WaitingDeviceNotice } from "./WaitingDeviceCard";
 import { WhatsNewCard } from "./WhatsNewCard";
 
 export interface VaultListCards {
@@ -18,11 +19,14 @@ export interface VaultListCards {
 	supportAsk: SupportAsk | null;
 	reviewNudge: ReviewNudge | null;
 	defaultManager: { onAccept(): void; onDismiss(): void } | null;
+	/** A device this one can't check yet: asks for the master password once it is typed. */
+	waitingDevice: WaitingDeviceNotice | null;
 }
 
 /**
  * The card under the vault list: the first that applies, and none for the rest of an open once
- * one is closed or acted on. The update comes first, as it may carry a security fix, and the
+ * one is closed or acted on. The update comes first, as it may carry a security fix, then a device
+ * waiting to sync with this one, and the
  * notes on this version wait for the next. The mailbox's paid time running out comes next: once
  * it has ended that card can't be closed, so it holds back the rest until it is acted on. The
  * donation card (docs/support-ask.md) comes once a fortnight, so it goes ahead of the cards that
@@ -38,8 +42,20 @@ export function VaultListCard({ cards }: { cards: VaultListCards }) {
 			slot.close();
 		};
 	const { appUpdate, whatsNew, mailboxExpiry, supportAsk, reviewNudge, defaultManager } = cards;
+	const { waitingDevice } = cards;
 	if (appUpdate)
 		return <UpdateCard update={{ ...appUpdate, onDismiss: closing(appUpdate.onDismiss) }} />;
+	// Ahead of the rest: a device is held back from syncing until this one can check it.
+	if (waitingDevice)
+		return (
+			<WaitingDeviceCard
+				notice={{
+					...waitingDevice,
+					onEnterPassword: closing(waitingDevice.onEnterPassword),
+					onClose: closing(waitingDevice.onClose),
+				}}
+			/>
+		);
 	if (whatsNew)
 		return <WhatsNewCard notice={{ ...whatsNew, onClose: closing(whatsNew.onClose) }} />;
 	if (mailboxExpiry)

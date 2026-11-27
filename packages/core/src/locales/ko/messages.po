@@ -208,6 +208,11 @@ msgstr "{importedFiles, plural, one {첨부 파일 #개가 함께 들어왔습�
 msgid "{importedFiles, plural, one {Added # attachment} other {Added # attachments}}"
 msgstr "{importedFiles, plural, one {첨부 파일 #개 추가됨} other {첨부 파일 #개 추가됨}}"
 
+#: packages/core/src/app/components/WaitingDeviceCard.tsx
+#: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
+msgid "{label} is waiting to sync with this device"
+msgstr "{label}이(가) 이 기기와 동기화되기를 기다리고 있습니다."
+
 #: packages/core/src/app/bulk-actions/archive.tsx
 msgid "{moving, plural, one {Archive # entry?} other {Archive # entries?}}"
 msgstr "{moving, plural, one {항목 #개 보관?} other {항목 #개 보관?}}"
@@ -317,6 +322,11 @@ msgstr "5분"
 #: packages/core/src/app/entry-modes/card.tsx
 msgid "A card number is 12 to 19 digits."
 msgstr "카드 번호는 12~19자리입니다."
+
+#: packages/core/src/app/routes/VaultHomeRoute.tsx
+#: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
+msgid "A device"
+msgstr "기기"
 
 #: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
 msgid "A device has connected with your pairing code. Check that it is showing these exact symbols, then approve. Your vault has not been sent yet."
@@ -498,6 +508,14 @@ msgstr "URL 추가"
 #: packages/core/src/app/screens/Settings/components/BrowserUnlockKeysSection.tsx
 msgid "Added {added}"
 msgstr "{added} 추가됨"
+
+#: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
+msgid "Added by an older version of Bramble. Update that device, then enter your master password on it."
+msgstr "이전 버전의 Bramble에서 추가되었습니다. 해당 기기를 업데이트한 다음 그 기기에서 마스터 비밀번호를 입력하십시오."
+
+#: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
+msgid "Added from a device using a different master password. Make the passwords match."
+msgstr "다른 마스터 비밀번호를 사용하는 기기에서 추가되었습니다. 비밀번호를 일치시키십시오."
 
 #. placeholder {0}: next.length
 #: packages/core/src/app/entry-modes/tags.tsx
@@ -1739,6 +1757,7 @@ msgstr "마스터 비밀번호를 끄기 전에 이 기기를 동기화에서 �
 #: packages/core/src/app/components/ReviewNudgeCard.tsx
 #: packages/core/src/app/components/SupportCard.tsx
 #: packages/core/src/app/components/UpdateCard.tsx
+#: packages/core/src/app/components/WaitingDeviceCard.tsx
 #: packages/core/src/app/components/WhatsNewCard.tsx
 msgid "Dismiss"
 msgstr "닫기"
@@ -1872,6 +1891,11 @@ msgstr "새 비밀번호 입력"
 msgid "Enter just the server's address, like https://mailbox.example.com"
 msgstr "서버 주소만 입력하십시오(예: https://mailbox.example.com)"
 
+#: packages/core/src/app/components/WaitingDeviceCard.tsx
+#: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
+msgid "Enter master password"
+msgstr "마스터 비밀번호 입력"
+
 #. placeholder {0}: link.summary.name
 #: packages/core/src/app/screens/VaultSetup/components/DesktopLinkCard.tsx
 msgid "Enter the master password of {0}, the vault in your desktop app. This browser will use it too."
@@ -1898,12 +1922,20 @@ msgid "Enter your current password"
 msgstr "현재 비밀번호 입력"
 
 #: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
+msgid "Enter your master password so this device can check which devices may sync with it."
+msgstr "이 기기와 동기화할 수 있는 기기를 확인할 수 있도록 마스터 비밀번호를 입력하십시오."
+
+#: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
 msgid "Enter your master password to authorize the new device. This proves the request came from you, not just a device that was already unlocked."
 msgstr "새 기기를 승인하려면 마스터 비밀번호를 입력하세요. 이를 통해 요청이 이미 잠금 해제된 기기가 아니라 본인에게서 온 것임을 확인할 수 있습니다."
 
 #: packages/core/src/app/screens/Settings/components/BrowserPairingSection.tsx
 msgid "Enter your master password to connect a browser. This vault is copied to it, so the request has to come from you and not just from a device that was already unlocked."
 msgstr "브라우저를 연결하려면 마스터 비밀번호를 입력하세요. 이 보관함이 브라우저에 복사되므로 요청은 이미 잠금 해제된 기기가 아니라 본인에게서 온 것이어야 합니다."
+
+#: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
+msgid "Enter your master password to finish securing sync"
+msgstr "동기화 보안 설정을 완료하려면 마스터 비밀번호를 입력하십시오."
 
 #: packages/core/src/app/screens/Auth/Auth.tsx
 msgid "Enter your master password to unlock your vault"
@@ -2871,6 +2903,10 @@ msgstr "백업되지 않음: 이 볼트가 잠겨 있는 동안에는 첨부 파
 #: packages/core/src/app/entry-modes/login.tsx
 msgid "Not checked for breaches yet"
 msgstr "아직 유출 검사하지 않음"
+
+#: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
+msgid "Not confirmed"
+msgstr "확인되지 않음"
 
 #: packages/core/src/app/screens/Settings/components/BackupSection.tsx
 msgid "Not now"
@@ -4578,6 +4614,10 @@ msgstr "이 보관함은 이미 데스크톱 앱과 동기화됩니다."
 msgid "This vault has no master password to change."
 msgstr "이 보관함에는 변경할 마스터 비밀번호가 없습니다."
 
+#: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
+msgid "This vault has no master password. Turn one on to let new devices sync here."
+msgstr "이 보관함에는 마스터 비밀번호가 설정되어 있지 않습니다. 새 기기가 이 보관함과 동기화되도록 마스터 비밀번호를 설정하십시오."
+
 #: packages/core/src/hooks/useVault.tsx
 msgid "This vault has no password set."
 msgstr "이 보관함에는 설정된 비밀번호가 없습니다."
@@ -5297,6 +5337,10 @@ msgstr "내 도메인"
 #: packages/core/src/app/screens/Settings/components/SshAgentSection.tsx
 msgid "Your home folder's path is too long for the agent's socket."
 msgstr "에이전트 소켓에 사용하기에는 홈 폴더 경로가 너무 깁니다."
+
+#: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
+msgid "Your master password was changed on another device. Change it here too."
+msgstr "마스터 비밀번호가 다른 기기에서 변경되었습니다. 이 기기에서도 변경하십시오."
 
 #: packages/core/src/app/screens/Settings/components/RecoveryCodeSection.tsx
 msgid "Your new recovery code"

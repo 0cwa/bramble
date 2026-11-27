@@ -518,6 +518,9 @@ export interface VaultActions {
 	readSetting(key: string): unknown;
 	writeSetting(key: string, value: unknown): Promise<void>;
 	verifyMasterPassword(password: string): Promise<boolean>;
+	/** Check a typed master password and, when it's right, derive this device's group admission key
+	 * from it, letting in the devices that were waiting. False on a wrong password; derives nothing. */
+	confirmSyncPassword(password: string): Promise<boolean>;
 	/** Check a recovery code against the vault's recovery slots without changing lock state. */
 	verifyRecoveryCode(code: string): Promise<boolean>;
 	/** Prove possession of a registered key (a tap) without changing lock state. */
@@ -2294,6 +2297,14 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 	}, []);
 	groupPasswordChange.current = (current, next, slotId) =>
 		oneGroupWriteAtATime(() => changeGroupPassword(current, next, slotId));
+	const confirmSyncPassword = useCallback(
+		async (password: string): Promise<boolean> => {
+			if (!(await verifyMasterPassword(password))) return false;
+			await oneGroupWriteAtATime(() => ensureGroupAdmission(password));
+			return true;
+		},
+		[verifyMasterPassword, oneGroupWriteAtATime, ensureGroupAdmission],
+	);
 	afterPasswordEntry.current = (password) => {
 		void oneGroupWriteAtATime(() => ensureGroupAdmission(password)).catch((e) => {
 			console.warn("[vault] deriving the group admission key failed; the next unlock retries:", e);
@@ -2679,6 +2690,7 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 			readSetting,
 			writeSetting,
 			verifyMasterPassword,
+			confirmSyncPassword,
 			verifyRecoveryCode,
 			verifyWithWebauthnKey,
 			changeMasterPassword,
@@ -2738,6 +2750,7 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 			readSetting,
 			writeSetting,
 			verifyMasterPassword,
+			confirmSyncPassword,
 			verifyRecoveryCode,
 			verifyWithWebauthnKey,
 			changeMasterPassword,
