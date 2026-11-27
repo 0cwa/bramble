@@ -609,25 +609,20 @@ describe("the first device to join", () => {
 			psk: "psk",
 			roster: { devices: [INVITER], revoked: [] },
 			entries: { entries: [], tombstones: [] },
-			admission: { password: "pw", saltB64: "salt", adminId: "inviter-id" },
+			admission: { password: "pw", saltB64: "salt", ownKey: "K" },
 		});
 		expect(h.rosterOpts).toBeNull();
 
-		// The enroll host signs through `admit` before the vault goes out, then hands the signed entry on.
-		const admitted = await h.enrollOpts?.admit?.(JOINER as never);
-		h.enrollOpts?.onEnrolled?.(JSON.stringify(admitted) as never);
+		// The enroll host judges the joiner before the vault goes out, then hands it and its record on.
+		const verdict = await h.enrollOpts?.judge?.(JOINER as never, undefined as never);
+		const record = (verdict as { record?: unknown } | undefined)?.record;
+		h.enrollOpts?.onEnrolled?.(JSON.stringify({ ...JOINER, record }) as never);
 
 		await vi.waitFor(() => expect(h.rosterOpts).not.toBeNull());
 		const group = h.meta.get(`sync.group:${VAULT_A}`) as {
-			roster: {
-				devices: { id: string; admission?: { by: string; sig: string; stableSig?: string } }[];
-			};
+			roster: { devices: { id: string }[]; records?: unknown[] };
 		};
-		const joiner = group.roster.devices.find((d) => d.id === "joiner-id");
-		expect(joiner?.admission).toEqual({
-			by: "inviter-id",
-			sig: "admission-sig",
-			stableSig: "admission-sig",
-		});
+		expect(group.roster.devices.map((d) => d.id)).toContain("joiner-id");
+		expect(group.roster.records).toEqual([record]);
 	});
 });

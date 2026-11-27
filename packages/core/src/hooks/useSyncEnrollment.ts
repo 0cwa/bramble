@@ -5,7 +5,6 @@ import { usePlatform } from "../context/PlatformContext";
 import {
 	activeDevices,
 	addDevice,
-	admitEntry,
 	canonicalRosterEntry,
 	decodePairingCode,
 	type EntriesPayload,
@@ -14,9 +13,9 @@ import {
 	type HybridClock,
 	INVITE_TTL_MS,
 	mayEnroll,
+	mergeRosters,
 	pairingCodeExpired,
 	type RosterEntry,
-	RosterEntrySchema,
 	type RosterPayload,
 	randomKeyB64,
 	revokeDevice,
@@ -35,6 +34,7 @@ import {
 	trustedKeys,
 } from "../sync/admission";
 import { admissionStore } from "../sync/admission-store";
+import { type InviteAdmission, joinerRoster } from "../sync/transport/enroll-judge";
 import { base64ToBytes, bytesToBase64 } from "../util/bytes";
 import { defaultDeviceLabel } from "../util/device-label";
 import {
@@ -74,30 +74,13 @@ export class MasterPasswordRequiredError extends Error {
 	}
 }
 
-/** What the inviter needs, after re-entering the master password, to admission-sign a joiner's entry
- * (Item A rogue-injection close): the password + this device's password-slot salt (to re-derive the
- * admission signing key transiently) and this device's id (the `admission.by`). Held only for the
- * duration of one invite. Null when the host has no password-authority admission.
- * See docs/p2p-sync-revocation-hardening.md. */
-interface AdmissionContext {
-	password: string;
-	saltB64: string;
-	adminId: string;
-}
-
-/** Attach an `admission` (this device's password-derived signature over the joiner's canonical entry)
- * so peers can verify a NEW id was admitted by a live member. No-op when the inviter can't admit;
- * the entry is then tolerated only through the phase-1 rollout. */
-async function admissionSign(
-	shell: ShellAdapter,
-	admit: AdmissionContext | null,
-	entry: RosterEntry,
-): Promise<RosterEntry> {
-	const sign = shell.syncAdmissionSign;
-	if (!admit || !sign) return entry;
-	return admitEntry(entry, admit.adminId, (message) =>
-		sign(admit.password, admit.saltB64, message),
-	);
+/** The group's master password changed on another device: this one still uses the old one, and a
+ * device it added would be refused by the others. */
+export class OldPasswordError extends Error {
+	constructor() {
+		super("this device still uses the group's old master password");
+		this.name = "OldPasswordError";
+	}
 }
 
 /** Shared vault internals the enrollment ops need from VaultProvider. */
@@ -191,37 +174,6 @@ export function useSyncEnrollment(deps: SyncEnrollmentDeps): SyncEnrollment {
 			});
 		},
 		[storage, syncKey],
-	);
-
-	// Publish this device's admission key on its own roster entry, derived from the re-entered master
-	// password + this device's password-slot salt (Item A rogue-injection close), and return the
-	// context to admission-sign the joiner. The admissionKey is deterministic from (password, salt),
-	// so a repeat invite re-derives the same value and is a no-op. Returns null on a host without
-	// password-authority admission: the joiner's new id is then tolerated only through phase 1.
-	const publishAdmissionKey = useCallback(
-		async (
-			inviterPub: string,
-			password: string,
-			pwSlot: PasswordSlot,
-		): Promise<AdmissionContext | null> => {
-			if (!shell.syncAdmissionPublicKey || !shell.syncAdmissionSign) return null;
-			const saltB64 = bytesToBase64(pwSlot.salt);
-			const admissionKey = await shell.syncAdmissionPublicKey(password, saltB64);
-			const group = await storage.getMeta<{ groupKey: string; roster: RosterPayload }>(
-				syncKey("sync.group"),
-			);
-			const own = group?.roster.devices.find((d) => d.publicKey === inviterPub);
-			if (!group || !own) return null;
-			// Re-stamp + re-sign our own entry so the added admissionKey wins the merge (the signature
-			// covers it via canonicalRosterEntry). Skipped when already published (deterministic key).
-			if (own.admissionKey !== admissionKey) {
-				const hlc = (await ensureClock()).send();
-				const updated = await signOwnEntry(shell, { ...own, admissionKey, hlc });
-				await mergeOwnEntry(updated);
-			}
-			return { password, saltB64, adminId: own.id };
-		},
-		[shell, storage, syncKey, ensureClock, mergeOwnEntry],
 	);
 
 	/**
@@ -378,30 +330,34 @@ export function useSyncEnrollment(deps: SyncEnrollmentDeps): SyncEnrollment {
 				wrapIvB64: bytesToBase64(s.wrapIv),
 				wrappedVekB64: bytesToBase64(s.wrappedVek),
 			}));
-			// Publish this device's admission key (from the re-entered password) and keep the context to
-			// admission-sign the joiner. Reads the group AFTER this, so `roster` ships the admissionKey.
-			const admit = await publishAdmissionKey(inviterPub, password, pwSlot);
+			// The group's admission key, from the typed password: the host judges the joiner with it, and
+			// this device's own record is in the roster read below. A device on an old password stops.
+			const standing = await ensureGroupAdmission(password);
+			if (standing === "behind") throw new OldPasswordError();
+			const held = standing === "ready" ? await admissionStore(storage, syncKey).state() : null;
+			const admission: InviteAdmission | undefined = held
+				? {
+						password: normalizePassword(password),
+						saltB64: await groupAdmissionSalt(groupKey),
+						ownKey: held.key,
+					}
+				: undefined;
 			const group = await storage.getMeta<{ roster: RosterPayload }>(syncKey("sync.group"));
 			const roster = group?.roster ?? emptyRoster();
-			// When the device finishes joining, admission-sign then add its entry to ours (symmetric rosters).
+			// When the device finishes joining, add its entry and the record it was let in on to ours.
 			enrollUnsubRef.current?.();
 			enrollUnsubRef.current = shell.onSyncEvent((ev) => {
 				if (ev.kind !== "enrolled" || !ev.entryJson) return;
-				let entry: RosterEntry;
-				try {
-					entry = RosterEntrySchema.parse(JSON.parse(ev.entryJson));
-				} catch {
-					return; // ignore a malformed enrolled-event payload
-				}
+				const added = joinerRoster(ev.entryJson);
+				if (!added) return; // ignore a malformed enrolled-event payload
 				void (async () => {
-					const admitted = entry.admission ? entry : await admissionSign(shell, admit, entry);
 					const cur = await storage.getMeta<{ groupKey: string; roster: RosterPayload }>(
 						syncKey("sync.group"),
 					);
-					if (!cur || !mayEnroll(cur.roster, admitted)) return;
+					if (!cur || !added.devices.every((d) => mayEnroll(cur.roster, d))) return;
 					await storage.setMeta(syncKey("sync.group"), {
 						groupKey: cur.groupKey,
-						roster: addDevice(cur.roster, admitted),
+						roster: mergeRosters(cur.roster, added),
 					});
 					enrollUnsubRef.current?.();
 					enrollUnsubRef.current = null;
@@ -420,9 +376,9 @@ export function useSyncEnrollment(deps: SyncEnrollmentDeps): SyncEnrollment {
 				entries,
 				passwordCheck,
 				recoverySlots,
-				// Let the sync HOST admission-sign + roster the joiner itself; the enrolled-event handler
+				// Let the sync HOST judge + roster the joiner itself; the enrolled-event handler
 				// above does the same, but the host is reliable when the popup has closed (Firefox).
-				admission: admit ?? undefined,
+				admission,
 				viaLink: opts?.viaLink,
 			});
 			// Omit iceUrl from the code when empty (the joiner then derives it from the relay).
@@ -443,7 +399,7 @@ export function useSyncEnrollment(deps: SyncEnrollmentDeps): SyncEnrollment {
 			syncKey,
 			readEntriesPayload,
 			readDecodedBlob,
-			publishAdmissionKey,
+			ensureGroupAdmission,
 		],
 	);
 
@@ -478,6 +434,24 @@ export function useSyncEnrollment(deps: SyncEnrollmentDeps): SyncEnrollment {
 				hlc,
 			});
 
+			// Proof of the master password for the inviter to check before it sends anything: a record
+			// for this device under the group's admission key, which the typed password derives.
+			const derive = shell.syncAdmissionPublicKey;
+			const sign = shell.syncAdmissionSign;
+			let ownRecord: AdmissionRecord | undefined;
+			if (derive && sign) {
+				const pw = normalizePassword(method.password);
+				const salt = await groupAdmissionSalt(code.groupKey);
+				const devices = [admittedDevice(ownEntry)];
+				const key = await derive(pw, salt);
+				ownRecord = {
+					kind: "admit",
+					key,
+					devices,
+					sig: await sign(pw, salt, canonicalAdmit(devices)),
+				};
+			}
+
 			const joined = new Promise<{ vaultBlobB64: string; roster: RosterPayload }>(
 				(resolve, reject) => {
 					const off = shell.onSyncEvent((ev) => {
@@ -498,6 +472,7 @@ export function useSyncEnrollment(deps: SyncEnrollmentDeps): SyncEnrollment {
 				psk: code.psk,
 				inviterPub: code.inviterPub,
 				ownEntry,
+				ownRecord,
 				password: method.password,
 				viaLink: opts?.viaLink,
 			});
@@ -514,15 +489,27 @@ export function useSyncEnrollment(deps: SyncEnrollmentDeps): SyncEnrollment {
 			await storage.writeVaultBlob(base64ToBytes(vaultBlobB64));
 			await storage.setMeta(syncKey("sync.group"), {
 				groupKey: code.groupKey,
-				roster: addDevice(roster, ownEntry),
+				roster: mergeRosters(roster, {
+					devices: [ownEntry],
+					revoked: [],
+					...(ownRecord ? { records: [ownRecord] } : {}),
+				}),
 			});
+			const slot = findPasswordSlot((await readDecodedBlob()).blob);
+			if (ownRecord?.kind === "admit" && slot) {
+				await admissionStore(storage, syncKey).setState({
+					slotId: bytesToBase64(slot.slotId),
+					key: ownRecord.key,
+					previous: [],
+				});
+			}
 			await storage.setMeta("sync.relay", code.relay); // background uses this for ongoing sync
 			await storage.setMeta("sync.iceUrl", code.iceUrl ?? ""); // adopt the inviter's TURN endpoint
 			await shell.stopSyncSpike();
 
 			await unlock(method.password);
 		},
-		[shell, storage, syncKey, ensureClock, rotateDeviceId, unlock],
+		[shell, storage, syncKey, ensureClock, rotateDeviceId, unlock, readDecodedBlob],
 	);
 
 	// Revoke a device: a roster tombstone that ongoing sync gossips to peers (so it

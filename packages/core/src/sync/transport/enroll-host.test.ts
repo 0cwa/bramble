@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { base64ToBytes, bytesToBase64 } from "../../util/bytes";
 import { decodeVaultBlob, findRecoverySlots } from "../../vault-format";
+import type { AdmissionRecord } from "../admission";
 import {
 	decodeEnrollmentBundle,
 	encodeEnrollmentBundle,
@@ -21,6 +22,7 @@ import {
 	sendBundle,
 	startEnroll,
 } from "./enroll-host";
+import { introduce, parseIntroduction } from "./enroll-judge";
 import type { Session } from "./handshake";
 import type { PeerSession } from "./mesh";
 import { CHUNK_BYTES } from "./secure-channel";
@@ -362,10 +364,13 @@ describe("invite lifecycle — single use + bounded waits", () => {
 		...over,
 	});
 
-	const admit = async (entry: RosterEntry): Promise<RosterEntry> => ({
-		...entry,
-		admission: { by: "inviter", sig: "s", stableSig: "st" },
+	const recordFor = (entry: RosterEntry): AdmissionRecord => ({
+		kind: "admit",
+		key: "K",
+		devices: [{ id: entry.id, publicKey: entry.publicKey, addedAt: entry.addedAt }],
+		sig: "s",
 	});
+	const judge = async (entry: RosterEntry) => ({ record: recordFor(entry) });
 
 	it("refuses a removed device before asking, when this inviter can't re-admit it", async () => {
 		const approve = vi.fn(async () => true);
@@ -390,7 +395,7 @@ describe("invite lifecycle — single use + bounded waits", () => {
 	it("a password vault's inviter still re-admits a removed device", async () => {
 		const onEnrolled = vi.fn();
 		const roster = { ...emptyRoster(), revokedKeys: ["joinerpub"] };
-		const handle = makeEnrollHandler("inviter", hostOpts({ roster, admit, onEnrolled }), vi.fn());
+		const handle = makeEnrollHandler("inviter", hostOpts({ roster, judge, onEnrolled }), vi.fn());
 		const peer = invitePeer("aaaaaaaa");
 		peer.push(JSON.stringify(ownEntry));
 		peer.push(RECEIPT);
@@ -398,25 +403,89 @@ describe("invite lifecycle — single use + bounded waits", () => {
 		expect(onEnrolled).toHaveBeenCalledOnce();
 	});
 
-	it("sends the joiner its own admitted entry, and reports that same entry", async () => {
+	it("a joiner that proves the password is sent the vault, and the bundle carries its record", async () => {
 		const onEnrolled = vi.fn();
-		const handle = makeEnrollHandler("inviter", hostOpts({ admit, onEnrolled }), vi.fn());
+		const seen: Array<AdmissionRecord | undefined> = [];
+		const handle = makeEnrollHandler(
+			"inviter",
+			hostOpts({
+				judge: async (entry, record) => {
+					seen.push(record);
+					return { record: record ?? recordFor(entry) };
+				},
+				onEnrolled,
+			}),
+			vi.fn(),
+		);
+		const peer = invitePeer("aaaaaaaa");
+		peer.push(introduce(ownEntry, recordFor(ownEntry)));
+		peer.push(RECEIPT);
+		await handle(peer.peer);
+		expect(seen).toEqual([recordFor(ownEntry)]);
+		const { roster } = decodeEnrollmentBundle(String(peer.sent[0]));
+		expect(roster.records).toEqual([recordFor(ownEntry)]);
+		expect(parseIntroduction(onEnrolled.mock.calls[0]?.[0])).toEqual({
+			entry: ownEntry,
+			record: recordFor(ownEntry),
+		});
+	});
+
+	it("a joiner whose record fails is refused before the confirm prompt and sent nothing", async () => {
+		const approve = vi.fn(async () => true);
+		const onEnrollFailed = vi.fn();
+		const handle = makeEnrollHandler(
+			"inviter",
+			hostOpts({
+				judge: async () => ({ refused: "password" as const }),
+				approve,
+				onEnrollFailed,
+			}),
+			vi.fn(),
+		);
+		const peer = invitePeer("aaaaaaaa");
+		peer.push(introduce(ownEntry, recordFor(ownEntry)));
+		peer.push(RECEIPT);
+		await handle(peer.peer);
+		expect(peer.sent).toEqual([ENROLL_REJECTED]);
+		expect(approve).not.toHaveBeenCalled();
+		expect(String(onEnrollFailed.mock.calls[0]?.[0])).toMatch(/master password/i);
+	});
+
+	it("after the flip, a joiner without a record is refused and told to update", async () => {
+		const onEnrollFailed = vi.fn();
+		const handle = makeEnrollHandler(
+			"inviter",
+			hostOpts({ judge: async () => ({ refused: "outdated" as const }), onEnrollFailed }),
+			vi.fn(),
+		);
 		const peer = invitePeer("aaaaaaaa");
 		peer.push(JSON.stringify(ownEntry));
 		peer.push(RECEIPT);
 		await handle(peer.peer);
-		const { roster } = decodeEnrollmentBundle(String(peer.sent[0]));
-		expect(roster.devices.find((d) => d.id === ownEntry.id)?.admission?.by).toBe("inviter");
-		expect(JSON.parse(onEnrolled.mock.calls[0]?.[0]).admission?.by).toBe("inviter");
+		expect(peer.sent).toEqual([ENROLL_REJECTED]);
+		expect(String(onEnrollFailed.mock.calls[0]?.[0])).toMatch(/update/i);
 	});
 
-	it("sends nothing when the admission can't be signed", async () => {
+	it("an inviter without a judge, as an old one, ignores the record in the hello", async () => {
+		const onEnrolled = vi.fn();
+		const handle = makeEnrollHandler("inviter", hostOpts({ onEnrolled }), vi.fn());
+		const peer = invitePeer("aaaaaaaa");
+		peer.push(introduce(ownEntry, recordFor(ownEntry)));
+		peer.push(RECEIPT);
+		await handle(peer.peer);
+		expect(onEnrolled).toHaveBeenCalledOnce();
+		expect(decodeEnrollmentBundle(String(peer.sent[0])).roster.devices.map((d) => d.id)).toContain(
+			ownEntry.id,
+		);
+	});
+
+	it("sends nothing when the joiner can't be judged", async () => {
 		const onEnrollFailed = vi.fn();
 		const onEnrolled = vi.fn();
 		const handle = makeEnrollHandler(
 			"inviter",
 			hostOpts({
-				admit: async () => {
+				judge: async () => {
 					throw new Error("no key");
 				},
 				onEnrollFailed,

@@ -4901,6 +4901,11 @@ msgstr "এই ডিভাইস এখন অন্য ডিভাইস য�
 msgid "this device only"
 msgstr "শুধু এই ডিভাইসে"
 
+#: packages/core/src/app/screens/Settings/components/BrowserPairingSection.tsx
+#: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
+msgid "This device still uses your old master password. Change it here first."
+msgstr "এই ডিভাইসটি এখনও আপনার পুরানো মাস্টার পাসওয়ার্ড ব্যবহার করে। প্রথমে এখানে এটি পরিবর্তন করুন।"
+
 #: packages/core/src/app/screens/Settings/components/MailboxSection.tsx
 msgid "This device uses the mailbox for another vault. Turn it off there to use it here."
 msgstr "এই ডিভাইসটি অন্য একটি ভল্টের জন্য মেইলবক্স ব্যবহার করে। এখানে এটি ব্যবহার করতে সেখানে এটি বন্ধ করুন।"

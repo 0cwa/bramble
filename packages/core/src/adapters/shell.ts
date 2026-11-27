@@ -1,6 +1,8 @@
 import type { PasskeyCredential } from "../hooks/useVault";
 import type { EntriesPayload, RosterEntry, RosterPayload, WireRecoverySlot } from "../sync";
+import type { AdmissionRecord } from "../sync/admission";
 import type { MailboxStatusRecord, MembersResponse } from "../sync/mailbox";
+import type { InviteAdmission } from "../sync/transport/enroll-judge";
 import type { SubdomainMatchMode } from "./autofill";
 import type { HttpBodySource } from "./http";
 
@@ -381,13 +383,11 @@ export interface ShellAdapter {
 		/** This device's recovery slot(s) (base64), forwarded so the joiner shares the group's
 		 * recovery code; omitted when this device has no recovery code. */
 		recoverySlots?: WireRecoverySlot[];
-		/** This device's admission material (re-entered password + slot salt + admitter id) so the
-		 * sync HOST can admission-sign the joiner's entry and add it to the roster itself. The host
+		/** The typed master password, the group's admission salt and the key they derive, so the sync
+		 * HOST can judge the joiner before the vault is sent and add it to the roster itself. The host
 		 * is kept alive through the enroll, whereas the popup that would otherwise do this can be
-		 * closed when the joiner finishes (Firefox's event page) — losing the add and starving the
-		 * joiner ("not in roster"). Idempotent with the UI write (deterministic Ed25519). Omitted
-		 * when this device can't admit (security-key-only). See docs/multiple-vaults.md. */
-		admission?: { password: string; saltB64: string; adminId: string };
+		 * closed when the joiner finishes (Firefox's event page). See enroll-judge.ts. */
+		admission?: InviteAdmission;
 		/** Delivered to a browser over the desktop link: the copy stays on the link and needs no
 		 * second check, because only the browser that paired in that dialog can claim it. */
 		viaLink?: boolean;
@@ -400,6 +400,8 @@ export interface ShellAdapter {
 		psk: string;
 		inviterPub: string;
 		ownEntry: RosterEntry;
+		/** Its group admission record, proof it knows the master password (enroll-judge.ts). */
+		ownRecord?: AdmissionRecord;
 		password?: string;
 		webauthn?: { hmacSecretB64: string; credentialIdB64: string; saltB64: string };
 		/** The invite came from the desktop app over the link: join over the link, not the relay. */

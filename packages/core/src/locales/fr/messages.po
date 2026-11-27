@@ -4905,6 +4905,11 @@ msgstr "Cet appareil ne peut pas ajouter d’appareils pour le moment : vos autr
 msgid "this device only"
 msgstr "cet appareil uniquement"
 
+#: packages/core/src/app/screens/Settings/components/BrowserPairingSection.tsx
+#: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
+msgid "This device still uses your old master password. Change it here first."
+msgstr "Cet appareil utilise encore votre ancien mot de passe principal. Modifiez-le d'abord ici."
+
 #: packages/core/src/app/screens/Settings/components/MailboxSection.tsx
 msgid "This device uses the mailbox for another vault. Turn it off there to use it here."
 msgstr "Cet appareil utilise la boîte aux lettres pour un autre coffre. Désactivez-la là-bas pour l’utiliser ici."

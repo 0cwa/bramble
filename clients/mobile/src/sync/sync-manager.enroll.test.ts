@@ -1,8 +1,12 @@
-import { canonicalAdmission, canonicalRosterEntry, type RosterEntry } from "@core/sync/roster";
+import { type AdmissionRecord, canonicalAdmit } from "@core/sync/admission";
+import type { RosterEntry } from "@core/sync/roster";
+import type { InviteAdmission, JoinerVerdict } from "@core/sync/transport/enroll-judge";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const h = vi.hoisted(() => ({
-	enrollOpts: null as { admit?: (entry: RosterEntry) => Promise<RosterEntry> } | null,
+	enrollOpts: null as {
+		judge?: (entry: RosterEntry, record?: AdmissionRecord) => Promise<JoinerVerdict>;
+	} | null,
 }));
 
 vi.mock("@capacitor/core", () => ({ Capacitor: { isNativePlatform: () => true } }));
@@ -50,7 +54,7 @@ const JOINER: RosterEntry = {
 	hlc: { wall: 1000, counter: 0, node: "joiner-id" },
 };
 
-async function invite(admission?: { password: string; saltB64: string; adminId: string }) {
+async function invite(admission?: InviteAdmission) {
 	await startEnrollInvite({
 		relayUrl: "wss://relay.invalid",
 		groupKeyB64: "k",
@@ -61,23 +65,22 @@ async function invite(admission?: { password: string; saltB64: string; adminId: 
 	});
 }
 
-describe("the inviter's admission of a joiner", () => {
+describe("the inviter's judge of a joiner", () => {
 	beforeEach(() => {
 		h.enrollOpts = null;
 	});
 
-	it("is signed by the host, so it can go out with the vault", async () => {
-		await invite({ password: "hunter2", saltB64: "SALT", adminId: "inviter-id" });
-		const admitted = await h.enrollOpts?.admit?.(JOINER);
-		expect(admitted?.admission).toEqual({
-			by: "inviter-id",
-			sig: `sig(${canonicalRosterEntry(JOINER)})`,
-			stableSig: `sig(${canonicalAdmission(JOINER)})`,
+	it("signs a record for a joiner too old to send one, before the flip", async () => {
+		await invite({ password: "hunter2", saltB64: "SALT", ownKey: "K" });
+		const verdict = await h.enrollOpts?.judge?.(JOINER, undefined);
+		const devices = [{ id: JOINER.id, publicKey: JOINER.publicKey, addedAt: JOINER.addedAt }];
+		expect(verdict).toEqual({
+			record: { kind: "admit", key: "K", devices, sig: `sig(${canonicalAdmit(devices)})` },
 		});
 	});
 
-	it("isn't offered without the material to sign it", async () => {
+	it("isn't offered without the material to judge with", async () => {
 		await invite();
-		expect(h.enrollOpts?.admit).toBeUndefined();
+		expect(h.enrollOpts?.judge).toBeUndefined();
 	});
 });

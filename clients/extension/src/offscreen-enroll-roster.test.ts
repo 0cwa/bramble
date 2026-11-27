@@ -1,10 +1,6 @@
-import {
-	canonicalAdmission,
-	canonicalRosterEntry,
-	decodeRoster,
-	encodeRoster,
-	type RosterEntry,
-} from "@core/sync/roster";
+import { canonicalAdmit } from "@core/sync/admission";
+import { decodeRoster, encodeRoster, type RosterEntry } from "@core/sync/roster";
+import { introduce } from "@core/sync/transport/enroll-judge";
 import { describe, expect, it, vi } from "vitest";
 
 // Regression guard for the Firefox-inviter fix: the enroll HOST must add a freshly-joined device to
@@ -21,7 +17,7 @@ vi.mock("./wasm-loader", () => ({
 	}),
 }));
 
-import { addEnrolledToLocalRoster, joinerAdmitter } from "./offscreen-core";
+import { addEnrolledToLocalRoster, joinerJudgeFor } from "./offscreen-core";
 
 const JOINER: RosterEntry = {
 	id: "joiner-id",
@@ -50,31 +46,31 @@ function captureBridge(localRoster = "") {
 }
 
 describe("addEnrolledToLocalRoster (host-side roster add on enroll)", () => {
-	it("admission-signs the joiner and pushes it into the roster", async () => {
+	it("judges the joiner, then pushes it and its record into the roster", async () => {
 		const { pushed, vaults, bridge } = captureBridge();
-		const admit = joinerAdmitter({ password: "hunter2", saltB64: "SALT", adminId: "inviter-id" });
-		await addEnrolledToLocalRoster(bridge, "vault-a", JSON.stringify(await admit(JOINER)));
+		const judge = joinerJudgeFor({ password: "hunter2", saltB64: "SALT", ownKey: "K" }, undefined);
+		const verdict = await judge(JOINER, undefined);
+		if (!("record" in verdict)) throw new Error("refused");
+		await addEnrolledToLocalRoster(bridge, "vault-a", introduce(JOINER, verdict.record));
 		expect(pushed).toHaveLength(1);
-		const dev = decodeRoster(pushed[0]!).devices.find((d) => d.publicKey === "joinerPub");
-		expect(dev).toBeDefined();
+		const roster = decodeRoster(pushed[0]!);
+		expect(roster.devices.find((d) => d.publicKey === "joinerPub")).toBeDefined();
 		// Into the roster of the vault that sent the invite, whichever vault is active by now.
 		expect(vaults).toEqual(["vault-a"]);
-		// The admission the host produces must match what a peer verifies: our id + a sig over the
-		// joiner's canonical entry (the same string admission-verification recomputes).
-		expect(dev?.admission).toEqual({
-			by: "inviter-id",
-			sig: `sig(${canonicalRosterEntry(JOINER)})`,
-			stableSig: `sig(${canonicalAdmission(JOINER)})`,
-		});
+		// The record a joiner too old to send one gets: this device's key over the joiner's identity.
+		const devices = [{ id: JOINER.id, publicKey: JOINER.publicKey, addedAt: JOINER.addedAt }];
+		expect(roster.records).toEqual([
+			{ kind: "admit", key: "K", devices, sig: `sig(${canonicalAdmit(devices)})` },
+		]);
 	});
 
-	it("pushes the joiner unsigned when this device can't admit (security-key inviter)", async () => {
+	it("pushes the joiner without a record when none came with it", async () => {
 		const { pushed, bridge } = captureBridge();
 		await addEnrolledToLocalRoster(bridge, "vault-a", JSON.stringify(JOINER));
 		expect(pushed).toHaveLength(1);
-		const dev = decodeRoster(pushed[0]!).devices.find((d) => d.publicKey === "joinerPub");
-		expect(dev).toBeDefined();
-		expect(dev?.admission).toBeUndefined();
+		const roster = decodeRoster(pushed[0]!);
+		expect(roster.devices.find((d) => d.publicKey === "joinerPub")).toBeDefined();
+		expect(roster.records).toBeUndefined();
 	});
 
 	it("swallows a malformed enrolled entry without pushing or throwing", async () => {

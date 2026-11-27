@@ -5,6 +5,7 @@ import { QRCodeSVG } from "qrcode.react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useCan, usePlatform } from "../../../../context/PlatformContext";
 import { usePendingEnrollApproval } from "../../../../hooks/usePendingEnrollApproval";
+import { OldPasswordError } from "../../../../hooks/useSyncEnrollment";
 import { useVault, useVaultActions } from "../../../../hooks/useVault";
 import { useVaultRegistry } from "../../../../hooks/useVaultRegistry";
 import {
@@ -262,7 +263,11 @@ export function SyncConnectSection() {
 		try {
 			await fn();
 		} catch (e) {
-			note(`error: ${(e as Error).message}`);
+			note(
+				e instanceof OldPasswordError
+					? t`This device still uses your old master password. Change it here first.`
+					: `error: ${(e as Error).message}`,
+			);
 		}
 	};
 

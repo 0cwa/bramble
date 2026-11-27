@@ -5,9 +5,7 @@ import {
 	activeDevices,
 	activeSigKeys,
 	addDevice,
-	admitEntry,
 	alsoRemoved,
-	canonicalAdmission,
 	canonicalRosterEntry,
 	carriesRevokedKey,
 	decodeRoster,
@@ -565,25 +563,6 @@ describe("records in the roster", () => {
 				() => true,
 			).records,
 		).toEqual([one]);
-	});
-});
-
-describe("stable admissions", () => {
-	const phone = { ...device("phone", 1), sigKey: "P" };
-
-	it("the stable form leaves out the stamp and the admission key", () => {
-		const restamped = { ...phone, hlc: hlc(9, "phone"), admissionKey: "AK" };
-		expect(canonicalAdmission(restamped)).toBe(canonicalAdmission(phone));
-		expect(canonicalAdmission({ ...phone, addedAt: 2 })).not.toBe(canonicalAdmission(phone));
-	});
-
-	it("admitEntry signs both forms", async () => {
-		const admitted = await admitEntry(phone, "laptop", async (message) => message);
-		expect(admitted.admission).toEqual({
-			by: "laptop",
-			sig: canonicalRosterEntry(phone),
-			stableSig: canonicalAdmission(phone),
-		});
 	});
 });
 

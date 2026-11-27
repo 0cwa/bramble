@@ -16,8 +16,13 @@ import type {
 	RosterPayload,
 	WireRecoverySlot,
 } from "@core/index";
-import { admitEntry, RosterEntrySchema } from "@core/sync/roster";
+import type { AdmissionRecord } from "@core/sync/admission";
 import { startEnroll } from "@core/sync/transport/enroll-host";
+import {
+	type InviteAdmission,
+	inviterJudge,
+	joinerRoster,
+} from "@core/sync/transport/enroll-judge";
 import type { MeshSession } from "@core/sync/transport/peer-session";
 import { listen } from "@tauri-apps/api/event";
 import { desktopCrypto } from "../adapters/crypto";
@@ -33,12 +38,7 @@ import {
 	syncTargetVaultId,
 } from "./roster";
 
-/** The inviter's material for admitting a joiner: a re-entered password and who is admitting. */
-interface Admission {
-	password: string;
-	saltB64: string;
-	adminId: string;
-}
+type Admission = InviteAdmission;
 
 /**
  * Add a freshly joined device, already admission-signed by the host if it could be, to this vault's
@@ -55,7 +55,9 @@ interface Admission {
  */
 async function addJoiner(vaultId: string, entryJson: string): Promise<void> {
 	try {
-		await addToLocalRoster(vaultId, RosterEntrySchema.parse(JSON.parse(entryJson)));
+		const added = joinerRoster(entryJson);
+		if (!added) throw new Error("not a device introduction");
+		await addToLocalRoster(vaultId, added);
 	} catch (e) {
 		report(`sync: could not add the new device to the roster (${(e as Error).message})`);
 	}
@@ -136,11 +138,14 @@ export async function startEnrollInvite(opts: {
 	const begin = async (overLink: boolean, boundPeer?: string) => {
 		session = await startEnroll("inviter", {
 			vekB64,
-			admit: admission
-				? (entry) =>
-						admitEntry(entry, admission.adminId, (message) =>
-							syncAdmissionSign(admission.password, admission.saltB64, message),
-						)
+			judge: admission
+				? inviterJudge(
+						admission,
+						opts.roster,
+						async (key, message, sig) =>
+							Boolean(await desktopSyncCrypto.roster_verify(key, message, sig)),
+						syncAdmissionSign,
+					)
 				: undefined,
 			devicePubB64: publicKey,
 			devicePrivB64: privateKey,
@@ -206,6 +211,7 @@ export async function startEnrollJoin(opts: {
 	psk: string;
 	inviterPub: string;
 	ownEntry: RosterEntry;
+	ownRecord?: AdmissionRecord;
 	password?: string;
 }): Promise<void> {
 	const { privateKey } = await deviceKeypair();
@@ -218,6 +224,7 @@ export async function startEnrollJoin(opts: {
 		psk: opts.psk,
 		inviterPub: opts.inviterPub,
 		ownEntry: opts.ownEntry,
+		ownRecord: opts.ownRecord,
 		password: opts.password,
 		devicePrivB64: privateKey,
 		wasm: desktopSyncCrypto,

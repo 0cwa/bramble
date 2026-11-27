@@ -62,30 +62,6 @@ export function canonicalRosterEntry(entry: RosterEntry): string {
 	]);
 }
 
-/** What an admission's `stableSig` signs: the entry's identity and keys, without the stamp or its
- * own admission key, so the admission still holds after the device re-stamps its entry. */
-export function canonicalAdmission(entry: RosterEntry): string {
-	return JSON.stringify([
-		"bramble/admission/v2",
-		entry.id,
-		entry.publicKey,
-		entry.sigKey ?? "",
-		entry.addedAt,
-	]);
-}
-
-/** Admit `entry` as member `by`: signed over both forms, so devices that predate the stable one
- * still verify it. */
-export async function admitEntry(
-	entry: RosterEntry,
-	by: string,
-	sign: (message: string) => Promise<string>,
-): Promise<RosterEntry> {
-	const sig = await sign(canonicalRosterEntry(entry));
-	const stableSig = await sign(canonicalAdmission(entry));
-	return { ...entry, admission: { by, sig, stableSig } };
-}
-
 /** Attach this device's Ed25519 `sigKey` + `sig` to its own roster entry (Item A). The signature
  * covers the canonical form *including* the sigKey, so `sigKey` is set before signing. `sign` is the
  * host's Ed25519 signer over the canonical string. See docs/p2p-sync-revocation-hardening.md. */

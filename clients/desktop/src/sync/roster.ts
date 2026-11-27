@@ -35,7 +35,7 @@ import { admissionStore, WaitingListSchema } from "@core/sync/admission-store";
 import type { VaultSyncPort } from "@core/sync/apply-remote";
 import { blobArrived } from "@core/sync/blob-arrivals";
 import { answerBlobStatus } from "@core/sync/blob-status";
-import { activeDevices, addDevice, mayEnroll } from "@core/sync/roster";
+import { activeDevices, addDevice, mayEnroll, mergeRosters } from "@core/sync/roster";
 import { syncKeyFor } from "@core/sync/sync-keys";
 import {
 	type BlobSyncSession,
@@ -113,12 +113,12 @@ export const syncTargetVaultId = activeVaultId;
  * A CRDT union, so it never revokes an existing device, and idempotent with the same write from
  * the UI: the entry is identical and the merge is order-independent.
  */
-export async function addToLocalRoster(vaultId: string, device: RosterEntry): Promise<void> {
+export async function addToLocalRoster(vaultId: string, added: RosterPayload): Promise<void> {
 	const key = syncKeyFor(GROUP_KEY, vaultId);
 	const group = await desktopStorage.getMeta<GroupConfig>(key);
 	if (!group) return; // no group to add to; the invite was for a vault that has since gone
-	if (!mayEnroll(group.roster, device)) return;
-	await desktopStorage.setMeta(key, { ...group, roster: addDevice(group.roster, device) });
+	if (!added.devices.every((device) => mayEnroll(group.roster, device))) return;
+	await desktopStorage.setMeta(key, { ...group, roster: mergeRosters(group.roster, added) });
 	emit({ kind: "roster" });
 }
 

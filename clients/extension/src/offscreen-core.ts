@@ -21,13 +21,12 @@ import { buildCryptoAdapter } from "@core/adapters/crypto-wasm";
 import { type AdmissionState, AdmissionStateSchema } from "@core/sync/admission";
 import { decodeEntriesPayload } from "@core/sync/entries-payload";
 import {
-	admitEntry,
 	decodeRoster,
 	emptyRoster,
 	encodeRoster,
 	mayEnroll,
 	type RosterEntry,
-	RosterEntrySchema,
+	type RosterPayload,
 } from "@core/sync/roster";
 import { blobLinkDialer } from "@core/sync/transport/blob-link";
 import {
@@ -36,6 +35,11 @@ import {
 	wantedFromPayload,
 } from "@core/sync/transport/blob-sync";
 import { type EnrollWasm, startEnroll } from "@core/sync/transport/enroll-host";
+import {
+	type InviteAdmission,
+	inviterJudge,
+	joinerRoster,
+} from "@core/sync/transport/enroll-judge";
 import type { MeshSession } from "@core/sync/transport/peer-session";
 import {
 	judgeRosterEnvelope,
@@ -806,12 +810,16 @@ async function decodeQrDataUrl(dataUrl: string): Promise<string | null> {
 	return jsQR(data, width, height)?.data ?? null;
 }
 
-/** Inviter, host-side: admission-sign a joiner's entry with the re-entered master password. */
-export function joinerAdmitter(admission: { password: string; saltB64: string; adminId: string }) {
-	return (entry: RosterEntry) =>
-		admitEntry(entry, admission.adminId, async (message) =>
-			(await getWasm()).roster_admission_sign(admission.password, admission.saltB64, message),
-		);
+/** Inviter, host-side: judge a joiner against the roster being shared, with the typed password. */
+export function joinerJudgeFor(admission: InviteAdmission, roster: RosterPayload | undefined) {
+	return inviterJudge(
+		admission,
+		roster ?? emptyRoster(),
+		async (key, message, sig) =>
+			Boolean(await (await getWasm()).roster_verify?.(key, message, sig)),
+		async (password, saltB64, message) =>
+			(await getWasm()).roster_admission_sign(password, saltB64, message),
+	);
 }
 
 /**
@@ -830,10 +838,11 @@ export async function addEnrolledToLocalRoster(
 	entryJson: string,
 ): Promise<void> {
 	try {
-		const entry = RosterEntrySchema.parse(JSON.parse(entryJson));
+		const added = joinerRoster(entryJson);
+		if (!added) throw new Error("not a device introduction");
 		const local = await bridge.fetchLocalRoster(vaultId).then(decodeRoster).catch(emptyRoster);
-		if (!mayEnroll(local, entry)) return;
-		await bridge.pushRemoteRoster(vaultId, encodeRoster({ devices: [entry], revoked: [] }));
+		if (!added.devices.every((entry) => mayEnroll(local, entry))) return;
+		await bridge.pushRemoteRoster(vaultId, encodeRoster(added));
 	} catch (err) {
 		console.warn("[offscreen] host-side roster add failed", err);
 	}
@@ -1081,7 +1090,9 @@ export async function handleHostMessage(type: string, payload: unknown): Promise
 				const viaLink = role === "joiner" && (opts as { viaLink?: boolean }).viaLink === true;
 				enrollSession = await startEnroll(role, {
 					...opts,
-					admit: admission ? joinerAdmitter(admission) : undefined,
+					judge: admission
+						? joinerJudgeFor(admission, (opts as EnrollInviteMsg).roster)
+						: undefined,
 					wasm: w,
 					report: reportSyncStatus,
 					peerSource: viaLink

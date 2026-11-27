@@ -13,13 +13,14 @@ import {
 	INVITE_TTL_MS,
 	mayEnroll,
 	type RosterEntry,
-	RosterEntrySchema,
 	type RosterPayload,
 	type WireRecoverySlot,
 } from "..";
+import type { AdmissionRecord } from "../admission";
 import { type PairingSas, pairingSas } from "../pairing-sas";
-import { addDevice, carriesRevokedKey, emptyRoster } from "../roster";
+import { carriesRevokedKey, emptyRoster, mergeRosters } from "../roster";
 import type { Channel } from "./channel";
+import { introduce, type JoinerVerdict, parseIntroduction } from "./enroll-judge";
 import {
 	type Awaitable,
 	type PumpWasm,
@@ -135,11 +136,14 @@ export interface EnrollOptions {
 	/** Joiner: report a recoverable enrollment failure (e.g. the typed password did not
 	 * match the existing device) so the host surfaces it instead of hanging. */
 	onJoinError?: (message: string) => void;
-	/** Inviter: admission-sign the joiner, before the bundle goes so its own copy holds the
-	 * admission. Without it, a joiner carrying a removed device's key could never be seated, so it
-	 * is refused before anything is sent. */
-	admit?: (entry: RosterEntry) => Promise<RosterEntry>;
-	/** Inviter: the joiner's roster entry (JSON), admitted if `admit` is set, to add to our roster. */
+	/** Inviter: judge the joiner and its record before anyone is asked to confirm it (see
+	 * enroll-judge.ts). Without it, a joiner carrying a removed device's key could never be seated,
+	 * so it is refused before anything is sent. */
+	judge?: (entry: RosterEntry, record: AdmissionRecord | undefined) => Promise<JoinerVerdict>;
+	/** Joiner: its group admission record, proof it knows the master password. */
+	ownRecord?: AdmissionRecord;
+	/** Inviter: the joiner's introduction (`introduce`), with the record it was let in on, to add to
+	 * our roster. */
 	onEnrolled?: (entryJson: string) => void;
 	/** Inviter: show the SAS + the joiner's label, resolving with the user's answer. REQUIRED (no
 	 * "approved" fallback). `label` is joiner-chosen, so it is context, never proof. */
@@ -305,7 +309,12 @@ export function makeEnrollHandler(
 			try {
 				// Hello first, so the inviter can bind it to the key we just proved. Byte-identical to
 				// the ack an older inviter expects after the bundle. See docs/p2p-sync.md "Version skew".
-				await sendSecure(channel, opts.wasm, sess.sessionId, JSON.stringify(opts.ownEntry));
+				await sendSecure(
+					channel,
+					opts.wasm,
+					sess.sessionId,
+					introduce(opts.ownEntry, opts.ownRecord),
+				);
 				opts.onSas?.(await pairingSas(opts.psk, opts.ownEntry.publicKey, sess.remoteStatic));
 				await receiveBundle(opts, peer, sess);
 			} catch (e) {
@@ -340,16 +349,24 @@ export function makeEnrollHandler(
 	};
 }
 
+/** What the inviter is told when its judge refuses a joiner. */
+const REFUSED = {
+	password: "That device's master password doesn't match this one. Nothing was sent.",
+	outdated:
+		"That device is running an older version of Bramble: update it there, then generate a new code.",
+} as const;
+
 /** The inviter's side of one claimed invite. Every step before `sendBundle` is a gate, and the
  * order is the point: winning the race to the handshake only buys a prompt the user will reject. */
 async function serveJoiner(opts: EnrollOptions, channel: Channel, sess: Session): Promise<void> {
 	if (!opts.devicePubB64) throw new Error("enroll: refusing to invite without this device's key");
 	if (!opts.approve) throw new Error("enroll: refusing to invite without an approval gate");
-	const entry = await recvJoinerHello(opts, channel, sess);
-	if (!entry) return; // reason already reported
-	// Only an admission brings a removed device's key back; without one the roster would drop the
+	const hello = await recvJoinerHello(opts, channel, sess);
+	if (!hello) return; // reason already reported
+	const { entry } = hello;
+	// Only a record brings a removed device's key back; without one the roster would drop the
 	// joiner the moment it was added, after the vault had gone over.
-	if (opts.roster && !opts.admit && carriesRevokedKey(opts.roster, entry)) {
+	if (opts.roster && !opts.judge && carriesRevokedKey(opts.roster, entry)) {
 		opts.report("⚠ this device was removed from the group, not enrolling");
 		opts.onEnrollFailed?.(
 			"That device was removed from this sync group, and this device can't add it back. Nothing was sent.",
@@ -357,6 +374,21 @@ async function serveJoiner(opts: EnrollOptions, channel: Channel, sess: Session)
 		await sendSecure(channel, opts.wasm, sess.sessionId, ENROLL_REJECTED);
 		await awaitReceipt(opts, channel, sess, REJECT_ACK_TIMEOUT_MS);
 		return;
+	}
+	// Before the prompt: a joiner that can't prove the master password is no question to ask anyone.
+	let record: AdmissionRecord | undefined;
+	if (opts.judge) {
+		const verdict = await opts.judge(entry, hello.record).catch(() => null);
+		if (verdict === null || "refused" in verdict) {
+			opts.report("⚠ the joining device was refused, not enrolling");
+			opts.onEnrollFailed?.(
+				verdict === null ? "Couldn't add that device. Nothing was sent." : REFUSED[verdict.refused],
+			);
+			await sendSecure(channel, opts.wasm, sess.sessionId, ENROLL_REJECTED);
+			await awaitReceipt(opts, channel, sess, REJECT_ACK_TIMEOUT_MS);
+			return;
+		}
+		record = verdict.record;
 	}
 	const sas = await pairingSas(opts.psk, opts.devicePubB64, sess.remoteStatic);
 	// The status line stays digits-only: it is a log, and the emoji belong where the user is
@@ -371,20 +403,14 @@ async function serveJoiner(opts: EnrollOptions, channel: Channel, sess: Session)
 		await awaitReceipt(opts, channel, sess, REJECT_ACK_TIMEOUT_MS);
 		return;
 	}
-	let admitted: RosterEntry;
-	try {
-		admitted = opts.admit ? await opts.admit(entry) : entry;
-	} catch {
-		opts.report("⚠ could not sign the device's admission, not enrolling");
-		opts.onEnrollFailed?.("Couldn't add that device. Nothing was sent.");
-		await sendSecure(channel, opts.wasm, sess.sessionId, ENROLL_REJECTED);
-		await awaitReceipt(opts, channel, sess, REJECT_ACK_TIMEOUT_MS);
-		return;
-	}
 	opts.report("confirmed ✅, transferring vault…");
-	const roster = addDevice(opts.roster ?? emptyRoster(), admitted);
+	const roster = mergeRosters(opts.roster ?? emptyRoster(), {
+		devices: [entry],
+		revoked: [],
+		...(record ? { records: [record] } : {}),
+	});
 	await sendBundle({ ...opts, roster }, channel, sess);
-	opts.onEnrolled?.(JSON.stringify(admitted));
+	opts.onEnrolled?.(introduce(entry, record));
 	opts.report("device enrolled ✅");
 	// Last, and never gating the roster add above: this only holds the transport open long enough
 	// for the bundle to actually leave.
@@ -423,7 +449,7 @@ async function recvJoinerHello(
 	opts: EnrollOptions,
 	channel: Channel,
 	sess: Session,
-): Promise<RosterEntry | null> {
+): Promise<{ entry: RosterEntry; record?: AdmissionRecord } | null> {
 	let json: string;
 	try {
 		json =
@@ -439,12 +465,8 @@ async function recvJoinerHello(
 		);
 		return null;
 	}
-	let entry: RosterEntry | null = null;
-	try {
-		entry = RosterEntrySchema.parse(JSON.parse(json));
-	} catch {
-		entry = null;
-	}
+	const hello = parseIntroduction(json);
+	const entry = hello?.entry ?? null;
 	// Pin the entry's key to the one the joiner actually proved, so it can't seat a key it doesn't
 	// control (or a third party's) into the roster. This used to run AFTER the bundle was sent,
 	// which made it a roster hygiene check rather than the access check it reads as.
@@ -459,7 +481,7 @@ async function recvJoinerHello(
 		);
 		return null;
 	}
-	return entry;
+	return hello;
 }
 
 // Exported for unit tests (the mesh/handshake wrapping is covered elsewhere); these

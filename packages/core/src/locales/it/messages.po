@@ -4905,6 +4905,11 @@ msgstr "Questo dispositivo non può aggiungere dispositivi al momento: gli altri
 msgid "this device only"
 msgstr "solo questo dispositivo"
 
+#: packages/core/src/app/screens/Settings/components/BrowserPairingSection.tsx
+#: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
+msgid "This device still uses your old master password. Change it here first."
+msgstr "Questo dispositivo utilizza ancora la sua vecchia password principale. La modifichi prima qui."
+
 #: packages/core/src/app/screens/Settings/components/MailboxSection.tsx
 msgid "This device uses the mailbox for another vault. Turn it off there to use it here."
 msgstr "Questo dispositivo utilizza la casella per un'altra cassaforte. La disattivi lì per usarla qui."

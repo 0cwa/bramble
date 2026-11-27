@@ -1,4 +1,10 @@
-import { canonicalAdmission, canonicalRosterEntry, type RosterEntry } from "@core/sync/roster";
+import { type AdmissionRecord, canonicalAdmit } from "@core/sync/admission";
+import type { RosterEntry } from "@core/sync/roster";
+import {
+	type InviteAdmission,
+	introduce,
+	type JoinerVerdict,
+} from "@core/sync/transport/enroll-judge";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // The enroll host must add a freshly joined device to the local roster itself, admission-signing it
@@ -111,14 +117,14 @@ function joiner(vaultId = VAULT) {
 	return storedRoster(vaultId).devices.find((d) => d.publicKey === "joinerPub");
 }
 
-async function invite(mod: typeof import("./transport"), admission?: Record<string, string>) {
+async function invite(mod: typeof import("./transport"), admission?: InviteAdmission) {
 	await mod.startEnrollInvite({
 		relayUrl: "wss://relay.invalid",
 		groupKeyB64: "k",
 		psk: "psk",
 		roster: { devices: [INVITER], revoked: [] },
 		entries: { entries: [], tombstones: [] },
-		admission: admission as { password: string; saltB64: string; adminId: string } | undefined,
+		admission,
 	});
 	if (!h.enrollOpts) throw new Error("enroll host never started");
 }
@@ -162,31 +168,35 @@ beforeEach(() => {
 });
 
 describe("host-side roster add on enroll", () => {
-	it("admission-signs the joiner and writes it into the vault's roster", async () => {
+	it("judges the joiner, and writes it and its record into the vault's roster", async () => {
 		const mod = await loadTransport();
-		await invite(mod, { password: "hunter2", saltB64: "SALT", adminId: "inviter-id" });
-		const { admit } = h.enrollOpts as unknown as {
-			admit: (entry: RosterEntry) => Promise<RosterEntry>;
+		await invite(mod, { password: "hunter2", saltB64: "SALT", ownKey: "K" });
+		const { judge } = h.enrollOpts as unknown as {
+			judge: (entry: RosterEntry, record?: AdmissionRecord) => Promise<JoinerVerdict>;
 		};
-		await enrolled(JSON.stringify(await admit(JOINER)));
-
-		// The admission this produces must be what a peer recomputes and verifies: the admitter's
-		// id, and a signature over the joiner's canonical entry.
-		expect(joiner()?.admission).toEqual({
-			by: "inviter-id",
-			sig: `sig(${canonicalRosterEntry(JOINER)})`,
-			stableSig: `sig(${canonicalAdmission(JOINER)})`,
+		// A joiner from an older build sends no record: before the flip this device signs one.
+		const verdict = await judge(JOINER, undefined);
+		if (!("record" in verdict)) throw new Error("refused");
+		const devices = [{ id: JOINER.id, publicKey: JOINER.publicKey, addedAt: JOINER.addedAt }];
+		expect(verdict.record).toEqual({
+			kind: "admit",
+			key: "K",
+			devices,
+			sig: `sig(${canonicalAdmit(devices)})`,
 		});
+		await enrolled(introduce(JOINER, verdict.record));
+		expect(joiner()).toBeDefined();
+		expect((storedRoster() as { records?: AdmissionRecord[] }).records).toEqual([verdict.record]);
 	});
 
-	it("adds the joiner unsigned when this device can't admit (security-key inviter)", async () => {
+	it("adds the joiner without a record when this device can't judge one", async () => {
 		const mod = await loadTransport();
 		await invite(mod);
 		await enrolled(JSON.stringify(JOINER));
 
-		expect(h.enrollOpts?.admit).toBeUndefined();
+		expect(h.enrollOpts?.judge).toBeUndefined();
 		expect(joiner()).toBeDefined();
-		expect(joiner()?.admission).toBeUndefined();
+		expect((storedRoster() as { records?: AdmissionRecord[] }).records).toBeUndefined();
 	});
 
 	it("keeps the devices already in the roster", async () => {
@@ -240,7 +250,7 @@ describe("host-side roster add on enroll", () => {
 
 	it("writes to the vault the invite was started for, not whichever is active later", async () => {
 		const mod = await loadTransport();
-		await invite(mod, { password: "hunter2", saltB64: "SALT", adminId: "inviter-id" });
+		await invite(mod, { password: "hunter2", saltB64: "SALT", ownKey: "K" });
 
 		// The user switched vaults while the code was on screen. The joiner was handed vault A's
 		// VEK, so it belongs in vault A's roster; adding it to B would enrol it in a group whose

@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { PairedBrowser } from "../../../../adapters/pairing";
 import { backupTargetsKeyFor } from "../../../../backup/config";
 import { usePlatform } from "../../../../context/PlatformContext";
-import { UnrecognizedDeviceError } from "../../../../hooks/useSyncEnrollment";
+import { OldPasswordError, UnrecognizedDeviceError } from "../../../../hooks/useSyncEnrollment";
 import { useVault, useVaultActions } from "../../../../hooks/useVault";
 import { useVaultRegistry } from "../../../../hooks/useVaultRegistry";
 import { linkSas } from "../../../../sync/link-sas";
@@ -197,9 +197,11 @@ export function BrowserPairingSection() {
 			await pairing.setVaultSummary?.(null);
 			return e instanceof UnrecognizedDeviceError
 				? t`This device can't add devices right now: your other devices no longer recognize it. Disconnect, then join again with a code from another device.`
-				: e instanceof Error
-					? e.message
-					: String(e);
+				: e instanceof OldPasswordError
+					? t`This device still uses your old master password. Change it here first.`
+					: e instanceof Error
+						? e.message
+						: String(e);
 		}
 	};
 
