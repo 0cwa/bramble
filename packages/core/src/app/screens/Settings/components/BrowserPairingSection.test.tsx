@@ -338,9 +338,17 @@ describe("connecting a browser by emoji", () => {
 		h.group = {
 			groupKey: "k",
 			roster: {
-				devices: [device("kept"), { ...device("readded"), admission: { by: "kept", sig: "s" } }],
+				devices: [device("kept"), device("readded")],
 				revoked: [],
 				revokedKeys: ["gone", "readded"],
+				records: [
+					{
+						kind: "admit" as const,
+						key: "K",
+						devices: [{ id: "readded", publicKey: "readded", addedAt: 1 }],
+						sig: "s",
+					},
+				],
 			},
 		};
 		await connect();

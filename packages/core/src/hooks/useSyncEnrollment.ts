@@ -22,6 +22,19 @@ import {
 	revokeDevice,
 	signRosterEntry,
 } from "../sync";
+import {
+	type AdmissionRecord,
+	type AdmissionState,
+	admits,
+	admittedDevice,
+	canonicalAdmit,
+	groupAdmissionSalt,
+	isBehind,
+	keepRecords,
+	normalizePassword,
+	trustedKeys,
+} from "../sync/admission";
+import { admissionStore } from "../sync/admission-store";
 import { base64ToBytes, bytesToBase64 } from "../util/bytes";
 import { defaultDeviceLabel } from "../util/device-label";
 import {
@@ -33,11 +46,14 @@ import {
 import type { JoinUnlock, UseVault } from "./useVault";
 
 /** Sign this device's own roster entry when the host is signing-capable (Item A); otherwise return
- * it unsigned (verify-if-present tolerates that during the phase-1 rollout). */
+ * it unsigned (verify-if-present tolerates that during the phase-1 rollout). A legacy per-device
+ * `admission` is dropped on the way: nothing checks it, and released builds drop a re-stamped entry
+ * that still carries one. */
 async function signOwnEntry(shell: ShellAdapter, entry: RosterEntry): Promise<RosterEntry> {
-	if (!shell.syncSigningPublicKey || !shell.signRoster) return entry;
+	const { admission: _legacy, ...own } = entry;
+	if (!shell.syncSigningPublicKey || !shell.signRoster) return own;
 	const sigKey = await shell.syncSigningPublicKey();
-	return signRosterEntry(entry, sigKey, shell.signRoster);
+	return signRosterEntry(own, sigKey, shell.signRoster);
 }
 
 /** The group no longer knows this device by its current key (its own entry is gone or carries an
@@ -105,7 +121,13 @@ export interface SyncEnrollmentDeps {
 type SyncEnrollment = Pick<UseVault, "inviteDevice" | "joinGroup" | "removeDevice"> & {
 	/** Phase-1 migration backfill; internal, not part of the public vault API. */
 	ensureOwnEntrySigned: () => Promise<void>;
+	/** Derive this device's group admission key from a typed master password. Internal. */
+	ensureGroupAdmission: (password: string) => Promise<GroupAdmission>;
 };
+
+/** Where a device stands with its group's admission key: it has one, the group's password changed
+ * past it, or it can't have one (no group, no password slot, or a host without admission). */
+export type GroupAdmission = "ready" | "behind" | "unsupported";
 
 /**
  * Device enrollment (create group / invite / join), lifted out of VaultProvider.
@@ -250,6 +272,67 @@ export function useSyncEnrollment(deps: SyncEnrollmentDeps): SyncEnrollment {
 			}
 		}
 	}, [shell, storage, syncKey, ensureClock]);
+
+	/**
+	 * Derive this device's group admission key from a typed master password, store it, publish an
+	 * `admit` record for this device, and keep only the records it now trusts. Does nothing outside
+	 * a group, and nothing more once the stored key matches the current password slot and a kept
+	 * record already names this device. See docs/p2p-sync-revocation-hardening.md, "Group admission
+	 * key".
+	 */
+	const ensureGroupAdmission = useCallback(
+		async (password: string): Promise<GroupAdmission> => {
+			const derive = shell.syncAdmissionPublicKey;
+			const sign = shell.syncAdmissionSign;
+			if (!derive || !sign) return "unsupported";
+			const readGroup = () =>
+				storage.getMeta<{ groupKey: string; roster: RosterPayload }>(syncKey("sync.group"));
+			const group = await readGroup();
+			if (!group?.groupKey) return "unsupported";
+			const slot = findPasswordSlot((await readDecodedBlob()).blob);
+			if (!slot) return "unsupported";
+			const slotId = bytesToBase64(slot.slotId);
+			const ownPub = await shell.syncDevicePublicKey();
+			const own = activeDevices(group.roster).find((d) => d.publicKey === ownPub);
+			if (!own) return "unsupported";
+			const store = admissionStore(storage, syncKey);
+			const held = await store.state();
+			const records = group.roster.records ?? [];
+			if (held?.slotId === slotId && admits(own, records, trustedKeys(held.key, records))) {
+				return isBehind(held.key, records) ? "behind" : "ready";
+			}
+			const pw = normalizePassword(password);
+			const salt = await groupAdmissionSalt(group.groupKey);
+			const key = await derive(pw, salt);
+			const previous =
+				held && held.key !== key ? [...held.previous, held.key] : (held?.previous ?? []);
+			const state: AdmissionState = { slotId, key, previous };
+			// Stored before the record goes out, so a run cut short repeats cleanly.
+			await store.setState(state);
+			const devices = [admittedDevice(own)];
+			const mine: AdmissionRecord = {
+				kind: "admit",
+				key,
+				devices,
+				sig: await sign(pw, salt, canonicalAdmit(devices)),
+			};
+			const fresh = await readGroup();
+			if (!fresh) return "unsupported";
+			const kept = keepRecords(
+				[...(fresh.roster.records ?? []), mine],
+				fresh.roster.devices,
+				state,
+			);
+			const { records: _old, ...roster } = fresh.roster;
+			await storage.setMeta(syncKey("sync.group"), {
+				groupKey: fresh.groupKey,
+				roster: kept.length > 0 ? { ...roster, records: kept } : roster,
+			});
+			await shell.syncRosterChanged?.().catch(() => {});
+			return isBehind(key, kept) ? "behind" : "ready";
+		},
+		[shell, storage, syncKey, readDecodedBlob],
+	);
 
 	// Generate a fresh one-time pairing code and start listening for a device to join.
 	// The code carries no vault secrets directly, but its PSK is what authenticates a
@@ -461,5 +544,5 @@ export function useSyncEnrollment(deps: SyncEnrollmentDeps): SyncEnrollment {
 		[shell, storage, syncKey, ensureClock],
 	);
 
-	return { inviteDevice, joinGroup, removeDevice, ensureOwnEntrySigned };
+	return { inviteDevice, joinGroup, removeDevice, ensureOwnEntrySigned, ensureGroupAdmission };
 }

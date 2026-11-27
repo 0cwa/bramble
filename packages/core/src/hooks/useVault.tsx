@@ -1196,6 +1196,9 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 		return crypto.onExternalChange(reloadOpenVault);
 	}, [crypto, reloadOpenVault]);
 
+	/** Runs with the master password each time it is typed; set once the enrollment hook exists. */
+	const afterPasswordEntry = useRef<((password: string) => void) | null>(null);
+
 	/** Unlock with the master password, decrypt entries, and clear lock state. */
 	const unlock = useCallback(
 		async (password: string, vaultId?: string) => {
@@ -1237,6 +1240,7 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 			if (!ok) throw new Error(t`Incorrect master password`);
 			await openUnlocked(target);
 			setIsLocked(false);
+			afterPasswordEntry.current?.(password);
 			// Commit any corner-prompt capture parked while locked, now that the VEK is live.
 			void shell.flushPendingCornerCapture().catch(() => {});
 		},
@@ -1960,6 +1964,7 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 				throw new Error(t`Unlock the vault before setting a master password.`);
 			}
 			await writeMasterPasswordSlot(password);
+			afterPasswordEntry.current?.(password);
 		},
 		[crypto, writeMasterPasswordSlot, t],
 	);
@@ -2244,15 +2249,30 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 
 	// Device enrollment lives in its own hook; it consumes the shared clock, blob
 	// read, unlock, and entries-payload read from here.
-	const { inviteDevice, joinGroup, removeDevice, ensureOwnEntrySigned } = useSyncEnrollment({
-		storage,
-		syncKey,
-		ensureClock,
-		rotateDeviceId,
-		readDecodedBlob,
-		unlock,
-		readEntriesPayload: mutations.readEntriesPayload,
-	});
+	const { inviteDevice, joinGroup, removeDevice, ensureOwnEntrySigned, ensureGroupAdmission } =
+		useSyncEnrollment({
+			storage,
+			syncKey,
+			ensureClock,
+			rotateDeviceId,
+			readDecodedBlob,
+			unlock,
+			readEntriesPayload: mutations.readEntriesPayload,
+		});
+
+	// Both of these rewrite the stored group after an unlock; one at a time, so neither writes back
+	// a copy read before the other's change.
+	const groupWrites = useRef<Promise<unknown>>(Promise.resolve());
+	const oneGroupWriteAtATime = useCallback(<T,>(run: () => Promise<T>): Promise<T> => {
+		const next = groupWrites.current.then(run, run);
+		groupWrites.current = next.catch(() => {});
+		return next;
+	}, []);
+	afterPasswordEntry.current = (password) => {
+		void oneGroupWriteAtATime(() => ensureGroupAdmission(password)).catch((e) => {
+			console.warn("[vault] deriving the group admission key failed; the next unlock retries:", e);
+		});
+	};
 
 	// Phase-1 migration: a device enrolled before roster signing existed carries an unsigned entry
 	// that nothing else ever re-signs, and the phase-2 flip would drop its updates. Back it off one
@@ -2267,14 +2287,14 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 		if (isLocked || !activeId) return;
 		if (signedVaultsRef.current.has(activeId)) return;
 		signedVaultsRef.current.add(activeId);
-		void ensureOwnEntrySigned().catch((e) => {
+		void oneGroupWriteAtATime(ensureOwnEntrySigned).catch((e) => {
 			signedVaultsRef.current.delete(activeId);
 			// Deliberately not surfaced: the user did not ask for this and cannot act on it. But a
 			// host that refuses to sign leaves the device reading "Unsigned" in Settings -> Sync
 			// forever, and silence there is undiagnosable from a bug report.
 			console.warn("[vault] roster signature backfill failed; will retry on next unlock:", e);
 		});
-	}, [isLocked, activeId, ensureOwnEntrySigned]);
+	}, [isLocked, activeId, ensureOwnEntrySigned, oneGroupWriteAtATime]);
 
 	// Setup-flow join: create a NEW vault from a pairing code, then run joinGroup in that vault's
 	// context. The join's device identity + blob are active-vault-scoped, so the new vault must be
