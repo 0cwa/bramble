@@ -479,6 +479,12 @@ build since the 2026-08-22 backfill, keeps syncing, but updated devices ignore c
 rename, say) until it does. The mailbox server is redeployed before any release that turns the mailbox
 on, since uploads now name their recipients and the inbox lists wanted files by hash.
 
+**Release the browsers before the desktop.** Over the desktop-browser link the desktop invites and
+the browser joins. An updated browser joins an older desktop, but an updated desktop refuses an
+older browser, and the desktop auto-updates within hours while the browser stores review for days.
+So the release that turns admission on ships Chrome and Firefox first, and the desktop once their
+store updates are live; browsers already linked keep syncing either way.
+
 **Costs, accepted 2026-11-27.**
 
 - One master password entry per existing device, from a card that can be ignored.
@@ -631,3 +637,5 @@ the gate are built. Before it ships:
 5. [ ] Device checks on iPhone, Pixel and macOS, including the native salt and PAKE bindings.
 6. [ ] Help articles for the waiting card and the Settings > Sync notices.
 7. [ ] The mailbox server redeployed before any release that turns the mailbox on.
+8. [ ] Chrome and Firefox released before the desktop, which waits until their store updates are
+   live (see Rollout).
