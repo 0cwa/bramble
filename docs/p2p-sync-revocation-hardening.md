@@ -483,7 +483,9 @@ on, since uploads now name their recipients and the inbox lists wanted files by 
 
 - One master password entry per existing device, from a card that can be ignored.
 - A device reset with a recovery code can't add devices the others accept until they share its
-  password. One master password across a vault's devices is fine.
+  password, and the same holds for a group whose devices already have different passwords because
+  one was changed on a single device before this release. One master password across a vault's
+  devices is fine.
 - Devices on different passwords can guess each other's password offline (Argon2id, 64 MiB). The
   password strength meter covers it, and with one password everywhere there is nothing new.
 - A group that isn't ready when the release lands makes new devices wait.
@@ -509,11 +511,17 @@ nothing to test offline.
   (native bindings) and desktop (Tauri). It is a short construction over curve25519-dalek, which the
   tree already carries through ed25519-dalek, and the draft's ristretto255 test vectors pin it.
 - **Its input** is the normalized master password through the Argon2id that derives the admission
-  key, under the group salt, then HKDF on its own label. Pairing runs no second slow hash.
+  key, under the group salt, then HKDF on its own label. It costs each side one more Argon2id run.
+  Vault slots take the password as typed, so the joiner's check of the inviter's slot also tries the
+  composed and decomposed forms: one password typed two ways pairs.
 - **Bound to the session.** The exchange runs inside the Noise session, after the handshake. Its
   session id is the Noise handshake hash and its channel identifier is both static keys, so a relay
   can't splice an exchange from one connection into another. Each side then sends a confirmation keyed
-  by the exchange's output, and neither moves on without the other's.
+  by the exchange's output, checked in the Rust core, and neither moves on without the other's. The
+  exchange's secrets never leave the core and are dropped when the pairing session closes.
+- **One inviter per join.** A joiner takes the first peer that proves the inviter's key and closes
+  the rest before saying anything, so a fake inviter can't open many connections and try a guess on
+  each.
 - **Order.** The joiner's hello carries its roster entry and its first exchange message; an older
   inviter reads the entry and drops the rest, as it does with the record today. A current inviter
   answers with its own message and confirmation. The joiner checks that, sends its confirmation, then
@@ -521,7 +529,8 @@ nothing to test offline.
 - **Failure says why.** A confirmation that doesn't check out tells both sides the passwords differ.
   The inviter shows "That device's master password doesn't match this one. Nothing was sent." and the
   joiner "That doesn't match your other device's master password.", not "Your other device didn't
-  confirm".
+  confirm". The joiner waits for the inviter's answer to its notice before closing, so the reason
+  arrives.
 - **Never falls back.** A current joiner sends nothing derived from the password before a confirmation
   checks out, whatever the other side claims to be. Otherwise anyone who tricks someone into joining
   would just claim to be old.
@@ -529,7 +538,7 @@ nothing to test offline.
 | Inviter | Joiner | What happens |
 | --- | --- | --- |
 | current | current | The exchange, then the record, then the confirm prompt, then the vault. |
-| older | current | The vault arrives with no exchange answer, so the joiner has sent no record. It checks its password against the inviter's password slot, as it always has, and publishes its record only on a match. Updated devices keep it waiting until that record reaches them, which happens once the older inviter updates and has its master password typed. A fake older inviter learns one guess at most: it would need a password slot the joiner's password opens. |
+| older | current | The vault arrives with no exchange answer, so the joiner has sent no record. The vault must carry the inviter's password slot and the typed password must open it; otherwise the joiner stops and keeps nothing. Every released inviter sends that slot. Only after that check does the joiner keep the vault and publish its record. Updated devices keep it waiting until that record reaches them, which happens once the older inviter updates and has its master password typed. A fake older inviter learns one guess at most: it would need a password slot the joiner's password opens. |
 | current | older | Refused: "That device is running an older version of Bramble: update it there, then generate a new code." |
 | older | older | Unchanged, and unprotected until both update. |
 
