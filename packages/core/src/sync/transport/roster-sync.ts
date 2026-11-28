@@ -28,6 +28,7 @@ import {
 } from "../admission";
 import type { WaitingDevice } from "../admission-store";
 import { outgoingPayload } from "../entries-payload";
+import { carriesRevokedKey } from "../roster";
 import type { Channel } from "./channel";
 import type { Awaitable } from "./handshake";
 import type { PeerSession } from "./mesh";
@@ -236,11 +237,28 @@ export async function judgeRosterEnvelope(
 	);
 	const devices = [...current.devices, ...roster.devices];
 	const kept = keepRecords(held, arriving, devices, state);
+	// A device on a revoked key lives only while a kept record names it. One this device doesn't keep
+	// a record for, but that a valid record does name (a re-added device, admitted under a key this
+	// device doesn't trust), waits where it can be seen and let in, instead of vanishing at the merge.
+	const revoked: RosterPayload = {
+		...current,
+		revokedKeys: [...(current.revokedKeys ?? []), ...(remote.revokedKeys ?? [])],
+	};
+	const tombstoned = new Set([...current.revoked, ...remote.revoked].map((t) => t.id));
+	const waitingIds = new Set(waiting.map((e) => e.id));
+	const stranded = [...new Map(devices.map((d) => [d.id, d])).values()].filter(
+		(d) =>
+			!tombstoned.has(d.id) &&
+			!waitingIds.has(d.id) &&
+			carriesRevokedKey(revoked, d) &&
+			!named(d, kept) &&
+			named(d, records),
+	);
 	const { records: _unjudged, ...rest } = roster;
 	const at = Date.now();
 	return {
 		roster: encodeRoster(kept.length > 0 ? { ...rest, records: kept } : rest),
-		waiting: waiting.map((entry) => ({
+		waiting: [...waiting, ...stranded].map((entry) => ({
 			entry,
 			records: records.filter((r) => named(entry, [r])).slice(0, WAITING_RECORDS),
 			at,

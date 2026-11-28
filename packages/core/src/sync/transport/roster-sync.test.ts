@@ -171,6 +171,40 @@ describe("judgeRosterEnvelope (the group admission key)", () => {
 			.sort();
 	const on = { admission: true };
 
+	it("a known device on a revoked key whose record this device doesn't keep waits instead of vanishing", async () => {
+		const readded = entry("readded");
+		const here: RosterPayload = { devices: [laptop, readded], revoked: [] };
+		const record = admit("K9", "valid", readded);
+		const remote: RosterPayload = {
+			devices: [laptop],
+			revoked: [],
+			revokedKeys: [readded.publicKey],
+			records: [record],
+		};
+		const judged = await judgeRosterEnvelope(
+			{ roster: here, wasm, fetchAdmission: async () => state("K1") },
+			encodeRoster(remote),
+			here,
+		);
+		expect(judged?.waiting.map((w) => [w.entry.id, w.records])).toEqual([["readded", [record]]]);
+	});
+
+	it("one on a revoked key that no record names is dropped and doesn't wait", async () => {
+		const readded = entry("readded");
+		const here: RosterPayload = { devices: [laptop, readded], revoked: [] };
+		const remote: RosterPayload = {
+			devices: [laptop],
+			revoked: [],
+			revokedKeys: [readded.publicKey],
+		};
+		const judged = await judgeRosterEnvelope(
+			{ roster: here, wasm, fetchAdmission: async () => state("K1") },
+			encodeRoster(remote),
+			here,
+		);
+		expect(judged?.waiting).toEqual([]);
+	});
+
 	it("a roster judged twice checks each record's signature once", async () => {
 		const checked: string[] = [];
 		const counting = {
