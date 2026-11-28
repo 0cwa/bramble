@@ -125,8 +125,74 @@ test.describe("with admission required", () => {
 		});
 	});
 
-	// Unwritten: both need an older extension build too (BRAMBLE_OLD_EXTENSION). Marked fixme, not
-	// skipped, so neither can pass with no assertions.
-	test.fixme("a device added by a released build waits on a flagged device", async () => {});
-	test.fixme("a flagged inviter refuses a joiner from a released build", async () => {});
+	/** A released extension, BRAMBLE_OLD_EXTENSION, on its options page. */
+	async function released(): Promise<ExtPeer & { profileDir: string }> {
+		const { context, extensionId, profileDir } = await launchExtensionContext(
+			undefined,
+			process.env.BRAMBLE_OLD_EXTENSION,
+		);
+		const page = await context.newPage();
+		await page.goto(`chrome-extension://${extensionId}/options.html`);
+		await page.locator("#root").waitFor();
+		return { context, page, extensionId, profileDir };
+	}
+
+	async function close(...peers: (ExtPeer & { profileDir: string })[]): Promise<void> {
+		for (const peer of peers) {
+			await peer.context.close();
+			rmSync(peer.profileDir, { recursive: true, force: true });
+		}
+	}
+
+	test("a device added by a released build waits on a flagged device", async ({ ext }) => {
+		test.skip(!process.env.BRAMBLE_OLD_EXTENSION, "needs BRAMBLE_OLD_EXTENSION, a released build");
+		// Three devices, two pairings and a gossip round: past the suite's three minutes.
+		test.setTimeout(360_000);
+		const inviter = await released();
+		const added = await released();
+		try {
+			await createVault(inviter.page);
+			await inviter.page.goto(popupUrl(inviter.extensionId));
+			await gotoSync(inviter.page);
+			await useLocalRelay(inviter.page);
+			await test.step("the current browser joins the released one", async () => {
+				await joinWith(ext.page, await inviteWith(inviter.page, PW));
+				await approve(inviter.page);
+			});
+			await test.step("the released browser adds another released one", async () => {
+				await joinWith(added.page, await inviteWith(inviter.page, PW));
+				await approve(inviter.page);
+			});
+			const list = await ext.context.newPage();
+			await list.goto(popupUrl(ext.extensionId));
+			const heading = list.getByRole("heading", { name: /Device sync/i });
+			if (!(await heading.isVisible().catch(() => false))) await gotoSync(list);
+			await expect(list.getByText(/is waiting to sync with this device/)).toBeVisible({
+				timeout: 90_000,
+			});
+			await expect(list.getByText(/Added by an older version of Bramble/)).toBeVisible();
+		} finally {
+			await close(inviter, added);
+		}
+	});
+
+	test("a flagged inviter refuses a joiner from a released build", async ({ ext }) => {
+		test.skip(!process.env.BRAMBLE_OLD_EXTENSION, "needs BRAMBLE_OLD_EXTENSION, a released build");
+		const joiner = await released();
+		try {
+			await createVault(ext.page);
+			await ext.page.goto(popupUrl(ext.extensionId));
+			await gotoSync(ext.page);
+			await useLocalRelay(ext.page);
+			await joinWith(joiner.page, await inviteWith(ext.page, PW));
+			await expect(
+				ext.page.getByText(
+					"That device is running an older version of Bramble: update it there, then generate a new code.",
+				),
+			).toBeVisible({ timeout: 90_000 });
+			await expect(ext.page.getByText(/Is this your device\?/i)).toHaveCount(0);
+		} finally {
+			await close(joiner);
+		}
+	});
 });
