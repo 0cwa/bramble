@@ -14,16 +14,14 @@ import {
 	useLocalRelay,
 } from "./fixtures";
 
-// Admission required (docs/p2p-sync-revocation-hardening.md, "Group admission key"), against the
-// current build. Needs BRAMBLE_PHASE2_EXTENSION: an extension built with both flags true in
-// packages/core/src/flags.json (build:chromium, then copy dist-chromium aside). The cases that need
-// a released build also need BRAMBLE_OLD_EXTENSION, as mixed-versions.spec.ts does.
+// Admission required (docs/p2p-sync-revocation-hardening.md, "Group admission key"): both flags ship
+// on, so the current build is the one under test, in a second browser profile. The cases that need a
+// released build also need BRAMBLE_OLD_EXTENSION, as mixed-versions.spec.ts does.
 
 type ExtPeer = Peer & { extensionId: string };
-const flagged = process.env.BRAMBLE_PHASE2_EXTENSION;
 
 async function withFlagged(run: (peer: ExtPeer) => Promise<void>): Promise<void> {
-	const { context, extensionId, profileDir } = await launchExtensionContext(undefined, flagged);
+	const { context, extensionId, profileDir } = await launchExtensionContext();
 	try {
 		const page = await context.newPage();
 		await page.goto(`chrome-extension://${extensionId}/options.html`);
@@ -62,8 +60,6 @@ async function approve(inviter: Page): Promise<void> {
 }
 
 test.describe("with admission required", () => {
-	test.skip(!flagged, "needs BRAMBLE_PHASE2_EXTENSION, an extension built with both flags on");
-
 	test("a flagged build keeps syncing a current-build peer both ways", async ({ mobile }) => {
 		await withFlagged(async (peer) => {
 			const popup = await pairWithPhone(peer, mobile);

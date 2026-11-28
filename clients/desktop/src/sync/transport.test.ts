@@ -168,25 +168,23 @@ beforeEach(() => {
 });
 
 describe("host-side roster add on enroll", () => {
-	it("judges the joiner, and writes it and its record into the vault's roster", async () => {
+	it("refuses a joiner too old to prove the password, and writes a proven one and its record", async () => {
 		const mod = await loadTransport();
 		await invite(mod, { password: "hunter2", saltB64: "SALT", ownKey: "K" });
 		const { judge } = h.enrollOpts as unknown as {
 			judge: (entry: RosterEntry, record?: AdmissionRecord) => Promise<JoinerVerdict>;
 		};
-		// A joiner from an older build sends no record: before the flip this device signs one.
-		const verdict = await judge(JOINER, undefined);
-		if (!("record" in verdict)) throw new Error("refused");
+		expect(await judge(JOINER, undefined)).toEqual({ refused: "outdated" });
 		const devices = [{ id: JOINER.id, publicKey: JOINER.publicKey, addedAt: JOINER.addedAt }];
-		expect(verdict.record).toEqual({
+		const record: AdmissionRecord = {
 			kind: "admit",
 			key: "K",
 			devices,
 			sig: `sig(${canonicalAdmit(devices)})`,
-		});
-		await enrolled(introduce(JOINER, verdict.record));
+		};
+		await enrolled(introduce(JOINER, record));
 		expect(joiner()).toBeDefined();
-		expect((storedRoster() as { records?: AdmissionRecord[] }).records).toEqual([verdict.record]);
+		expect((storedRoster() as { records?: AdmissionRecord[] }).records).toEqual([record]);
 	});
 
 	it("an invite hands pairing the admission it was given", async () => {

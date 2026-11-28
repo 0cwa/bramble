@@ -55,22 +55,27 @@ function captureBridge(localRoster = "") {
 }
 
 describe("addEnrolledToLocalRoster (host-side roster add on enroll)", () => {
-	it("judges the joiner, then pushes it and its record into the roster", async () => {
-		const { pushed, vaults, bridge } = captureBridge();
+	it("refuses a joiner too old to prove the password", async () => {
 		const judge = joinerJudgeFor({ password: "hunter2", saltB64: "SALT", ownKey: "K" }, undefined);
-		const verdict = await judge(JOINER, undefined);
-		if (!("record" in verdict)) throw new Error("refused");
-		await addEnrolledToLocalRoster(bridge, "vault-a", introduce(JOINER, verdict.record));
+		expect(await judge(JOINER, undefined)).toEqual({ refused: "outdated" });
+	});
+
+	it("pushes the joiner and the record it was let in on into the roster", async () => {
+		const { pushed, vaults, bridge } = captureBridge();
+		const devices = [{ id: JOINER.id, publicKey: JOINER.publicKey, addedAt: JOINER.addedAt }];
+		const record = {
+			kind: "admit" as const,
+			key: "K",
+			devices,
+			sig: `sig(${canonicalAdmit(devices)})`,
+		};
+		await addEnrolledToLocalRoster(bridge, "vault-a", introduce(JOINER, record));
 		expect(pushed).toHaveLength(1);
 		const roster = decodeRoster(pushed[0]!);
 		expect(roster.devices.find((d) => d.publicKey === "joinerPub")).toBeDefined();
 		// Into the roster of the vault that sent the invite, whichever vault is active by now.
 		expect(vaults).toEqual(["vault-a"]);
-		// The record a joiner too old to send one gets: this device's key over the joiner's identity.
-		const devices = [{ id: JOINER.id, publicKey: JOINER.publicKey, addedAt: JOINER.addedAt }];
-		expect(roster.records).toEqual([
-			{ kind: "admit", key: "K", devices, sig: `sig(${canonicalAdmit(devices)})` },
-		]);
+		expect(roster.records).toEqual([record]);
 	});
 
 	it("pushes the joiner without a record when none came with it", async () => {

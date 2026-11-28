@@ -110,16 +110,6 @@ describe("verifyRosterEnvelope (Item A: reject impersonation before merge)", () 
 		expect(decodeRoster(out as string).devices.map((d) => d.id)).toEqual(["laptop"]);
 	});
 
-	it("passes the roster through unchanged when the host has no roster_verify (degrade)", async () => {
-		const json = encodeRoster({ devices: [entry("x", "sk-x", "forged")], revoked: [] });
-		const noVerify = {
-			roster: rosterWith([]),
-			fetchLocalRoster: async () => "",
-			wasm: {} as unknown as RosterSyncWasm,
-		};
-		expect(await verifyRosterEnvelope(noVerify, json)).toBe(json);
-	});
-
 	it("returns null on an unparseable roster", async () => {
 		expect(await verifyRosterEnvelope(opts(rosterWith([])), "not json")).toBeNull();
 	});

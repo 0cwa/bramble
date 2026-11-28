@@ -7,6 +7,7 @@ import { memoryBlobStore } from "../../test/memory-blob-store";
 import { harness } from "../../vault/entry-mutations.harness";
 import type { QuarantineRecord } from "../../vault/quarantine";
 import type { EncryptedEntry } from "../../vault-format";
+import { admittedDevice, canonicalAdmit } from "../admission";
 import { createVaultSyncPort } from "../apply-remote";
 import type { Hlc } from "../hlc";
 import {
@@ -52,8 +53,15 @@ async function entry(id: string, signer: Signer, wall: number): Promise<RosterEn
 	return { ...e, sig: await signer.sign(canonicalRosterEntry(e)) };
 }
 
-/** Drain one message from `sender`, carrying `roster`, into a device whose roster starts as given. */
-async function drainFrom(start: RosterPayload, me: Signer, sender: Signer, roster: RosterPayload) {
+/** Drain one message from `sender`, carrying `roster`, into a device whose roster starts as given
+ * and whose group admission key, when it has one, is `admissionKey`. */
+async function drainFrom(
+	start: RosterPayload,
+	me: Signer,
+	sender: Signer,
+	roster: RosterPayload,
+	admissionKey?: string,
+) {
 	const now = Date.now();
 	let local = start;
 	let quarantine: string | null = null;
@@ -73,7 +81,15 @@ async function drainFrom(start: RosterPayload, me: Signer, sender: Signer, roste
 			local = next;
 		},
 		verifyRoster: (json: string) =>
-			verifyRosterEnvelope({ wasm: { roster_verify: verifyEd25519 } } as never, json, local),
+			verifyRosterEnvelope(
+				{
+					wasm: { roster_verify: verifyEd25519 },
+					fetchAdmission: async () =>
+						admissionKey ? { slotId: "s", key: admissionKey, previous: [] } : null,
+				} as never,
+				json,
+				local,
+			),
 		quarantine: {
 			readQuarantine: async () => quarantine,
 			writeQuarantine: async (json: string) => {
@@ -169,12 +185,24 @@ describe("a revoked device over the mailbox", () => {
 	it("a newly added device's first post still merges", async () => {
 		const me = await ed25519Signer();
 		const fresh = await ed25519Signer();
+		const group = await ed25519Signer(); // stands in for the group admission key
 		const laptop = await entry("laptop", me, 1);
 		const tablet = await entry("tablet", fresh, Date.now() - 1000);
-		const out = await drainFrom({ devices: [laptop], revoked: [] }, me, fresh, {
-			devices: [laptop, tablet],
-			revoked: [],
-		});
+		// Admission is required: the new device comes with a record under this device's key.
+		const devices = [admittedDevice(tablet)];
+		const record = {
+			kind: "admit" as const,
+			key: group.sigKey,
+			devices,
+			sig: await group.sign(canonicalAdmit(devices)),
+		};
+		const out = await drainFrom(
+			{ devices: [laptop], revoked: [] },
+			me,
+			fresh,
+			{ devices: [laptop, tablet], revoked: [], records: [record] },
+			group.sigKey,
+		);
 		expect(out.result.merged).toBe(1);
 		expect(out.stored.entries.map((e) => e.id)).toEqual(["posted"]);
 	});

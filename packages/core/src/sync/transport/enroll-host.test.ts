@@ -443,6 +443,8 @@ describe("invite lifecycle — single use + bounded waits", () => {
 		entries: emptyEntriesPayload(),
 		vekB64: b64(32),
 		approve: async () => true,
+		// These cover the invite's mechanics around the gate; the gate's own tests opt back in.
+		requireAdmission: false,
 		...over,
 	});
 

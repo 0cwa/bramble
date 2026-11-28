@@ -613,9 +613,13 @@ describe("the first device to join", () => {
 		});
 		expect(h.rosterOpts).toBeNull();
 
-		// The enroll host judges the joiner before the vault goes out, then hands it and its record on.
-		const verdict = await h.enrollOpts?.judge?.(JOINER as never, undefined as never);
-		const record = (verdict as { record?: unknown } | undefined)?.record;
+		// The enroll host judged the joiner before the vault went out, and hands it and its record on.
+		const record = {
+			kind: "admit",
+			key: "K",
+			devices: [{ id: JOINER.id, publicKey: JOINER.publicKey, addedAt: JOINER.addedAt }],
+			sig: "s",
+		};
 		h.enrollOpts?.onEnrolled?.(JSON.stringify({ ...JOINER, record }) as never);
 
 		await vi.waitFor(() => expect(h.rosterOpts).not.toBeNull());

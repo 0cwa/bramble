@@ -1,4 +1,4 @@
-import { type AdmissionRecord, canonicalAdmit } from "@core/sync/admission";
+import type { AdmissionRecord } from "@core/sync/admission";
 import type { RosterEntry } from "@core/sync/roster";
 import type { InviteAdmission, JoinerVerdict } from "@core/sync/transport/enroll-judge";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -71,13 +71,9 @@ describe("the inviter's judge of a joiner", () => {
 		h.enrollOpts = null;
 	});
 
-	it("signs a record for a joiner too old to send one, before the flip", async () => {
+	it("refuses a joiner too old to prove the password", async () => {
 		await invite({ password: "hunter2", saltB64: "SALT", ownKey: "K" });
-		const verdict = await h.enrollOpts?.judge?.(JOINER, undefined);
-		const devices = [{ id: JOINER.id, publicKey: JOINER.publicKey, addedAt: JOINER.addedAt }];
-		expect(verdict).toEqual({
-			record: { kind: "admit", key: "K", devices, sig: `sig(${canonicalAdmit(devices)})` },
-		});
+		expect(await h.enrollOpts?.judge?.(JOINER, undefined)).toEqual({ refused: "outdated" });
 	});
 
 	it("hands pairing the admission it was given", async () => {
