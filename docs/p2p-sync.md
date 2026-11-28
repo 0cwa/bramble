@@ -124,10 +124,9 @@ sas = HKDF-SHA256(ikm = psk, salt = sorted(pubA, pubB), info = "bramble/sync/sas
 ```
 
 Derived in TypeScript (`sync/pairing-sas.ts`) from the two Noise static public keys and the invite
-PSK, not from the Noise handshake hash: `snow::TransportState` does not expose it and
-`handshake.rs` drops it at `into_transport_mode()`, so using it would mean a Rust change plus a
-wasm rebuild plus uniffi bindgen plus three mobile bridge layers. Deriving from the statics is
-equally sound, because XXpsk3's `es`/`se` DHs prove each party owns the private key for the static
+PSK, as every released client derives it. The core keeps the handshake hash now (the password
+exchange below uses it), but changing the SAS would make it differ from an older peer's. Deriving
+from the statics is equally sound, because XXpsk3's `es`/`se` DHs prove each party owns the private key for the static
 it presented: an interposer must present a *different* static, which changes the SAS. Sorting the
 two keys makes it symmetric. `crypto.subtle` is used (as in `nostr.ts`), so this also works under
 iOS Lockdown Mode, which disables WASM but not WebCrypto.
@@ -152,12 +151,31 @@ It does **not** defend a user who approves without comparing, and it does not he
 leaked *before* this shipped (see "Deferred": no VEK rotation). The joiner's device label is shown
 alongside the SAS as context only; it is attacker-controlled and is not proof of anything.
 
+#### The password exchange
+
+Pairing proves the master password before anything derived from it crosses, with CPace in the Rust
+core (`pake.rs`), keyed by the enrollment session: its handshake hash is CPace's session id and the
+peer's static key comes from the session. See
+[Pairing proves the password](p2p-sync-revocation-hardening.md#pairing-proves-the-password-2026-11-27).
+
+1. The joiner's hello carries its roster entry and its first exchange message, no record.
+2. The inviter answers with its own message and its confirmation tag.
+3. The joiner checks that tag. On a match it sends its own tag and its admission record. Otherwise
+   it sends `bramble/enroll/password-mismatch`, answers the inviter's rejection with a receipt, and
+   says the passwords differ.
+4. The inviter checks the joiner's tag, judges the record, and only then shows the SAS prompt and
+   sends the vault.
+
+A joiner takes the first peer that proves the inviter's key and closes the rest before its hello, so
+a fake inviter gets one guess per attempt. Both roles close the core session when they finish, which
+also drops the exchange.
+
 #### Version skew
 
 |  | old inviter | new inviter |
 | --- | --- | --- |
-| **old joiner** | unchanged | the inviter's bounded wait expires and it aborts, telling the user to update Bramble on the other device |
-| **new joiner** | the joiner's entry queues (`channel.ts` queues inbound); the old inviter sends the bundle and then reads that entry as its ack, so this works unchanged | full gate |
+| **old joiner** | unchanged | its hello carries no exchange, so the inviter refuses it and tells the user to update Bramble on the other device |
+| **new joiner** | the old inviter reads the entry and drops the exchange, then sends the vault after its prompt. The joiner keeps it only if the vault carries the inviter's password slot and the typed password opens it, and never sends its record over the channel | full gate: the password exchange |
 
 This is why the joiner sends **the existing ack frame, up front** rather than a new envelope: an
 old inviter consumes it as the ack it already expects.
@@ -180,7 +198,8 @@ replaced.
 
 **There is deliberately no downgrade path.** A new inviter that receives no hello aborts rather
 than falling back, because an attacker would otherwise simply stay silent to force the legacy
-flow. The cost is that un-updated devices can no longer pair with updated ones; they get an
+flow. A new joiner sends nothing derived from the password before the inviter's confirmation
+checks out, whatever arrives, so claiming to be an older inviter gains nothing either. The cost is that un-updated devices can no longer pair with updated ones; they get an
 explicit update prompt.
 
 `exp` is purely additive: zod's `z.object` strips unknown keys, so an old client parsing a code

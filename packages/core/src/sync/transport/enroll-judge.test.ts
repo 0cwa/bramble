@@ -72,6 +72,11 @@ describe("a joiner's introduction", () => {
 			record: record("K"),
 		});
 		expect(parseIntroduction(introduce(joiner))).toEqual({ entry: joiner });
+		expect(parseIntroduction(introduce(joiner, undefined, "Y"))).toEqual({
+			entry: joiner,
+			pake: "Y",
+		});
+		expect(parseIntroduction(JSON.stringify({ ...joiner, pake: "" }))).toEqual({ entry: joiner });
 		expect(parseIntroduction("not json")).toBeNull();
 	});
 });

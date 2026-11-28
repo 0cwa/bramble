@@ -2,6 +2,7 @@
 // the inviter's static key, the joiner introduces itself, the user confirms the SAS, and only
 // then does the inviter seal {vek, roster, entries} over the Noise session. See docs/p2p-sync.md.
 
+import { flags } from "../../flags";
 import { base64ToBytes, bytesToBase64 } from "../../util/bytes";
 import { withTimeout } from "../../util/with-timeout";
 import { buildVaultBytes, type VaultBuildCrypto, wrapPasswordSlot } from "../../vault/build-vault";
@@ -16,11 +17,29 @@ import {
 	type RosterPayload,
 	type WireRecoverySlot,
 } from "..";
-import { type AdmissionRecord, recordMessage } from "../admission";
+import {
+	type AdmissionRecord,
+	groupAdmissionSalt,
+	normalizePassword,
+	recordMessage,
+} from "../admission";
 import { type PairingSas, pairingSas } from "../pairing-sas";
 import { carriesRevokedKey, emptyRoster, mergeRosters } from "../roster";
 import type { Channel } from "./channel";
-import { introduce, type JoinerVerdict, parseIntroduction } from "./enroll-judge";
+import {
+	type InviteAdmission,
+	introduce,
+	type JoinerVerdict,
+	parseIntroduction,
+} from "./enroll-judge";
+import {
+	PASSWORD_MISMATCH,
+	type PakeAnswer,
+	type PakeConfirm,
+	type PakeWasm,
+	parsePakeAnswer,
+	parsePakeConfirm,
+} from "./enroll-pake";
 import {
 	type Awaitable,
 	type PumpWasm,
@@ -67,6 +86,7 @@ interface EnrollHandshakeWasm extends PumpWasm {
 	handshake_enroll_responder(privB64: string, pskB64: string): Awaitable<number>;
 	handshake_encrypt(sessionId: number, plaintext: string): Awaitable<string>;
 	handshake_decrypt(sessionId: number, ciphertextB64: string): Awaitable<string>;
+	handshake_close(sessionId: number): Awaitable<void>;
 }
 
 /** The vault-crypto slice enrollment needs (the VEK is loaded in the wasm). */
@@ -95,7 +115,8 @@ interface CryptoWasm {
 
 export type EnrollWasm = NostrWasm &
 	EnrollHandshakeWasm &
-	CryptoWasm & {
+	CryptoWasm &
+	PakeWasm & {
 		/** Ed25519 verify, for the records the inviter sends: without it they are dropped. */
 		roster_verify?(publicB64: string, message: string, sigB64: string): boolean | Promise<boolean>;
 	};
@@ -145,8 +166,12 @@ export interface EnrollOptions {
 	 * enroll-judge.ts). Without it, a joiner carrying a removed device's key could never be seated,
 	 * so it is refused before anything is sent. */
 	judge?: (entry: RosterEntry, record: AdmissionRecord | undefined) => Promise<JoinerVerdict>;
-	/** Joiner: its group admission record, proof it knows the master password. */
+	/** Joiner: its group admission record, sent once the exchange has proved the password. */
 	ownRecord?: AdmissionRecord;
+	/** Inviter: the typed master password and the group's admission salt the exchange runs on. */
+	admission?: InviteAdmission;
+	/** Inviter: refuse to serve a joiner it can't check. Defaults to the flag. */
+	requireAdmission?: boolean;
 	/** Inviter: the joiner's introduction (`introduce`), with the record it was let in on, to add to
 	 * our roster. */
 	onEnrolled?: (entryJson: string) => void;
@@ -297,61 +322,128 @@ export function makeEnrollHandler(
 			return;
 		}
 
-		if (role === "joiner") {
-			// Required, not optional: guarding on `opts.inviterPub &&` silently disabled MITM
-			// protection for a caller that forgot it.
-			if (!opts.inviterPub) throw new Error("enroll: joining without an inviter key to pin");
-			if (sess.remoteStatic !== opts.inviterPub) {
-				// Close only THIS peer, and leave the session running. Stopping it here let anyone
-				// in the room kill every join attempt just by presenting a wrong static key: the
-				// real inviter is still out there, and the pin is what tells them apart.
-				opts.report(`⚠ ${remotePubkey.slice(0, 8)} is not the inviter, ignoring (possible MITM)`);
+		try {
+			if (role === "joiner") {
+				// Required, not optional: guarding on `opts.inviterPub &&` silently disabled MITM
+				// protection for a caller that forgot it.
+				if (!opts.inviterPub) throw new Error("enroll: joining without an inviter key to pin");
+				if (sess.remoteStatic !== opts.inviterPub) {
+					// Close only THIS peer, and leave the session running. Stopping it here let anyone
+					// in the room kill every join attempt just by presenting a wrong static key: the
+					// real inviter is still out there, and the pin is what tells them apart.
+					opts.report(`⚠ ${remotePubkey.slice(0, 8)} is not the inviter, ignoring (possible MITM)`);
+					peer.close();
+					return;
+				}
+				// One inviter per join, claimed like the invite below: a fake inviter holding the key
+				// could otherwise open many connections and try a password guess on each.
+				if (consumed) {
+					opts.report(`⚠ ignoring a second connection from the inviter's key`);
+					peer.close();
+					return;
+				}
+				consumed = true;
+				if (!opts.ownEntry) throw new Error("enroll: joining without a roster entry to present");
+				opts.report("authenticated ✅, waiting for confirmation on your other device…");
+				try {
+					await joinInviter(opts, peer, sess, opts.ownEntry);
+				} catch (e) {
+					// A stalled inviter used to hang the joiner forever (the host awaits `joined`).
+					opts.report(`⚠ enrollment failed: ${(e as Error).message}`);
+					peer.close();
+					opts.onJoinError?.(
+						"Pairing didn't complete. Check the code was confirmed on your other device, then generate a new one.",
+					);
+				}
+				return;
+			}
+
+			// Check-and-set with NO await between the two statements: JS runs this stretch to
+			// completion, so two peers that finish the handshake concurrently cannot both see false.
+			// It has to happen here, BEFORE anything is sent, not after the transfer.
+			if (consumed) {
+				opts.report(`⚠ refusing ${remotePubkey.slice(0, 8)}: this invite has already been used`);
 				peer.close();
 				return;
 			}
-			if (!opts.ownEntry) throw new Error("enroll: joining without a roster entry to present");
-			opts.report("authenticated ✅, waiting for confirmation on your other device…");
+			consumed = true;
+			onConsumed();
+			opts.report("authenticated ✅, identifying the device…");
 			try {
-				// Hello first, so the inviter can bind it to the key we just proved. Byte-identical to
-				// the ack an older inviter expects after the bundle. See docs/p2p-sync.md "Version skew".
-				await sendSecure(
-					channel,
-					opts.wasm,
-					sess.sessionId,
-					introduce(opts.ownEntry, opts.ownRecord),
-				);
-				opts.onSas?.(await pairingSas(opts.psk, opts.ownEntry.publicKey, sess.remoteStatic));
-				await receiveBundle(opts, peer, sess);
-			} catch (e) {
-				// A stalled inviter used to hang the joiner forever (the host awaits `joined`).
-				opts.report(`⚠ enrollment failed: ${(e as Error).message}`);
-				peer.close();
-				opts.onJoinError?.(
-					"Pairing didn't complete. Check the code was confirmed on your other device, then generate a new one.",
-				);
+				await serveJoiner(opts, channel, sess);
+			} finally {
+				// Whatever happened, this invite is spent. Ends the session on the failure paths too,
+				// which previously fell through to an unbounded await and left the room open.
+				stop();
 			}
-			return;
-		}
-
-		// Check-and-set with NO await between the two statements: JS runs this stretch to
-		// completion, so two peers that finish the handshake concurrently cannot both see false.
-		// It has to happen here, BEFORE anything is sent, not after the transfer.
-		if (consumed) {
-			opts.report(`⚠ refusing ${remotePubkey.slice(0, 8)}: this invite has already been used`);
-			peer.close();
-			return;
-		}
-		consumed = true;
-		onConsumed();
-		opts.report("authenticated ✅, identifying the device…");
-		try {
-			await serveJoiner(opts, channel, sess);
 		} finally {
-			// Whatever happened, this invite is spent. Ends the session on the failure paths too,
-			// which previously fell through to an unbounded await and left the room open.
-			stop();
+			// The core holds the session's keys and any exchange it started until this.
+			await Promise.resolve(wasm.handshake_close(sess.sessionId)).catch(() => {});
 		}
 	};
+}
+
+/** What the joiner is told when the passwords differ. */
+const PASSWORD_DIFFERS = "That doesn't match your other device's master password.";
+
+/** A receive whose first wait is human time (the other device's confirm prompt), then frame time. */
+function humanThenFrames(channel: Channel): () => Promise<string> {
+	let first = true;
+	return () => {
+		const ms = first ? APPROVAL_WAIT_MS : ENROLL_TIMEOUT_MS;
+		const label = first ? "confirmation on the other device" : "vault transfer";
+		first = false;
+		return withTimeout(channel.recv(), ms, label);
+	};
+}
+
+/**
+ * The joiner's side once the inviter's key is pinned: the exchange, then the vault. Nothing derived
+ * from the password is sent before the inviter's confirmation checks out. An older inviter answers
+ * with the vault instead, and then the vault's password slot is the check.
+ */
+async function joinInviter(
+	opts: EnrollOptions,
+	peer: PeerSession,
+	sess: Session,
+	ownEntry: RosterEntry,
+): Promise<void> {
+	const { channel } = peer;
+	const { wasm } = opts;
+	const sid = sess.sessionId;
+	const password = normalizePassword(opts.password ?? "");
+	if (!password) throw new Error("enroll: joining without the master password to prove");
+	const salt = await groupAdmissionSalt(opts.groupKeyB64);
+	const message = await wasm.pairing_pake_start(sid, password, salt, ownEntry.publicKey, true);
+	// Hello first, so the inviter can bind it to the key we just proved. An older inviter reads the
+	// entry and drops the exchange. See docs/p2p-sync.md "Version skew".
+	await sendSecure(channel, wasm, sid, introduce(ownEntry, undefined, message));
+	opts.onSas?.(await pairingSas(opts.psk, ownEntry.publicKey, sess.remoteStatic));
+	const first = (await recvSecure(humanThenFrames(channel), wasm, sid)) ?? "";
+	const answer = parsePakeAnswer(first);
+	if (!answer) return receiveBundle(opts, peer, sess, first);
+	const tag = await wasm.pairing_pake_finish(sid, answer.message);
+	if (!(await wasm.pairing_pake_verify(sid, answer.confirm))) {
+		opts.report("⚠ the master passwords don't match, aborting");
+		await sendSecure(channel, wasm, sid, PASSWORD_MISMATCH);
+		// Answer the inviter's rejection before closing, or the notice goes down with the transport.
+		const reply = await recvSecure(
+			() => withTimeout(channel.recv(), REJECT_ACK_TIMEOUT_MS, "acknowledgement"),
+			wasm,
+			sid,
+		).catch(() => null);
+		if (reply === ENROLL_REJECTED) await sendSecure(channel, wasm, sid, RECEIPT);
+		peer.close();
+		opts.onJoinError?.(PASSWORD_DIFFERS);
+		return;
+	}
+	const confirm: PakeConfirm = {
+		kind: "bramble/enroll/confirm",
+		confirm: tag,
+		...(opts.ownRecord ? { record: opts.ownRecord } : {}),
+	};
+	await sendSecure(channel, wasm, sid, JSON.stringify(confirm));
+	await receiveBundle(opts, peer, sess);
 }
 
 /** The bundle's roster with only the records whose signature holds: an inviter is trusted with the
@@ -374,6 +466,9 @@ async function withVerifiedRecords(
 	return held.length > 0 ? { ...rest, records: held } : rest;
 }
 
+/** What the inviter is told when a joiner couldn't be checked at all. */
+const COULDNT_ADD = "Couldn't add that device. Nothing was sent.";
+
 /** What the inviter is told when its judge refuses a joiner. */
 const REFUSED = {
 	password: "That device's master password doesn't match this one. Nothing was sent.",
@@ -386,6 +481,11 @@ const REFUSED = {
 async function serveJoiner(opts: EnrollOptions, channel: Channel, sess: Session): Promise<void> {
 	if (!opts.devicePubB64) throw new Error("enroll: refusing to invite without this device's key");
 	if (!opts.approve) throw new Error("enroll: refusing to invite without an approval gate");
+	// An inviter that can't check the joiner fails closed: it would otherwise serve anyone with the code.
+	if ((opts.requireAdmission ?? flags.rosterRequireAdmission) && (!opts.judge || !opts.admission)) {
+		opts.report("⚠ this device can't check a joining device, not enrolling");
+		return refuse(opts, channel, sess, COULDNT_ADD);
+	}
 	const hello = await recvJoinerHello(opts, channel, sess);
 	if (!hello) return; // reason already reported
 	const { entry } = hello;
@@ -393,25 +493,28 @@ async function serveJoiner(opts: EnrollOptions, channel: Channel, sess: Session)
 	// joiner the moment it was added, after the vault had gone over.
 	if (opts.roster && !opts.judge && carriesRevokedKey(opts.roster, entry)) {
 		opts.report("⚠ this device was removed from the group, not enrolling");
-		opts.onEnrollFailed?.(
+		return refuse(
+			opts,
+			channel,
+			sess,
 			"That device was removed from this sync group, and this device can't add it back. Nothing was sent.",
 		);
-		await sendSecure(channel, opts.wasm, sess.sessionId, ENROLL_REJECTED);
-		await awaitReceipt(opts, channel, sess, REJECT_ACK_TIMEOUT_MS);
-		return;
+	}
+	// The joiner proves the master password before its record is read. A record in the hello itself
+	// is an unproven one (an unreleased build sent it there) and is never read.
+	let offered: AdmissionRecord | undefined;
+	if (hello.pake && opts.admission) {
+		const proof = await provePassword(opts, channel, sess, opts.admission, hello.pake);
+		if (!proof) return; // refused, reason reported
+		offered = proof.record;
 	}
 	// Before the prompt: a joiner that can't prove the master password is no question to ask anyone.
 	let record: AdmissionRecord | undefined;
 	if (opts.judge) {
-		const verdict = await opts.judge(entry, hello.record).catch(() => null);
+		const verdict = await opts.judge(entry, offered).catch(() => null);
 		if (verdict === null || "refused" in verdict) {
 			opts.report("⚠ the joining device was refused, not enrolling");
-			opts.onEnrollFailed?.(
-				verdict === null ? "Couldn't add that device. Nothing was sent." : REFUSED[verdict.refused],
-			);
-			await sendSecure(channel, opts.wasm, sess.sessionId, ENROLL_REJECTED);
-			await awaitReceipt(opts, channel, sess, REJECT_ACK_TIMEOUT_MS);
-			return;
+			return refuse(opts, channel, sess, verdict === null ? COULDNT_ADD : REFUSED[verdict.refused]);
 		}
 		record = verdict.record;
 	}
@@ -440,6 +543,73 @@ async function serveJoiner(opts: EnrollOptions, channel: Channel, sess: Session)
 	// Last, and never gating the roster add above: this only holds the transport open long enough
 	// for the bundle to actually leave.
 	await awaitReceipt(opts, channel, sess, VAULT_ACK_TIMEOUT_MS);
+}
+
+/** Tell the user why, tell the joiner it was refused, and wait for its receipt. */
+async function refuse(
+	opts: EnrollOptions,
+	channel: Channel,
+	sess: Session,
+	message: string,
+): Promise<void> {
+	opts.onEnrollFailed?.(message);
+	await sendSecure(channel, opts.wasm, sess.sessionId, ENROLL_REJECTED);
+	await awaitReceipt(opts, channel, sess, REJECT_ACK_TIMEOUT_MS);
+}
+
+/**
+ * The inviter's side of the exchange: answer the joiner's message with this side's and its
+ * confirmation, then check the joiner's. The joiner's record, if any, comes with it. Null once the
+ * joiner has been refused.
+ */
+async function provePassword(
+	opts: EnrollOptions,
+	channel: Channel,
+	sess: Session,
+	admission: InviteAdmission,
+	joinerMessage: string,
+): Promise<{ record?: AdmissionRecord } | null> {
+	const { wasm } = opts;
+	const sid = sess.sessionId;
+	let frame: string;
+	try {
+		const ownStatic = opts.devicePubB64 ?? "";
+		const message = await wasm.pairing_pake_start(
+			sid,
+			admission.password,
+			admission.saltB64,
+			ownStatic,
+			false,
+		);
+		const confirm = await wasm.pairing_pake_finish(sid, joinerMessage);
+		const answer: PakeAnswer = { kind: "bramble/enroll/pake", message, confirm };
+		await sendSecure(channel, wasm, sid, JSON.stringify(answer));
+		frame =
+			(await recvSecure(
+				() => withTimeout(channel.recv(), ENROLL_TIMEOUT_MS, "password check"),
+				wasm,
+				sid,
+			)) ?? "";
+	} catch {
+		opts.report("⚠ the joining device didn't finish the password check, not enrolling");
+		await refuse(opts, channel, sess, COULDNT_ADD);
+		return null;
+	}
+	const reply = parsePakeConfirm(frame);
+	if (frame !== PASSWORD_MISMATCH && !reply) {
+		opts.report("⚠ the joining device sent something else, not enrolling");
+		await refuse(opts, channel, sess, COULDNT_ADD);
+		return null;
+	}
+	const proven =
+		reply !== null &&
+		(await Promise.resolve(wasm.pairing_pake_verify(sid, reply.confirm)).catch(() => false));
+	if (!proven || !reply) {
+		opts.report("⚠ the joining device's master password doesn't match, not enrolling");
+		await refuse(opts, channel, sess, REFUSED.password);
+		return null;
+	}
+	return reply.record ? { record: reply.record } : {};
 }
 
 /**
@@ -474,7 +644,7 @@ async function recvJoinerHello(
 	opts: EnrollOptions,
 	channel: Channel,
 	sess: Session,
-): Promise<{ entry: RosterEntry; record?: AdmissionRecord } | null> {
+): Promise<{ entry: RosterEntry; record?: AdmissionRecord; pake?: string } | null> {
 	let json: string;
 	try {
 		json =
@@ -538,18 +708,14 @@ export async function receiveBundle(
 	opts: EnrollOptions,
 	peer: PeerSession,
 	sess: Session,
+	/** The first message, when the caller already read it (an older inviter's vault). */
+	given?: string,
 ): Promise<void> {
 	const { channel } = peer;
 	// The FIRST frame is the one the user's comparison sits in front of, so it gets the human-time
 	// budget; once the bundle is flowing, a gap between frames is a stall and gets the short one.
-	let awaitingApproval = true;
-	const recvFrame = () => {
-		const ms = awaitingApproval ? APPROVAL_WAIT_MS : ENROLL_TIMEOUT_MS;
-		const label = awaitingApproval ? "confirmation on the other device" : "vault transfer";
-		awaitingApproval = false;
-		return withTimeout(channel.recv(), ms, label);
-	};
-	const first = (await recvSecure(recvFrame, opts.wasm, sess.sessionId)) ?? "";
+	const first =
+		given ?? (await recvSecure(humanThenFrames(channel), opts.wasm, sess.sessionId)) ?? "";
 	// The user said "not my device". Confirm so the inviter can flush before it tears the
 	// transport down, then fail fast instead of sitting on the approval wait until it expires.
 	if (first === ENROLL_REJECTED) {
@@ -562,31 +728,34 @@ export async function receiveBundle(
 		return;
 	}
 	const bundle = decodeEnrollmentBundle(first);
-	// NOT AN ACCESS CONTROL, despite reading like one. This runs on the JOINER, and the bundle it
-	// is checking already contains the VEK: sendBundle ships {vek, ...} in one frame, so anything
-	// that reaches SAS approval holds the vault before this line executes. A modified or older
-	// client simply skips it. The real gates are the single-use pairing code and the human SAS
-	// confirmation on the inviting device.
-	//
-	// It is kept because it catches the honest case - a typo, or the wrong vault's password -
-	// before the user ends up with a vault they cannot open. To make the password actually gate
-	// entry, the INVITER would have to withhold the VEK pending a challenge-response, which is a
-	// protocol change, not a check moved around. See docs/p2p-sync.md.
-	//
-	if (bundle.primaryPasswordCheck) {
-		const ok = await opts.wasm.verify_password_slot(
-			opts.password ?? "",
-			bundle.primaryPasswordCheck.saltB64,
-			bundle.primaryPasswordCheck.slotIdB64,
-			bundle.primaryPasswordCheck.verifierB64,
+	// The joiner's own guard. A vault whose password slot is missing, or doesn't open with the typed
+	// password, is kept in no form: otherwise a fake older inviter would only have to leave the slot
+	// out to get this device's record. Every released inviter sends one. Vault slots take the password
+	// as typed, so both Unicode forms are tried.
+	const check = bundle.primaryPasswordCheck;
+	if (!check) {
+		opts.report("⚠ the other device sent no password check, aborting");
+		peer.close();
+		opts.onJoinError?.("That device couldn't be checked. Nothing was saved.");
+		return;
+	}
+	const typed = opts.password ?? "";
+	let matches = false;
+	for (const form of new Set([typed, typed.normalize("NFC"), typed.normalize("NFD")])) {
+		matches = await opts.wasm.verify_password_slot(
+			form,
+			check.saltB64,
+			check.slotIdB64,
+			check.verifierB64,
 			verifierPrefix(),
 		);
-		if (!ok) {
-			opts.report("⚠ password doesn't match your existing device, aborting");
-			peer.close();
-			opts.onJoinError?.("That doesn't match your other device's master password.");
-			return;
-		}
+		if (matches) break;
+	}
+	if (!matches) {
+		opts.report("⚠ password doesn't match your existing device, aborting");
+		peer.close();
+		opts.onJoinError?.(PASSWORD_DIFFERS);
+		return;
 	}
 	await opts.wasm.unlock_with_vek(bundle.vek); // adopt the group VEK (stays in the wasm)
 	const slotCrypto = wasmSlotCrypto(opts.wasm, bundle.vek);

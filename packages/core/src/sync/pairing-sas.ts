@@ -1,7 +1,8 @@
 // The pairing SAS: a value both devices derive after the handshake, for the user to compare before
-// the vault leaves the inviter. Derived from the two Noise statics + the invite PSK rather than the
-// handshake hash, which core-rust drops at into_transport_mode(). crypto.subtle (as in nostr.ts),
-// so it survives iOS Lockdown Mode. See docs/p2p-sync.md "Pairing code".
+// the vault leaves the inviter. Derived from the two Noise statics + the invite PSK, as every released
+// client derives it, rather than the handshake hash (which the core now keeps for the pairing
+// exchange). crypto.subtle (as in nostr.ts), so it survives iOS Lockdown Mode. See docs/p2p-sync.md
+// "Pairing code".
 //
 // Two representations of the SAME 64 derived bits, so both are equally strong and a device
 // showing one can be checked against a device showing the other:

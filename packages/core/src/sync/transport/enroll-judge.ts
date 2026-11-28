@@ -27,16 +27,16 @@ export interface InviteAdmission {
  * old to prove one once proof is required. */
 export type JoinerVerdict = { record: AdmissionRecord } | { refused: "password" | "outdated" };
 
-/** A joiner's first message: its roster entry, with its record alongside. An inviter that predates
- * records parses the entry and drops the rest. */
-export function introduce(entry: RosterEntry, record?: AdmissionRecord): string {
-	return JSON.stringify(record ? { ...entry, record } : entry);
+/** A joiner's introduction: its roster entry, with its record or its first exchange message
+ * alongside. An inviter that predates either parses the entry and drops the rest. */
+export function introduce(entry: RosterEntry, record?: AdmissionRecord, pake?: string): string {
+	return JSON.stringify({ ...entry, ...(record ? { record } : {}), ...(pake ? { pake } : {}) });
 }
 
 /** A joiner's introduction, or null when it isn't one. */
 export function parseIntroduction(
 	json: string,
-): { entry: RosterEntry; record?: AdmissionRecord } | null {
+): { entry: RosterEntry; record?: AdmissionRecord; pake?: string } | null {
 	let raw: unknown;
 	try {
 		raw = JSON.parse(json);
@@ -45,8 +45,13 @@ export function parseIntroduction(
 	}
 	const entry = RosterEntrySchema.safeParse(raw);
 	if (!entry.success) return null;
-	const record = AdmissionRecordSchema.safeParse((raw as { record?: unknown }).record);
-	return record.success ? { entry: entry.data, record: record.data } : { entry: entry.data };
+	const { record: rawRecord, pake } = raw as { record?: unknown; pake?: unknown };
+	const record = AdmissionRecordSchema.safeParse(rawRecord);
+	return {
+		entry: entry.data,
+		...(record.success ? { record: record.data } : {}),
+		...(typeof pake === "string" && pake.length > 0 ? { pake } : {}),
+	};
 }
 
 /**

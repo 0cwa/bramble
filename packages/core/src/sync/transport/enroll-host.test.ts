@@ -23,6 +23,7 @@ import {
 	startEnroll,
 } from "./enroll-host";
 import { introduce, parseIntroduction } from "./enroll-judge";
+import { PASSWORD_MISMATCH } from "./enroll-pake";
 import type { Session } from "./handshake";
 import type { PeerSession } from "./mesh";
 import { CHUNK_BYTES } from "./secure-channel";
@@ -77,8 +78,37 @@ const ownEntry: RosterEntry = {
 
 // Fixed, correctly-sized crypto outputs so buildVaultBytes -> encodeVaultBlob (which
 // validates field lengths via zod) succeeds on the happy paths.
+/**
+ * A stand-in for the core's exchange: tags match exactly when both sides used one password. Each
+ * mock has its own state, so an inviter and a joiner never share one.
+ */
+function fakePake() {
+	const state = new Map<number, { password: string; initiator: boolean; expect?: string }>();
+	return {
+		pairing_pake_start: vi.fn(
+			(sid: number, password: string, _salt: string, _own: string, initiator: boolean) => {
+				state.set(sid, { password, initiator });
+				return `Y:${password}`;
+			},
+		),
+		pairing_pake_finish: vi.fn((sid: number, _peer: string) => {
+			const s = state.get(sid);
+			if (!s) throw new Error("pake: not started");
+			s.expect = `${s.initiator ? "I" : "J"}:${s.password}`;
+			return `${s.initiator ? "J" : "I"}:${s.password}`;
+		}),
+		pairing_pake_verify: vi.fn((sid: number, tag: string) => {
+			const s = state.get(sid);
+			state.delete(sid);
+			return s?.expect === tag;
+		}),
+		handshake_close: vi.fn(),
+	};
+}
+
 function mockWasm(overrides: Partial<EnrollWasm> = {}): EnrollWasm {
 	return {
+		...fakePake(),
 		nostr_generate_key: () => ({ secretKey: "AA==", publicKey: "AA==" }),
 		nostr_sign: () => "AA==",
 		nostr_verify: () => true,
@@ -223,7 +253,7 @@ describe("receiveBundle — provable password match", () => {
 		];
 		await receiveBundle(
 			joinerOpts(wasm, { onJoined }),
-			joinerPeer(bundleJson({ recoverySlots })),
+			joinerPeer(bundleJson({ primaryPasswordCheck: CHECK, recoverySlots })),
 			sess,
 		);
 		expect(onJoined).toHaveBeenCalledOnce();
@@ -246,7 +276,11 @@ describe("receiveBundle — provable password match", () => {
 				return { iv: b64(12), ciphertext: b64(16) };
 			}),
 		});
-		await receiveBundle(joinerOpts(wasm), joinerPeer(bundleJson()), sess);
+		await receiveBundle(
+			joinerOpts(wasm),
+			joinerPeer(bundleJson({ primaryPasswordCheck: CHECK })),
+			sess,
+		);
 		// Each seal is immediately preceded by a load, so nothing can slip a different vault's vek
 		// into the shared slot between load and op (the no-await critical section on the extension).
 		expect(order).toContain("wrap");
@@ -255,16 +289,37 @@ describe("receiveBundle — provable password match", () => {
 		}
 	});
 
-	it("falls back without enforcement when the bundle carries no password check", async () => {
-		const verify = vi.fn(() => false);
+	it("keeps nothing from a vault that carries no password check", async () => {
 		const onJoined = vi.fn();
+		const onJoinError = vi.fn();
+		const close = vi.fn();
+		const wasm = mockWasm();
+
+		// Every released inviter sends one: only a fake inviter leaves it out, to get this device's
+		// record without the password.
+		await receiveBundle(
+			joinerOpts(wasm, { onJoined, onJoinError }),
+			joinerPeer(bundleJson(), close),
+			sess,
+		);
+
+		expect(onJoined).not.toHaveBeenCalled();
+		expect(wasm.unlock_with_vek).not.toHaveBeenCalled();
+		expect(close).toHaveBeenCalled();
+		expect(onJoinError).toHaveBeenCalledWith("That device couldn't be checked. Nothing was saved.");
+	});
+
+	it("checks the slot with the password in both Unicode forms", async () => {
+		const onJoined = vi.fn();
+		const verify = vi.fn((pw: string) => pw === "caf\u00e9");
 		const wasm = mockWasm({ verify_password_slot: verify });
-
-		// No primaryPasswordCheck: a security-key-only inviter or an older build.
-		await receiveBundle(joinerOpts(wasm, { onJoined }), joinerPeer(bundleJson()), sess);
-
-		expect(verify).not.toHaveBeenCalled();
+		await receiveBundle(
+			joinerOpts(wasm, { password: "cafe\u0301", onJoined }),
+			joinerPeer(bundleJson({ primaryPasswordCheck: CHECK })),
+			sess,
+		);
 		expect(onJoined).toHaveBeenCalledOnce();
+		expect(verify.mock.calls.map((c) => c[0])).toContain("caf\u00e9");
 	});
 
 	it("checks the password even when none was typed, now that a keyless join is gone", async () => {
@@ -430,41 +485,129 @@ describe("invite lifecycle — single use + bounded waits", () => {
 		expect(onEnrolled).toHaveBeenCalledOnce();
 	});
 
-	it("a joiner that proves the password is sent the vault, and the bundle carries its record", async () => {
+	const ADMISSION = { password: "pw", saltB64: b64(16), ownKey: "K" };
+	const hello = (password = "pw") => introduce(ownEntry, undefined, `Y:${password}`);
+	const confirmFrame = (confirm: string, record?: AdmissionRecord) =>
+		JSON.stringify({ kind: "bramble/enroll/confirm", confirm, ...(record ? { record } : {}) });
+	const ANSWER = JSON.stringify({ kind: "bramble/enroll/pake", message: "Y:pw", confirm: "I:pw" });
+
+	it("a joiner that knows the password proves it before the prompt, and its record rides the bundle", async () => {
+		const approve = vi.fn(async () => true);
 		const onEnrolled = vi.fn();
 		const seen: Array<AdmissionRecord | undefined> = [];
+		const wasm = inviteWasm();
 		const handle = makeEnrollHandler(
 			"inviter",
 			hostOpts({
-				judge: async (entry, record) => {
+				wasm,
+				admission: ADMISSION,
+				judge: async (_entry, record) => {
 					seen.push(record);
-					return { record: record ?? recordFor(entry) };
+					return record ? { record } : { refused: "outdated" as const };
 				},
+				approve,
 				onEnrolled,
 			}),
 			vi.fn(),
 		);
 		const peer = invitePeer("aaaaaaaa");
-		peer.push(introduce(ownEntry, recordFor(ownEntry)));
+		peer.push(hello());
+		peer.push(confirmFrame("J:pw", recordFor(ownEntry)));
 		peer.push(RECEIPT);
 		await handle(peer.peer);
+		expect(peer.sent[0]).toBe(ANSWER);
+		expect(wasm.pairing_pake_start).toHaveBeenCalledWith(
+			1,
+			"pw",
+			ADMISSION.saltB64,
+			b64(16),
+			false,
+		);
 		expect(seen).toEqual([recordFor(ownEntry)]);
-		const { roster } = decodeEnrollmentBundle(String(peer.sent[0]));
-		expect(roster.records).toEqual([recordFor(ownEntry)]);
+		expect(approve).toHaveBeenCalledOnce();
+		expect(decodeEnrollmentBundle(String(peer.sent[1])).roster.records).toEqual([
+			recordFor(ownEntry),
+		]);
 		expect(parseIntroduction(onEnrolled.mock.calls[0]?.[0])).toEqual({
 			entry: ownEntry,
 			record: recordFor(ownEntry),
 		});
 	});
 
-	it("a joiner whose record fails is refused before the confirm prompt and sent nothing", async () => {
+	it("a joiner on another password is refused before the prompt and sent nothing but the answer", async () => {
 		const approve = vi.fn(async () => true);
 		const onEnrollFailed = vi.fn();
 		const handle = makeEnrollHandler(
 			"inviter",
+			hostOpts({ admission: ADMISSION, judge, approve, onEnrollFailed }),
+			vi.fn(),
+		);
+		const peer = invitePeer("aaaaaaaa");
+		peer.push(hello("other"));
+		peer.push(PASSWORD_MISMATCH);
+		peer.push(RECEIPT);
+		await handle(peer.peer);
+		expect(peer.sent).toEqual([ANSWER, ENROLL_REJECTED]);
+		expect(approve).not.toHaveBeenCalled();
+		expect(onEnrollFailed).toHaveBeenCalledWith(
+			"That device's master password doesn't match this one. Nothing was sent.",
+		);
+	});
+
+	it("a joiner whose confirmation doesn't verify is refused the same way", async () => {
+		const approve = vi.fn(async () => true);
+		const onEnrollFailed = vi.fn();
+		const handle = makeEnrollHandler(
+			"inviter",
+			hostOpts({ admission: ADMISSION, judge, approve, onEnrollFailed }),
+			vi.fn(),
+		);
+		const peer = invitePeer("aaaaaaaa");
+		peer.push(hello());
+		peer.push(confirmFrame("J:guess", recordFor(ownEntry)));
+		peer.push(RECEIPT);
+		await handle(peer.peer);
+		expect(peer.sent).toEqual([ANSWER, ENROLL_REJECTED]);
+		expect(approve).not.toHaveBeenCalled();
+		expect(String(onEnrollFailed.mock.calls[0]?.[0])).toMatch(/master password doesn't match/);
+	});
+
+	it("a joiner that goes quiet after the answer is refused with the generic copy and the code is spent", async () => {
+		vi.useFakeTimers();
+		try {
+			const approve = vi.fn(async () => true);
+			const onEnrollFailed = vi.fn();
+			const stop = vi.fn();
+			const handle = makeEnrollHandler(
+				"inviter",
+				hostOpts({ admission: ADMISSION, judge, approve, onEnrollFailed }),
+				stop,
+			);
+			const peer = invitePeer("aaaaaaaa");
+			peer.push(hello());
+			const done = handle(peer.peer);
+			await vi.advanceTimersByTimeAsync(31_000);
+			await vi.advanceTimersByTimeAsync(6_000);
+			await done;
+			expect(approve).not.toHaveBeenCalled();
+			expect(onEnrollFailed).toHaveBeenCalledWith("Couldn't add that device. Nothing was sent.");
+			expect(stop).toHaveBeenCalled();
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it("a joiner with no exchange is told to update, and a record in its hello is ignored", async () => {
+		const onEnrollFailed = vi.fn();
+		const seen: Array<AdmissionRecord | undefined> = [];
+		const handle = makeEnrollHandler(
+			"inviter",
 			hostOpts({
-				judge: async () => ({ refused: "password" as const }),
-				approve,
+				admission: ADMISSION,
+				judge: async (_entry, record) => {
+					seen.push(record);
+					return { refused: "outdated" as const };
+				},
 				onEnrollFailed,
 			}),
 			vi.fn(),
@@ -473,9 +616,67 @@ describe("invite lifecycle — single use + bounded waits", () => {
 		peer.push(introduce(ownEntry, recordFor(ownEntry)));
 		peer.push(RECEIPT);
 		await handle(peer.peer);
+		expect(seen).toEqual([undefined]);
+		expect(peer.sent).toEqual([ENROLL_REJECTED]);
+		expect(String(onEnrollFailed.mock.calls[0]?.[0])).toMatch(/update/i);
+	});
+
+	it("an inviter that can't check a joiner sends nothing", async () => {
+		const approve = vi.fn(async () => true);
+		const onEnrollFailed = vi.fn();
+		const handle = makeEnrollHandler(
+			"inviter",
+			hostOpts({ judge, approve, onEnrollFailed, requireAdmission: true }),
+			vi.fn(),
+		);
+		const peer = invitePeer("aaaaaaaa");
+		peer.push(hello());
+		peer.push(RECEIPT);
+		await handle(peer.peer);
 		expect(peer.sent).toEqual([ENROLL_REJECTED]);
 		expect(approve).not.toHaveBeenCalled();
+		expect(onEnrollFailed).toHaveBeenCalledWith("Couldn't add that device. Nothing was sent.");
+	});
+
+	it("a joiner whose record the judge refuses after the exchange is sent nothing more", async () => {
+		const approve = vi.fn(async () => true);
+		const onEnrollFailed = vi.fn();
+		const handle = makeEnrollHandler(
+			"inviter",
+			hostOpts({
+				admission: ADMISSION,
+				judge: async () => ({ refused: "password" as const }),
+				approve,
+				onEnrollFailed,
+			}),
+			vi.fn(),
+		);
+		const peer = invitePeer("aaaaaaaa");
+		peer.push(hello());
+		peer.push(confirmFrame("J:pw", recordFor(ownEntry)));
+		peer.push(RECEIPT);
+		await handle(peer.peer);
+		expect(peer.sent).toEqual([ANSWER, ENROLL_REJECTED]);
+		expect(approve).not.toHaveBeenCalled();
 		expect(String(onEnrollFailed.mock.calls[0]?.[0])).toMatch(/master password/i);
+	});
+
+	it("closes the session it served, whatever happened", async () => {
+		const wasm = inviteWasm();
+		const handle = makeEnrollHandler(
+			"inviter",
+			hostOpts({ wasm, admission: ADMISSION, judge }),
+			vi.fn(),
+		);
+		const peer = invitePeer("aaaaaaaa");
+		peer.push(hello("other"));
+		peer.push(PASSWORD_MISMATCH);
+		peer.push(RECEIPT);
+		await handle(peer.peer);
+		expect(wasm.handshake_close).toHaveBeenCalledWith(1);
+		const second = invitePeer("bbbbbbbb");
+		await handle(second.peer);
+		expect(wasm.handshake_close).toHaveBeenCalledTimes(2);
 	});
 
 	it("after the flip, a joiner without a record is refused and told to update", async () => {
@@ -940,7 +1141,7 @@ describe("joiner — inviter pin", () => {
 			const done = handle(peer);
 			// Longer than a frame budget, well inside the window the inviter is honouring.
 			await vi.advanceTimersByTimeAsync(90_000);
-			push(bundleJson());
+			push(bundleJson({ primaryPasswordCheck: CHECK }));
 			await done;
 
 			expect(onJoinError).not.toHaveBeenCalled();
@@ -988,14 +1189,155 @@ describe("joiner — inviter pin", () => {
 		);
 
 		const done = handle({ remotePubkey: "x", initiator: true, channel, close: vi.fn() });
-		push(bundleJson());
+		push(bundleJson({ primaryPasswordCheck: CHECK }));
 		await done;
 
 		// Identity before the bundle, flush barrier after it. The receipt carries no identity.
 		// Empty frames are the stub handshake's messages, not app data.
 		const frames = sent.filter(Boolean);
-		expect(frames[0]).toBe(JSON.stringify(ownEntry));
+		expect(frames[0]).toBe(introduce(ownEntry, undefined, "Y:typed-password"));
 		expect(frames.at(-1)).toBe(RECEIPT);
+	});
+});
+
+describe("joiner — pairing proves the password", () => {
+	const joinerRecord: AdmissionRecord = {
+		kind: "admit",
+		key: "K",
+		devices: [{ id: ownEntry.id, publicKey: ownEntry.publicKey, addedAt: 0 }],
+		sig: "s",
+	};
+	const answer = (confirm: string) =>
+		JSON.stringify({ kind: "bramble/enroll/pake", message: "Y:inviter", confirm });
+
+	function joining(over: Partial<EnrollOptions> = {}, wasmOver: Partial<EnrollWasm> = {}) {
+		const sent: string[] = [];
+		const { channel, push } = makeChannel((d) => void sent.push(d));
+		push("handshake");
+		const wasm = mockWasm({ handshake_remote_static: () => "inviterpub", ...wasmOver });
+		const onJoined = vi.fn();
+		const onJoinError = vi.fn();
+		const close = vi.fn();
+		const handle = makeEnrollHandler(
+			"joiner",
+			joinerOpts(wasm, {
+				inviterPub: "inviterpub",
+				ownRecord: joinerRecord,
+				onJoined,
+				onJoinError,
+				...over,
+			}),
+			vi.fn(),
+		);
+		const run = () => handle({ remotePubkey: "x", initiator: true, channel, close });
+		// After the stub handshake's empty frames, the hello first.
+		const frames = () => sent.filter(Boolean);
+		return { wasm, push, run, frames, onJoined, onJoinError, close, handle };
+	}
+
+	it("the hello carries the exchange and no record", async () => {
+		const j = joining();
+		const done = j.run();
+		j.push(ENROLL_REJECTED);
+		await done;
+		expect(parseIntroduction(j.frames()[0] ?? "")).toEqual({
+			entry: ownEntry,
+			pake: "Y:typed-password",
+		});
+	});
+
+	it("a confirmation that doesn't verify ends the pairing with the joiner copy, answers the rejection, and sends no record", async () => {
+		const j = joining();
+		const done = j.run();
+		j.push(answer("I:other"));
+		j.push(ENROLL_REJECTED);
+		await done;
+		expect(j.frames().slice(1)).toEqual([PASSWORD_MISMATCH, RECEIPT]);
+		expect(j.onJoined).not.toHaveBeenCalled();
+		expect(j.onJoinError).toHaveBeenCalledWith(
+			"That doesn't match your other device's master password.",
+		);
+		expect(j.wasm.handshake_close).toHaveBeenCalledWith(1);
+	});
+
+	it("after the exchange it sends its confirmation and record, then waits human time for the vault", async () => {
+		vi.useFakeTimers();
+		try {
+			const j = joining();
+			const done = j.run();
+			j.push(answer("I:typed-password"));
+			await flushUntil(() => j.frames().length >= 2, "the confirmation");
+			expect(JSON.parse(j.frames()[1] ?? "")).toEqual({
+				kind: "bramble/enroll/confirm",
+				confirm: "J:typed-password",
+				record: joinerRecord,
+			});
+			await vi.advanceTimersByTimeAsync(31_000);
+			j.push(bundleJson({ primaryPasswordCheck: CHECK }));
+			await done;
+			expect(j.onJoinError).not.toHaveBeenCalled();
+			expect(j.onJoined).toHaveBeenCalledOnce();
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it("closes a second peer showing the inviter's key before saying anything", async () => {
+		const j = joining();
+		const first = j.run();
+		const sent: string[] = [];
+		const other = makeChannel((d) => void sent.push(d));
+		other.push("handshake");
+		const close = vi.fn();
+		await j.handle({ remotePubkey: "y", initiator: true, channel: other.channel, close });
+		expect(close).toHaveBeenCalled();
+		expect(sent.filter(Boolean)).toEqual([]);
+		j.push(ENROLL_REJECTED);
+		await first;
+	});
+
+	it("takes an older inviter's vault as the first frame, and never sends its record", async () => {
+		const j = joining();
+		const done = j.run();
+		j.push(bundleJson({ primaryPasswordCheck: CHECK }));
+		await done;
+		expect(j.onJoined).toHaveBeenCalledOnce();
+		expect(j.frames().some((f) => f.includes('"record"'))).toBe(false);
+	});
+
+	it("keeps nothing from an older inviter's vault with no password check", async () => {
+		const j = joining();
+		const done = j.run();
+		j.push(bundleJson());
+		await done;
+		expect(j.onJoined).not.toHaveBeenCalled();
+		expect(j.onJoinError).toHaveBeenCalledWith(
+			"That device couldn't be checked. Nothing was saved.",
+		);
+	});
+
+	it("pairs when the password was typed in another Unicode form than the inviter's", async () => {
+		const verify = vi.fn((pw: string) => pw === "caf\u00e9");
+		const j = joining({ password: "cafe\u0301" }, { verify_password_slot: verify });
+		const done = j.run();
+		j.push(answer("I:caf\u00e9"));
+		j.push(bundleJson({ primaryPasswordCheck: CHECK }));
+		await done;
+		expect(j.wasm.pairing_pake_start).toHaveBeenCalledWith(
+			1,
+			"caf\u00e9",
+			expect.any(String),
+			"joinerpub",
+			true,
+		);
+		expect(j.onJoined).toHaveBeenCalledOnce();
+	});
+
+	it("closes a wrong-key peer's session too", async () => {
+		const j = joining({}, { handshake_remote_static: () => "impostorpub" });
+		await j.run();
+		expect(j.close).toHaveBeenCalled();
+		expect(j.wasm.handshake_close).toHaveBeenCalledWith(1);
 	});
 });
 
@@ -1035,6 +1377,7 @@ describe("large vault: bundle spans multiple Noise frames", () => {
 				roster: emptyRoster(),
 				entries: bigEntries,
 				vekB64: b64(32),
+				passwordCheck: CHECK,
 			},
 			inviterChannel,
 			sess,
