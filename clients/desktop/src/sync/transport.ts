@@ -138,6 +138,7 @@ export async function startEnrollInvite(opts: {
 	const begin = async (overLink: boolean, boundPeer?: string) => {
 		session = await startEnroll("inviter", {
 			vekB64,
+			admission,
 			judge: admission
 				? inviterJudge(
 						admission,

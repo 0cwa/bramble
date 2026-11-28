@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const h = vi.hoisted(() => ({
 	enrollOpts: null as {
 		judge?: (entry: RosterEntry, record?: AdmissionRecord) => Promise<JoinerVerdict>;
+		admission?: InviteAdmission;
 	} | null,
 }));
 
@@ -77,6 +78,12 @@ describe("the inviter's judge of a joiner", () => {
 		expect(verdict).toEqual({
 			record: { kind: "admit", key: "K", devices, sig: `sig(${canonicalAdmit(devices)})` },
 		});
+	});
+
+	it("hands pairing the admission it was given", async () => {
+		const admission = { password: "hunter2", saltB64: "SALT", ownKey: "K" };
+		await invite(admission);
+		expect(h.enrollOpts?.admission).toEqual(admission);
 	});
 
 	it("isn't offered without the material to judge with", async () => {

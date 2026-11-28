@@ -11,6 +11,7 @@ import type { RosterEntry, RosterPayload } from "../sync/roster";
 import { PER_VAULT_SYNC_KEYS } from "../sync/sync-keys";
 import { mountVault } from "../test/vault-harness";
 import { VAULT_REGISTRY_KEY } from "../vault/vault-registry";
+import { AdmissionUnavailableError } from "./useSyncEnrollment";
 
 afterEach(cleanup);
 
@@ -156,8 +157,12 @@ function makePlatform(group: { groupKey: string; roster: RosterPayload } | null)
 	};
 }
 
-async function unlocked(group: { groupKey: string; roster: RosterPayload } | null) {
+async function unlocked(
+	group: { groupKey: string; roster: RosterPayload } | null,
+	tweak: (platform: Platform) => void = () => {},
+) {
 	const p = makePlatform(group);
+	tweak(p.platform);
 	const vault = mountVault(p.platform);
 	await waitFor(() => expect(vault.state().ready).toBe(true));
 	await act(() => vault.actions().unlock("master"));
@@ -287,6 +292,21 @@ describe("joining and inviting with the group key", () => {
 		});
 		expect(v.meta.has("sync.admission:v1")).toBe(false);
 		expect(v.meta.has("sync.group:v1")).toBe(false);
+	});
+
+	it("inviting without a way to check the joiner refuses before the code is shown", async () => {
+		const v = await unlocked(
+			{ groupKey: "Z2s=", roster: { devices: [own, peer], revoked: [] } },
+			(p) => {
+				delete (p.shell as { syncAdmissionSign?: unknown }).syncAdmissionSign;
+			},
+		);
+		await act(async () => {
+			await expect(
+				v.actions().inviteDevice("wss://relay.example", undefined, "master"),
+			).rejects.toBeInstanceOf(AdmissionUnavailableError);
+		});
+		expect(v.platform.shell.startEnrollInvite).not.toHaveBeenCalled();
 	});
 
 	it("a device on an old password refuses to invite", async () => {

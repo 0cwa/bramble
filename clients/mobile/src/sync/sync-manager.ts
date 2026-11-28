@@ -301,6 +301,7 @@ export async function startEnrollInvite(opts: {
 	settleApproval(false); // a new invite supersedes any prompt left over from the last one
 	session = await startEnroll("inviter", {
 		vekB64,
+		admission,
 		judge: admission
 			? inviterJudge(
 					admission,

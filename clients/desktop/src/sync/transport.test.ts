@@ -189,6 +189,13 @@ describe("host-side roster add on enroll", () => {
 		expect((storedRoster() as { records?: AdmissionRecord[] }).records).toEqual([verdict.record]);
 	});
 
+	it("an invite hands pairing the admission it was given", async () => {
+		const mod = await loadTransport();
+		const admission = { password: "hunter2", saltB64: "SALT", ownKey: "K" };
+		await invite(mod, admission);
+		expect((h.enrollOpts as unknown as { admission?: unknown }).admission).toEqual(admission);
+	});
+
 	it("adds the joiner without a record when this device can't judge one", async () => {
 		const mod = await loadTransport();
 		await invite(mod);

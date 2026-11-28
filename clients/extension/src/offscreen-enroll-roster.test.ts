@@ -17,7 +17,16 @@ vi.mock("./wasm-loader", () => ({
 	}),
 }));
 
-import { addEnrolledToLocalRoster, joinerJudgeFor } from "./offscreen-core";
+const captured = vi.hoisted(() => ({ opts: null as Record<string, unknown> | null }));
+vi.mock("@core/sync/transport/enroll-host", async (importOriginal) => ({
+	...(await importOriginal<typeof import("@core/sync/transport/enroll-host")>()),
+	startEnroll: async (_role: string, opts: Record<string, unknown>) => {
+		captured.opts = opts;
+		return { stop: () => {} };
+	},
+}));
+
+import { addEnrolledToLocalRoster, handleHostMessage, joinerJudgeFor } from "./offscreen-core";
 
 const JOINER: RosterEntry = {
 	id: "joiner-id",
@@ -86,5 +95,22 @@ describe("addEnrolledToLocalRoster (host-side roster add on enroll)", () => {
 		const { pushed, bridge } = captureBridge(encodeRoster({ devices: [member], revoked: [] }));
 		await addEnrolledToLocalRoster(bridge, "vault-a", JSON.stringify(JOINER));
 		expect(pushed).toHaveLength(0);
+	});
+});
+
+describe("an invite from the extension", () => {
+	it("hands pairing the admission it was given", async () => {
+		const admission = { password: "hunter2", saltB64: "SALT", ownKey: "K" };
+		await handleHostMessage("SYNC_ENROLL_INVITE", {
+			vaultId: "vault-a",
+			relayUrl: "wss://relay.invalid",
+			groupKeyB64: "k",
+			psk: "psk",
+			devicePrivB64: "priv",
+			roster: { devices: [], revoked: [] },
+			entries: { entries: [], tombstones: [] },
+			admission,
+		});
+		expect(captured.opts?.admission).toEqual(admission);
 	});
 });

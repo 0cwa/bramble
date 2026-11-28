@@ -80,6 +80,14 @@ export class OldPasswordError extends Error {
 	}
 }
 
+/** This device can't check a joining device's master password, so it may not invite one. */
+export class AdmissionUnavailableError extends Error {
+	constructor() {
+		super("This device can't check a new device's master password yet.");
+		this.name = "AdmissionUnavailableError";
+	}
+}
+
 /** Shared vault internals the enrollment ops need from VaultProvider. */
 export interface SyncEnrollmentDeps {
 	/** Storage bound to the active vault: its blob methods address the active vault, and its
@@ -422,6 +430,7 @@ export function useSyncEnrollment(deps: SyncEnrollmentDeps): SyncEnrollment {
 			// this device's own record is in the roster read below. A device on an old password stops.
 			const standing = await ensureGroupAdmission(password);
 			if (standing === "behind") throw new OldPasswordError();
+			if (standing === "unsupported") throw new AdmissionUnavailableError();
 			const held = standing === "ready" ? await admissionStore(storage, syncKey).state() : null;
 			const admission: InviteAdmission | undefined = held
 				? {

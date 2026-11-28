@@ -83,6 +83,9 @@ function makePlatform(ownPub: string) {
 		flushPendingCornerCapture: vi.fn(async () => {}),
 		stopSyncSpike: vi.fn(async () => {}),
 		syncDevicePublicKey: vi.fn(async () => CURRENT_PUB),
+		// Every host can check a joiner's password; inviting needs it.
+		syncAdmissionPublicKey: vi.fn(async () => "adm"),
+		syncAdmissionSign: vi.fn(async () => "sig"),
 		onSyncEvent: vi.fn((cb: (ev: { kind: string; entryJson?: string }) => void) => {
 			syncListeners.push(cb);
 			return () => {};
