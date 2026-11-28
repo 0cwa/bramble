@@ -147,15 +147,20 @@ export function admits(
 	);
 }
 
-/** Whether the group's password changed past this device's: a link leads forward from its key to
- * one that isn't among this device's own earlier keys (changed back, or a change that never landed). */
+/** Whether the group's password moved past this device's: links lead from its key to one that never
+ * leads back. A change undone elsewhere (A to B to A) leads back, and this device's own earlier keys
+ * are its own history. */
 export function isBehind(
 	own: string,
 	records: AdmissionRecord[],
 	previous: string[] = [],
 ): boolean {
 	const mine = new Set(previous);
-	return records.some((r) => r.kind === "link" && r.from === own && !mine.has(r.to));
+	for (const key of trustedKeys(own, records)) {
+		if (key === own || mine.has(key)) continue;
+		if (!trustedKeys(key, records).has(own)) return true;
+	}
+	return false;
 }
 
 /**

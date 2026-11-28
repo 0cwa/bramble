@@ -88,6 +88,13 @@ export class AdmissionUnavailableError extends Error {
 	}
 }
 
+/** A password change's admission, stored and ready to publish once the new slot is saved. */
+export interface GroupPasswordChange {
+	/** The others still use the old password (a recovery-code reset). */
+	othersOnOldPassword: boolean;
+	publish: () => Promise<void>;
+}
+
 /** Shared vault internals the enrollment ops need from VaultProvider. */
 export interface SyncEnrollmentDeps {
 	/** Storage bound to the active vault: its blob methods address the active vault, and its
@@ -111,12 +118,12 @@ type SyncEnrollment = Pick<UseVault, "inviteDevice" | "joinGroup" | "removeDevic
 	ensureOwnEntrySigned: () => Promise<void>;
 	/** Derive this device's group admission key from a typed master password. Internal. */
 	ensureGroupAdmission: (password: string) => Promise<GroupAdmission>;
-	/** Carry the group admission to a new master password. Internal. */
+	/** Carry the group admission to a new master password; publish once the slot is saved. Internal. */
 	changeGroupPassword: (
 		current: string | null,
 		next: string,
 		nextSlotId: string,
-	) => Promise<boolean>;
+	) => Promise<GroupPasswordChange | null>;
 };
 
 /** This device's keys before `key`, oldest first, once each: what a change back or a change that
@@ -321,22 +328,27 @@ export function useSyncEnrollment(deps: SyncEnrollmentDeps): SyncEnrollment {
 	 * password: a link from the old key to the new, and one record under the new key for this device
 	 * and every live device a kept record admitted under the old key. Without it (a recovery-code
 	 * reset): only this device's record, so the others don't trust the new key until they share the
-	 * password. Stored and published before the slot is written; a slot write that fails leaves the
-	 * device on its old key at the next unlock. True when the others still use the old password.
+	 * password. The new state is stored first; the records go out through `publish`, which the caller
+	 * runs only once the new slot is saved, so a failed save strands no other device. Null outside a
+	 * group.
 	 */
 	const changeGroupPassword = useCallback(
-		async (current: string | null, next: string, nextSlotId: string): Promise<boolean> => {
+		async (
+			current: string | null,
+			next: string,
+			nextSlotId: string,
+		): Promise<GroupPasswordChange | null> => {
 			const derive = shell.syncAdmissionPublicKey;
 			const sign = shell.syncAdmissionSign;
-			if (!derive || !sign) return false;
+			if (!derive || !sign) return null;
 			const readGroup = () =>
 				storage.getMeta<{ groupKey: string; roster: RosterPayload }>(syncKey("sync.group"));
 			const group = await readGroup();
-			if (!group?.groupKey) return false;
+			if (!group?.groupKey) return null;
 			const ownPub = await shell.syncDevicePublicKey();
 			const live = activeDevices(group.roster);
 			const own = live.find((d) => d.publicKey === ownPub);
-			if (!own) return false;
+			if (!own) return null;
 			const salt = await groupAdmissionSalt(group.groupKey);
 			const nextPw = normalizePassword(next);
 			const key = await derive(nextPw, salt);
@@ -364,20 +376,22 @@ export function useSyncEnrollment(deps: SyncEnrollmentDeps): SyncEnrollment {
 				previous: earlierKeys(await store.state(), key),
 			};
 			await store.setState(state);
-			const fresh = await readGroup();
-			if (!fresh) return false;
-			const kept = keepRecords(
-				[...(fresh.roster.records ?? []), ...published],
-				fresh.roster.devices,
-				state,
-			);
-			const { records: _old, ...roster } = fresh.roster;
-			await storage.setMeta(syncKey("sync.group"), {
-				groupKey: fresh.groupKey,
-				roster: kept.length > 0 ? { ...roster, records: kept } : roster,
-			});
-			await shell.syncRosterChanged?.().catch(() => {});
-			return current === null;
+			const publish = async () => {
+				const fresh = await readGroup();
+				if (!fresh) return;
+				const kept = keepRecords(
+					[...(fresh.roster.records ?? []), ...published],
+					fresh.roster.devices,
+					state,
+				);
+				const { records: _old, ...roster } = fresh.roster;
+				await storage.setMeta(syncKey("sync.group"), {
+					groupKey: fresh.groupKey,
+					roster: kept.length > 0 ? { ...roster, records: kept } : roster,
+				});
+				await shell.syncRosterChanged?.().catch(() => {});
+			};
+			return { othersOnOldPassword: current === null, publish };
 		},
 		[shell, storage, syncKey],
 	);

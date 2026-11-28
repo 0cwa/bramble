@@ -308,7 +308,7 @@ import {
 import { withVaultWriteLock } from "../vault/write-lock";
 import { type SyncedSettingsAccess, SyncedSettingsContext } from "./synced-settings";
 import { PER_VAULT_PREF_KEYS, PREF_ALIAS_PROVIDER } from "./usePrefs";
-import { useSyncEnrollment } from "./useSyncEnrollment";
+import { type GroupPasswordChange, useSyncEnrollment } from "./useSyncEnrollment";
 
 export type { WebauthnKeyMeta };
 export { entryDataSchema };
@@ -1208,7 +1208,12 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 	const afterPasswordEntry = useRef<((password: string) => void) | null>(null);
 	/** Moves the group's admission to a new password; set once the enrollment hook exists. */
 	const groupPasswordChange = useRef<
-		((current: string | null, next: string, slotId: string) => Promise<boolean>) | null
+		| ((
+				current: string | null,
+				next: string,
+				slotId: string,
+		  ) => Promise<GroupPasswordChange | null>)
+		| null
 	>(null);
 
 	/** Unlock with the master password, decrypt entries, and clear lock state. */
@@ -1965,14 +1970,15 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 			}
 			// The new slot's id first: the group's admission moves to it before the slot is written.
 			const slot = await wrapPasswordSlot(newPassword);
-			const othersOnOldPassword =
-				(await groupPasswordChange.current?.(
-					currentPassword ?? null,
-					newPassword,
-					bytesToBase64(slot.slotId),
-				)) ?? false;
+			const change = await groupPasswordChange.current?.(
+				currentPassword ?? null,
+				newPassword,
+				bytesToBase64(slot.slotId),
+			);
 			await writeMasterPasswordSlot(newPassword, slot);
-			return { othersOnOldPassword };
+			// Only now: a link published before a failed save would leave every other device behind.
+			await change?.publish();
+			return { othersOnOldPassword: change?.othersOnOldPassword ?? false };
 		},
 		[crypto, readDecodedBlob, wrapPasswordSlot, writeMasterPasswordSlot, t],
 	);
@@ -2295,8 +2301,10 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 		groupWrites.current = next.catch(() => {});
 		return next;
 	}, []);
-	groupPasswordChange.current = (current, next, slotId) =>
-		oneGroupWriteAtATime(() => changeGroupPassword(current, next, slotId));
+	groupPasswordChange.current = async (current, next, slotId) => {
+		const change = await oneGroupWriteAtATime(() => changeGroupPassword(current, next, slotId));
+		return change && { ...change, publish: () => oneGroupWriteAtATime(change.publish) };
+	};
 	const confirmSyncPassword = useCallback(
 		async (password: string): Promise<boolean> => {
 			if (!(await verifyMasterPassword(password))) return false;

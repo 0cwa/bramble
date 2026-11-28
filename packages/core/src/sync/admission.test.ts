@@ -104,6 +104,15 @@ describe("admission records", () => {
 		expect(isBehind("k2", [link("k1", "k2")])).toBe(false);
 	});
 
+	it("is behind only when links lead away from its key and never back", () => {
+		// Changed and changed back elsewhere: the chain returns, so nobody is stranded.
+		expect(isBehind("KA", [link("KA", "KB"), link("KB", "KA")])).toBe(false);
+		expect(isBehind("KA", [link("KA", "KB")])).toBe(true);
+		expect(isBehind("KB", [link("KA", "KB")], ["KA"])).toBe(false);
+		expect(isBehind("KA", [link("KA", "KB"), link("KB", "KC"), link("KC", "KB")])).toBe(true);
+		expect(isBehind("KA", [link("KA", "KB"), link("KB", "KC"), link("KC", "KA")])).toBe(false);
+	});
+
 	it("a link to one of this device's own earlier keys isn't a change elsewhere", () => {
 		// Changed back (k1 -> k2 -> k1), or a change whose slot never got written.
 		expect(isBehind("k1", [link("k1", "k2"), link("k2", "k1")], ["k2"])).toBe(false);

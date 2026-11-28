@@ -403,6 +403,17 @@ describe("changing the master password", () => {
 		expect(records(v.meta).some((r) => r.kind === "admit" && r.key === "adm-master-2")).toBe(true);
 	});
 
+	it("a password change whose slot write fails publishes no link", async () => {
+		const v = await unlocked({ groupKey: "Z2s=", roster: { devices: [own, peer], revoked: [] } });
+		await waitFor(() => expect(v.meta.get("sync.admission:v1")).toBeDefined());
+		v.failWrites.value = true;
+		await act(async () => {
+			await expect(v.actions().changeMasterPassword("master-2", "master")).rejects.toThrow();
+		});
+		expect(records(v.meta).some((r) => r.kind === "link")).toBe(false);
+		expect(records(v.meta).some((r) => r.kind === "admit" && r.key === "adm-master-2")).toBe(false);
+	});
+
 	it("a failed slot write leaves the device on its old key", async () => {
 		const v = await unlocked({ groupKey: "Z2s=", roster: { devices: [own, peer], revoked: [] } });
 		await waitFor(() => expect(v.meta.get("sync.admission:v1")).toBeDefined());
