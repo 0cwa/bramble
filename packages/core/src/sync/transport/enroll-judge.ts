@@ -101,14 +101,12 @@ export function inviterJudge(
 	);
 }
 
-/** What an enrolled joiner adds to the inviter's roster: its entry, and the record it was let in on.
- * Null when `json` isn't an introduction. */
+/** What an enrolled joiner adds to the inviter's roster: its entry, and the record it was let in on
+ * when that is an admit naming it. Null when `json` isn't an introduction. */
 export function joinerRoster(json: string): RosterPayload | null {
 	const hello = parseIntroduction(json);
 	if (!hello) return null;
-	return {
-		devices: [hello.entry],
-		revoked: [],
-		...(hello.record ? { records: [hello.record] } : {}),
-	};
+	const { entry, record } = hello;
+	const keep = record?.kind === "admit" && named(entry, [record]);
+	return { devices: [entry], revoked: [], ...(keep ? { records: [record] } : {}) };
 }

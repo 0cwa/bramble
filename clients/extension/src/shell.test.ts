@@ -170,3 +170,28 @@ describe("onPopOutReuse (another view pops out while this window is open)", () =
 		expect(callback).not.toHaveBeenCalled();
 	});
 });
+
+describe("sync events reach the popup only from the extension itself", () => {
+	it("ignores one a web page's content script sent", async () => {
+		type Listener = (msg: unknown, sender: unknown) => unknown;
+		const listeners: Listener[] = [];
+		vi.stubGlobal("chrome", {
+			runtime: {
+				getManifest: () => ({ name: "Bramble", version: "0.0.0" }),
+				getURL,
+				onMessage: {
+					addListener: (cb: Listener) => listeners.push(cb),
+					removeListener: () => {},
+				},
+			},
+		});
+		const shell = (await import("./shell")).extensionShell;
+		const seen: unknown[] = [];
+		shell.onSyncEvent((ev) => seen.push(ev));
+		const event = { type: "SYNC_EVENT", payload: { kind: "enrolled", entryJson: "{}" } };
+		for (const cb of listeners) cb(event, { origin: "https://page.example", tab: { id: 1 } });
+		expect(seen).toEqual([]);
+		for (const cb of listeners) cb(event, { origin: EXT_ORIGIN });
+		expect(seen).toHaveLength(1);
+	});
+});

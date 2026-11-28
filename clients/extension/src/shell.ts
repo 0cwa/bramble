@@ -420,8 +420,12 @@ export const extensionShell: ShellAdapter = {
 		await syncStart("SYNC_ENROLL_JOIN", opts);
 	},
 	onSyncEvent(callback) {
-		const handler = (msg: { type?: string; payload?: unknown } | undefined) => {
-			if (msg?.type !== "SYNC_EVENT") return;
+		// From the extension only: an enrolled event adds a device to the roster.
+		const handler = (
+			msg: { type?: string; payload?: unknown } | undefined,
+			sender: chrome.runtime.MessageSender,
+		) => {
+			if (msg?.type !== "SYNC_EVENT" || !isExtensionSender(sender)) return;
 			const parsed = SyncEventMsgSchema.safeParse(msg.payload);
 			if (parsed.success) callback(parsed.data);
 		};

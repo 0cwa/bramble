@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { type AdmissionRecord, canonicalAdmit, canonicalLink } from "../admission";
 import type { RosterEntry } from "../roster";
-import { introduce, joinerJudge, parseIntroduction } from "./enroll-judge";
+import { introduce, joinerJudge, joinerRoster, parseIntroduction } from "./enroll-judge";
 
 const joiner: RosterEntry = {
 	id: "phone",
@@ -78,5 +78,18 @@ describe("a joiner's introduction", () => {
 		});
 		expect(parseIntroduction(JSON.stringify({ ...joiner, pake: "" }))).toEqual({ entry: joiner });
 		expect(parseIntroduction("not json")).toBeNull();
+	});
+});
+
+describe("what an enrolled joiner adds to the inviter's roster", () => {
+	it("keeps only an admit record that names the joiner", () => {
+		const other = record("K", [
+			{ id: "someone-else", publicKey: "pk-else", sigKey: "sk-else", addedAt: 0 },
+		]);
+		const link: AdmissionRecord = { kind: "link", from: "K", to: "K2", sig: "s" };
+		expect(joinerRoster(introduce(joiner, record("K")))?.records).toEqual([record("K")]);
+		expect(joinerRoster(introduce(joiner, other))?.records).toBeUndefined();
+		expect(joinerRoster(introduce(joiner, link))?.records).toBeUndefined();
+		expect(joinerRoster(introduce(joiner, other))?.devices).toEqual([joiner]);
 	});
 });
