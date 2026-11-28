@@ -12,6 +12,7 @@ import {
 	recordId,
 	recordMessage,
 	trustedKeys,
+	unionRecords,
 } from "./admission";
 import type { RosterEntry } from "./roster";
 
@@ -134,7 +135,7 @@ describe("keepRecords", () => {
 			link("k1", "k2"),
 			link("k2", "k3"),
 		];
-		const kept = keepRecords(records, devices, state).map(recordId).sort();
+		const kept = keepRecords([], records, devices, state).map(recordId).sort();
 		const want = [admit("k2", phone), admit("k3", laptop), link("k1", "k2"), link("k2", "k3")];
 		expect(kept).toEqual(want.map(recordId).sort());
 	});
@@ -142,33 +143,61 @@ describe("keepRecords", () => {
 	it("a link into a trusted key is kept, so a device still on the old password can hear it", () => {
 		// A device that joined after the change (on k2) relays k1 -> k2 to one still on k1.
 		const state: AdmissionState = { slotId: "s", key: "k2", previous: [] };
-		expect(keepRecords([link("k1", "k2")], devices, state)).toEqual([link("k1", "k2")]);
+		expect(keepRecords([], [link("k1", "k2")], devices, state)).toEqual([link("k1", "k2")]);
 	});
 
 	it("keeps at most four links into trusted keys", () => {
 		const state: AdmissionState = { slotId: "s", key: "k2", previous: [] };
 		const links = ["a", "b", "c", "d", "e", "f"].map((k) => link(k, "k2"));
-		expect(keepRecords(links, devices, state)).toHaveLength(4);
+		expect(keepRecords([], links, devices, state)).toHaveLength(4);
 	});
 
 	it("a record that names no device in the roster is not kept", () => {
 		const state: AdmissionState = { slotId: "s", key: "k1", previous: [] };
-		expect(keepRecords([admit("k1", entry("gone"))], devices, state)).toEqual([]);
+		expect(keepRecords([], [admit("k1", entry("gone"))], devices, state)).toEqual([]);
 	});
 
 	it("a device with no key keeps at most four records per device", () => {
 		const records = ["k6", "k5", "k4", "k3", "k2", "k1"].map((k) => admit(k, phone));
-		const kept = keepRecords(records, devices, null);
+		const kept = keepRecords([], records, devices, null);
 		expect(kept.map((r) => (r.kind === "admit" ? r.key : ""))).toEqual(["k1", "k2", "k3", "k4"]);
 	});
 
 	it("a device with no key keeps at most four links", () => {
 		const records = ["k5", "k4", "k3", "k2", "k1"].map((k) => link(k, `${k}-next`));
-		expect(keepRecords(records, devices, null)).toHaveLength(4);
+		expect(keepRecords([], records, devices, null)).toHaveLength(4);
+	});
+
+	it("a device with no key keeps four records per device across many merges", () => {
+		// A member mints records under made-up keys that sort ahead of what is held, every message.
+		let held: AdmissionRecord[] = [];
+		for (let i = 0; i < 50; i++) {
+			const batch = [0, 1, 2, 3].map((j) =>
+				admit(`k${String(999 - i).padStart(3, "0")}-${j}`, phone),
+			);
+			held = unionRecords(held, keepRecords(held, batch, devices, null));
+		}
+		expect(
+			held.filter((r) => r.kind === "admit" && r.devices.some((d) => d.id === "phone")),
+		).toHaveLength(4);
+	});
+
+	it("a held record is not displaced by ones that sort ahead of it", () => {
+		const genuine = admit("k9", phone);
+		const junk = ["a1", "a2", "a3", "a4"].map((k) => admit(k, phone));
+		const kept = keepRecords([genuine], junk, devices, null);
+		expect(kept).toContainEqual(genuine);
+		expect(kept).toHaveLength(4);
+	});
+
+	it("a device with no key drops a record naming a device it doesn't have", () => {
+		expect(keepRecords([], [admit("k1", phone, entry("filler"))], devices, null)).toEqual([]);
 	});
 
 	it("keeps one copy of a record it was given twice", () => {
 		const state: AdmissionState = { slotId: "s", key: "k1", previous: [] };
-		expect(keepRecords([admit("k1", phone), admit("k1", phone)], devices, state)).toHaveLength(1);
+		expect(keepRecords([], [admit("k1", phone), admit("k1", phone)], devices, state)).toHaveLength(
+			1,
+		);
 	});
 });

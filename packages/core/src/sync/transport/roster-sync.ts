@@ -142,6 +142,22 @@ export interface RosterJudgement {
 /** How many records naming it a waiting device keeps. */
 const WAITING_RECORDS = 4;
 
+/** How many record signature results each crypto host remembers. */
+const VERDICTS_KEPT = 4096;
+
+/** Signature results per crypto host, so a record that keeps arriving (one this device doesn't
+ * keep, or a forged one) is checked once rather than on every roster. */
+const verdicts = new WeakMap<object, Map<string, boolean>>();
+
+function verdictsFor(wasm: object): Map<string, boolean> {
+	let known = verdicts.get(wasm);
+	if (!known) {
+		known = new Map();
+		verdicts.set(wasm, known);
+	}
+	return known;
+}
+
 /**
  * Judge a gossiped roster before it is merged. Drops entries that fail Ed25519 verification or
  * violate the TOFU id->key binding (Item A), drops records whose signature fails, and gates brand-new
@@ -186,14 +202,29 @@ export async function judgeRosterEnvelope(
 		)
 			valid.add(entry);
 	}
-	// Records already stored were judged when they arrived; only new ones are checked here.
-	const held = new Set((current.records ?? []).map(recordId));
-	const records: AdmissionRecord[] = [...(current.records ?? [])];
+	// Records already stored were judged when they arrived; only new ones are checked here, and each
+	// signature only once. A check that throws is a failure this time, and isn't remembered.
+	const held = current.records ?? [];
+	const heldIds = new Set(held.map(recordId));
+	const known = verdictsFor(opts.wasm);
+	const arriving: AdmissionRecord[] = [];
 	for (const record of remote.records ?? []) {
-		if (held.has(recordId(record))) continue;
+		if (heldIds.has(recordId(record))) continue;
 		const { key, message } = recordMessage(record);
-		if (await verify(key, message, record.sig)) records.push(record);
+		const id = JSON.stringify([key, message, record.sig]);
+		let ok = known.get(id);
+		if (ok === undefined) {
+			try {
+				ok = Boolean(await rosterVerify(key, message, record.sig));
+				if (known.size >= VERDICTS_KEPT) known.delete(known.keys().next().value as string);
+				known.set(id, ok);
+			} catch {
+				ok = false;
+			}
+		}
+		if (ok) arriving.push(record);
 	}
+	const records = [...held, ...arriving];
 	const state = (await opts.fetchAdmission?.()) ?? null;
 	const trusted = trustedKeys(state?.key ?? null, records);
 	const { roster, waiting } = splitRemoteRoster(
@@ -204,7 +235,7 @@ export async function judgeRosterEnvelope(
 		require,
 	);
 	const devices = [...current.devices, ...roster.devices];
-	const kept = keepRecords(records, devices, state);
+	const kept = keepRecords(held, arriving, devices, state);
 	const { records: _unjudged, ...rest } = roster;
 	const at = Date.now();
 	return {

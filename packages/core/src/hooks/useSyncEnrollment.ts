@@ -250,7 +250,12 @@ export function useSyncEnrollment(deps: SyncEnrollmentDeps): SyncEnrollment {
 				revoked: [],
 				records: letIn.flatMap((w) => w.records),
 			});
-			const kept = keepRecords(merged.records ?? [], merged.devices, state);
+			const kept = keepRecords(
+				group.roster.records ?? [],
+				letIn.flatMap((w) => w.records),
+				merged.devices,
+				state,
+			);
 			const { records: _all, ...roster } = merged;
 			await storage.setMeta(syncKey("sync.group"), {
 				groupKey: group.groupKey,
@@ -306,11 +311,7 @@ export function useSyncEnrollment(deps: SyncEnrollmentDeps): SyncEnrollment {
 			};
 			const fresh = await readGroup();
 			if (!fresh) return "unsupported";
-			const kept = keepRecords(
-				[...(fresh.roster.records ?? []), mine],
-				fresh.roster.devices,
-				state,
-			);
+			const kept = keepRecords(fresh.roster.records ?? [], [mine], fresh.roster.devices, state);
 			const { records: _old, ...roster } = fresh.roster;
 			await storage.setMeta(syncKey("sync.group"), {
 				groupKey: fresh.groupKey,
@@ -380,7 +381,8 @@ export function useSyncEnrollment(deps: SyncEnrollmentDeps): SyncEnrollment {
 				const fresh = await readGroup();
 				if (!fresh) return;
 				const kept = keepRecords(
-					[...(fresh.roster.records ?? []), ...published],
+					fresh.roster.records ?? [],
+					published,
 					fresh.roster.devices,
 					state,
 				);

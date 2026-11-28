@@ -164,40 +164,50 @@ export function isBehind(
 }
 
 /**
- * The records worth storing and passing on, in one order everywhere. With a key: those under a
- * trusted key that name a device in the roster, links from a trusted key or this device's own
- * earlier ones, and up to four links into a trusted key. Without one: at most four per roster
- * device and four links, by signing key.
+ * The records worth storing and passing on, in one order everywhere. `held` is what this device
+ * already stores and counts first, so records arriving later can't push a held one out or grow the
+ * set past its caps. With a key: those under a trusted key that name a device in the roster, links
+ * from a trusted key or this device's own earlier ones, and up to four links into a trusted key.
+ * Without one: records that name only devices in the roster, at most four per device, and four links.
  */
 export function keepRecords(
-	records: AdmissionRecord[],
+	held: AdmissionRecord[],
+	incoming: AdmissionRecord[],
 	devices: RosterEntry[],
 	state: AdmissionState | null,
 ): AdmissionRecord[] {
-	const unique = [...new Map(records.map((r) => [recordId(r), r])).values()].sort(byId);
+	const once = (records: AdmissionRecord[]) =>
+		[...new Map(records.map((r) => [recordId(r), r])).values()].sort(byId);
+	const heldOnes = once(held);
+	const heldIds = new Set(heldOnes.map(recordId));
+	const ordered = [...heldOnes, ...once(incoming).filter((r) => !heldIds.has(recordId(r)))];
 	const inRoster = new Set(devices.map((d) => d.id));
-	const names = (r: AdmissionRecord) =>
-		r.kind === "admit" && r.devices.some((d) => inRoster.has(d.id));
 	if (state !== null) {
-		const trusted = trustedKeys(state.key, unique);
+		const trusted = trustedKeys(state.key, ordered);
 		const own = new Set([state.key, ...state.previous]);
 		// A link into a trusted key, from one this device never had, is kept for the devices still on
 		// that older password, a few at most: holding it grants this device nothing, since trust only
 		// walks forward from its own key.
 		let inbound = 0;
-		return unique.filter((r) => {
-			if (r.kind === "admit") return trusted.has(r.key) && names(r);
-			if (trusted.has(r.from) || own.has(r.from)) return true;
-			return trusted.has(r.to) && ++inbound <= UNKEYED_KEEP;
-		});
+		return ordered
+			.filter((r) => {
+				if (r.kind === "admit") {
+					return trusted.has(r.key) && r.devices.some((d) => inRoster.has(d.id));
+				}
+				if (trusted.has(r.from) || own.has(r.from)) return true;
+				return trusted.has(r.to) && ++inbound <= UNKEYED_KEEP;
+			})
+			.sort(byId);
 	}
 	const perDevice = new Map<string, number>();
 	let links = 0;
-	return unique.filter((r) => {
-		if (r.kind === "link") return ++links <= UNKEYED_KEEP;
-		const ids = r.devices.filter((d) => inRoster.has(d.id)).map((d) => d.id);
-		const room = ids.filter((id) => (perDevice.get(id) ?? 0) < UNKEYED_KEEP);
-		for (const id of room) perDevice.set(id, (perDevice.get(id) ?? 0) + 1);
-		return room.length > 0;
-	});
+	return ordered
+		.filter((r) => {
+			if (r.kind === "link") return ++links <= UNKEYED_KEEP;
+			if (!r.devices.every((d) => inRoster.has(d.id))) return false;
+			const room = r.devices.filter((d) => (perDevice.get(d.id) ?? 0) < UNKEYED_KEEP);
+			for (const d of room) perDevice.set(d.id, (perDevice.get(d.id) ?? 0) + 1);
+			return room.length > 0;
+		})
+		.sort(byId);
 }

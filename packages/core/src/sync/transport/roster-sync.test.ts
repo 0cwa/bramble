@@ -171,6 +171,26 @@ describe("judgeRosterEnvelope (the group admission key)", () => {
 			.sort();
 	const on = { admission: true };
 
+	it("a roster judged twice checks each record's signature once", async () => {
+		const checked: string[] = [];
+		const counting = {
+			roster_verify: async (_p: string, message: string, sig: string) => {
+				if (message.includes("group-admission")) checked.push(sig);
+				return sig === "valid";
+			},
+		} as unknown as RosterSyncWasm;
+		const remote: RosterPayload = {
+			devices: [laptop],
+			revoked: [],
+			records: [admit("K9", "valid", laptop), admit("K8", "junk", laptop)],
+		};
+		await judge(remote, "K1", {}, counting);
+		const first = checked.length;
+		expect(first).toBe(2);
+		await judge(remote, "K1", {}, counting);
+		expect(checked).toHaveLength(first);
+	});
+
 	it("a record with a bad signature is dropped before anything reads it", async () => {
 		const phone = entry("phone");
 		const out = await judge(
