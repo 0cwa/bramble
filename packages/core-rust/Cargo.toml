@@ -102,6 +102,10 @@ ed25519-dalek = { version = "2", default-features = false, features = ["alloc", 
 # ["ed25519/pkcs8"] and does not forward zeroize, so without this the 32-byte seed inside
 # `KeypairBytes` is not wiped on drop when importing an Ed25519 passkey.
 ed25519 = { version = "2", default-features = false, features = ["alloc", "pkcs8", "zeroize"] }
+# --- CPace for pairing (ristretto255): the joiner and inviter prove the master password inside the
+# enrollment session. Already in the tree through ed25519-dalek; named for the ristretto API.
+# See docs/p2p-sync-revocation-hardening.md, "Pairing proves the password". ---
+curve25519-dalek = { version = "4", default-features = false, features = ["alloc", "zeroize"] }
 
 # --- KDBX4 import (both layers: import runs in the main app) ---
 aes = "0.8"

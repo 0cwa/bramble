@@ -72,7 +72,7 @@ fn insert_session(reg: &mut Registry, s: Session) -> u32 {
 
 // ---- core (native-testable, no JS types) ----
 
-fn gen_keypair() -> Result<(Vec<u8>, Vec<u8>), String> {
+pub(crate) fn gen_keypair() -> Result<(Vec<u8>, Vec<u8>), String> {
     let kp = Builder::new(params()?)
         .generate_keypair()
         .map_err(|e| format!("keypair: {e}"))?;
@@ -108,7 +108,7 @@ fn start_responder(local_priv: &[u8], remote_pub: &[u8]) -> Result<u32, String> 
 /// Feed an incoming handshake message; returns an optional reply to send and
 /// whether the handshake is now complete (transport mode). On auth failure the
 /// session is dropped (an impostor/relay gets no second chance).
-fn read(session_id: u32, msg: &[u8]) -> Result<(Option<Vec<u8>>, bool), String> {
+pub(crate) fn read(session_id: u32, msg: &[u8]) -> Result<(Option<Vec<u8>>, bool), String> {
     let mut reg = registry().lock().unwrap();
     let session = reg.sessions.remove(&session_id).ok_or("unknown session")?;
     let mut hs = match session {
@@ -202,8 +202,9 @@ fn decrypt(session_id: u32, ciphertext: &[u8]) -> Result<Vec<u8>, String> {
     }
 }
 
-fn close(session_id: u32) {
+pub(crate) fn close(session_id: u32) {
     registry().lock().unwrap().sessions.remove(&session_id);
+    crate::pake::forget(session_id);
 }
 
 // ---- enrollment handshake (Noise XXpsk3) ----
@@ -221,7 +222,10 @@ fn enroll_params() -> Result<NoiseParams, String> {
         .map_err(|e| format!("noise params: {e}"))
 }
 
-fn enroll_start_initiator(local_priv: &[u8], psk: &[u8]) -> Result<(u32, Vec<u8>), String> {
+pub(crate) fn enroll_start_initiator(
+    local_priv: &[u8],
+    psk: &[u8],
+) -> Result<(u32, Vec<u8>), String> {
     let mut hs = Builder::new(enroll_params()?)
         .local_private_key(local_priv)
         .psk(3, psk)
@@ -237,7 +241,7 @@ fn enroll_start_initiator(local_priv: &[u8], psk: &[u8]) -> Result<(u32, Vec<u8>
     Ok((id, msg))
 }
 
-fn enroll_start_responder(local_priv: &[u8], psk: &[u8]) -> Result<u32, String> {
+pub(crate) fn enroll_start_responder(local_priv: &[u8], psk: &[u8]) -> Result<u32, String> {
     let hs = Builder::new(enroll_params()?)
         .local_private_key(local_priv)
         .psk(3, psk)
@@ -282,7 +286,7 @@ fn link_start_responder(local_priv: &[u8]) -> Result<u32, String> {
 }
 
 /// The handshake hash of a completed session.
-fn handshake_hash_bytes(session_id: u32) -> Result<Vec<u8>, String> {
+pub(crate) fn handshake_hash_bytes(session_id: u32) -> Result<Vec<u8>, String> {
     let reg = registry().lock().unwrap();
     match reg.sessions.get(&session_id).ok_or("unknown session")? {
         Session::Transport { handshake_hash, .. } => Ok(handshake_hash.clone()),
@@ -292,7 +296,7 @@ fn handshake_hash_bytes(session_id: u32) -> Result<Vec<u8>, String> {
 
 /// The peer's static public key on a completed session (KK: the known roster
 /// key; enrollment XX: the joiner's newly transmitted key).
-fn remote_static(session_id: u32) -> Result<Vec<u8>, String> {
+pub(crate) fn remote_static(session_id: u32) -> Result<Vec<u8>, String> {
     let reg = registry().lock().unwrap();
     match reg.sessions.get(&session_id).ok_or("unknown session")? {
         Session::Transport { remote_static, .. } => {

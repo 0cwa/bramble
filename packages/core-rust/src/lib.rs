@@ -77,6 +77,9 @@ mod flags;
 // consumers still go through their generated bindings and are unaffected.
 #[cfg(any(feature = "wasm", feature = "native"))]
 pub mod handshake;
+// CPace for pairing, keyed by the enrollment's Noise session. See docs/p2p-sync-revocation-hardening.md.
+#[cfg(any(feature = "wasm", feature = "native"))]
+pub mod pake;
 // Public for the same reason as `handshake`: the desktop shell links this crate as an
 // ordinary dependency and re-exposes these to its webview as commands, because its sync host
 // runs in the webview (which has WebRTC) while the crypto stays in this process.

@@ -2596,6 +2596,7 @@ dependencies = [
  "chacha20",
  "ciborium",
  "coset",
+ "curve25519-dalek",
  "ed25519",
  "ed25519-dalek",
  "flate2",
