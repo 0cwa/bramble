@@ -1,12 +1,14 @@
 # P2P sync: revocation hardening (design note)
 
-Status: **Item A implemented + phase-1 shipped 2026-07-09** - roster-entry signing + password-authority
-admission producer, device-tested on browsers + iOS; *enforcement* is still deferred (verify-if-present
-today, gated on the feature flags). **The per-device admission key is superseded (2026-11-27)** by one
-admission key per group: see [Group admission key](#group-admission-key-2026-11-27). The phase-2 flip is
-NOT done; see [Phase-1 rollout status: the migration clock](#phase-1-rollout-status-the-migration-clock-as-of-2026-08-22)
-for ship dates + the flip prerequisites. **Item B (group-key rotation) deferred** (accept the metadata
-residual). The design/threat sections below are the original scoping;
+Status: **Item A implemented + phase-1 shipped 2026-07-09** - roster-entry signing +
+password-authority admission producer, device-tested on browsers + iOS. **The per-device admission key
+is superseded (2026-11-27)** by one admission key per group: see [Group admission
+key](#group-admission-key-2026-11-27). It is built, and it is enforced from its first release, with no
+staged flip. **No app release carries it until pairing proves the password with a PAKE** ([Pairing
+proves the password](#pairing-proves-the-password-2026-11-27)); what is left is in [Before the
+release](#before-the-release-that-turns-admission-on). **Item B (group-key rotation) deferred**
+(accept the metadata residual).
+The design/threat sections below are the original scoping;
 the "Producer + verify-side status", "Decisions & residuals", and transport-fix sections at the end
 record the built state + open follow-ups. Assumes the reader knows [p2p-sync.md](p2p-sync.md).
 
@@ -434,36 +436,48 @@ grows, or a leaked old password would admit devices forever.
 - `link { from, to, sig }` is signed by the old key at a password change.
 
 A device keeps a record whose signature is valid and whose key it trusts, plus links from its own
-earlier keys. A device with no key yet keeps at most four valid records per device.
+earlier keys. A device with no key yet can't tell real records from junk, so it keeps at most four
+valid records per device and four links, counted over everything it holds after a merge: records it
+already holds win over new ones, and a record that failed to verify is remembered and not checked
+again.
 
-**Who signs.** A new device signs its own record at join, and it rides the device's first message to
-the inviter, so the inviter checks it before the confirm prompt and before the vault is sent: a joiner
-that can't prove the master password gets nothing. The inviter signs only for a joiner on an old
-build, and only before the flip. A password change re-signs, under the new key, the records that
+**Who signs.** A new device signs its own record at join, and sends it only once pairing has proved
+it knows the master password ([Pairing proves the password](#pairing-proves-the-password-2026-11-27)).
+The inviter checks the record before the confirm prompt and before the vault is sent: a joiner that
+can't prove the master password gets nothing. The inviter never signs for a joiner; one too old to
+prove the password is refused. A password change re-signs, under the new key, the records that
 verified under the old one. No device vouches for devices merely because they are in its roster, or a
 rogue already there would be laundered.
 
-**The gate.** With `rosterRequireAdmission` on, a brand-new id is merged only if an `admit` record
-under a trusted key names it. Known ids are untouched. The legacy `admission` is never checked again,
-on or off.
+**The gate.** A brand-new id is merged only if an `admit` record under a trusted key names it. Known
+ids are untouched. The legacy `admission` is never checked again. A device that can't check fails
+closed: a host without roster verification merges no new id, and an inviter without a judge sends no
+vault. `rosterRequireSignatures` and `rosterRequireAdmission` stay in `flags.json` as code switches,
+both `true`, and no setting turns them off.
 
 **A device with no key waits, it doesn't trust.** A device that hasn't had its master password typed
-since updating can check nothing. After the flip it refuses new devices: each goes on a waiting list,
-a card under the vault list asks for the master password, and the mailbox keeps that device listed.
-The card can be closed and never gates the vault; a synced vault must have a master password and
-can't turn it off, so asking for it is fair. A vault that began syncing with a key before 2026-11-04
-and has no password is told to turn one on.
+since updating can check nothing, so it refuses new devices: each goes on a waiting list, a card under
+the vault list asks for the master password, and the mailbox keeps that device listed. The card can be
+closed and never gates the vault; a synced vault must have a master password and can't turn it off, so
+asking for it is fair. A vault that began syncing with a key before 2026-11-04 and has no password is
+told to turn one on.
 
-**A device on an old password doesn't invite.** If a link leads forward from its key, it asks for the
-password to be changed there first.
+**A device on an old password doesn't invite.** It is behind when links lead from its key to another
+key and no links lead back, and then it asks for the password to be changed there first. A change
+back to an earlier password (A to B to A) leads back, so it strands nobody. A password change
+publishes its link only after the new slot is saved, so a failed save publishes nothing.
 
 **Legacy fields.** New builds publish no `admissionKey` and attach no `admission`, and a device removes
 a legacy `admission` from its own entry when it re-stamps it. An entry on a revoked key lives only
 while a kept `admit` record names it.
 
-**Rollout.** Three releases: this code with both flags off, then `rosterRequireSignatures`, then
-`rosterRequireAdmission`. The flip is global, so a group that isn't ready degrades to "a new device
-waits".
+**Rollout.** One release, on every target, with both flags on. A device on an older build keeps the
+old rules until it updates: it accepts any device a member adds, and an updated device won't add it as
+a new device ("update it there"). A group that isn't ready when the release lands makes new devices
+wait until the master password is typed. An entry still unsigned, because its device hasn't opened a
+build since the 2026-08-22 backfill, keeps syncing, but updated devices ignore changes to it (a
+rename, say) until it does. The mailbox server is redeployed before any release that turns the mailbox
+on, since uploads now name their recipients and the inbox lists wanted files by hash.
 
 **Costs, accepted 2026-11-27.**
 
@@ -472,11 +486,52 @@ waits".
   password. One master password across a vault's devices is fine.
 - Devices on different passwords can guess each other's password offline (Argon2id, 64 MiB). The
   password strength meter covers it, and with one password everywhere there is nothing new.
-- A group that isn't ready when the flip ships makes new devices wait.
+- A group that isn't ready when the release lands makes new devices wait.
+- An updated device can't add one on an older build: update it first.
 
 **Residuals.** A released-build member keeps accepting unadmitted devices until it updates. A removed
 device whose holder knows the current password can still sign records: revocation and VEK rotation are
-separate work, as is who may remove devices.
+separate work, as is who may remove devices. Every member, current or former, holds the admission key
+and can guess the password offline against it, which its copy of the vault's password slot already
+allows.
+
+### Pairing proves the password (2026-11-27)
+
+The joiner's first message carried its record, and a record holds a key derived from the password.
+Whoever made the pairing code could collect it and guess the password offline, and since they also
+picked the group key, and so the salt, one precomputed table served every victim. A
+password-authenticated key exchange (PAKE) replaces the upfront record: each side learns only whether
+the other typed the same password, and an attacker on either side gets one guess per live attempt and
+nothing to test offline.
+
+- **The exchange.** CPace on ristretto255 (draft-irtf-cfrg-cpace, the balanced PAKE the CFRG
+  selected), in the Rust core, so one implementation reaches the extension (wasm), iOS and Android
+  (native bindings) and desktop (Tauri). It is a short construction over curve25519-dalek, which the
+  tree already carries through ed25519-dalek, and the draft's ristretto255 test vectors pin it.
+- **Its input** is the normalized master password through the Argon2id that derives the admission
+  key, under the group salt, then HKDF on its own label. Pairing runs no second slow hash.
+- **Bound to the session.** The exchange runs inside the Noise session, after the handshake. Its
+  session id is the Noise handshake hash and its channel identifier is both static keys, so a relay
+  can't splice an exchange from one connection into another. Each side then sends a confirmation keyed
+  by the exchange's output, and neither moves on without the other's.
+- **Order.** The joiner's hello carries its roster entry and its first exchange message; an older
+  inviter reads the entry and drops the rest, as it does with the record today. A current inviter
+  answers with its own message and confirmation. The joiner checks that, sends its confirmation, then
+  its record. Only then does the inviter judge the record, show the confirm prompt and send the vault.
+- **Failure says why.** A confirmation that doesn't check out tells both sides the passwords differ.
+  The inviter shows "That device's master password doesn't match this one. Nothing was sent." and the
+  joiner "That doesn't match your other device's master password.", not "Your other device didn't
+  confirm".
+- **Never falls back.** A current joiner sends nothing derived from the password before a confirmation
+  checks out, whatever the other side claims to be. Otherwise anyone who tricks someone into joining
+  would just claim to be old.
+
+| Inviter | Joiner | What happens |
+| --- | --- | --- |
+| current | current | The exchange, then the record, then the confirm prompt, then the vault. |
+| older | current | The vault arrives with no exchange answer, so the joiner has sent no record. It checks its password against the inviter's password slot, as it always has, and publishes its record only on a match. Updated devices keep it waiting until that record reaches them, which happens once the older inviter updates and has its master password typed. A fake older inviter learns one guess at most: it would need a password slot the joiner's password opens. |
+| current | older | Refused: "That device is running an older version of Bramble: update it there, then generate a new code." |
+| older | older | Unchanged, and unprotected until both update. |
 
 ## Decisions & residuals (2026-07-09)
 
@@ -546,24 +601,24 @@ because they render the same core app. It needs the app opened once per device, 
 readiness display below is for. Now the clock genuinely runs: it starts from the release that
 carries the backfill, not from 2026-07-09.
 
-### Do not flip phase-2 yet - the flip is capability-gated, not timed
+### Before the release that turns admission on
 
-Checklist before flipping `rosterRequireSignatures` / `rosterRequireAdmission` -> `true`:
+That release carries the group admission key with both flags on (see
+[Rollout](#group-admission-key-2026-11-27)). The backfill, the group admission key, waiting devices and
+the gate are built. Before it ships:
 
-1. [ ] Broad uptake of the build carrying the **backfill** confirmed on all five targets (iOS
-   especially, given review + rollout lag; desktop is the fifth). There is **no `hello` capability
-   bit** - an earlier draft of this checklist assumed one, but `mesh.ts` publishes
-   `{ kind: "hello", rtc }` and nothing else. The signal in its place is local and directly
-   observable: every live entry in the roster carries a `sigKey`. Settings -> Sync shows it, per
-   device, and flags the unsigned ones.
-2. [ ] **Group admission key** built: records and trust, the gate, the joiner's proof, password-change
-   links ([Group admission key](#group-admission-key-2026-11-27)).
-3. [ ] **Waiting devices** handled: the waiting list, the card asking for the password, and the mailbox
-   keeping a waiting device listed.
-4. [ ] Mixed-version device matrix re-run with both flags on: a device a released build added waits;
-   a device with no key makes a new device wait, then lets it in once the password is typed; a
-   flagged inviter refuses a released-build joiner; current builds keep syncing both ways.
-5. [ ] `rosterRequireSignatures` flipped and released on all five targets (`sigKey` pinning is
-   already done, so that flip is sound as coded, but on its own it closes impersonation only).
-6. [ ] `rosterRequireAdmission` flipped once every device in the owner's own groups shows confirmed,
-   with nothing waiting. This is the one with teeth.
+1. [ ] **The PAKE** replaces the joiner's upfront record
+   ([Pairing proves the password](#pairing-proves-the-password-2026-11-27)), on all five targets,
+   with the native libraries rebuilt for iOS and Android.
+2. [ ] **Review fixes:** behind only when links don't lead back, and the link published after the
+   slot is saved; the keyless cap counted after the merge; fail closed without a judge or roster
+   verification; the extension popup checking a joined device's record; a re-added device that older
+   builds send without a record going on the waiting list instead of vanishing.
+3. [ ] `rosterRequireSignatures` and `rosterRequireAdmission` set to `true` in `flags.json`.
+4. [ ] Mixed-version matrix with both flags on, against the released build: a device a released build
+   added waits; a device with no key makes a new device wait, then lets it in once the password is
+   typed; an updated inviter refuses a released-build joiner; a released-build inviter adds an updated
+   joiner, which publishes its record; current builds keep syncing both ways.
+5. [ ] Device checks on iPhone, Pixel and macOS, including the native salt and PAKE bindings.
+6. [ ] Help articles for the waiting card and the Settings > Sync notices.
+7. [ ] The mailbox server redeployed before any release that turns the mailbox on.
