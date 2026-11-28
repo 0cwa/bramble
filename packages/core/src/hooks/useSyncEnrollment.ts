@@ -22,6 +22,7 @@ import {
 	signRosterEntry,
 } from "../sync";
 import {
+	ADMISSION_STATE_KEY,
 	type AdmissionRecord,
 	type AdmissionState,
 	admits,
@@ -92,7 +93,10 @@ export class AdmissionUnavailableError extends Error {
 export interface GroupPasswordChange {
 	/** The others still use the old password (a recovery-code reset). */
 	othersOnOldPassword: boolean;
+	/** Send the change's records, once the new slot is saved. */
 	publish: () => Promise<void>;
+	/** Put this device's admission back, when the new slot couldn't be saved. */
+	revert: () => Promise<void>;
 }
 
 /** Shared vault internals the enrollment ops need from VaultProvider. */
@@ -267,6 +271,29 @@ export function useSyncEnrollment(deps: SyncEnrollmentDeps): SyncEnrollment {
 		[shell, storage, syncKey],
 	);
 
+	/** Add `records` to the stored roster, keeping only what `state` trusts, and tell the host. The
+	 * records the roster keeps, or null outside a group. */
+	const publishRecords = useCallback(
+		async (
+			records: AdmissionRecord[],
+			state: AdmissionState,
+		): Promise<AdmissionRecord[] | null> => {
+			const fresh = await storage.getMeta<{ groupKey: string; roster: RosterPayload }>(
+				syncKey("sync.group"),
+			);
+			if (!fresh) return null;
+			const kept = keepRecords(fresh.roster.records ?? [], records, fresh.roster.devices, state);
+			const { records: _old, ...roster } = fresh.roster;
+			await storage.setMeta(syncKey("sync.group"), {
+				groupKey: fresh.groupKey,
+				roster: kept.length > 0 ? { ...roster, records: kept } : roster,
+			});
+			await shell.syncRosterChanged?.().catch(() => {});
+			return kept;
+		},
+		[shell, storage, syncKey],
+	);
+
 	/**
 	 * Derive this device's group admission key from a typed master password, store it, publish an
 	 * `admit` record for this device, and keep only the records it now trusts. Does nothing outside
@@ -290,8 +317,16 @@ export function useSyncEnrollment(deps: SyncEnrollmentDeps): SyncEnrollment {
 			const own = activeDevices(group.roster).find((d) => d.publicKey === ownPub);
 			if (!own) return "unsupported";
 			const store = admissionStore(storage, syncKey);
-			const held = await store.state();
-			const records = group.roster.records ?? [];
+			let held = await store.state();
+			if (held?.pending) {
+				// A password change saved its slot but couldn't send these: send them now. Under another
+				// slot its save failed, and they are dropped.
+				const { pending, ...settled } = held;
+				if (held.slotId === slotId) await publishRecords(pending, settled);
+				await store.setState(settled);
+				held = settled;
+			}
+			const records = (await readGroup())?.roster.records ?? [];
 			if (held?.slotId === slotId && admits(own, records, trustedKeys(held.key, records))) {
 				await letInWaiting(held);
 				return isBehind(held.key, records, held.previous) ? "behind" : "ready";
@@ -309,19 +344,12 @@ export function useSyncEnrollment(deps: SyncEnrollmentDeps): SyncEnrollment {
 				devices,
 				sig: await sign(pw, salt, canonicalAdmit(devices)),
 			};
-			const fresh = await readGroup();
-			if (!fresh) return "unsupported";
-			const kept = keepRecords(fresh.roster.records ?? [], [mine], fresh.roster.devices, state);
-			const { records: _old, ...roster } = fresh.roster;
-			await storage.setMeta(syncKey("sync.group"), {
-				groupKey: fresh.groupKey,
-				roster: kept.length > 0 ? { ...roster, records: kept } : roster,
-			});
-			await shell.syncRosterChanged?.().catch(() => {});
+			const kept = await publishRecords([mine], state);
+			if (kept === null) return "unsupported";
 			await letInWaiting(state);
 			return isBehind(key, kept, state.previous) ? "behind" : "ready";
 		},
-		[shell, storage, syncKey, readDecodedBlob, letInWaiting],
+		[shell, storage, syncKey, readDecodedBlob, letInWaiting, publishRecords],
 	);
 
 	/**
@@ -371,31 +399,26 @@ export function useSyncEnrollment(deps: SyncEnrollmentDeps): SyncEnrollment {
 			const sig = await sign(nextPw, salt, canonicalAdmit(devices));
 			published.push({ kind: "admit", key, devices, sig });
 			const store = admissionStore(storage, syncKey);
-			const state: AdmissionState = {
+			const before = await store.state();
+			const settled: AdmissionState = {
 				slotId: nextSlotId,
 				key,
-				previous: earlierKeys(await store.state(), key),
+				previous: earlierKeys(before, key),
 			};
-			await store.setState(state);
+			// The records wait in the state until the slot is saved: if sending them fails then, the
+			// next unlock sends them.
+			await store.setState({ ...settled, pending: published });
 			const publish = async () => {
-				const fresh = await readGroup();
-				if (!fresh) return;
-				const kept = keepRecords(
-					fresh.roster.records ?? [],
-					published,
-					fresh.roster.devices,
-					state,
-				);
-				const { records: _old, ...roster } = fresh.roster;
-				await storage.setMeta(syncKey("sync.group"), {
-					groupKey: fresh.groupKey,
-					roster: kept.length > 0 ? { ...roster, records: kept } : roster,
-				});
-				await shell.syncRosterChanged?.().catch(() => {});
+				await publishRecords(published, settled);
+				await store.setState(settled);
 			};
-			return { othersOnOldPassword: current === null, publish };
+			const revert = async () => {
+				if (before) await store.setState(before);
+				else await storage.removeMeta(syncKey(ADMISSION_STATE_KEY));
+			};
+			return { othersOnOldPassword: current === null, publish, revert };
 		},
-		[shell, storage, syncKey],
+		[shell, storage, syncKey, publishRecords],
 	);
 
 	// Generate a fresh one-time pairing code and start listening for a device to join.

@@ -20,15 +20,6 @@ const UNKEYED_KEEP = 4;
 
 const KeySchema = z.string().min(1);
 
-export const AdmissionStateSchema = z.object({
-	/** The password slot the key was derived under: a different slot means the password changed. */
-	slotId: z.string().min(1),
-	key: KeySchema,
-	/** This device's earlier keys, oldest first. */
-	previous: z.array(KeySchema),
-});
-export type AdmissionState = z.infer<typeof AdmissionStateSchema>;
-
 export const AdmittedDeviceSchema = z.object({
 	id: z.string().min(1),
 	publicKey: z.string().min(1),
@@ -47,6 +38,17 @@ export const AdmissionRecordSchema = z.discriminatedUnion("kind", [
 	z.object({ kind: z.literal("link"), from: KeySchema, to: KeySchema, sig: KeySchema }),
 ]);
 export type AdmissionRecord = z.infer<typeof AdmissionRecordSchema>;
+
+export const AdmissionStateSchema = z.object({
+	/** The password slot the key was derived under: a different slot means the password changed. */
+	slotId: z.string().min(1),
+	key: KeySchema,
+	/** This device's earlier keys, oldest first. */
+	previous: z.array(KeySchema),
+	/** Records a password change made, waiting to go out once its slot is saved. */
+	pending: z.array(AdmissionRecordSchema).optional(),
+});
+export type AdmissionState = z.infer<typeof AdmissionStateSchema>;
 
 const DOMAIN = "bramble/group-admission/v1";
 

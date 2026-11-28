@@ -1975,9 +1975,17 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 				newPassword,
 				bytesToBase64(slot.slotId),
 			);
-			await writeMasterPasswordSlot(newPassword, slot);
+			try {
+				await writeMasterPasswordSlot(newPassword, slot);
+			} catch (e) {
+				await change?.revert().catch(() => {});
+				throw e;
+			}
 			// Only now: a link published before a failed save would leave every other device behind.
-			await change?.publish();
+			// The password has changed either way; records that fail to go out wait for the next unlock.
+			await change?.publish().catch((e) => {
+				console.warn("[sync] the password change's records go out at the next unlock:", e);
+			});
 			return { othersOnOldPassword: change?.othersOnOldPassword ?? false };
 		},
 		[crypto, readDecodedBlob, wrapPasswordSlot, writeMasterPasswordSlot, t],
@@ -2303,7 +2311,13 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 	}, []);
 	groupPasswordChange.current = async (current, next, slotId) => {
 		const change = await oneGroupWriteAtATime(() => changeGroupPassword(current, next, slotId));
-		return change && { ...change, publish: () => oneGroupWriteAtATime(change.publish) };
+		return (
+			change && {
+				...change,
+				publish: () => oneGroupWriteAtATime(change.publish),
+				revert: () => oneGroupWriteAtATime(change.revert),
+			}
+		);
 	};
 	const confirmSyncPassword = useCallback(
 		async (password: string): Promise<boolean> => {
