@@ -26,7 +26,8 @@ const DSI: &[u8] = b"CPaceRistretto255";
 const ISK_DSI: &[u8] = b"CPaceRistretto255_ISK";
 const S_IN_BYTES: usize = 128;
 const PRS_INFO: &[u8] = b"bramble/pairing-pake/v1";
-/// No exchange outlives this, whether or not its session was ever closed.
+/// No exchange outlives this, whether or not its session was ever closed: every start, finish and
+/// verify drops the older ones first.
 const MAX_AGE_MS: u64 = 10 * 60 * 1000;
 
 type HmacSha512 = Hmac<Sha512>;
@@ -274,6 +275,7 @@ fn start_core(
 
 fn finish_core(session_id: u32, peer: &[u8]) -> Result<[u8; 64], CryptoError> {
     let mut reg = registry().lock().unwrap();
+    purge(&mut reg, now_ms(), MAX_AGE_MS);
     let started = match reg.remove(&session_id) {
         Some(Entry {
             state: State::Started(s),
@@ -314,7 +316,9 @@ fn finish_core(session_id: u32, peer: &[u8]) -> Result<[u8; 64], CryptoError> {
 }
 
 fn verify_core(session_id: u32, peer_tag: &[u8]) -> Result<bool, CryptoError> {
-    let finished = match registry().lock().unwrap().remove(&session_id) {
+    let mut reg = registry().lock().unwrap();
+    purge(&mut reg, now_ms(), MAX_AGE_MS);
+    let finished = match reg.remove(&session_id) {
         Some(Entry {
             state: State::Finished(f),
             ..
@@ -630,6 +634,33 @@ mod tests {
         let ti = pairing_pake_finish(p.inviter, yj_q).unwrap();
         assert!(!pairing_pake_verify(p.joiner, ti).unwrap());
         assert!(!pairing_pake_verify(p.inviter, tj).unwrap());
+    }
+
+    #[test]
+    fn an_exchange_past_its_age_is_refused() {
+        let p = pair();
+        start(p.joiner, "pw", &p.joiner_pub, true);
+        let yi = start(p.inviter, "pw", &p.inviter_pub, false);
+        registry().lock().unwrap().get_mut(&p.joiner).unwrap().at_ms = 0;
+        assert_eq!(
+            err_msg(pairing_pake_finish(p.joiner, yi)),
+            "pake: not started"
+        );
+
+        let q = pair();
+        let yj = start(q.joiner, "pw", &q.joiner_pub, true);
+        start(q.inviter, "pw", &q.inviter_pub, false);
+        let tag = pairing_pake_finish(q.inviter, yj).unwrap();
+        registry()
+            .lock()
+            .unwrap()
+            .get_mut(&q.inviter)
+            .unwrap()
+            .at_ms = 0;
+        assert_eq!(
+            err_msg(pairing_pake_verify(q.inviter, tag)),
+            "pake: not finished"
+        );
     }
 
     #[test]
