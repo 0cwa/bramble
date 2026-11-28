@@ -13,7 +13,7 @@
 //!
 //! See docs/desktop-port.md.
 
-use vault_crypto::{handshake, nostr, roster_sig, CryptoError};
+use vault_crypto::{handshake, nostr, pake, roster_sig, CryptoError};
 
 type CmdResult<T> = Result<T, String>;
 
@@ -171,4 +171,33 @@ pub fn sync_roster_admission_sign(
     map(roster_sig::roster_admission_sign(
         password, salt_b64, message,
     ))
+}
+
+// Pairing's password exchange (CPace), keyed by the enrollment session. Start runs Argon2id, so it
+// is async: it runs off the main thread.
+#[tauri::command(async)]
+pub fn sync_pairing_pake_start(
+    session_id: u32,
+    password: String,
+    salt_b64: String,
+    own_static_b64: String,
+    initiator: bool,
+) -> CmdResult<String> {
+    map(pake::pairing_pake_start(
+        session_id,
+        password,
+        salt_b64,
+        own_static_b64,
+        initiator,
+    ))
+}
+
+#[tauri::command]
+pub fn sync_pairing_pake_finish(session_id: u32, peer_message_b64: String) -> CmdResult<String> {
+    map(pake::pairing_pake_finish(session_id, peer_message_b64))
+}
+
+#[tauri::command]
+pub fn sync_pairing_pake_verify(session_id: u32, peer_tag_b64: String) -> CmdResult<bool> {
+    map(pake::pairing_pake_verify(session_id, peer_tag_b64))
 }

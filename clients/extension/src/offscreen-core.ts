@@ -373,6 +373,15 @@ interface RosterSignWasm {
 	roster_sign(secretB64: string, message: string): string;
 	roster_admission_public_key(password: string, saltB64: string): string;
 	roster_admission_sign(password: string, saltB64: string, message: string): string;
+	pairing_pake_start(
+		sessionId: number,
+		password: string,
+		saltB64: string,
+		ownStaticB64: string,
+		initiator: boolean,
+	): string;
+	pairing_pake_finish(sessionId: number, peerMessageB64: string): string;
+	pairing_pake_verify(sessionId: number, peerTagB64: string): boolean;
 }
 
 /** Everything the offscreen host drives off the one wasm module: the vault-crypto surface plus the

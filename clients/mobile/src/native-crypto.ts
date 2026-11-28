@@ -245,6 +245,15 @@ interface NativeCryptoPlugin {
 		saltB64: string;
 		message: string;
 	}): Promise<{ value: string }>;
+	pairingPakeStart(o: {
+		sessionId: number;
+		password: string;
+		saltB64: string;
+		ownStaticB64: string;
+		initiator: boolean;
+	}): Promise<{ value: string }>;
+	pairingPakeFinish(o: { sessionId: number; peerMessageB64: string }): Promise<{ value: string }>;
+	pairingPakeVerify(o: { sessionId: number; peerTagB64: string }): Promise<{ value: boolean }>;
 }
 
 const Native = registerPlugin<NativeCryptoPlugin>("NativeCrypto");
@@ -477,6 +486,20 @@ export const nativeSyncCrypto = {
 		(await Native.rosterAdmissionPublicKey({ password, saltB64 })).value,
 	roster_admission_sign: async (password: string, saltB64: string, message: string) =>
 		(await Native.rosterAdmissionSign({ password, saltB64, message })).value,
+	// Pairing's password exchange (CPace), keyed by the enrollment session.
+	pairing_pake_start: async (
+		sessionId: number,
+		password: string,
+		saltB64: string,
+		ownStaticB64: string,
+		initiator: boolean,
+	) =>
+		(await Native.pairingPakeStart({ sessionId, password, saltB64, ownStaticB64, initiator }))
+			.value,
+	pairing_pake_finish: async (sessionId: number, peerMessageB64: string) =>
+		(await Native.pairingPakeFinish({ sessionId, peerMessageB64 })).value,
+	pairing_pake_verify: async (sessionId: number, peerTagB64: string) =>
+		(await Native.pairingPakeVerify({ sessionId, peerTagB64 })).value,
 };
 
 /** The full sync-transport crypto surface (vault crypto + handshake/nostr/roster), as implemented

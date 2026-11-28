@@ -122,6 +122,18 @@ export const desktopSyncCrypto = {
 		invoke("sync_roster_admission_public_key", { password, saltB64 }),
 	roster_admission_sign: (password: string, saltB64: string, message: string): Promise<string> =>
 		invoke("sync_roster_admission_sign", { password, saltB64, message }),
+	pairing_pake_start: (
+		sessionId: number,
+		password: string,
+		saltB64: string,
+		ownStaticB64: string,
+		initiator: boolean,
+	): Promise<string> =>
+		invoke("sync_pairing_pake_start", { sessionId, password, saltB64, ownStaticB64, initiator }),
+	pairing_pake_finish: (sessionId: number, peerMessageB64: string): Promise<string> =>
+		invoke("sync_pairing_pake_finish", { sessionId, peerMessageB64 }),
+	pairing_pake_verify: (sessionId: number, peerTagB64: string): Promise<boolean> =>
+		invoke("sync_pairing_pake_verify", { sessionId, peerTagB64 }),
 };
 
 export type DesktopSyncCrypto = typeof desktopSyncCrypto;

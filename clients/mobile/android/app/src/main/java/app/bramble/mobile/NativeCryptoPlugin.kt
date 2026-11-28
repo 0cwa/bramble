@@ -653,6 +653,46 @@ class NativeCryptoPlugin : Plugin() {
         }
     }
 
+    // --- pairing: the password exchange (CPace), keyed by the enrollment session ---
+
+    @PluginMethod
+    fun pairingPakeStart(call: PluginCall) {
+        val sid = u32(call, "sessionId") ?: return
+        val password = str(call, "password") ?: return
+        val salt = str(call, "saltB64") ?: return
+        val own = str(call, "ownStaticB64") ?: return
+        val initiator = call.getBoolean("initiator") ?: run {
+            call.reject("initiator is required")
+            return
+        }
+        call.runCrypto {
+            call.resolve(
+                JSObject().put(
+                    "value",
+                    uniffi.vault_crypto.pairingPakeStart(sid, password, salt, own, initiator)
+                )
+            )
+        }
+    }
+
+    @PluginMethod
+    fun pairingPakeFinish(call: PluginCall) {
+        val sid = u32(call, "sessionId") ?: return
+        val peer = str(call, "peerMessageB64") ?: return
+        call.runCrypto {
+            call.resolve(JSObject().put("value", uniffi.vault_crypto.pairingPakeFinish(sid, peer)))
+        }
+    }
+
+    @PluginMethod
+    fun pairingPakeVerify(call: PluginCall) {
+        val sid = u32(call, "sessionId") ?: return
+        val tag = str(call, "peerTagB64") ?: return
+        call.runCrypto {
+            call.resolve(JSObject().put("value", uniffi.vault_crypto.pairingPakeVerify(sid, tag)))
+        }
+    }
+
     // --- file attachments (see docs/file-attachments.md) ---
     //
     // Path-based on purpose: a 100 MB attachment must never cross this bridge. The webview

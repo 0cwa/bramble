@@ -468,6 +468,9 @@ pub fn run() {
             sync_crypto::sync_roster_verify,
             sync_crypto::sync_roster_admission_public_key,
             sync_crypto::sync_roster_admission_sign,
+            sync_crypto::sync_pairing_pake_start,
+            sync_crypto::sync_pairing_pake_finish,
+            sync_crypto::sync_pairing_pake_verify,
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")

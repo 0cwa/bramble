@@ -63,6 +63,9 @@ public class NativeCryptoPlugin: CAPPlugin, CAPBridgedPlugin {
 		CAPPluginMethod(name: "rosterVerify", returnType: CAPPluginReturnPromise),
 		CAPPluginMethod(name: "rosterAdmissionPublicKey", returnType: CAPPluginReturnPromise),
 		CAPPluginMethod(name: "rosterAdmissionSign", returnType: CAPPluginReturnPromise),
+		CAPPluginMethod(name: "pairingPakeStart", returnType: CAPPluginReturnPromise),
+		CAPPluginMethod(name: "pairingPakeFinish", returnType: CAPPluginReturnPromise),
+		CAPPluginMethod(name: "pairingPakeVerify", returnType: CAPPluginReturnPromise),
 		CAPPluginMethod(name: "sealFile", returnType: CAPPluginReturnPromise),
 		CAPPluginMethod(name: "resealFileMeta", returnType: CAPPluginReturnPromise),
 		CAPPluginMethod(name: "openFileMeta", returnType: CAPPluginReturnPromise),
@@ -587,6 +590,38 @@ public class NativeCryptoPlugin: CAPPlugin, CAPBridgedPlugin {
 			call.resolve([
 				"value": try App.rosterAdmissionSign(password: password, saltB64: salt, message: message)
 			])
+		} catch { fail(call, error) }
+	}
+
+	// --- pairing: the password exchange (CPace), keyed by the enrollment session ---
+
+	@objc func pairingPakeStart(_ call: CAPPluginCall) {
+		guard let sid = u32(call, "sessionId"), let password = str(call, "password"),
+			let salt = str(call, "saltB64"), let own = str(call, "ownStaticB64") else { return }
+		guard let initiator = call.getBool("initiator") else {
+			call.reject("initiator is required")
+			return
+		}
+		do {
+			call.resolve([
+				"value": try App.pairingPakeStart(
+					sessionId: sid, password: password, saltB64: salt, ownStaticB64: own,
+					initiator: initiator)
+			])
+		} catch { fail(call, error) }
+	}
+
+	@objc func pairingPakeFinish(_ call: CAPPluginCall) {
+		guard let sid = u32(call, "sessionId"), let peer = str(call, "peerMessageB64") else { return }
+		do {
+			call.resolve(["value": try App.pairingPakeFinish(sessionId: sid, peerMessageB64: peer)])
+		} catch { fail(call, error) }
+	}
+
+	@objc func pairingPakeVerify(_ call: CAPPluginCall) {
+		guard let sid = u32(call, "sessionId"), let tag = str(call, "peerTagB64") else { return }
+		do {
+			call.resolve(["value": try App.pairingPakeVerify(sessionId: sid, peerTagB64: tag)])
 		} catch { fail(call, error) }
 	}
 
