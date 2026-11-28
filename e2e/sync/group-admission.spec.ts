@@ -89,6 +89,10 @@ test("a wrong master password on the joining device ends the pairing with nothin
 		ext.page.getByText("That device's master password doesn't match this one. Nothing was sent."),
 	).toBeVisible({ timeout: 90_000 });
 	await expect(ext.page.getByText(/Is this your device\?/i)).toHaveCount(0);
+	// The joiner is told the real reason, not that the other device didn't confirm.
+	await expect(
+		ext2.page.getByText("That doesn't match your other device's master password."),
+	).toBeVisible({ timeout: 30_000 });
 });
 
 test("a device added after a password change is confirmed on one still on the old password", async ({
