@@ -157,12 +157,13 @@ pub fn sync_roster_verify(
     ))
 }
 
-#[tauri::command]
+// Both run Argon2id, so both are async: off the main thread, the window keeps responding.
+#[tauri::command(async)]
 pub fn sync_roster_admission_public_key(password: String, salt_b64: String) -> CmdResult<String> {
     map(roster_sig::roster_admission_public_key(password, salt_b64))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn sync_roster_admission_sign(
     password: String,
     salt_b64: String,
