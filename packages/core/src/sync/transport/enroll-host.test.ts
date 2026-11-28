@@ -443,8 +443,9 @@ describe("invite lifecycle — single use + bounded waits", () => {
 		entries: emptyEntriesPayload(),
 		vekB64: b64(32),
 		approve: async () => true,
-		// These cover the invite's mechanics around the gate; the gate's own tests opt back in.
-		requireAdmission: false,
+		// The real gate: admission material, and a judge that takes only a proven record.
+		admission: ADMISSION,
+		judge: provenOnly,
 		...over,
 	});
 
@@ -455,6 +456,17 @@ describe("invite lifecycle — single use + bounded waits", () => {
 		sig: "s",
 	});
 	const judge = async (entry: RosterEntry) => ({ record: recordFor(entry) });
+	const provenOnly = async (_entry: RosterEntry, record: AdmissionRecord | undefined) =>
+		record ? { record } : { refused: "outdated" as const };
+	/** The joiner's side of the exchange, done right: its hello, then its confirmation and record. */
+	const prove = (peer: { push: (frame: string) => void }, entry: RosterEntry = ownEntry) => {
+		peer.push(introduce(entry, undefined, "Y:pw"));
+		peer.push(
+			JSON.stringify({ kind: "bramble/enroll/confirm", confirm: "J:pw", record: recordFor(entry) }),
+		);
+	};
+	/** The inviter's options before admission existed: no judge and nothing to run the exchange on. */
+	const legacy = { admission: undefined, judge: undefined, requireAdmission: false };
 
 	it("refuses a removed device before asking, when this inviter can't re-admit it", async () => {
 		const approve = vi.fn(async () => true);
@@ -463,7 +475,7 @@ describe("invite lifecycle — single use + bounded waits", () => {
 		const roster = { ...emptyRoster(), revokedKeys: ["joinerpub"] };
 		const handle = makeEnrollHandler(
 			"inviter",
-			hostOpts({ roster, approve, onEnrollFailed, onEnrolled }),
+			hostOpts({ ...legacy, roster, approve, onEnrollFailed, onEnrolled }),
 			vi.fn(),
 		);
 		const peer = invitePeer("aaaaaaaa");
@@ -479,9 +491,9 @@ describe("invite lifecycle — single use + bounded waits", () => {
 	it("a password vault's inviter still re-admits a removed device", async () => {
 		const onEnrolled = vi.fn();
 		const roster = { ...emptyRoster(), revokedKeys: ["joinerpub"] };
-		const handle = makeEnrollHandler("inviter", hostOpts({ roster, judge, onEnrolled }), vi.fn());
+		const handle = makeEnrollHandler("inviter", hostOpts({ roster, onEnrolled }), vi.fn());
 		const peer = invitePeer("aaaaaaaa");
-		peer.push(JSON.stringify(ownEntry));
+		prove(peer);
 		peer.push(RECEIPT);
 		await handle(peer.peer);
 		expect(onEnrolled).toHaveBeenCalledOnce();
@@ -628,7 +640,7 @@ describe("invite lifecycle — single use + bounded waits", () => {
 		const onEnrollFailed = vi.fn();
 		const handle = makeEnrollHandler(
 			"inviter",
-			hostOpts({ judge, approve, onEnrollFailed, requireAdmission: true }),
+			hostOpts({ judge, admission: undefined, approve, onEnrollFailed, requireAdmission: true }),
 			vi.fn(),
 		);
 		const peer = invitePeer("aaaaaaaa");
@@ -698,7 +710,7 @@ describe("invite lifecycle — single use + bounded waits", () => {
 
 	it("an inviter without a judge, as an old one, ignores the record in the hello", async () => {
 		const onEnrolled = vi.fn();
-		const handle = makeEnrollHandler("inviter", hostOpts({ onEnrolled }), vi.fn());
+		const handle = makeEnrollHandler("inviter", hostOpts({ ...legacy, onEnrolled }), vi.fn());
 		const peer = invitePeer("aaaaaaaa");
 		peer.push(introduce(ownEntry, recordFor(ownEntry)));
 		peer.push(RECEIPT);
@@ -724,10 +736,10 @@ describe("invite lifecycle — single use + bounded waits", () => {
 			vi.fn(),
 		);
 		const peer = invitePeer("aaaaaaaa");
-		peer.push(JSON.stringify(ownEntry));
+		prove(peer);
 		peer.push(RECEIPT);
 		await handle(peer.peer);
-		expect(peer.sent).toEqual([ENROLL_REJECTED]);
+		expect(peer.sent).toEqual([ANSWER, ENROLL_REJECTED]);
 		expect(onEnrolled).not.toHaveBeenCalled();
 		expect(onEnrollFailed).toHaveBeenCalledOnce();
 	});
@@ -742,13 +754,14 @@ describe("invite lifecycle — single use + bounded waits", () => {
 		// Both start before either finishes: the race the pairing code makes possible.
 		const a = handle(first.peer);
 		const b = handle(second.peer);
-		first.push(JSON.stringify(ownEntry)); // the claimer introduces itself
+		prove(first); // the claimer proves itself
 		first.push(RECEIPT); // ...and confirms receipt, releasing the transport
-		second.push(JSON.stringify(ownEntry)); // ...and so does the loser, to no effect
+		prove(second); // ...and so does the loser, to no effect
 		await Promise.all([a, b]);
 
 		expect(first.sent.length).toBeGreaterThan(0); // the bundle went to the claimer
-		expect(JSON.parse(first.sent[0] ?? "{}").vek).toBe(b64(32));
+		expect(first.sent[0]).toBe(ANSWER);
+		expect(JSON.parse(first.sent[1] ?? "{}").vek).toBe(b64(32));
 		expect(second.sent).toEqual([]); // ...and nothing at all to the second peer
 		expect(second.peer.close).toHaveBeenCalled();
 		expect(onEnrolled).toHaveBeenCalledOnce();
@@ -762,12 +775,12 @@ describe("invite lifecycle — single use + bounded waits", () => {
 		const handle = makeEnrollHandler("inviter", hostOpts({ vekB64: undefined }), stop);
 		const first = invitePeer("aaaaaaaa");
 		const second = invitePeer("bbbbbbbb");
-		first.push(JSON.stringify(ownEntry));
+		prove(first);
 
 		await expect(handle(first.peer)).rejects.toThrow(/without an explicit VEK/i);
 		await handle(second.peer);
 
-		expect(first.sent).toEqual([]);
+		expect(first.sent).toEqual([ANSWER]); // the exchange, never a vault
 		expect(second.sent).toEqual([]); // burned, not re-armed
 		expect(second.peer.close).toHaveBeenCalled();
 		expect(stop).toHaveBeenCalled(); // and the failure path still ends the session
@@ -809,8 +822,8 @@ describe("invite lifecycle — single use + bounded waits", () => {
 		}
 	});
 
-	// Regression: an un-updated joiner killed the invite and the UI said nothing, when "update the
-	// other device" is the one thing only the user can act on.
+	// Regression: a silent joiner killed the invite and the UI said nothing. Every build since 0.10
+	// introduces itself first, so silence now means a stalled or suspended device, not an old one.
 	it("reports an invite-killing failure to the user, with something they can act on", async () => {
 		vi.useFakeTimers();
 		try {
@@ -822,7 +835,9 @@ describe("invite lifecycle — single use + bounded waits", () => {
 			await done;
 
 			expect(onEnrollFailed).toHaveBeenCalledOnce();
-			expect(String(onEnrollFailed.mock.calls[0]?.[0])).toMatch(/older version|update/i);
+			expect(onEnrollFailed).toHaveBeenCalledWith(
+				"That device stopped responding. Generate a new code and try again.",
+			);
 		} finally {
 			vi.useRealTimers();
 		}
@@ -837,9 +852,10 @@ describe("invite lifecycle — single use + bounded waits", () => {
 			const onEnrollAttemptFailed = vi.fn();
 			const onEnrollFailed = vi.fn();
 			const stop = vi.fn();
+			const wasm = inviteWasm();
 			const handle = makeEnrollHandler(
 				"inviter",
-				hostOpts({ onEnrollAttemptFailed, onEnrollFailed }),
+				hostOpts({ wasm, onEnrollAttemptFailed, onEnrollFailed }),
 				stop,
 			);
 			// Connects, then never finishes the handshake.
@@ -854,6 +870,8 @@ describe("invite lifecycle — single use + bounded waits", () => {
 			// a stranger in the room must not be able to kill the invite by connecting badly.
 			expect(onEnrollFailed).not.toHaveBeenCalled();
 			expect(stop).not.toHaveBeenCalled();
+			// The half-open session holds this device's static key in the core: it is closed too.
+			expect(wasm.handshake_close).toHaveBeenCalledWith(1);
 		} finally {
 			vi.useRealTimers();
 		}
@@ -894,7 +912,7 @@ describe("invite lifecycle — single use + bounded waits", () => {
 		const approve = vi.fn(async () => true);
 		const handle = makeEnrollHandler("inviter", hostOpts({ approve }), vi.fn());
 		const peer = invitePeer("aaaaaaaa");
-		peer.push(JSON.stringify(ownEntry));
+		prove(peer);
 		peer.push(RECEIPT);
 
 		await handle(peer.peer);
@@ -922,15 +940,15 @@ describe("invite lifecycle — single use + bounded waits", () => {
 		);
 		const first = invitePeer("aaaaaaaa");
 		const second = invitePeer("bbbbbbbb");
-		first.push(JSON.stringify(ownEntry));
+		prove(first);
 		first.push(RECEIPT); // acks the rejection notice, so the inviter doesn't wait it out
-		second.push(JSON.stringify(ownEntry));
+		prove(second);
 
 		await handle(first.peer);
 		await handle(second.peer);
 
-		// Only the rejection notice, never a bundle.
-		expect(first.sent).toEqual([ENROLL_REJECTED]);
+		// The exchange and the rejection notice, never a bundle.
+		expect(first.sent).toEqual([ANSWER, ENROLL_REJECTED]);
 		expect(onEnrolled).not.toHaveBeenCalled();
 		// A rejection means the code reached someone it shouldn't have, so it must not re-arm:
 		// the attacker doesn't get a second attempt just because the first was refused.
@@ -957,7 +975,7 @@ describe("invite lifecycle — single use + bounded waits", () => {
 		const onConsumed = vi.fn();
 		const handle = makeEnrollHandler("inviter", hostOpts({ approve }), vi.fn(), onConsumed);
 		const peer = invitePeer("aaaaaaaa");
-		peer.push(JSON.stringify(ownEntry));
+		prove(peer);
 		peer.push(RECEIPT);
 
 		const done = handle(peer.peer);
@@ -993,12 +1011,13 @@ describe("invite lifecycle — single use + bounded waits", () => {
 		const stop = vi.fn();
 		const handle = makeEnrollHandler("inviter", hostOpts(), stop);
 		const peer = invitePeer("aaaaaaaa");
-		peer.push(JSON.stringify(ownEntry));
+		prove(peer);
 
 		const done = handle(peer.peer);
 		// Poll rather than tick a fixed number of times: pairingSas does real WebCrypto between the
-		// introduction and the send, so "one macrotask" is not a barrier (flaked ~1 run in 5).
-		await expect.poll(() => peer.sent.length).toBeGreaterThan(0);
+		// introduction and the send, so "one macrotask" is not a barrier (flaked ~1 run in 5). The
+		// exchange answer goes first, then the bundle.
+		await expect.poll(() => peer.sent.length).toBeGreaterThan(1);
 
 		// The bundle is handed to the channel, and the transport is STILL up: nothing has
 		// acknowledged it yet, and the receipt below is the only thing that releases it.
@@ -1015,14 +1034,14 @@ describe("invite lifecycle — single use + bounded waits", () => {
 			const stop = vi.fn();
 			const handle = makeEnrollHandler("inviter", hostOpts(), stop);
 			const peer = invitePeer("aaaaaaaa");
-			peer.push(JSON.stringify(ownEntry));
+			prove(peer);
 
 			const done = handle(peer.peer);
 			// Settle the chain first: the ack timer doesn't exist until the bundle has been sent,
 			// and advancing before then would skip past a window nothing is waiting in yet. A single
 			// tick isn't enough — pairingSas does real WebCrypto on the way, which needs event-loop
 			// turns, so under load one flush lands short (flaked only in the full suite, never alone).
-			await flushUntil(() => peer.sent.length > 0, "bundle sent");
+			await flushUntil(() => peer.sent.length > 1, "bundle sent");
 			await vi.advanceTimersByTimeAsync(120_000);
 			await done;
 			// Waiting for the flush must not reintroduce the unbounded await it replaced.
@@ -1294,8 +1313,10 @@ describe("joiner — pairing proves the password", () => {
 		await j.handle({ remotePubkey: "y", initiator: true, channel: other.channel, close });
 		expect(close).toHaveBeenCalled();
 		expect(sent.filter(Boolean)).toEqual([]);
+		expect(j.wasm.handshake_close).toHaveBeenCalledTimes(1);
 		j.push(ENROLL_REJECTED);
 		await first;
+		expect(j.wasm.handshake_close).toHaveBeenCalledTimes(2);
 	});
 
 	it("takes an older inviter's vault as the first frame, and never sends its record", async () => {
@@ -1305,6 +1326,7 @@ describe("joiner — pairing proves the password", () => {
 		await done;
 		expect(j.onJoined).toHaveBeenCalledOnce();
 		expect(j.frames().some((f) => f.includes('"record"'))).toBe(false);
+		expect(j.wasm.handshake_close).toHaveBeenCalledWith(1);
 	});
 
 	it("keeps nothing from an older inviter's vault with no password check", async () => {

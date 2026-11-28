@@ -177,8 +177,8 @@ also drops the exchange.
 | **old joiner** | unchanged | its hello carries no exchange, so the inviter refuses it and tells the user to update Bramble on the other device |
 | **new joiner** | the old inviter reads the entry and drops the exchange, then sends the vault after its prompt. The joiner keeps it only if the vault carries the inviter's password slot and the typed password opens it, and never sends its record over the channel | full gate: the password exchange |
 
-This is why the joiner sends **the existing ack frame, up front** rather than a new envelope: an
-old inviter consumes it as the ack it already expects.
+This is why the joiner's hello is **its roster entry with the exchange as an extra field**, rather
+than a new envelope: an older inviter parses the entry and drops what it doesn't know.
 
 After the bundle the joiner sends a second, content-free frame (`VAULT_ACK`) confirming receipt.
 That is not identity (identity was settled before the bundle moved); it is a **flush barrier**.

@@ -299,15 +299,26 @@ export function makeEnrollHandler(
 		opts.report(`channel open with ${remotePubkey.slice(0, 8)}: authenticating…`);
 		const { wasm, devicePrivB64: priv, psk } = opts;
 		let sess: Session;
+		// The session the core opened, so a handshake that never completes is closed too: it holds
+		// this device's static key.
+		let opened: number | null = null;
 		try {
 			sess = await withTimeout(
 				role === "inviter"
-					? runResponder(wasm, channel, () => wasm.handshake_enroll_responder(priv, psk))
-					: runInitiator(wasm, channel, () => wasm.handshake_enroll_initiator(priv, psk)),
+					? runResponder(wasm, channel, async () => {
+							opened = await wasm.handshake_enroll_responder(priv, psk);
+							return opened;
+						})
+					: runInitiator(wasm, channel, async () => {
+							const started = await wasm.handshake_enroll_initiator(priv, psk);
+							opened = started.sessionId;
+							return started;
+						}),
 				ENROLL_TIMEOUT_MS,
 				"enrollment handshake",
 			);
 		} catch (e) {
+			if (opened !== null) await Promise.resolve(wasm.handshake_close(opened)).catch(() => {});
 			// Drop just this peer. The invite stays live (it was never claimed) so the real device
 			// can still arrive within the window. Staying live is NOT the same as staying silent:
 			// reporting only invite-consuming failures left the inviter showing a QR with no hint
@@ -654,10 +665,8 @@ async function recvJoinerHello(
 				sess.sessionId,
 			)) ?? "";
 	} catch {
-		opts.report("⚠ no response: update Bramble on your other device to pair with this one");
-		opts.onEnrollFailed?.(
-			"That device didn't respond. It's probably running an older version of Bramble: update it there, then generate a new code.",
-		);
+		opts.report("⚠ no response from the joining device");
+		opts.onEnrollFailed?.("That device stopped responding. Generate a new code and try again.");
 		return null;
 	}
 	const hello = parseIntroduction(json);
