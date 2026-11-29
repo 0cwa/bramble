@@ -24,7 +24,9 @@ const device = (id: string): RosterEntry => ({
 	hlc: hlc(1, id),
 });
 
-function setup(opts: { verify?: (json: string) => Promise<string | null> } = {}) {
+function setup(
+	opts: { verify?: (json: string, keepWaiting: boolean) => Promise<string | null> } = {},
+) {
 	const h = harness();
 	let roster: RosterPayload = { devices: [device("laptop")], revoked: [] };
 	let quarantine: string | null = null;
@@ -114,6 +116,20 @@ describe("mailbox vault port", () => {
 		const preview = await s.port.previewRoster(remoteRoster());
 		expect(preview.devices.map((d) => d.id).sort()).toEqual(["laptop", "phone"]);
 		expect(s.roster().devices.map((d) => d.id)).toEqual(["laptop"]);
+	});
+
+	it("keeps a roster's waiting devices only from a merge, never a preview", async () => {
+		// A preview checks a sender that may then be refused: what it names mustn't take a waiting slot.
+		const kept: boolean[] = [];
+		const s = setup({
+			verify: async (json, keepWaiting) => {
+				kept.push(keepWaiting);
+				return json;
+			},
+		});
+		await s.port.previewRoster(remoteRoster());
+		await s.port.apply({ entries: { entries: [], tombstones: [] }, roster: remoteRoster() });
+		expect(kept).toEqual([false, true]);
 	});
 
 	it("ignores a roster that verification refuses", async () => {

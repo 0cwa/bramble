@@ -93,7 +93,7 @@ export function mailboxVaultPort(vaultId: string, current: () => boolean): Mailb
 			waitingSigKeys(liveWaiting(await vaultAdmission(vaultId).waiting(), await rosterNow())),
 		// Through the P2P path's own writer, so the devices list refreshes the same way.
 		writeRoster: (roster) => syncApplyRoster(vaultId, encodeRoster(roster)),
-		verifyRoster: async (rosterJson) => {
+		verifyRoster: async (rosterJson, keepWaiting) => {
 			const state = await vaultAdmission(vaultId).state();
 			const judged = await host<RosterJudgement | null>({
 				type: "SYNC_ROSTER_VERIFY",
@@ -103,7 +103,7 @@ export function mailboxVaultPort(vaultId: string, current: () => boolean): Mailb
 					admissionJson: state === null ? null : JSON.stringify(state),
 				},
 			});
-			if (judged && judged.waiting.length > 0) {
+			if (keepWaiting && judged && judged.waiting.length > 0) {
 				await syncPushWaiting(vaultId, JSON.stringify(judged.waiting));
 			}
 			return judged?.roster ?? null;

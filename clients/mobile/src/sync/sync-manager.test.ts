@@ -493,7 +493,7 @@ describe("what the mailbox shares with P2P", () => {
 			return false;
 		};
 		const remote = { devices: [{ ...stamped, sigKey: KEY, sig: "S" }], revoked: [] };
-		const verified = await mod.mailboxVaultDeps(VAULT_A).verifyRoster(JSON.stringify(remote));
+		const verified = await mod.mailboxVaultDeps(VAULT_A).verifyRoster(JSON.stringify(remote), true);
 		expect(asked).toEqual([KEY]);
 		expect(JSON.parse(verified ?? "{}").devices ?? []).toEqual([]);
 	});

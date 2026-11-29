@@ -44,7 +44,7 @@ export interface InProcessMailboxPlatform {
 		readRoster(): Promise<RosterPayload>;
 		readWaiting?(): Promise<string[]>;
 		writeRoster(roster: RosterPayload): Promise<void>;
-		verifyRoster(rosterJson: string): Promise<string | null>;
+		verifyRoster(rosterJson: string, keepWaiting: boolean): Promise<string | null>;
 	};
 	refusedFor(vaultId: string): Set<string>;
 	/** P2P's merge queue: one VEK for the process, so one merge at a time. */

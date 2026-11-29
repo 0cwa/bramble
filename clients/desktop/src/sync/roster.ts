@@ -454,7 +454,7 @@ export function mailboxVaultDeps(vaultId: string): {
 	readRoster(): Promise<RosterPayload>;
 	readWaiting(): Promise<string[]>;
 	writeRoster(roster: RosterPayload): Promise<void>;
-	verifyRoster(rosterJson: string): Promise<string | null>;
+	verifyRoster(rosterJson: string, keepWaiting: boolean): Promise<string | null>;
 } {
 	const admission = admissionStore(desktopStorage, (k) => syncKeyFor(k, vaultId));
 	const store = makeBlobStore(vaultId);
@@ -489,14 +489,14 @@ export function mailboxVaultDeps(vaultId: string): {
 			});
 			emit({ kind: "roster" });
 		},
-		async verifyRoster(rosterJson) {
+		async verifyRoster(rosterJson, keepWaiting) {
 			const local = await readRoster();
 			const judged = await judgeRosterEnvelope(
 				{ roster: local, wasm: desktopSyncCrypto, fetchAdmission: () => admission.state() },
 				rosterJson,
 				local,
 			);
-			if (judged && judged.waiting.length > 0) {
+			if (keepWaiting && judged && judged.waiting.length > 0) {
 				await admission.addWaiting(judged.waiting);
 				emit({ kind: "roster" });
 			}
