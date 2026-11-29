@@ -1,0 +1,122 @@
+---
+import LegalLayout from "@/layouts/LegalLayout.astro";
+import { LINKS } from "@/consts";
+
+const doc = (path: string) => `${LINKS.github}/blob/main/${path}`;
+---
+
+<LegalLayout
+	title="Our ethos"
+	description="What Bramble stands for: privacy as a human right for everyone, your data on your own devices, free software, independence, and proof rather than promises."
+	path="/ethos"
+>
+	<p>
+		Bramble is a password manager built on one belief: your private life belongs to you. This page
+		says what that means in practice, and where we stand.
+	</p>
+
+	<h2>Privacy is for everyone</h2>
+	<p>
+		Privacy is a human right, written into
+		<a href="https://www.un.org/en/about-us/universal-declaration-of-human-rights">Article 12</a> of the
+		Universal Declaration of Human Rights. It isn't something to earn, buy, or justify. The people who
+		need it most are the people with the most to lose: journalists and their sources, activists, people
+		leaving abusive relationships, people whose faith, sexuality or politics is punished where they live,
+		and anyone a more powerful person, company or government could target. Bramble is built for them, and so for everyone.
+	</p>
+
+	<h2>Your data stays on your devices</h2>
+	<ul>
+		<li>
+			You don't need an account to use Bramble, and there is no Bramble cloud. Your vault is encrypted
+			on your own devices and syncs directly between them. The optional mailbox has an account, but it
+			is just a number, with no email or name.
+		</li>
+		<li>
+			No telemetry, no analytics, no ads, and no selling or sharing of anyone's data. By default the
+			apps contact us only to check for updates, and you can turn that off.
+		</li>
+		<li>
+			Anything that does leave your devices, such as a backup or a change waiting in a mailbox, is
+			encrypted so that only your devices can read it.
+		</li>
+	</ul>
+
+	<h2>Free software, no lock-in</h2>
+	<p>
+		All of Bramble is open source under the GPLv3 (the AGPLv3 for the server parts), so anyone can read
+		it, build it, or run their own relay and mailbox. Sync between your devices is free. You can export
+		your vault to an open format at any time and leave.
+	</p>
+
+	<h2>Independent</h2>
+	<p>
+		Bramble takes no venture capital and has no investors to answer to. It is paid for by donations,
+		grants, and one optional paid feature, the mailbox. Where the money comes from is
+		<a href="/funding.json">published</a>, and no funder gets a say over these principles. We keep our
+		distance from big tech where we can: the Android app is a signed download with nothing from Google
+		inside, rather than a Play Store listing.
+	</p>
+
+	<h2>Proof, not promises</h2>
+	<ul>
+		<li>
+			Every release except iOS can be
+			<a href={doc("docs/reproducible-builds.md")}>rebuilt from source</a> to the same bytes. Every day,
+			an automated check compares what the browser stores and our Android releases serve with the source.
+		</li>
+		<li>
+			The desktop app only installs updates that are in a
+			<a href={doc("docs/update-transparency.md")}>public log</a>, so nobody can be quietly given a
+			different build from everyone else.
+		</li>
+		<li>
+			Security problems are fixed and then disclosed in public
+			<a href={`${LINKS.github}/security/advisories`}>advisories</a>. When Bramble is audited, the
+			report is published in full.
+		</li>
+	</ul>
+
+	<h2>Where we stand</h2>
+	<p>
+		Bramble isn't tied to any political party. It is tied to human rights. Anyone may use Bramble, as free software requires. But our community spaces are open only to
+		people who treat others with respect, and promoting hatred of people for their race, religion, origin,
+		gender or sexuality leads to a permanent ban, as the <a href={doc("CODE_OF_CONDUCT.md")}>code of conduct</a> sets out. Bramble does
+		not accept funding from, partner with, or promote organizations that advocate hatred or violence
+		against people on those grounds.
+	</p>
+
+	<h2>Pro-worker</h2>
+	<p>
+		Bramble is on the side of the people who do the work, including the people who build it.
+	</p>
+	<ul>
+		<li>
+			<strong>No bossware.</strong> If Bramble ever offers anything for businesses, it will give employers
+			no way to watch their staff: no activity tracking, no reports on what someone opened or when, and no
+			access to anyone's personal vault. Work passwords belong to the company. Your personal vault belongs
+			to you, and leaves with you when you change jobs.
+		</li>
+		<li>
+			<strong>Fair pay.</strong> Anyone Bramble pays is paid at least a living wage for where they live,
+			and on time. Job postings will say what they pay, and there are no unpaid
+			internships. When a grant pays for work that outside contributors build, they are paid from it.
+		</li>
+		<li>
+			<strong>Paying it upstream.</strong> Bramble stands on free software that other people maintain,
+			often unpaid. Once we earn enough, a share of our revenue goes to the open source projects Bramble
+			depends on.
+		</li>
+		<li>
+			<strong>A sustainable pace.</strong> Questions are answered by email and on GitHub on a best-effort
+			basis, anywhere from a few hours to a few days.
+		</li>
+	</ul>
+
+	<h2>Holding ourselves to it</h2>
+	<p>
+		These commitments are written into Bramble's <a href={doc("GOVERNANCE.md")}>governance</a> and hold
+		no matter who maintains Bramble or how it is funded. Any change to them is made in public, where
+		everyone can see it.
+	</p>
+</LegalLayout>

@@ -6,6 +6,8 @@ describes what an acceptable contribution looks like, so you are not guessing.
 
 ## Before you start
 
+- **Be decent.** Everyone taking part in Bramble's spaces follows the
+  [code of conduct](CODE_OF_CONDUCT.md).
 - **Open an issue first for anything big.** New features, dependency additions,
   and changes to the vault format or crypto should be discussed before you write
   code. Bug reports and small fixes can go straight to a pull request.

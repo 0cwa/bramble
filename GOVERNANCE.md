@@ -10,7 +10,8 @@ project commits to. It covers the code in this repository and the apps built fro
   maintainer is the only person with merge rights and access to the release signing keys.
 - **Contributors:** anyone who opens an issue, reviews a change, translates, or sends a pull
   request. Contributors keep their copyright and license their work under the project's licenses
-  by signing [CLA.md](CLA.md).
+  by signing [CLA.md](CLA.md). Everyone taking part follows the
+  [code of conduct](CODE_OF_CONDUCT.md).
 - **Security reporters:** anyone who reports a vulnerability privately, as described in
   [SECURITY.md](SECURITY.md).
 
@@ -40,6 +41,17 @@ and the [code signing policy](https://bramble.sh/code-signing).
 Vulnerabilities are reported privately and handled as described in [SECURITY.md](SECURITY.md).
 Once a fix is released, a security advisory is published on GitHub.
 
+## Values
+
+Privacy is a human right ([Article 12](https://www.un.org/en/about-us/universal-declaration-of-human-rights)
+of the Universal Declaration of Human Rights), and it belongs to everyone. Bramble is built for
+the people who need it most: journalists and their sources, activists, people leaving abusive
+relationships, people whose faith, sexuality or politics is punished where they live, and anyone a
+more powerful person, company or government could target. Anyone may use Bramble, as free software requires, but its community spaces are
+open only to people who treat others with respect, as the
+[code of conduct](CODE_OF_CONDUCT.md) sets out. See also the
+[ethos page](https://bramble.sh/ethos).
+
 ## Commitments
 
 These hold regardless of who maintains Bramble or how it is funded:
@@ -50,6 +62,8 @@ These hold regardless of who maintains Bramble or how it is funded:
   data. Bramble runs no server that stores anyone's vault. See the
   [privacy policy](https://bramble.sh/privacy).
 - **No lock-in.** Users can always export their vault to an open format and leave.
+- **No bossware.** Bramble never gives employers, or anyone else, a way to monitor the people using
+  it or to reach anyone's personal vault.
 
 ## Funding
 
@@ -57,6 +71,16 @@ Bramble is independent and takes no venture capital. It is funded by donations a
 pay for maintainer time and independent security audits. Funding sources and plans are published
 in [funding.json](https://bramble.sh/funding.json). No funder gets a say over the commitments
 above.
+
+Bramble does not accept funding from, partner with, or promote organizations that advocate hatred
+or violence against people for their race, religion, origin, gender or sexuality.
+
+## Paying people
+
+Anyone Bramble pays is paid at least a living wage for where they live, and on time. Job postings
+state their pay, and there are no unpaid internships. When a grant pays for work that outside
+contributors build, they are paid from it. Once Bramble earns enough, a share of its revenue goes
+to the open source projects it depends on.
 
 ## Becoming a maintainer
 
