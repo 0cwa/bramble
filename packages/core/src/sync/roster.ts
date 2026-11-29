@@ -37,8 +37,6 @@ export const RosterEntrySchema = z.object({
 		.object({
 			by: z.string().min(1),
 			sig: z.string().min(1),
-			/** The same admission over `canonicalAdmission`, which outlasts a re-stamp. */
-			stableSig: z.string().min(1).optional(),
 		})
 		.optional(),
 });

@@ -73,6 +73,15 @@ describe("roster entry signing foundation (Item A)", () => {
 		expect(findDevice(r, "phone")?.sig).toBe("sig-phone");
 	});
 
+	it("reads an admission from a main build that still carries stableSig, without it", () => {
+		const admission = { by: "laptop", sig: "sig-laptop" };
+		const parsed = RosterEntrySchema.parse({
+			...device("phone", 5),
+			admission: { ...admission, stableSig: "stable-laptop" },
+		});
+		expect(parsed.admission).toEqual(admission);
+	});
+
 	it("canonical form is deterministic and pins a cross-language vector", () => {
 		const entry: RosterEntry = {
 			id: "laptop",

@@ -336,14 +336,11 @@ the compromised device's password slot, so no new surface.
 
 **Fields (additive).** `RosterEntry` gains optional `admissionKey` (base64 verify key, added to
 `canonicalRosterEntry` so it is covered by the device's self-signature, TOFU-anchored like `sigKey`)
-and `admission` (`{ by: <admitter id>, sig: <base64>, stableSig?: <base64> }`, the admitter's
-signature over the admitted entry's canonical; absent for the initial enrolled set). `stableSig`
-(mailbox Plan 5f) signs `canonicalAdmission`, the entry's id, keys and `addedAt` without its stamp or
-its own `admissionKey`, so an admission still verifies after the device re-stamps its entry (each
-password invite does). Admitters sign both; either verifies, the stable form only on an entry its
-owner signed, since it leaves out that `admissionKey`. An admitter that shares a key with the entry it
-admits counts for nothing. A copy lacking `stableSig` is the same admission as one holding it, and an
-entry whose id, keys or `addedAt` changed has to verify again.
+and `admission` (`{ by: <admitter id>, sig: <base64> }`, the admitter's signature over the admitted
+entry's canonical; absent for the initial enrolled set). An admitter that shares a key with the entry
+it admits counts for nothing. A `stableSig` over a stamp-free `canonicalAdmission` was tried on main
+and deleted unreleased: admission records replaced it (see "Group admission key (2026-11-27)"
+below).
 
 **Flows.**
 - *Group creation:* the first device derives + publishes its `admissionKey` (it is the root, no `admission`).
