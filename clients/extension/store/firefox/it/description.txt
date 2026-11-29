@@ -19,7 +19,7 @@ FUNZIONALITÀ
 - Oltre agli accessi. Accessi, carte di pagamento, note sicure e chiavi SSH, ognuno con i propri campi.
 - Alias email. Ottenga un indirizzo di inoltro univoco per ciascun sito tramite Addy.io, SimpleLogin o Fastmail, oppure da un dominio di sua proprietà, proposto direttamente nel modulo di registrazione.
 - Sblocco con un tocco. Usi Touch ID o Windows Hello insieme alla password principale, oppure li renda il suo unico metodo di accesso.
-- Codici di recupero. A ogni cassaforte viene assegnato un codice di recupero sicuro al momento della configurazione: un backup stampabile che la sblocca indipendentemente dalla password principale.
+- Codici di emergenza. A ogni cassaforte viene assegnato un codice di emergenza sicuro al momento della configurazione: un backup stampabile che la sblocca indipendentemente dalla password principale.
 - Codici TOTP / 2FA. Incolli un URI otpauth:// o un segreto e Bramble genera i codici.
 - Backup cifrati. Esporti la cassaforte in un file cifrato in qualsiasi momento, oppure pianifichi backup cifrati su Dropbox, un bucket compatibile con S3 o WebDAV. Il provider vede solo testo cifrato.
 - Nessun vincolo. Esporti in un file KeePass (.kdbx) standard ogni volta che vuole andarsene.
@@ -42,7 +42,7 @@ Bramble ribalta la situazione:
 
 COME FUNZIONA LA CRITTOGRAFIA
 
-Bramble utilizza slot per chiavi in stile LUKS e cifratura a busta. Una singola Vault Key casuale protegge i suoi dati. Ogni metodo di sblocco (password principale, Touch ID o Windows Hello, codice di recupero) deriva la propria Key-Encryption Key che decodifica una copia della stessa Vault Key, quindi aggiungere o revocare un metodo di sblocco non cifra mai nuovamente una singola voce. La Vault Key decodifica poi una nuova chiave per voce per ogni elemento. Tutto è AES-256-GCM.
+Bramble utilizza slot per chiavi in stile LUKS e cifratura a busta. Una singola Vault Key casuale protegge i suoi dati. Ogni metodo di sblocco (password principale, Touch ID o Windows Hello, codice di emergenza) deriva la propria Key-Encryption Key che decodifica una copia della stessa Vault Key, quindi aggiungere o revocare un metodo di sblocco non cifra mai nuovamente una singola voce. La Vault Key decodifica poi una nuova chiave per voce per ogni elemento. Tutto è AES-256-GCM.
 
 VIENE DA KEEPASS?
 

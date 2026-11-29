@@ -59,7 +59,7 @@ The mobile apps reuse Bramble's Rust crypto core and vault format, with native O
 
 - **System AutoFill.** Bramble registers as a native OS credential provider, so your logins and one-time codes show up in the keyboard and autofill bar across apps and browsers.
 - **Passkeys.** Create and sign in with passkeys, stored as ordinary vault entries so they sync between your devices with everything else.
-- **Biometric unlock.** Unlock with Face ID, Touch ID, or Android biometrics gated by the OS keystore, or fall back to your master password or recovery code.
+- **Biometric unlock.** Unlock with Face ID, Touch ID, or Android biometrics gated by the OS keystore, or fall back to your master password or emergency code.
 - **On-device storage.** The vault lives on the native filesystem, encrypted at rest, not in a webview database the OS might evict.
 - **Peer-to-peer sync.** Pair a phone with your other devices and the vault syncs between them, with no relay holding your data.
 
@@ -92,14 +92,14 @@ What it cannot do yet, and says so rather than failing quietly: Touch ID unlock,
 - **Scheduled cloud backups.** Set-and-forget encrypted backups to Dropbox (one-click, extension only), any S3-compatible bucket, or self-hosted WebDAV, each on the cadence you choose. Ciphertext only, so the provider can't read a thing. The browser extension and the desktop app both do this, and the desktop app keeps its schedules even while the vault is locked.
 - **Built-in password generator.** Strong passwords on tap.
 - **Email aliases.** Sign up for things without handing over your real address. Bramble makes a unique forwarding address for each site through [Addy.io](https://addy.io), [SimpleLogin](https://simplelogin.io) or [Fastmail](https://www.fastmail.com), or from a domain you own with no account and no API key at all. If a site later leaks or starts selling your address, you turn off that one alias instead of changing the address you use everywhere. In the browser the suggestion appears in the signup form itself, so it takes one click.
-- **Unlock your way.** Master password, a hardware key (YubiKey, Touch ID, Windows Hello via WebAuthn PRF, in the browser extension), biometrics on mobile, or a recovery code. Use them alongside your password, or turn the password off and make one your only way in.
-- **Recovery codes.** Every vault gets a high-entropy recovery code at setup: a printable backup that unlocks it independently of your master password. Shown once, stored offline, never kept in plaintext. Reset it any time.
+- **Unlock your way.** Master password, a hardware key (YubiKey, Touch ID, Windows Hello via WebAuthn PRF, in the browser extension), biometrics on mobile, or an emergency code. Use them alongside your password, or turn the password off and make one your only way in.
+- **Emergency codes.** Every vault gets a high-entropy emergency code at setup: a printable backup that unlocks it independently of your master password. Shown once, stored offline, never kept in plaintext. Reset it any time.
 - **TOTP / 2FA codes.** Paste an `otpauth://` URI or bare secret and Bramble generates the six-digit codes.
 - **Peer-to-peer sync.** Sync your vault between your own devices over an end-to-end encrypted connection, [merged entry by entry](#how-sync-works). No server stores it, and a relay only ever passes along data it can't read.
 - **Breach checking.** Optional Have I Been Pwned lookup using k-anonymity, so nothing about your password leaves your machine.
 - **Auto-lock.** Locks after idle time by default (configurable).
 - **Import from the others.** Bring entries over from 1Password (1Password 7 included), Bitwarden, Proton Pass, LastPass, Dashlane, Enpass, AliasVault, RoboForm, KeePass (KDBX4 key files included), Firefox, Apple Passwords, or Google Password Manager. On iOS 26, bring everything over straight from Apple Passwords or another app with no file in between, passkeys included ([how](https://bramble.sh/blog/credential-exchange)).
-- **Multi-key vaults.** LUKS-style key slots, so your master password, a security key, biometrics, or your recovery code can each unlock the same vault.
+- **Multi-key vaults.** LUKS-style key slots, so your master password, a security key, biometrics, or your emergency code can each unlock the same vault.
 - **Multiple vaults.** Keep more than one vault side by side and pick which to unlock when you open Bramble. Handy for sharing a device, or walling off separate sets of logins behind their own master passwords.
 
 ## Why this beats the cloud managers
@@ -114,18 +114,18 @@ Bramble flips that around:
 - **Cloud-like convenience, without a readable cloud copy.** Sync keeps every device up to date automatically, like a cloud manager would, and with a mailbox it does so even for devices that are never online together. Your vault is still only ever stored on your devices, plus any encrypted backups you choose to make: a mailbox holds encrypted changes only until your devices collect them. Anything a relay or mailbox passes along is end-to-end encrypted, so there's no central honeypot and no company that can read it.
 - **Nothing to trust but the code.** The crypto is open and runs entirely on your device. You're not taking anyone's word that the server "can't read your data."
 
-The tradeoff is real and worth being honest about: there's no "I forgot my password" button on a server somewhere. But you're not without a safety net: every vault gets a recovery code, and you can register a hardware key as another way in. Save the recovery code, keep a second device synced, and export a backup now and then. Lose *all* of your ways in (password, key, and recovery code) and the vault is gone, because nobody else holds a copy.
+The tradeoff is real and worth being honest about: there's no "I forgot my password" button on a server somewhere. But you're not without a safety net: every vault gets an emergency code, and you can register a hardware key as another way in. Save the emergency code, keep a second device synced, and export a backup now and then. Lose *all* of your ways in (password, key, and emergency code) and the vault is gone, because nobody else holds a copy.
 
 ## How the encryption works
 
-Bramble uses LUKS-style key slots and envelope encryption. There's one random **Vault Key (VEK)** that actually protects your data. Each way of unlocking (master password, security key, biometrics, or recovery code) derives its own **Key-Encryption Key (KEK)** that unwraps a copy of that same Vault Key, so adding or revoking an unlock method never re-encrypts a single entry. The Vault Key then unwraps a fresh per-entry key for every item, and that key decrypts the entry itself. Everything is AES-256-GCM, all of it inside the same Rust core (compiled to WebAssembly in the browser, a native library on mobile).
+Bramble uses LUKS-style key slots and envelope encryption. There's one random **Vault Key (VEK)** that actually protects your data. Each way of unlocking (master password, security key, biometrics, or emergency code) derives its own **Key-Encryption Key (KEK)** that unwraps a copy of that same Vault Key, so adding or revoking an unlock method never re-encrypts a single entry. The Vault Key then unwraps a fresh per-entry key for every item, and that key decrypts the entry itself. Everything is AES-256-GCM, all of it inside the same Rust core (compiled to WebAssembly in the browser, a native library on mobile).
 
 ```mermaid
 flowchart TD
     subgraph unlock["Unlock (any one of these)"]
         PW["Master password"]
         SK["Security key<br/>(WebAuthn PRF)"]
-        RC["Recovery code"]
+        RC["Emergency code"]
     end
 
     PW -->|"Argon2id"| KEK["Key-Encryption Key (KEK)<br/>32 bytes, never stored"]

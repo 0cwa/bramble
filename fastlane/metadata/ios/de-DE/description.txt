@@ -1,20 +1,20 @@
-Bramble ist ein Passwortmanager nach dem Local-first-Prinzip. Ihre Passwörter liegen in einem verschlüsselten Tresor auf Ihrem Gerät, und Sie benötigen kein Konto, um die App zu nutzen. Alles, was das Gerät verlässt – für Synchronisierung oder Backups –, wird zuerst Ende-zu-Ende-verschlüsselt, sodass kein Server es lesen kann.
+Bramble ist ein Local-first-Passwortmanager. Ihre Passwörter liegen in einem verschlüsselten Tresor auf Ihrem Gerät, und Sie benötigen kein Konto, um Bramble zu verwenden. Alles, was das Gerät verlässt – zur Synchronisierung oder Sicherung –, wird zuerst Ende-zu-Ende-verschlüsselt, sodass kein Server es lesen kann.
 
-Alle kryptografischen Vorgänge laufen in einem Rust-Kern: Argon2id leitet Ihren Schlüssel ab, AES-256-GCM verschlüsselt Ihre Daten und Envelope Encryption gibt jedem Eintrag einen eigenen Schlüssel. Websitenamen, Benutzernamen und Notizen sind alle verschlüsselt, und Geheimnisse werden nach der Verwendung aus dem Speicher gelöscht.
+Die gesamte Kryptografie läuft in einem Rust-Kern: Argon2id leitet Ihren Schlüssel ab, AES-256-GCM verschlüsselt Ihre Daten, und Umschlagverschlüsselung gibt jedem Eintrag einen eigenen Schlüssel. Websitenamen, Benutzernamen und Notizen sind alle verschlüsselt, und Geheimnisse werden nach der Verwendung aus dem Speicher gelöscht.
 
 FUNKTIONEN
-- AutoFill von Passwörtern und Einmalcodes in Apps und Safari, direkt über die Tastatur.
-- Passkeys: Erstellen und Anmelden mit Passkeys – mit Bramble als Ihrem eigenen Authenticator – für Websites und Apps, die diese unterstützen.
-- Entsperren mit Face ID oder Touch ID, Ihrem Master-Passwort oder einem Wiederherstellungscode.
+- Passwörter und Einmalcodes direkt über die Tastatur in Apps und Safari automatisch ausfüllen.
+- Passkeys: Passkeys erstellen und sich damit bei Websites und Apps, die sie unterstützen, mit Bramble als Ihrem eigenen Authenticator anmelden.
+- Entsperren mit Face ID oder Touch ID, Ihrem Master-Passwort oder einem Notfallcode.
 - Logins, Zahlungskarten, sichere Notizen und SSH-Schlüssel speichern, jeweils mit eigenen Feldern.
 - Integrierter Generator für starke Passwörter.
-- TOTP / 2FA: otpauth-URI oder Secret hinzufügen – Bramble generiert die sechsstelligen Codes.
-- Import aus KeePass (KDBX4), einschließlich Schlüsseldateien.
-- Wiederherstellungscode: ein druckbares Backup mit hoher Entropie, das Ihren Tresor unabhängig von Ihrem Master-Passwort entsperrt.
-- Optionale Prüfung auf Datenlecks mittels k-Anonymität: Es wird nur ein kurzes Präfix des Passwort-Hashes gesendet, niemals das Passwort selbst.
-- Automatische Sperre nach Inaktivität.
+- TOTP / 2FA: otpauth-URI oder Secret hinzufügen, und Bramble generiert die sechsstelligen Codes.
+- Import aus KeePass (KDBX4), inklusive Schlüsseldateien.
+- Notfallcode: ein ausdruckbares Backup mit hoher Entropie, das Ihren Tresor unabhängig von Ihrem Master-Passwort entsperrt.
+- Optionale Prüfung auf Datenlecks mittels k-Anonymität: Es wird nur ein kurzes Präfix des Passwort-Hashes gesendet, niemals das Passwort.
+- Nach Inaktivität automatisch sperren.
 - Synchronisierung zwischen Ihren eigenen Geräten, Ende-zu-Ende-verschlüsselt: direkt Peer-to-Peer oder über einen optionalen Mailbox-Server, der ausschließlich versiegelte Daten speichert.
-- Optionale verschlüsselte Backups auf einen Speicher Ihrer Wahl, z. B. einen S3-kompatiblen Bucket oder einen WebDAV-Server.
+- Optionale verschlüsselte Backups in einen Speicher Ihrer Wahl, etwa einen S3-kompatiblen Bucket oder einen WebDAV-Server.
 
 DATENSCHUTZ
-Bramble ist kostenlos und Open Source (GPLv3) und enthält keine Telemetrie. Sie benötigen kein Konto, die gesamte Verschlüsselung findet auf Ihrem Gerät statt, und nur Ihre Geräte können Ihren Tresor lesen. Die einzige Anfrage, die Bramble von sich aus stellt, ist eine tägliche Prüfung auf Updates, die Sie in den Einstellungen deaktivieren können.
+Bramble ist kostenlos und Open Source (GPLv3) und enthält keine Telemetrie. Sie benötigen kein Konto, die gesamte Verschlüsselung findet auf Ihrem Gerät statt, und nur Ihre Geräte können Ihren Tresor lesen. Die einzige Anfrage, die Bramble von sich aus stellt, ist eine tägliche Update-Prüfung, die Sie in den Einstellungen deaktivieren können.

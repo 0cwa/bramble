@@ -1,20 +1,20 @@
-Bramble è un gestore di password local-first. Le password risiedono in una cassaforte crittografata sul dispositivo e non è necessario un account per utilizzarlo. Tutto ciò che lascia il dispositivo, per la sincronizzazione o il backup, viene prima crittografato end-to-end, quindi nessun server può leggerlo.
+Bramble è un gestore di password local-first. Le password sono custodite in una cassaforte crittografata sul dispositivo e non serve alcun account per usarlo. Tutto ciò che lascia il dispositivo, per la sincronizzazione o il backup, viene prima crittografato end-to-end, quindi nessun server può leggerlo.
 
-Tutte le operazioni crittografiche avvengono in un nucleo Rust: Argon2id deriva la chiave, AES-256-GCM crittografa i dati e la crittografia a busta assegna a ogni voce una propria chiave. I nomi dei siti, i nomi utente e le note sono tutti crittografati e i segreti vengono cancellati dalla memoria dopo l'uso.
+Tutte le operazioni crittografiche avvengono in un nucleo Rust: Argon2id deriva la chiave, AES-256-GCM cifra i dati e la crittografia a busta assegna a ogni voce la propria chiave. Nomi dei siti, nomi utente e note sono tutti crittografati e i segreti vengono cancellati dalla memoria dopo l'uso.
 
 FUNZIONALITÀ
-- Compilare automaticamente password e codici monouso nelle app e in Safari, direttamente dalla tastiera.
-- Passkey: creare e accedere con le passkey, con Bramble come proprio autenticatore, per siti e app che le supportano.
-- Sbloccare con Face ID o Touch ID, con la password principale o con un codice di recupero.
-- Archiviare credenziali di accesso, carte di pagamento, note sicure e chiavi SSH, ciascuna con i propri campi.
+- Compilazione automatica di password e codici monouso nelle app e in Safari, direttamente dalla tastiera.
+- Passkey: creazione e accesso con le passkey, usando Bramble come autenticatore personale, per i siti e le app che le supportano.
+- Sblocco con Face ID o Touch ID, password principale o codice di emergenza.
+- Archiviazione di credenziali, carte di pagamento, note sicure e chiavi SSH, ognuna con i propri campi.
 - Generatore di password complesse integrato.
-- TOTP / 2FA: aggiungere un URI otpauth o un segreto e Bramble genera i codici a sei cifre.
-- Importare da KeePass (KDBX4), inclusi i file chiave.
-- Codice di recupero: un backup stampabile ad alta entropia che sblocca la cassaforte indipendentemente dalla password principale.
-- Controllo facoltativo delle violazioni con k-anonymity: viene inviato solo un breve prefisso dell'hash della password, mai la password.
-- Blocco automatico dopo un periodo di inattività.
-- Sincronizzazione tra i propri dispositivi, con crittografia end-to-end: direttamente peer-to-peer oppure tramite un server di casella postale facoltativo che conserva solo dati sigillati.
+- TOTP / 2FA: aggiunta di un URI otpauth o di un segreto e generazione dei codici a sei cifre da parte di Bramble.
+- Importazione da KeePass (KDBX4), inclusi i file chiave.
+- Codice di emergenza: backup stampabile ad alta entropia che sblocca la cassaforte indipendentemente dalla password principale.
+- Controllo facoltativo delle violazioni con k-anonimato: viene inviato solo un breve prefisso dell'hash della password, mai la password.
+- Blocco automatico dopo inattività.
+- Sincronizzazione tra i propri dispositivi, crittografata end-to-end: direttamente peer-to-peer oppure tramite un server mailbox facoltativo che conserva solo dati sigillati.
 - Backup crittografati facoltativi su uno spazio di archiviazione a scelta, come un bucket compatibile con S3 o un server WebDAV.
 
 PRIVACY
-Bramble è gratuito e open source (GPLv3) e non include alcuna telemetria. Non è necessario un account, tutta la crittografia avviene sul dispositivo e solo i dispositivi dell'utente possono leggere la cassaforte. L'unica richiesta che Bramble fa autonomamente è un controllo quotidiano degli aggiornamenti, che si può disattivare in Impostazioni.
+Bramble è gratuito e open source (GPLv3) e non include alcuna telemetria. Non serve un account, tutta la crittografia avviene sul dispositivo e solo i dispositivi dell'utente possono leggere la cassaforte. L'unica richiesta che Bramble effettua autonomamente è un controllo giornaliero degli aggiornamenti, che si può disattivare nelle Impostazioni.

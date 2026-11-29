@@ -1,20 +1,20 @@
-Bramble è un gestore di password local-first. Le sue password sono conservate in una cassaforte cifrata sul suo dispositivo e non è necessario un account per utilizzarlo. Tutto ciò che lascia il dispositivo, per la sincronizzazione o il backup, viene prima cifrato end-to-end, quindi nessun server può leggerlo.
+Bramble è un password manager local-first. Le password vivono in una cassaforte crittografata sul dispositivo e non serve un account per usarlo. Tutto ciò che lascia il dispositivo, per la sincronizzazione o il backup, viene prima crittografato end-to-end, quindi nessun server può leggerlo.
 
-Tutta la crittografia viene eseguita in un core Rust: Argon2id deriva la sua chiave, AES-256-GCM cifra i suoi dati e la cifratura a busta assegna a ogni voce la propria chiave. I nomi dei siti, i nomi utente e le note sono tutti cifrati e i segreti vengono azzerati dalla memoria dopo l'uso.
+Tutta la crittografia gira in un core Rust: Argon2id deriva la chiave, AES-256-GCM crittografa i dati e la crittografia a busta assegna a ogni voce la propria chiave. Nomi dei siti, nomi utente e note sono tutti crittografati e i segreti vengono azzerati dalla memoria dopo l'uso.
 
 FUNZIONALITÀ
-- Riempimento automatico di password e codici monouso nelle app e nel browser.
-- Passkey: creare e accedere con le passkey, con Bramble come proprio autenticatore, per siti e app che le supportano.
-- Sblocco con l'impronta digitale o il viso, la password principale o un codice di ripristino.
-- Archiviazione di credenziali, carte di pagamento, note sicure e chiavi SSH, con i rispettivi campi.
-- Generatore di password robuste integrato.
+- Compilare automaticamente password e codici monouso nelle app e nel browser.
+- Passkey: creare e accedere con le passkey, usando Bramble come autenticatore personale, per i siti e le app che le supportano.
+- Sbloccare con impronta digitale o viso, password principale o codice di emergenza.
+- Conservare accessi, carte di pagamento, note protette e chiavi SSH, ognuno con i propri campi.
+- Generatore di password complesse integrato.
 - TOTP / 2FA: aggiungere un URI otpauth o un segreto e Bramble genera i codici a sei cifre.
-- Importazione da KeePass (KDBX4), inclusi i file chiave.
-- Codice di ripristino: un backup stampabile ad alta entropia che sblocca la cassaforte indipendentemente dalla password principale.
-- Verifica facoltativa delle violazioni tramite k-anonymity: viene inviato solo un breve prefisso dell'hash della password, mai la password.
+- Importare da KeePass (KDBX4), inclusi i file chiave.
+- Codice di emergenza: un backup stampabile ad alta entropia che sblocca la cassaforte indipendentemente dalla password principale.
+- Verifica facoltativa delle violazioni con k-anonymity: viene inviato solo un breve prefisso dell'hash della password, mai la password.
 - Blocco automatico dopo inattività.
-- Sincronizzazione tra i propri dispositivi, cifrata end-to-end: direttamente peer-to-peer o tramite un server mailbox facoltativo che conserva solo dati sigillati.
-- Backup cifrati facoltativi su storage a scelta, ad esempio un bucket compatibile con S3 o un server WebDAV.
+- Sincronizzazione tra i propri dispositivi, crittografata end-to-end: direttamente peer-to-peer oppure tramite un server mailbox facoltativo che conserva solo dati sigillati.
+- Backup crittografati facoltativi nella posizione di archiviazione scelta, come un bucket compatibile con S3 o un server WebDAV.
 
 PRIVACY
-Bramble è gratuito e open source (GPLv3) e non ha telemetria. Non è necessario un account, tutta la cifratura avviene sul suo dispositivo e solo i suoi dispositivi possono leggere la sua cassaforte. L'unica richiesta che Bramble effettua in autonomia è un controllo giornaliero degli aggiornamenti, che può disattivare nelle Impostazioni.
+Bramble è gratuito e open source (GPLv3) e non contiene telemetria. Non serve un account, tutta la crittografia avviene sul dispositivo e solo i dispositivi dell'utente possono leggere la cassaforte. L'unica richiesta che Bramble fa autonomamente è un controllo giornaliero degli aggiornamenti, che può essere disattivato nelle Impostazioni.

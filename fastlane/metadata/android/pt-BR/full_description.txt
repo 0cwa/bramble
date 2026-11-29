@@ -1,20 +1,20 @@
-Bramble é um gerenciador de senhas local-first. Suas senhas ficam em um cofre criptografado no seu dispositivo, e você não precisa de uma conta para usá-lo. Tudo o que sai do dispositivo, para sincronização ou backup, é criptografado de ponta a ponta antes, para que nenhum servidor possa lê-lo.
+O Bramble é um gerenciador de senhas local-first. Suas senhas ficam em um cofre criptografado no seu dispositivo, e você não precisa de uma conta para usá-lo. Tudo o que sai do dispositivo, para sincronização ou backup, é criptografado de ponta a ponta antes, para que nenhum servidor possa lê-lo.
 
-Todo o processamento criptográfico roda em um núcleo Rust: o Argon2id deriva sua chave, o AES-256-GCM criptografa seus dados e a criptografia em envelope dá a cada entrada sua própria chave. Nomes de sites, nomes de usuário e notas são todos criptografados, e os segredos são apagados da memória após o uso.
+Todo o processamento criptográfico roda em um núcleo Rust: Argon2id deriva sua chave, AES-256-GCM criptografa seus dados, e a criptografia de envelope dá a cada entrada sua própria chave. Nomes de sites, nomes de usuário e notas são todos criptografados, e os segredos são apagados da memória após o uso.
 
 RECURSOS
-- Preenchimento automático de senhas e códigos de uso único em aplicativos e no seu navegador.
-- Chaves de acesso: crie e entre com chaves de acesso em sites e aplicativos compatíveis, usando o Bramble como seu autenticador.
-- Desbloqueie com sua impressão digital ou seu rosto, sua senha mestra ou um código de recuperação.
-- Armazene logins, cartões de pagamento, notas seguras e chaves SSH, cada um com seus próprios campos.
+- AutoFill de senhas e códigos de uso único em apps e no seu navegador.
+- Passkeys: criar e entrar com passkeys, usando o Bramble como seu autenticador, em sites e apps compatíveis.
+- Desbloquear com sua impressão digital ou rosto, sua senha mestra ou um código de emergência.
+- Armazenar logins, cartões de pagamento, notas seguras e chaves SSH, cada um com seus próprios campos.
 - Gerador de senhas fortes integrado.
-- TOTP / 2FA: adicione um URI otpauth ou um segredo e o Bramble gera os códigos de seis dígitos.
-- Importe do KeePass (KDBX4), incluindo arquivos-chave.
-- Código de recuperação: um backup imprimível de alta entropia que desbloqueia seu cofre independentemente da sua senha mestra.
-- Verificação opcional de vazamentos usando k-anonimato: apenas um prefixo curto do hash da senha é enviado, nunca a senha.
+- TOTP / 2FA: adicionar uma URI otpauth ou um segredo e o Bramble gera os códigos de seis dígitos.
+- Importar do KeePass (KDBX4), incluindo arquivos-chave.
+- Código de emergência: um backup imprimível e de alta entropia que desbloqueia seu cofre independentemente da sua senha mestra.
+- Verificação opcional de vazamentos usando k-anonymity: apenas um prefixo curto do hash da senha é enviado, nunca a senha.
 - Bloqueio automático após inatividade.
-- Sincronização entre seus próprios dispositivos, com criptografia de ponta a ponta: diretamente ponto a ponto ou por meio de um servidor de caixa de correio opcional que armazena apenas dados selados.
-- Backups criptografados opcionais para o armazenamento que você escolher, como um bucket compatível com S3 ou um servidor WebDAV.
+- Sincronizar entre seus próprios dispositivos, com criptografia de ponta a ponta: diretamente ponto a ponto ou por meio de um servidor de caixa de correio opcional que armazena apenas dados selados.
+- Backups opcionais criptografados para o armazenamento que você escolher, como um bucket compatível com S3 ou um servidor WebDAV.
 
 PRIVACIDADE
-Bramble é gratuito e de código aberto (GPLv3) e não possui telemetria. Você não precisa de uma conta, toda a criptografia acontece no seu dispositivo e somente seus dispositivos podem ler seu cofre. A única solicitação que o Bramble faz por conta própria é uma verificação diária de atualizações, que você pode desativar em Configurações.
+O Bramble é gratuito e de código aberto (GPLv3) e não possui telemetria. Você não precisa de uma conta, toda a criptografia acontece no seu dispositivo e somente seus dispositivos podem ler seu cofre. A única solicitação que o Bramble faz por conta própria é uma verificação diária de atualizações, que você pode desativar em Configurações.

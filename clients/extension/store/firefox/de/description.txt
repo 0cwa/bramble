@@ -1,49 +1,49 @@
-Bramble ist ein kostenloser Open-Source-Passwortmanager, der Ihre Geheimnisse auf Ihren eigenen Geräten bewahrt. Kein Konto, kein Unternehmensserver, dem Sie Ihren Tresor anvertrauen müssen, und keine zentrale Datenbank, die gehackt werden und alles preisgeben kann. Sie halten den Tresor, Sie halten das Passwort, und das war's.
+Bramble ist ein kostenloser Open-Source-Passwortmanager, der Ihre Geheimnisse auf Ihren eigenen Geräten aufbewahrt. Kein Konto, kein Firmenserver, dem Sie Ihren Tresor anvertrauen müssen, und keine zentrale Datenbank, die gehackt werden und alles preisgeben kann. Sie besitzen den Tresor, Sie besitzen das Passwort – das ist alles.
 
-Funktioniert in Firefox, LibreWolf, Waterfox, Zen und anderen Firefox-Browsern. Installieren Sie Bramble, und in etwa einer Minute sind Sie startklar. Bramble hat auch Apps für macOS, Windows, Linux, iOS und Android, und Ihr Tresor synchronisiert sich zwischen allen Geräten.
+Funktioniert in Firefox, LibreWolf, Waterfox, Zen und anderen Firefox-Browsern. Installieren Sie die Erweiterung, und nach etwa einer Minute sind Sie startklar. Bramble bietet außerdem Apps für macOS, Windows, Linux, iOS und Android, und Ihr Tresor wird zwischen allen Geräten synchronisiert.
 
-WAS ES TUT
+WAS ES KANN
 
-Ihre Passwörter werden auf Ihrem Gerät verschlüsselt und im Erweiterungsspeicher des Browsers gespeichert. Nach einmaliger Einrichtung füllen Sie Logins automatisch aus, speichern neue und generieren Passwörter sofort.
+Ihre Passwörter werden auf Ihrem Gerät verschlüsselt und im Erweiterungsspeicher des Browsers gespeichert. Nach einmaliger Einrichtung füllen Sie Logins automatisch aus, speichern neue und generieren sofort Passwörter.
 
-Haben Sie mehr als ein Gerät? Koppeln Sie sie, und Bramble synchronisiert Ihren Tresor direkt zwischen ihnen, Ende-zu-Ende-verschlüsselt. Das Relay, das Ihre Geräte zusammenführt, sieht immer nur Geheimtext und speichert nichts, sodass nie etwas Lesbares auf einem fremden Server landet.
+Haben Sie mehr als ein Gerät? Koppeln Sie sie, und Bramble synchronisiert Ihren Tresor direkt zwischen ihnen, Ende-zu-Ende-verschlüsselt. Der Relay-Server, der Ihre Geräte miteinander verbindet, sieht ausschließlich verschlüsselten Text und speichert nichts; so landet niemals etwas Lesbares auf einem fremden Server.
 
 FUNKTIONEN
 
-- Lokal zuerst, immer. Ihr verschlüsselter Tresor bleibt auf Ihrem Gerät, im Speicher des Browsers. Kein Konto und keine Kopie anderswo, es sei denn, Sie sichern ihn auf einem von Ihnen gewählten Speicher.
-- Peer-to-Peer-Synchronisierung. Ihre Geräte bleiben über eine Ende-zu-Ende-verschlüsselte Verbindung synchron, Eintrag für Eintrag zusammengeführt. Das Relay, das sie verbindet, sieht immer nur Geheimtext und speichert nichts.
-- Ernste Kryptografie. Argon2id für Ihren Schlüssel, AES-256-GCM für Daten, Envelope-Verschlüsselung, sodass jeder Eintrag einen eigenen Schlüssel hat. Geheimnisse werden nach Gebrauch aus dem Speicher gelöscht.
-- Alles verschlüsselt. Website-Namen, Benutzernamen, Notizen – alles.
-- Intelligentes Domain-Autofill. www.example.com, ca.accounts.example.com und example.com passen alle zu einem Login. Das Dropdown auf der Seite erreicht Formulare in iframes und Shadow DOM.
-- Passkeys. Bramble ist Ihr eigener Passkey-Authenticator: Erstellen Sie Passkeys und melden Sie sich damit an; sie werden in Ihrem Tresor gespeichert und wie alles andere synchronisiert.
-- Mehr als Logins. Logins, Zahlungskarten, sichere Notizen und SSH-Schlüssel, jeweils mit eigenen Feldern.
-- E-Mail-Aliasse. Erhalten Sie eine eindeutige Weiterleitungsadresse für jede Website über Addy.io, SimpleLogin oder Fastmail oder über eine eigene Domain – direkt im Registrierungsformular angeboten.
-- Zum Entsperren tippen. Verwenden Sie Touch ID oder Windows Hello zusammen mit Ihrem Master-Passwort oder machen Sie es zu Ihrer einzigen Zugangsmöglichkeit.
-- Wiederherstellungscodes. Jeder Tresor erhält bei der Einrichtung einen sicheren Wiederherstellungscode: ein druckbares Backup, das ihn unabhängig von Ihrem Master-Passwort entsperrt.
+- Local-first, immer. Ihr verschlüsselter Tresor bleibt auf Ihrem Gerät, im Browserspeicher. Kein Konto und keine Kopie anderswo – außer Sie sichern ihn in einem Speicher Ihrer Wahl.
+- Peer-to-Peer-Sync. Ihre Geräte bleiben über eine Ende-zu-Ende-verschlüsselte Verbindung synchron, Eintrag für Eintrag zusammengeführt. Der Relay-Server, der sie verbindet, sieht ausschließlich verschlüsselten Text und speichert nichts.
+- Ernsthafte Kryptografie. Argon2id für Ihren Schlüssel, AES-256-GCM für Daten, Envelope Encryption, sodass jeder Eintrag seinen eigenen Schlüssel hat. Geheimnisse werden nach der Nutzung aus dem Arbeitsspeicher gelöscht.
+- Alles verschlüsselt. Webseitennamen, Benutzernamen, Notizen – alles.
+- Domain-intelligentes Autofill. www.example.com, ca.accounts.example.com und example.com passen alle zu einem Login. Das Dropdown-Menü auf der Seite erreicht Formulare in iframes und im Shadow DOM.
+- Passkeys. Bramble ist Ihr eigener Passkey-Authenticator: Erstellen Sie Passkeys und melden Sie sich damit an. Sie werden in Ihrem Tresor gespeichert und wie alles andere synchronisiert.
+- Mehr als nur Logins. Logins, Zahlungskarten, sichere Notizen und SSH-Schlüssel, jeweils mit eigenen Feldern.
+- E-Mail-Aliase. Erhalten Sie eine eindeutige Weiterleitungsadresse für jede Website über Addy.io, SimpleLogin oder Fastmail – oder von einer eigenen Domain – direkt im Anmeldeformular.
+- Zum Entsperren tippen. Verwenden Sie Touch ID oder Windows Hello zusammen mit Ihrem Master-Passwort – oder machen Sie sie zu Ihrem einzigen Zugang.
+- Notfallcodes. Jeder Tresor erhält bei der Einrichtung einen sicheren Notfallcode: ein ausdruckbares Backup, das ihn unabhängig von Ihrem Master-Passwort entsperrt.
 - TOTP-/2FA-Codes. Fügen Sie eine otpauth://-URI oder ein Secret ein, und Bramble generiert die Codes.
-- Verschlüsselte Backups. Exportieren Sie Ihren Tresor jederzeit in eine verschlüsselte Datei oder planen Sie verschlüsselte Backups mit Dropbox, einem S3-kompatiblen Bucket oder WebDAV. Der Anbieter sieht immer nur Geheimtext.
+- Verschlüsselte Backups. Exportieren Sie Ihren Tresor jederzeit in eine verschlüsselte Datei oder planen Sie verschlüsselte Backups auf Dropbox, in einen S3-kompatiblen Bucket oder auf WebDAV. Der Anbieter sieht dabei ausschließlich verschlüsselten Text.
 - Kein Lock-in. Exportieren Sie jederzeit in eine Standard-KeePass-Datei (.kdbx), wenn Sie wechseln möchten.
-- Mehrere Tresore. Verwalten Sie separate Tresore nebeneinander, jeden hinter seinem eigenen Master-Passwort.
+- Mehrere Tresore. Führen Sie separate Tresore nebeneinander, jeden mit seinem eigenen Master-Passwort.
 - Integrierter Passwortgenerator.
-- Optionale Leck-Prüfung. Abfrage bei Have I Been Pwned mit k-Anonymität: Es wird nur ein kurzes Präfix des Passwort-Hashes gesendet, nie das Passwort. Standardmäßig deaktiviert.
+- Optionale Leak-Prüfung. Abfrage über Have I Been Pwned mit k-Anonymität: Es wird nur ein kurzer Präfix des Passwort-Hashes gesendet, niemals das Passwort. Standardmäßig deaktiviert.
 - Automatische Sperre nach 15 Minuten Inaktivität (konfigurierbar).
 - Import aus 1Password, Bitwarden, Proton Pass, LastPass, Dashlane, Enpass, AliasVault, RoboForm, KeePass, Firefox, Apple Passwords und Google Password Manager.
 
-WARUM LOKAL ZUERST
+WARUM LOCAL-FIRST
 
-Cloud-Manager bewahren die Tresore aller Nutzer auf ihren Servern auf – ein einziges großes Angriffsziel. Wenn einer gehackt wird, werden nicht nur ein Tresor, sondern Millionen auf einmal offengelegt – oft erst Monate später bekannt gegeben.
+Cloud-Passwortmanager bewahren die Tresore aller Nutzer auf ihren Servern auf – ein einziges großes Ziel. Wenn einer gehackt wird, ist nicht ein Tresor betroffen, sondern Millionen auf einmal – oft erst Monate später bekannt gegeben.
 
 Bramble dreht das um:
 
-- Kein zentraler Haufen von Tresoren, der gehackt werden kann. Ihr Tresor verlässt Ihre Geräte niemals unverschlüsselt.
-- Kein Konto, kein Abo, keine Werbung, keine Telemetrie. Nichts, wofür Sie sich anmelden müssen.
-- Ihre Daten, Ihre Geräte. Synchronisieren Sie sie über Ihre eigenen Geräte, behalten Sie sie auf einem Rechner oder sichern Sie sie verschlüsselt in einem Speicher Ihrer Wahl. Nie liegt etwas Lesbares auf dem Server eines anderen.
-- Nichts, dem Sie vertrauen müssen, außer dem Code. Bramble ist Open Source unter der GPL, und der Code ist öffentlich auf GitHub.
+- Kein zentraler Stapel von Tresoren, der gehackt werden kann. Ihr Tresor verlässt Ihre Geräte niemals unverschlüsselt.
+- Kein Konto, kein Abonnement, keine Werbung, keine Telemetrie. Es gibt nichts, wofür Sie sich anmelden müssen.
+- Ihre Daten, Ihre Geräte. Synchronisieren Sie den Tresor über Ihre eigenen Geräte, behalten Sie ihn auf einem einzigen Rechner oder sichern Sie ihn verschlüsselt in einem Speicher Ihrer Wahl. Auf fremden Servern liegt niemals etwas Lesbares.
+- Nichts, dem Sie außer dem Code vertrauen müssen. Bramble ist Open Source unter der GPL, und der Code ist öffentlich auf GitHub.
 
-WIE DIE VERSCHLÜSSELUNG FUNKTIONIERT
+SO FUNKTIONIERT DIE VERSCHLÜSSELUNG
 
-Bramble verwendet LUKS-artige Schlüssel-Slots und Envelope-Verschlüsselung. Ein zufälliger Vault Key schützt Ihre Daten. Jede Entsperrmethode (Master-Passwort, Touch ID oder Windows Hello, Wiederherstellungscode) leitet ihren eigenen Key-Encryption-Key ab, der eine Kopie desselben Vault Key entschlüsselt. Dadurch wird beim Hinzufügen oder Widerrufen einer Entsperrmethode kein einziger Eintrag erneut verschlüsselt. Der Vault Key entschlüsselt dann für jeden Eintrag einen frischen Schlüssel. Alles ist AES-256-GCM.
+Bramble verwendet LUKS-artige Key Slots und Envelope Encryption. Ein zufälliger Vault Key schützt Ihre Daten. Jede Entsperrmethode (Master-Passwort, Touch ID oder Windows Hello, Notfallcode) leitet ihren eigenen Key-Encryption-Key ab, der eine Kopie desselben Vault Key entschlüsselt; das Hinzufügen oder Widerrufen einer Entsperrmethode verschlüsselt daher keinen einzigen Eintrag neu. Der Vault Key entschlüsselt dann für jeden Eintrag einen frischen, eintragsspezifischen Schlüssel. Alles ist AES-256-GCM.
 
-SIE KOMMEN VON KEEPASS?
+KOMMEN SIE VON KEEPASS?
 
-Sie werden sich zu Hause fühlen: Ihr verschlüsselter Tresor, Ihre Kontrolle und kein fremder Server erforderlich. Bramble importiert Ihre KDBX4-Dateien (Schlüsseldateien inklusive) und exportiert sie jederzeit wieder in das .kdbx-Format, wann immer Sie möchten. Die Unterschiede: Autofill ist integriert, mit Domain-Abgleich und einem Dropdown auf der Seite – eine Plugin-Brücke entfällt. Die Synchronisierung zwischen Ihren Geräten ist ebenfalls integriert. Und es gibt einen einzigen modernen Build mit Argon2id und AES-256-GCM statt eines Wildwuchses an Plugins. Saubere Oberfläche, Dark Mode inklusive.
+Sie fühlen sich sofort zu Hause: Ihr verschlüsselter Tresor, Ihre Kontrolle und kein fremder Server erforderlich. Bramble importiert Ihre KDBX4-Dateien (Schlüsseldateien inbegriffen) und exportiert jederzeit wieder nach .kdbx. Die Unterschiede: Autofill ist integriert, mit Domain-Abgleich und einem Dropdown-Menü auf der Seite, sodass keine Plugin-Brücke nötig ist; die Synchronisierung zwischen Ihren Geräten ist ebenfalls integriert; und Sie erhalten einen einzigen modernen Build mit Argon2id und AES-256-GCM statt einer unübersichtlichen Plugin-Sammlung. Aufgeräumte Benutzeroberfläche, Dark Mode inklusive.

@@ -19,7 +19,7 @@ RECURSOS
 - Mais do que logins. Logins, cartões de pagamento, notas seguras e chaves SSH, cada um com seus próprios campos.
 - Aliases de e-mail. Obtenha um endereço de encaminhamento exclusivo para cada site por meio do Addy.io, SimpleLogin ou Fastmail, ou de um domínio que você possui, oferecido diretamente no formulário de cadastro.
 - Toque para desbloquear. Use o Touch ID ou o Windows Hello junto com a sua senha mestre, ou torne essa a sua única forma de entrar.
-- Códigos de recuperação. Cada cofre recebe um código de recuperação seguro na configuração: um backup imprimível que o desbloqueia independentemente da sua senha mestre.
+- Códigos de emergência. Cada cofre recebe um código de emergência seguro na configuração: um backup imprimível que o desbloqueia independentemente da sua senha mestre.
 - Códigos TOTP / 2FA. Cole um URI otpauth:// ou segredo e o Bramble gera os códigos.
 - Backups criptografados. Exporte seu cofre para um arquivo criptografado a qualquer momento ou agende backups criptografados para o Dropbox, um bucket compatível com S3 ou WebDAV. O provedor só vê texto cifrado.
 - Sem aprisionamento. Exporte para um arquivo KeePass (.kdbx) padrão sempre que desejar sair.
@@ -42,7 +42,7 @@ O Bramble inverte isso:
 
 COMO FUNCIONA A CRIPTOGRAFIA
 
-O Bramble usa slots de chave no estilo LUKS e criptografia de envelope. Uma Vault Key aleatória protege seus dados. Cada método de desbloqueio (senha mestre, Touch ID ou Windows Hello, código de recuperação) deriva sua própria Key-Encryption Key que desempacota uma cópia da mesma Vault Key, de modo que adicionar ou revogar um método de desbloqueio nunca recriptografa uma única entrada. Em seguida, a Vault Key desempacota uma nova chave por entrada para cada item. Tudo é AES-256-GCM.
+O Bramble usa slots de chave no estilo LUKS e criptografia de envelope. Uma Vault Key aleatória protege seus dados. Cada método de desbloqueio (senha mestre, Touch ID ou Windows Hello, código de emergência) deriva sua própria Key-Encryption Key que desempacota uma cópia da mesma Vault Key, de modo que adicionar ou revogar um método de desbloqueio nunca recriptografa uma única entrada. Em seguida, a Vault Key desempacota uma nova chave por entrada para cada item. Tudo é AES-256-GCM.
 
 VINDO DO KEEPASS?
 

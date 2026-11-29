@@ -1,20 +1,20 @@
-Bramble est un gestionnaire de mots de passe qui privilégie le stockage local. Vos mots de passe sont conservés dans un coffre-fort chiffré sur votre appareil, et vous n’avez pas besoin de compte pour l’utiliser. Tout ce qui quitte l’appareil, pour la synchronisation ou la sauvegarde, est d’abord chiffré de bout en bout, de sorte qu’aucun serveur ne peut le lire.
+Bramble est un gestionnaire de mots de passe local d’abord. Vos mots de passe sont conservés dans un coffre-fort chiffré sur votre appareil, et vous n’avez pas besoin de compte pour l’utiliser. Tout ce qui quitte l’appareil, pour la synchronisation ou la sauvegarde, est d’abord chiffré de bout en bout, de sorte qu’aucun serveur ne peut le lire.
 
-Toutes les opérations cryptographiques s’exécutent dans un noyau Rust : Argon2id dérive votre clé, AES-256-GCM chiffre vos données et le chiffrement par enveloppe attribue à chaque entrée sa propre clé. Les noms de sites, les noms d’utilisateur et les notes sont tous chiffrés, et les secrets sont effacés de la mémoire après usage.
+Toute la cryptographie s’exécute dans un cœur Rust : Argon2id dérive votre clé, AES-256-GCM chiffre vos données et le chiffrement par enveloppe attribue à chaque entrée sa propre clé. Les noms de sites, les noms d’utilisateur et les notes sont tous chiffrés, et les secrets sont effacés de la mémoire après utilisation.
 
 FONCTIONNALITÉS
-- Remplissage automatique des mots de passe et des codes à usage unique dans les applications et votre navigateur.
-- Clés d’accès : créez et connectez-vous avec des clés d’accès, avec Bramble comme votre propre authentificateur, pour les sites et les applications qui les prennent en charge.
-- Déverrouillage par votre empreinte digitale ou votre visage, votre mot de passe principal ou un code de récupération.
-- Stockage d’identifiants de connexion, de cartes de paiement, de notes sécurisées et de clés SSH, avec des champs propres à chaque type.
+- Remplissage automatique des mots de passe et des codes à usage unique dans les apps et votre navigateur.
+- Clés d’accès : créez et connectez-vous avec des clés d’accès, avec Bramble comme votre propre authentificateur, pour les sites et les apps qui les prennent en charge.
+- Déverrouiller avec votre empreinte digitale ou votre visage, votre mot de passe principal ou un code d’urgence.
+- Stocker des identifiants, des cartes de paiement, des notes sécurisées et des clés SSH, chacun avec ses propres champs.
 - Générateur de mots de passe forts intégré.
-- TOTP / 2FA : ajoutez une URI otpauth ou un secret, et Bramble génère les codes à six chiffres.
-- Importation depuis KeePass (KDBX4), fichiers de clés inclus.
-- Code de récupération : une sauvegarde imprimable à forte entropie qui déverrouille votre coffre-fort indépendamment de votre mot de passe principal.
-- Vérification facultative des violations de données par k-anonymat : seul un court préfixe du hachage du mot de passe est envoyé, jamais le mot de passe.
+- TOTP / 2FA : ajoutez un URI otpauth ou un secret et Bramble génère les codes à six chiffres.
+- Importer depuis KeePass (KDBX4), fichiers de clé inclus.
+- Code d’urgence : une sauvegarde imprimable à forte entropie qui déverrouille votre coffre-fort indépendamment de votre mot de passe principal.
+- Contrôle optionnel des fuites avec k-anonymat : seul un court préfixe de l’empreinte du mot de passe est envoyé, jamais le mot de passe.
 - Verrouillage automatique après inactivité.
-- Synchronisation entre vos propres appareils, chiffrée de bout en bout : directement en pair à pair, ou via un serveur de boîte aux lettres facultatif qui ne conserve que des données scellées.
-- Sauvegardes chiffrées facultatives vers le stockage de votre choix, comme un bucket compatible S3 ou un serveur WebDAV.
+- Synchronisation entre vos propres appareils, chiffrée de bout en bout : directement en pair à pair, ou via un serveur de boîte aux lettres optionnel qui ne conserve que des données scellées.
+- Sauvegardes chiffrées optionnelles vers le stockage de votre choix, comme un compartiment compatible S3 ou un serveur WebDAV.
 
 CONFIDENTIALITÉ
-Bramble est libre et open source (GPLv3) et n’inclut aucune télémétrie. Vous n’avez pas besoin de compte, tout le chiffrement a lieu sur votre appareil et seuls vos appareils peuvent lire votre coffre-fort. La seule requête que Bramble effectue de lui-même est une vérification quotidienne des mises à jour, que vous pouvez désactiver dans les paramètres.
+Bramble est gratuit et open source (GPLv3) et ne contient aucune télémétrie. Vous n’avez pas besoin de compte, tout le chiffrement se fait sur votre appareil et seuls vos appareils peuvent lire votre coffre-fort. La seule requête que Bramble effectue de lui-même est une vérification quotidienne des mises à jour, que vous pouvez désactiver dans les Paramètres.

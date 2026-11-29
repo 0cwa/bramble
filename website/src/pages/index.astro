@@ -88,7 +88,7 @@ const features = [
     {
         icon: Fingerprint,
         title: "Biometric unlock",
-        body: "Unlock with Face ID, Touch ID, or Android biometrics, gated by the OS keystore, or fall back to your master password or a recovery code.",
+        body: "Unlock with Face ID, Touch ID, or Android biometrics, gated by the OS keystore, or fall back to your master password or an emergency code.",
     },
     {
         icon: ShieldCheck,
@@ -112,7 +112,7 @@ const faqs: { q: string; a: string; link?: { href: string; label: string } }[] =
         },
         {
             q: "What happens if I forget my master password?",
-            a: "Bramble holds no copy of your master password or the keys derived from it, so it cannot reset it for you. If you set up a recovery code or a security key you can use those to regain access. If you lose your master password and every recovery method, the vault cannot be decrypted by you, by us, or by anyone. That is the trade-off for there being no backdoor.",
+            a: "Bramble holds no copy of your master password or the keys derived from it, so it cannot reset it for you. If you set up an emergency code (called a recovery code in older versions) or a security key you can use those to regain access. If you lose your master password and every recovery method, the vault cannot be decrypted by you, by us, or by anyone. That is the trade-off for there being no backdoor.",
         },
         {
             q: "Where is my data stored?",

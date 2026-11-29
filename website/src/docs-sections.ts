@@ -14,7 +14,7 @@ export const DOC_SECTIONS = [
 		id: "unlock",
 		title: "Unlocking",
 		description:
-			"Master password, Face ID, Touch ID, Windows Hello, security keys and recovery codes.",
+			"Master password, Face ID, Touch ID, Windows Hello, security keys and emergency codes.",
 	},
 	{
 		id: "autofill",

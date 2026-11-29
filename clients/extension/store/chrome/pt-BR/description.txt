@@ -1,51 +1,51 @@
-Bramble é um gerenciador de senhas gratuito e de código aberto que mantém seus segredos em seus próprios dispositivos. Sem conta, sem servidor da empresa no qual você precise confiar seu cofre e sem banco de dados central para ser violado e vazar tudo. Você detém o cofre, você detém a senha, e é só isso.
+O Bramble é um gerenciador de senhas gratuito e de código aberto que mantém seus segredos nos seus próprios dispositivos. Sem conta, sem servidor de empresa em que você precise confiar para guardar seu cofre e sem banco de dados central que possa ser violado e vazar tudo. Você detém o cofre, detém a senha, e é só isso.
 
-Funciona no Chrome, Edge, Brave, Arc e em outros navegadores baseados no Chromium. Instale-o e você estará usando em cerca de um minuto. O Bramble também tem aplicativos para macOS, Windows, Linux, iOS e Android, e seu cofre sincroniza entre todos eles.
+Funciona no Chrome, Edge, Brave, Arc e em outros navegadores Chromium. Instale-o e em cerca de um minuto você já estará usando. O Bramble também tem aplicativos para macOS, Windows, Linux, iOS e Android, e seu cofre sincroniza entre todos eles.
 
 O QUE ELE FAZ
 
-Suas senhas são criptografadas no seu dispositivo e mantidas no armazenamento privado do próprio navegador. Configure uma vez e você estará preenchendo logins automaticamente, salvando novas senhas e gerando senhas imediatamente.
+Suas senhas são criptografadas no seu dispositivo e mantidas no armazenamento privado do próprio navegador. Configure uma vez e você já estará preenchendo logins automaticamente, salvando novas senhas e gerando senhas imediatamente.
 
-Você tem mais de um dispositivo? Emparelhe-os e o Bramble sincroniza seu cofre diretamente entre eles, com criptografia de ponta a ponta. O retransmissor que apresenta seus dispositivos só vê texto cifrado e não armazena nada, então nada legível jamais chega ao servidor de ninguém.
+Tem mais de um dispositivo? Emparelhe-os e o Bramble sincroniza seu cofre diretamente entre eles, com criptografia de ponta a ponta. O retransmissor que conecta seus dispositivos só vê texto cifrado e não armazena nada, então nada legível chega a qualquer servidor.
 
 RECURSOS
 
-- Local-first, sempre. Seu cofre criptografado permanece no seu dispositivo, no armazenamento privado do navegador. Sem conta e sem cópia em qualquer outro lugar, a menos que você faça backup em um armazenamento de sua escolha.
-- Sincronização ponto a ponto. Seus dispositivos permanecem sincronizados por meio de uma conexão criptografada de ponta a ponta, mesclados entrada por entrada. O retransmissor que os conecta só vê texto cifrado e não armazena nada.
-- Criptografia séria. Argon2id para sua chave, AES-256-GCM para os dados, criptografia de envelope para que cada entrada tenha sua própria chave. Segredos apagados da memória após o uso.
+- Local-first, sempre. Seu cofre criptografado permanece no seu dispositivo, no armazenamento privado do navegador. Sem conta e sem cópia em nenhum outro lugar, a menos que você faça backup em um armazenamento de sua escolha.
+- Sincronização ponto a ponto. Seus dispositivos permanecem sincronizados por uma conexão criptografada de ponta a ponta, mesclados entrada por entrada. O retransmissor que os conecta só vê texto cifrado e não armazena nada.
+- Criptografia de verdade. Argon2id para sua chave, AES-256-GCM para os dados, criptografia de envelope para que cada entrada tenha sua própria chave. Segredos são apagados da memória após o uso.
 - Tudo criptografado. Nomes de sites, nomes de usuário, notas, tudo.
 - Preenchimento automático inteligente por domínio. www.example.com, ca.accounts.example.com e example.com correspondem a um único login. O menu suspenso na página alcança formulários dentro de iframes e shadow DOM.
-- Passkeys. O Bramble é seu próprio autenticador de passkeys: crie e entre com passkeys, armazenadas no seu cofre e sincronizadas como todo o resto.
+- Passkeys. O Bramble é seu próprio autenticador de passkeys: crie e faça login com passkeys, armazenadas no seu cofre e sincronizadas como tudo o mais.
 - Mais do que logins. Logins, cartões de pagamento, notas seguras e chaves SSH, cada um com seus próprios campos.
-- Alias de e-mail. Obtenha um endereço de encaminhamento exclusivo para cada site por meio do Addy.io, SimpleLogin ou Fastmail, ou de um domínio que você possui, oferecido diretamente no formulário de inscrição.
-- Toque para desbloquear. Registre uma YubiKey, Touch ID ou Windows Hello e desbloqueie com um toque via WebAuthn PRF. Use-a junto com sua senha mestra ou torne-a sua única forma de entrar.
-- Códigos de recuperação. Cada cofre recebe um código de recuperação seguro na configuração: um backup imprimível que o desbloqueia independentemente da sua senha mestra.
-- Códigos TOTP / 2FA. Cole um URI otpauth:// ou segredo e o Bramble gera os códigos.
-- Backups criptografados. Exporte seu cofre para um arquivo criptografado a qualquer momento, ou agende backups criptografados para o Dropbox, um bucket compatível com S3 ou WebDAV. O provedor só vê texto cifrado.
-- Sem aprisionamento. Exporte para um arquivo KeePass (.kdbx) padrão sempre que quiser sair.
+- Aliases de e-mail. Obtenha um endereço de encaminhamento exclusivo para cada site por meio do Addy.io, SimpleLogin ou Fastmail, ou de um domínio que você possui, oferecido diretamente no formulário de cadastro.
+- Desbloqueio com um toque. Registre uma YubiKey, Touch ID ou Windows Hello e desbloqueie com um toque via WebAuthn PRF. Use-o junto com sua senha mestra ou torne-o sua única forma de entrar.
+- Códigos de emergência. Cada cofre recebe um código de emergência seguro na configuração: um backup imprimível que o desbloqueia independentemente da sua senha mestra.
+- Códigos TOTP / 2FA. Cole um URI otpauth:// ou um segredo e o Bramble gera os códigos.
+- Backups criptografados. Exporte seu cofre para um arquivo criptografado a qualquer momento ou agende backups criptografados para o Dropbox, um bucket compatível com S3 ou WebDAV. O provedor só vê texto cifrado.
+- Sem lock-in. Exporte para um arquivo KeePass (.kdbx) padrão sempre que quiser sair.
 - Vários cofres. Mantenha cofres separados lado a lado, cada um protegido por sua própria senha mestra.
 - Gerador de senhas integrado.
-- Verificação opcional de violações. Consulta ao Have I Been Pwned usando k-anonimato: apenas um prefixo curto do hash da senha é enviado, nunca a senha. Desativado por padrão.
+- Verificação opcional de vazamentos. Consulta ao Have I Been Pwned usando k-anonymity: apenas um prefixo curto do hash da senha é enviado, nunca a senha. Desativada por padrão.
 - Bloqueio automático após 15 minutos de inatividade (configurável).
-- Troca fácil. Importe de outros gerenciadores de senhas ou de um arquivo KeePass.
+- Migração fácil. Importe de outros gerenciadores de senhas ou de um arquivo KeePass.
 
 POR QUE LOCAL-FIRST
 
-Os gerenciadores em nuvem mantêm os cofres de todos em seus servidores, o que é um alvo gigante. Quando um é violado, não é apenas um cofre que vaza, mas milhões de uma vez, muitas vezes divulgado meses depois.
+Gerenciadores em nuvem mantêm os cofres de todos em seus servidores, o que é um alvo gigante. Quando um é violado, não é um cofre que vaza, mas milhões de uma vez, muitas vezes só divulgado meses depois.
 
-O Bramble inverte isso:
+O Bramble inverte essa lógica:
 
-- Sem pilha central de cofres para ser violada. Seu cofre nunca sai dos seus dispositivos sem criptografia.
-- Sem conta, sem assinatura, sem anúncios, sem telemetria. Nada para se inscrever.
-- Seus dados, seus dispositivos. Sincronize entre seus próprios dispositivos, mantenha em uma única máquina ou faça backup criptografado em um armazenamento de sua escolha. Nada legível jamais fica estacionado no servidor de outra pessoa.
+- Nenhuma pilha central de cofres para violar. Seu cofre nunca sai dos seus dispositivos sem criptografia.
+- Sem conta, sem assinatura, sem anúncios, sem telemetria. Nada para assinar.
+- Seus dados, seus dispositivos. Sincronize entre seus próprios dispositivos, mantenha em uma máquina ou faça backup criptografado no armazenamento que você escolher. Nada legível jamais fica armazenado no servidor de outra pessoa.
 - Nada em que confiar além do código. O Bramble é de código aberto sob a GPL, e o código é público no GitHub.
 
 COMO A CRIPTOGRAFIA FUNCIONA
 
-O Bramble usa slots de chave no estilo LUKS e criptografia de envelope. Uma única Chave do Cofre aleatória protege seus dados. Cada método de desbloqueio (senha mestra, chave de segurança, código de recuperação) deriva sua própria Chave de Criptografia de Chave que desembrulha uma cópia da mesma Chave do Cofre, de modo que adicionar ou revogar um método de desbloqueio nunca recriptografa uma única entrada. A Chave do Cofre então desembrulha uma nova chave por entrada para cada item. Tudo é AES-256-GCM.
+O Bramble usa slots de chave no estilo LUKS e criptografia de envelope. Uma única Vault Key aleatória protege seus dados. Cada método de desbloqueio (senha mestra, chave de segurança, código de emergência) deriva sua própria Key-Encryption Key que desembrulha uma cópia da mesma Vault Key, de modo que adicionar ou revogar um método de desbloqueio nunca recriptografa uma única entrada. A Vault Key então desembrulha uma nova chave por entrada para cada item. Tudo é AES-256-GCM.
 
 VINDO DO KEEPASS?
 
-Você se sentirá em casa: seu cofre criptografado, seu controle e nenhum servidor de terceiros necessário. O Bramble importa seus arquivos KDBX4 (incluindo arquivos-chave) e exporta de volta para .kdbx sempre que quiser. As diferenças: o preenchimento automático é integrado, com correspondência de domínio e um menu suspenso na página, para que não haja ponte de plugin; a sincronização entre seus dispositivos também é integrada; e ele vem com uma versão moderna única com Argon2id e AES-256-GCM em vez de uma infinidade de plugins. Interface limpa, modo escuro incluído.
+Você se sentirá em casa: seu cofre criptografado, seu controle e nenhum servidor de terceiros necessário. O Bramble importa seus arquivos KDBX4 (incluindo arquivos-chave) e exporta de volta para .kdbx sempre que quiser. As diferenças: o preenchimento automático é integrado, com correspondência de domínio e um menu suspenso na página, então não há ponte de plugin; a sincronização entre seus dispositivos também é integrada; e ele é distribuído em um único build moderno com Argon2id e AES-256-GCM, em vez de uma profusão de plugins. Interface limpa, com modo escuro incluído.
 
 Leia a política de privacidade completa vinculada nesta página.

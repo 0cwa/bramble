@@ -1,51 +1,51 @@
-Bramble è un gestore di password gratuito e open source che conserva i segreti sui dispositivi dell'utente. Nessun account, nessun server aziendale a cui affidare la cassaforte e nessun database centrale da violare che faccia trapelare tutto. La cassaforte e la password sono nelle mani dell'utente, e questo è tutto.
+Bramble è un password manager gratuito e open source che custodisce i segreti sui dispositivi personali. Nessun account, nessun server aziendale a cui affidare la cassaforte e nessun database centrale che possa essere violato e far trapelare tutto. La cassaforte e la password restano nelle mani dell'utente, e basta.
 
-Funziona con Chrome, Edge, Brave, Arc e altri browser Chromium. Basta installarlo e si è operativi in circa un minuto. Bramble offre anche app per macOS, Windows, Linux, iOS e Android, e la cassaforte si sincronizza tra tutti questi dispositivi.
+Funziona in Chrome, Edge, Brave, Arc e altri browser Chromium. Basta installarlo e in circa un minuto è operativo. Bramble offre anche app per macOS, Windows, Linux, iOS e Android, e la cassaforte si sincronizza tra tutti.
 
 COSA FA
 
-Le password vengono crittografate sul dispositivo e conservate nell'archivio privato del browser. Una volta configurato, si possono compilare automaticamente gli accessi, salvarne di nuovi e generare password da subito.
+Le password vengono crittografate sul dispositivo e conservate nella memoria privata del browser. Basta configurarlo una volta e si inizia subito a compilare automaticamente gli accessi, a salvarne di nuovi e a generare password.
 
-Più di un dispositivo? Se si dispone di più di un dispositivo, basta associarli e Bramble sincronizza la cassaforte direttamente tra loro, con crittografia end-to-end. Il relay che mette in contatto i dispositivi vede solo testo cifrato e non archivia nulla, quindi nessun dato leggibile finisce mai su un server altrui.
+Ha più di un dispositivo? Basta associarli e Bramble sincronizza la cassaforte direttamente tra loro, con crittografia end-to-end. Il relay che mette in contatto i dispositivi vede solo testo cifrato e non memorizza nulla, quindi nessun dato leggibile finisce mai su un server di terzi.
 
-CARATTERISTICHE
+FUNZIONALITÀ
 
-- Local-first, sempre. La cassaforte crittografata rimane sul dispositivo, nell'archivio privato del browser. Nessun account e nessuna copia altrove, a meno che non si scelga di eseguire un backup su un archivio di propria scelta.
-- Sincronizzazione peer-to-peer. I dispositivi rimangono sincronizzati tramite una connessione crittografata end-to-end, con unione voce per voce. Il relay che li collega vede solo testo cifrato e non archivia nulla.
-- Crittografia solida. Argon2id per la chiave, AES-256-GCM per i dati, envelope encryption così ogni voce ha la propria chiave. I segreti vengono eliminati dalla memoria dopo l'uso.
+- Local-first, sempre. La cassaforte crittografata rimane sul dispositivo, nella memoria privata del browser. Nessun account e nessuna copia altrove, a meno che non si scelga di eseguire un backup su uno spazio di archiviazione di propria scelta.
+- Sincronizzazione peer-to-peer. I dispositivi restano sincronizzati tramite una connessione crittografata end-to-end, con unione voce per voce. Il relay che li collega vede solo testo cifrato e non memorizza nulla.
+- Crittografia seria. Argon2id per la chiave, AES-256-GCM per i dati, crittografia envelope affinché ogni voce abbia la propria chiave. I segreti vengono cancellati dalla memoria dopo l'uso.
 - Tutto crittografato. Nomi dei siti, nomi utente, note, tutto.
-- Compilazione automatica intelligente per dominio. www.example.com, ca.accounts.example.com ed example.com corrispondono tutti a un unico accesso. Il menu a discesa nella pagina raggiunge i moduli dentro iframe e shadow DOM.
-- Passkey. Bramble è l'autenticatore di passkey personale: consente di creare e accedere con le passkey, archiviate nella cassaforte e sincronizzate come tutto il resto.
-- Più che semplici accessi. Accessi, carte di pagamento, note sicure e chiavi SSH, ognuno con i propri campi.
-- Alias email. Si può ottenere un indirizzo di inoltro univoco per ogni sito tramite Addy.io, SimpleLogin o Fastmail, oppure da un dominio di proprietà, proposto direttamente nel modulo di registrazione.
-- Sblocco con un tocco. Si può registrare una YubiKey, Touch ID o Windows Hello e sbloccare con un tocco tramite WebAuthn PRF. Può essere usato insieme alla password principale o come unico metodo di accesso.
-- Codici di recupero. Ogni cassaforte riceve un codice di recupero sicuro al momento della configurazione: un backup stampabile che la sblocca indipendentemente dalla password principale.
+- Compilazione automatica intelligente in base al dominio. www.example.com, ca.accounts.example.com ed example.com corrispondono tutti a un unico accesso. Il menu a discesa nella pagina raggiunge i moduli dentro iframe e shadow DOM.
+- Passkey. Bramble funge da autenticatore di passkey personale: creare e accedere con le passkey, archiviate nella cassaforte e sincronizzate come tutto il resto.
+- Oltre agli accessi. Accessi, carte di pagamento, note sicure e chiavi SSH, ognuno con i propri campi.
+- Alias email. Un indirizzo di inoltro univoco per ogni sito tramite Addy.io, SimpleLogin o Fastmail, oppure da un dominio di proprietà, proposto direttamente nel modulo di registrazione.
+- Sblocco con un tocco. Registrare una YubiKey, Touch ID o Windows Hello e sbloccare con un tocco tramite WebAuthn PRF. Usare questo metodo insieme alla password principale oppure renderlo l'unico modo di accesso.
+- Codici di emergenza. Ogni cassaforte riceve un codice di emergenza sicuro durante la configurazione: un backup stampabile che la sblocca indipendentemente dalla password principale.
 - Codici TOTP / 2FA. Basta incollare un URI otpauth:// o un segreto e Bramble genera i codici.
-- Backup crittografati. Si può esportare la cassaforte in un file crittografato in qualsiasi momento o pianificare backup crittografati su Dropbox, un bucket compatibile con S3 o WebDAV. Il provider vede solo testo cifrato.
-- Nessun vincolo. Si può esportare in un file KeePass standard (.kdbx) in qualsiasi momento.
-- Cassaforti multiple. Si possono tenere più casseforti separate una accanto all'altra, ognuna protetta dalla propria password principale.
+- Backup crittografati. Esportare la cassaforte in un file crittografato in qualsiasi momento o pianificare backup crittografati su Dropbox, un bucket compatibile con S3 o WebDAV. Il provider vede solo testo cifrato.
+- Nessun vincolo. Esportare in un file KeePass (.kdbx) standard ogni volta che si desidera andarsene.
+- Più casseforti. Mantenere casseforti separate una accanto all'altra, ognuna protetta dalla propria password principale.
 - Generatore di password integrato.
-- Verifica delle violazioni opzionale. Controllo Have I Been Pwned con k-anonimato: viene inviato solo un breve prefisso dell'hash della password, mai la password. Disattivata per impostazione predefinita.
+- Verifica facoltativa delle violazioni. Ricerca su Have I Been Pwned con k-anonymity: viene inviato solo un breve prefisso dell'hash della password, mai la password. Disattivata per impostazione predefinita.
 - Blocco automatico dopo 15 minuti di inattività (configurabile).
-- Passaggio semplice. Si può importare da altri gestori di password o da un file KeePass.
+- Passaggio semplice. Importare da altri password manager o da un file KeePass.
 
 PERCHÉ LOCAL-FIRST
 
-I gestori cloud conservano le casseforti di tutti sui propri server, il che rappresenta un unico grande bersaglio. Quando uno di essi viene violato, a trapelare non è una sola cassaforte ma milioni tutte insieme, spesso con mesi di ritardo.
+I gestori cloud conservano le casseforti di tutti sui propri server, un unico grande bersaglio. Quando subiscono una violazione, non viene esposta una sola cassaforte, ma milioni in una volta sola, spesso comunicata mesi dopo.
 
 Bramble ribalta la situazione:
 
-- Nessun accumulo centrale di casseforti da violare. La cassaforte non lascia mai i dispositivi senza crittografia.
-- Nessun account, nessun abbonamento, nessuna pubblicità, nessuna telemetria. Niente a cui registrarsi.
-- I dati dell'utente, i dispositivi dell'utente. Si possono sincronizzare sui propri dispositivi, conservarli su una sola macchina o eseguire un backup crittografato su un archivio a scelta. Nessun dato leggibile viene mai depositato su un server altrui.
+- Nessun mucchio centrale di casseforti da violare. La cassaforte non lascia mai i dispositivi in chiaro.
+- Nessun account, nessun abbonamento, nessuna pubblicità, nessuna telemetria. Niente a cui iscriversi.
+- I propri dati, i propri dispositivi. Sincronizzarli tra i propri dispositivi, mantenerli su una sola macchina o eseguirne il backup crittografato sullo spazio di archiviazione scelto. Nessun dato leggibile viene mai parcheggiato su un server di terzi.
 - Nulla di cui fidarsi se non il codice. Bramble è open source sotto licenza GPL e il codice è pubblico su GitHub.
 
 COME FUNZIONA LA CRITTOGRAFIA
 
-Bramble utilizza slot di chiave in stile LUKS e envelope encryption. Una Vault Key casuale protegge i dati. Ogni metodo di sblocco (password principale, chiave di sicurezza, codice di recupero) deriva la propria Key-Encryption Key che decifra una copia della stessa Vault Key, quindi aggiungere o revocare un metodo di sblocco non richiede mai la ricrittografia di una singola voce. La Vault Key decifra poi una nuova chiave per voce per ogni elemento. Tutto è cifrato con AES-256-GCM.
+Bramble utilizza slot di chiave in stile LUKS e crittografia envelope. Un'unica Vault Key casuale protegge i dati. Ogni metodo di sblocco (password principale, chiave di sicurezza, codice di emergenza) deriva la propria Key-Encryption Key che decodifica una copia della stessa Vault Key, quindi aggiungere o revocare un metodo di sblocco non rende mai necessario ricrittografare una singola voce. La Vault Key decodifica poi una nuova chiave per ogni voce. Tutto è AES-256-GCM.
 
-DA KEEPASS?
+PROVIENE DA KEEPASS?
 
-Ci si sentirà a casa: cassaforte crittografata, controllo totale e nessun server di terzi richiesto. Bramble importa i file KDBX4 (inclusi i file chiave) ed esporta di nuovo in .kdbx quando si desidera. Le differenze: la compilazione automatica è integrata, con corrispondenza per dominio e un menu a discesa nella pagina, quindi non c'è alcun ponte tra plugin; anche la sincronizzazione tra dispositivi è integrata; e viene distribuita un'unica build moderna con Argon2id e AES-256-GCM invece di una miriade di plugin. Interfaccia pulita, modalità scura inclusa.
+Si sentirà a casa: la cassaforte crittografata, il pieno controllo e nessun server di terzi richiesto. Bramble importa i file KDBX4 (inclusi i file chiave) ed esporta di nuovo in .kdbx ogni volta che lo desidera. Le differenze: la compilazione automatica è integrata, con corrispondenza del dominio e menu a discesa nella pagina, quindi nessun ponte con plugin; anche la sincronizzazione tra i dispositivi è integrata; e viene fornita un'unica build moderna con Argon2id e AES-256-GCM invece di una moltitudine di plugin. Interfaccia pulita, modalità scura inclusa.
 
-Leggere l'informativa sulla privacy completa collegata in questa pagina.
+Leggere l'informativa completa sulla privacy collegata in questa pagina.

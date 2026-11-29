@@ -19,7 +19,7 @@ FEATURES
 - More than logins. Logins, payment cards, secure notes, and SSH keys, each with their own fields.
 - Email aliases. Get a unique forwarding address for each site through Addy.io, SimpleLogin or Fastmail, or from a domain you own, offered right in the signup form.
 - Tap to unlock. Register a YubiKey, Touch ID or Windows Hello and unlock with a tap via WebAuthn PRF. Use it alongside your master password, or make it your only way in.
-- Recovery codes. Every vault gets a secure recovery code at setup: a printable backup that unlocks it independently of your master password.
+- Emergency codes. Every vault gets a secure emergency code at setup: a printable backup that unlocks it independently of your master password.
 - TOTP / 2FA codes. Paste an otpauth:// URI or secret and Bramble generates the codes.
 - Encrypted backups. Export your vault to an encrypted file any time, or schedule encrypted backups to Dropbox, an S3-compatible bucket or WebDAV. The provider only ever sees ciphertext.
 - No lock-in. Export to a standard KeePass (.kdbx) file whenever you want to leave.
@@ -42,7 +42,7 @@ Bramble flips that around:
 
 HOW THE ENCRYPTION WORKS
 
-Bramble uses LUKS-style key slots and envelope encryption. One random Vault Key protects your data. Each unlock method (master password, security key, recovery code) derives its own Key-Encryption Key that unwraps a copy of that same Vault Key, so adding or revoking an unlock method never re-encrypts a single entry. The Vault Key then unwraps a fresh per-entry key for every item. Everything is AES-256-GCM.
+Bramble uses LUKS-style key slots and envelope encryption. One random Vault Key protects your data. Each unlock method (master password, security key, emergency code) derives its own Key-Encryption Key that unwraps a copy of that same Vault Key, so adding or revoking an unlock method never re-encrypts a single entry. The Vault Key then unwraps a fresh per-entry key for every item. Everything is AES-256-GCM.
 
 COMING FROM KEEPASS?
 
