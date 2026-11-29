@@ -43,8 +43,7 @@ Once a fix is released, a security advisory is published on GitHub.
 
 ## Values
 
-Privacy is a human right ([Article 12](https://www.un.org/en/about-us/universal-declaration-of-human-rights)
-of the Universal Declaration of Human Rights), and it belongs to everyone. Bramble is built for
+Privacy is a human right, and it belongs to everyone. Bramble is built for
 the people who need it most: journalists and their sources, activists, people leaving abusive
 relationships, people whose faith, sexuality or politics is punished where they live, and anyone a
 more powerful person, company or government could target. Anyone may use Bramble, as free software requires, but its community spaces are
