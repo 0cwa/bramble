@@ -146,6 +146,9 @@ const WAITING_RECORDS = 4;
 /** How many record signature results each crypto host remembers. */
 const VERDICTS_KEPT = 4096;
 
+/** How many new record signatures one roster may cost; the rest wait for a later roster. */
+const CHECKS_PER_ROSTER = 256;
+
 /** Signature results per crypto host, so a record that keeps arriving (one this device doesn't
  * keep, or a forged one) is checked once rather than on every roster. */
 const verdicts = new WeakMap<object, Map<string, boolean>>();
@@ -209,12 +212,14 @@ export async function judgeRosterEnvelope(
 	const heldIds = new Set(held.map(recordId));
 	const known = verdictsFor(opts.wasm);
 	const arriving: AdmissionRecord[] = [];
+	let checks = 0;
 	for (const record of remote.records ?? []) {
 		if (heldIds.has(recordId(record))) continue;
 		const { key, message } = recordMessage(record);
 		const id = JSON.stringify([key, message, record.sig]);
 		let ok = known.get(id);
 		if (ok === undefined) {
+			if (++checks > CHECKS_PER_ROSTER) continue;
 			try {
 				ok = Boolean(await rosterVerify(key, message, record.sig));
 				if (known.size >= VERDICTS_KEPT) known.delete(known.keys().next().value as string);
@@ -237,9 +242,9 @@ export async function judgeRosterEnvelope(
 	);
 	const devices = [...current.devices, ...roster.devices];
 	const kept = keepRecords(held, arriving, devices, state);
-	// A device on a revoked key lives only while a kept record names it. One this device doesn't keep
-	// a record for, but that a valid record does name (a re-added device, admitted under a key this
-	// device doesn't trust), waits where it can be seen and let in, instead of vanishing at the merge.
+	// A device on a revoked key lives only while a kept record names it. One this device keeps no
+	// record for (a re-added device, admitted under a key this device doesn't trust or by an older
+	// version) waits where it can be seen, let in or removed, instead of vanishing at the merge.
 	const revoked: RosterPayload = {
 		...current,
 		revokedKeys: [...(current.revokedKeys ?? []), ...(remote.revokedKeys ?? [])],
@@ -251,16 +256,22 @@ export async function judgeRosterEnvelope(
 			!tombstoned.has(d.id) &&
 			!waitingIds.has(d.id) &&
 			carriesRevokedKey(revoked, d) &&
-			!named(d, kept) &&
-			named(d, records),
+			!named(d, kept),
 	);
 	const { records: _unjudged, ...rest } = roster;
 	const at = Date.now();
+	// Records under a key this device's own records already use come first: junk under keys made up
+	// for the purpose can't crowd the real one out of a waiting device's few.
+	const heldKeys = new Set(held.flatMap((r) => (r.kind === "admit" ? [r.key] : [r.from, r.to])));
+	const familiar = (r: AdmissionRecord) => heldKeys.has(r.kind === "admit" ? r.key : r.from);
 	return {
 		roster: encodeRoster(kept.length > 0 ? { ...rest, records: kept } : rest),
 		waiting: [...waiting, ...stranded].map((entry) => ({
 			entry,
-			records: records.filter((r) => named(entry, [r])).slice(0, WAITING_RECORDS),
+			records: records
+				.filter((r) => named(entry, [r]))
+				.sort((a, b) => Number(familiar(b)) - Number(familiar(a)))
+				.slice(0, WAITING_RECORDS),
 			at,
 		})),
 	};

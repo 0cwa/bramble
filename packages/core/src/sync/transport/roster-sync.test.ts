@@ -179,7 +179,7 @@ describe("judgeRosterEnvelope (the group admission key)", () => {
 		expect(judged?.waiting.map((w) => [w.entry.id, w.records])).toEqual([["readded", [record]]]);
 	});
 
-	it("one on a revoked key that no record names is dropped and doesn't wait", async () => {
+	it("one on a revoked key that no record names waits too, as one an older version added", async () => {
 		const readded = entry("readded");
 		const here: RosterPayload = { devices: [laptop, readded], revoked: [] };
 		const remote: RosterPayload = {
@@ -192,7 +192,44 @@ describe("judgeRosterEnvelope (the group admission key)", () => {
 			encodeRoster(remote),
 			here,
 		);
-		expect(judged?.waiting).toEqual([]);
+		expect(judged?.waiting.map((w) => [w.entry.id, w.records])).toEqual([["readded", []]]);
+	});
+
+	it("a waiting device keeps the records under keys this device already holds, ahead of junk", async () => {
+		const tablet = entry("tablet");
+		const here: RosterPayload = {
+			devices: [laptop],
+			revoked: [],
+			records: [admit("K", "valid", laptop)],
+		};
+		const junk = ["J1", "J2", "J3", "J4"].map((k) => admit(k, "valid", tablet));
+		const real = admit("K", "valid", tablet);
+		const remote: RosterPayload = {
+			devices: [laptop, tablet],
+			revoked: [],
+			records: [...junk, real],
+		};
+		// No key yet: this device can't tell which record is real, so it keeps the tablet waiting.
+		const judged = await judgeRosterEnvelope(
+			{ roster: here, wasm, fetchAdmission: async () => state(null) },
+			encodeRoster(remote),
+			here,
+			on,
+		);
+		expect(judged?.waiting[0]?.records).toContainEqual(real);
+	});
+
+	it("checks at most 256 new record signatures in one roster", async () => {
+		let checked = 0;
+		const counting = {
+			roster_verify: async (_p: string, message: string, sig: string) => {
+				if (message.includes("group-admission")) checked++;
+				return sig === "valid";
+			},
+		} as unknown as RosterSyncWasm;
+		const records = Array.from({ length: 300 }, (_, i) => admit(`F${i}`, "valid", laptop));
+		await judge({ devices: [laptop], revoked: [], records }, "K1", {}, counting);
+		expect(checked).toBe(256);
 	});
 
 	it("a roster judged twice checks each record's signature once", async () => {
