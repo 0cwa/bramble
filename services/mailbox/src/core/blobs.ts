@@ -3,6 +3,7 @@
 // buffers a blob.
 
 import {
+	BlobDeliverBodySchema,
 	BlobHashSchema,
 	BlobPutQuerySchema,
 	MAX_BLOB_BYTES,
@@ -26,6 +27,7 @@ import { declaredLength, storeUpload } from "./upload.ts";
 
 /** MAX_WANTS hashes of 66 JSON bytes each, with room to spare. */
 const WANTS_JSON_BYTES = 1024 * 1024;
+const DELIVER_JSON_BYTES = 64 * 1024;
 
 export function blobRoutes(deps: AppDeps) {
 	const { db } = deps;
@@ -79,6 +81,23 @@ export function blobRoutes(deps: AppDeps) {
 		return countOf(where);
 	}
 
+	/** Whether `caller` holds `hash`: it uploaded the blob or was delivered it. */
+	async function holds(mailboxId: string, hash: string, caller: string, uploader: string) {
+		if (uploader === caller) return true;
+		const delivered = await db
+			.select({ hash: blobDeliveries.hash })
+			.from(blobDeliveries)
+			.where(
+				and(
+					eq(blobDeliveries.mailboxId, mailboxId),
+					eq(blobDeliveries.hash, hash),
+					eq(blobDeliveries.member, caller),
+				),
+			)
+			.get();
+		return delivered !== undefined;
+	}
+
 	r.put("/:id/blobs/:hash", hashParam, query(BlobPutQuerySchema), async (c) => {
 		const { id: mailboxId, hash } = c.req.valid("param");
 		const { to } = c.req.valid("query");
@@ -99,20 +118,7 @@ export function blobRoutes(deps: AppDeps) {
 			// Held already: make sure every target has a delivery. The body is read and checked against
 			// the hash unless the caller uploaded the blob or was delivered it, so knowing a hash alone
 			// gets nobody a copy for a key of their choosing.
-			const holds =
-				present.uploader === caller ||
-				(await db
-					.select({ hash: blobDeliveries.hash })
-					.from(blobDeliveries)
-					.where(
-						and(
-							eq(blobDeliveries.mailboxId, mailboxId),
-							eq(blobDeliveries.hash, hash),
-							eq(blobDeliveries.member, caller),
-						),
-					)
-					.get()) !== undefined;
-			if (!holds) {
+			if (!(await holds(mailboxId, hash, caller, present.uploader))) {
 				await storeUpload(
 					deps,
 					c,
@@ -183,6 +189,33 @@ export function blobRoutes(deps: AppDeps) {
 			headers: { "content-type": "application/octet-stream", "content-length": String(found.size) },
 		});
 	});
+
+	// A holder sends a held blob on to more members without its bytes. Anyone else, or a blob the
+	// server lacks, gets not_found and sends the body with a PUT, which is checked against the hash.
+	r.post(
+		"/:id/blobs/:hash/deliveries",
+		hashParam,
+		...signedJson(BlobDeliverBodySchema, DELIVER_JSON_BYTES),
+		async (c) => {
+			const { id: mailboxId, hash } = c.req.valid("param");
+			const { to } = c.req.valid("json");
+			const caller = c.var.sigKey;
+			await requireMember(deps, mailboxId, caller, "active");
+			if (!(await deps.entitlement.canPost(mailboxId))) throw new HttpError(402, "collect_only");
+			const present = await db
+				.select({ uploader: blobs.uploader })
+				.from(blobs)
+				.where(and(eq(blobs.mailboxId, mailboxId), eq(blobs.hash, hash)))
+				.get();
+			if (!present || !(await holds(mailboxId, hash, caller, present.uploader))) {
+				throw new HttpError(404, "not_found");
+			}
+			return c.json({
+				stored: true,
+				recipients: await deliver(mailboxId, hash, targets(mailboxId, caller, to)),
+			} satisfies PostResponse);
+		},
+	);
 
 	r.put("/:id/wants", mailboxParam, ...signedJson(WantsBodySchema, WANTS_JSON_BYTES), async (c) => {
 		const { id: mailboxId } = c.req.valid("param");

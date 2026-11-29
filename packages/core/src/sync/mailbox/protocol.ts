@@ -78,6 +78,9 @@ export type PostMessageQuery = z.infer<typeof PostMessageQuerySchema>;
 /** A blob upload's query string: who it is for, always named. */
 export const BlobPutQuerySchema = z.object({ to: recipients });
 
+/** A holder delivering a blob it holds to more members, with no body. */
+export const BlobDeliverBodySchema = z.object({ to: keys(1) });
+
 /** Compaction: the caller's earlier messages a snapshot it posted replaces, for its recipients. */
 export const ReplacesBodySchema = z.object({
 	replaces: z.array(MessageIdSchema).min(1).max(MAX_LIST),

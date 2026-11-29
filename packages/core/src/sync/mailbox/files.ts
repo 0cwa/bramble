@@ -69,10 +69,24 @@ export async function syncWants(
 }
 
 /** Upload a held blob for `to`, a part at a time past the server's per-request limit (a repeat of
- * a held hash only adds deliveries). */
-export async function uploadTo(ctx: MailboxContext, hash: string, to: string[]): Promise<void> {
+ * a held hash only adds deliveries). With `deliverFirst`, a blob the server may already hold for
+ * this device is first delivered with no body, and its bytes go only when that is refused. */
+export async function uploadTo(
+	ctx: MailboxContext,
+	hash: string,
+	to: string[],
+	{ deliverFirst = false } = {},
+): Promise<void> {
 	for (let i = 0; i < to.length; i += MAX_MEMBERS) {
 		const part = to.slice(i, i + MAX_MEMBERS);
+		if (deliverFirst) {
+			try {
+				await ctx.api.deliver(hash, part);
+				continue;
+			} catch {
+				// Not held for this device, or an older server: send the bytes.
+			}
+		}
 		await ctx.blobs.mover.upload(hash, await ctx.api.blobRequest("PUT", hash, part));
 	}
 }
@@ -89,7 +103,7 @@ export async function uploadWanted(
 		const to = by.filter((key) => members.has(key));
 		if (to.length === 0 || !(await ctx.blobs.store.has(hash))) continue;
 		try {
-			await uploadTo(ctx, hash, to);
+			await uploadTo(ctx, hash, to, { deliverFirst: true });
 		} catch (err) {
 			console.warn("[mailbox] uploading a wanted blob failed; next sync tries again:", err);
 			return;

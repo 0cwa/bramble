@@ -105,6 +105,32 @@ describe("blobs", () => {
 		expect(await blobHashes(a, id)).toEqual([hash]);
 	});
 
+	it("a holder delivers a held blob to more members without sending its bytes", async () => {
+		const { a, b, c, id } = await trio();
+		const { hash } = await uploadBlob(a, id, randomBytes(64), { to: [b] });
+		// b was delivered it, so it can name c with no body.
+		const res = await b.request("POST", `/v1/mailboxes/${id}/blobs/${hash}/deliveries`, {
+			to: [c.sigKey],
+		});
+		expect(PostResponseSchema.parse(await res.json())).toEqual({ stored: true, recipients: 1 });
+		expect(await blobHashes(c, id)).toEqual([hash]);
+	});
+
+	it("a member that doesn't hold a blob, or one the server lacks, must send the bytes", async () => {
+		const { a, b, c, id } = await trio();
+		const { hash } = await uploadBlob(a, id, randomBytes(64), { to: [b] });
+		const notHolder = await c.request("POST", `/v1/mailboxes/${id}/blobs/${hash}/deliveries`, {
+			to: [a.sigKey],
+		});
+		expect(notHolder.status).toBe(404);
+		expect(await blobHashes(a, id)).toEqual([]);
+		const unknown = "0".repeat(64);
+		const missing = await b.request("POST", `/v1/mailboxes/${id}/blobs/${unknown}/deliveries`, {
+			to: [c.sigKey],
+		});
+		expect(missing.status).toBe(404);
+	});
+
 	it("refuses bytes that do not match the hash, and keeps nothing", async () => {
 		const { server, a, b, id } = await trio();
 		const { res, hash } = await uploadBlob(a, id, randomBytes(64), {

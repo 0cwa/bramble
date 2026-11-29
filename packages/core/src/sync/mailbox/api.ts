@@ -71,6 +71,9 @@ export interface MailboxApi {
 	/** `null`: the server has no body for it (404). */
 	message(messageId: string): Promise<Uint8Array | null>;
 	wants(hashes: string[]): Promise<void>;
+	/** Deliver a blob this device holds on the server to `to`, with no body. Throws when the server
+	 * holds nothing this device may forward (or predates this): then upload the bytes. */
+	deliver(hash: string, to: string[]): Promise<PostResponse>;
 	ack(body: Partial<AckBody>): Promise<void>;
 	/** A signed blob transfer for a mover to run. A PUT's content hash is the blob's hash, and it
 	 * names who the blob is for. */
@@ -206,6 +209,11 @@ export function mailboxApi(deps: {
 		wants: async (hashes) => {
 			await send("PUT", `${prefix}/wants`, json({ hashes }));
 		},
+		deliver: async (hash, to) =>
+			parseJson(
+				PostResponseSchema,
+				await send("POST", `${prefix}/blobs/${hash}/deliveries`, json({ to })),
+			),
 		ack: async (body) => {
 			await send("POST", `${prefix}/acks`, json({ messages: [], blobs: [], markers: [], ...body }));
 		},
