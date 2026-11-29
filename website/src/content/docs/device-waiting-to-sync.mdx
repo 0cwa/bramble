@@ -1,0 +1,60 @@
+---
+title: Why is a device waiting to sync?
+description: Bramble checks that every new device was added with your master password. What each message means, and what to do.
+section: sync
+kind: question
+order: 6
+keywords:
+  - is waiting to sync with this device
+  - waiting device
+  - new device not syncing
+  - device won't sync
+  - Enter master password
+  - Enter your master password to finish securing sync
+  - Not confirmed
+  - device not confirmed
+  - Added from a device using a different master password
+  - Make the passwords match
+  - Added by an older version of Bramble
+  - Your master password was changed on another device
+  - This device still uses your old master password
+  - Your other devices still use the old master password
+  - This vault has no master password
+  - different master passwords
+updatedDate: 2026-11-28
+since: "5d938e0f"
+---
+
+Each of your devices checks that a new device was added by someone who knows your master password. Until it can, the new device waits: it doesn't sync with that device. Everything else keeps syncing as before.
+
+## "… is waiting to sync with this device"
+
+You see this on a card above your vault list and under **Device sync** in **Settings → Sync**. What to do depends on the line under it.
+
+- **No line under it.** This device can't check new devices yet. After an update, it needs your master password once. Choose **Enter master password** on the card or in **Settings → Sync**, and the waiting device joins in. The card can be closed: it never stops you using your vault.
+- **Added from a device using a different master password. Make the passwords match.** The device that added it uses another master password. Change the master password on one of them so both use the same one: open **Settings → Security** and choose **Change** next to **Change your master password**.
+- **Added by an older version of Bramble. Update that device, then enter your master password on it.** Update Bramble on the device that added it, then open Bramble there and enter your master password.
+
+## "Enter your master password to finish securing sync"
+
+This shows in **Settings → Sync** on a device that hasn't had its master password entered since it updated. Choose **Enter master password**. You only do this once per device.
+
+## A device tagged "Not confirmed"
+
+In **Settings → Sync**, a device tagged **Not confirmed** hasn't been checked yet. Devices that were in your group before you updated show it until their master password has been entered on them once. Open Bramble on that device and enter your master password. If the tag stays, the device was added with a different master password or by an older version of Bramble: see the list above.
+
+## After you change your master password
+
+| Message | What to do |
+| --- | --- |
+| Your master password was changed on another device. Change it here too. | Another device in your group uses a new master password. Change this device's to the same one. |
+| This device still uses your old master password. Change it here first. | Shown when you add a device or connect a browser. Change the master password on this device, then try again. |
+| Your other devices still use the old master password. Change it there too. | You reset your master password with your recovery code. Change it on your other devices too, so they accept the devices you add from this one. |
+
+<Callout type="tip">
+Use one master password on all your devices. Then each device asks for it once after an update, and new devices are accepted everywhere.
+</Callout>
+
+## "This vault has no master password"
+
+**This vault has no master password. Turn one on to let new devices sync here.** A vault that unlocks with only a security key can't check new devices. [Turn on a master password](/docs/pairing-needs-master-password) in **Settings → Security**.
