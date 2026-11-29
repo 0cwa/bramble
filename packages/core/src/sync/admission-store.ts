@@ -19,6 +19,10 @@ import { RosterEntrySchema, type RosterPayload } from "./roster";
 
 /** How many devices may wait at once: any member can name new ones, and each costs a prompt. */
 const MAX_WAITING = 8;
+/** How long a device waits before it is forgotten; a roster that still names it brings it back. */
+const WAITING_MS = 30 * 86_400_000;
+/** The longest waiting device name shown. */
+const NAME_CHARS = 32;
 
 export const WaitingDeviceSchema = z.object({
 	entry: RosterEntrySchema,
@@ -46,10 +50,26 @@ export function waitingReason(
 
 /** The waiting devices the roster doesn't hold yet and hasn't removed: one admitted elsewhere, or
  * removed elsewhere, waits no longer. */
-export function liveWaiting(list: WaitingDevice[], roster: RosterPayload): WaitingDevice[] {
+export function liveWaiting(
+	list: WaitingDevice[],
+	roster: RosterPayload,
+	now = Date.now(),
+): WaitingDevice[] {
 	const gone = new Set([...roster.devices.map((d) => d.id), ...roster.revoked.map((t) => t.id)]);
 	const keys = new Set(roster.devices.map((d) => d.publicKey));
-	return list.filter((w) => !gone.has(w.entry.id) && !keys.has(w.entry.publicKey));
+	return list.filter(
+		(w) => !gone.has(w.entry.id) && !keys.has(w.entry.publicKey) && now - w.at < WAITING_MS,
+	);
+}
+
+/** A waiting device's name as shown: whoever added it chose it, so without control or direction
+ * characters, spaces collapsed, and cut to a short length. Empty when nothing is left. */
+export function waitingName(raw: string): string {
+	const clean = raw
+		.replace(/[\p{Cc}\p{Cf}]/gu, " ")
+		.replace(/\s+/g, " ")
+		.trim();
+	return clean.length > NAME_CHARS ? `${clean.slice(0, NAME_CHARS - 1).trimEnd()}…` : clean;
 }
 
 /** The waiting devices' signing keys a mailbox may list: canonical ones only, as the roster's. */
@@ -74,14 +94,29 @@ export function cardDevice(
 	return liveWaiting(list, roster).at(-1) ?? null;
 }
 
-/** One entry per device, the newest of each, the newest eight. */
-export function mergeWaiting(held: WaitingDevice[], added: WaitingDevice[]): WaitingDevice[] {
+/**
+ * One entry per device: kept from when it was first seen, with the entry and records it sent last.
+ * The eight seen first are kept, so later ones can't push a waiting device out, and one that has
+ * waited thirty days is forgotten.
+ */
+export function mergeWaiting(
+	held: WaitingDevice[],
+	added: WaitingDevice[],
+	now = Date.now(),
+): WaitingDevice[] {
 	const byId = new Map<string, WaitingDevice>();
 	for (const w of [...held, ...added]) {
+		if (now - w.at >= WAITING_MS) continue;
 		const had = byId.get(w.entry.id);
-		if (!had || w.at >= had.at) byId.set(w.entry.id, w);
+		if (!had) byId.set(w.entry.id, w);
+		else
+			byId.set(w.entry.id, {
+				entry: w.entry,
+				records: w.records.length > 0 ? w.records : had.records,
+				at: Math.min(had.at, w.at),
+			});
 	}
-	return [...byId.values()].sort((a, b) => a.at - b.at).slice(-MAX_WAITING);
+	return [...byId.values()].sort((a, b) => a.at - b.at).slice(0, MAX_WAITING);
 }
 
 /** A vault's admission state and waiting list; `key` scopes a flat key to that vault. */

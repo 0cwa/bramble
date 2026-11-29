@@ -5,6 +5,7 @@ import {
 	liveWaiting,
 	mergeWaiting,
 	type WaitingDevice,
+	waitingName,
 	waitingReason,
 	waitingSigKeys,
 } from "./admission-store";
@@ -17,7 +18,13 @@ const entry = (id: string): RosterEntry => ({
 	addedAt: 1,
 	hlc: { wall: 1, counter: 0, node: id },
 });
-const waiting = (id: string, at: number): WaitingDevice => ({ entry: entry(id), records: [], at });
+// Timestamps relative to now: a waiting device is forgotten after thirty days.
+const T0 = Date.now();
+const waiting = (id: string, at: number): WaitingDevice => ({
+	entry: entry(id),
+	records: [],
+	at: T0 + at,
+});
 
 function meta() {
 	const values = new Map<string, unknown>();
@@ -34,23 +41,51 @@ function meta() {
 }
 
 describe("the waiting list", () => {
-	it("holds eight devices and keeps the newest", () => {
+	it("holds eight devices, the ones it saw first", () => {
 		const list = Array.from({ length: 10 }, (_, i) => waiting(`d${i}`, i));
-		expect(mergeWaiting([], list).map((w) => w.entry.id)).toEqual([
+		expect(mergeWaiting([], list, T0 + 10).map((w) => w.entry.id)).toEqual([
+			"d0",
+			"d1",
 			"d2",
 			"d3",
 			"d4",
 			"d5",
 			"d6",
 			"d7",
-			"d8",
-			"d9",
 		]);
 	});
 
-	it("keeps one per device, the newest", () => {
-		const merged = mergeWaiting([waiting("phone", 1)], [waiting("phone", 5)]);
-		expect(merged).toEqual([waiting("phone", 5)]);
+	it("newcomers can't push a device already waiting out", () => {
+		const flood = Array.from({ length: 8 }, (_, i) => waiting(`junk${i}`, 2 + i));
+		const merged = mergeWaiting([waiting("real", 1)], flood, T0 + 20);
+		expect(merged.map((w) => w.entry.id)).toContain("real");
+		expect(merged).toHaveLength(8);
+	});
+
+	it("keeps one per device: where it was first seen, with what it sent last", () => {
+		const later = {
+			...waiting("phone", 5),
+			entry: { ...entry("phone"), label: "Phone (renamed)" },
+		};
+		expect(mergeWaiting([waiting("phone", 1)], [later], T0 + 6)).toEqual([
+			{ ...later, at: T0 + 1 },
+		]);
+	});
+
+	it("drops a device that has waited thirty days", () => {
+		const DAY = 86_400_000;
+		expect(mergeWaiting([waiting("old", 0)], [], T0 + 31 * DAY)).toEqual([]);
+		expect(mergeWaiting([waiting("old", 0)], [], T0 + 29 * DAY)).toHaveLength(1);
+		const none = { devices: [], revoked: [] };
+		expect(liveWaiting([waiting("old", 0)], none, T0 + 31 * DAY)).toEqual([]);
+	});
+
+	it("shows a waiting device's name without hidden characters, and not too long", () => {
+		expect(waitingName("Phone\u202e enohp ruoY\u200b")).toBe("Phone enohp ruoY");
+		expect(waitingName("  Two   spaces\n")).toBe("Two spaces");
+		const long = waitingName("x".repeat(80));
+		expect(long.length).toBeLessThanOrEqual(32);
+		expect(long.endsWith("…")).toBe(true);
 	});
 
 	it("is stored per vault, and a broken stored value reads as empty", async () => {

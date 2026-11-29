@@ -21,6 +21,7 @@ import {
 	admissionStore,
 	liveWaiting,
 	type WaitingDevice,
+	waitingName,
 	waitingReason,
 } from "../../../../sync/admission-store";
 import { deriveIceUrl } from "../../../../sync/transport/ice";
@@ -575,7 +576,7 @@ export function SyncConnectSection() {
 							</p>
 						)}
 						{(group ? liveWaiting(waiting, group.roster) : []).map((w) => {
-							const label = nameOf(w.entry) || t`A device`;
+							const label = waitingName(nameOf(w.entry)) || t`A device`;
 							const reason = waitingReason(w, admission?.key ?? null, records);
 							return (
 								<div key={w.entry.id} className="-mt-2 text-xs">

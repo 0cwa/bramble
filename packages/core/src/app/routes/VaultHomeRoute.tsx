@@ -11,6 +11,7 @@ import { usePlatform } from "../../context/PlatformContext";
 import { usePrefs } from "../../hooks/usePrefs";
 import { isLogin, useVault } from "../../hooks/useVault";
 import { useVaultRegistry } from "../../hooks/useVaultRegistry";
+import { waitingName } from "../../sync/admission-store";
 import { reusedPasswordIds } from "../../vault/password-reuse";
 import { allTags } from "../../vault/tags";
 import { useToast } from "../components/ui/toast";
@@ -241,7 +242,7 @@ export function VaultHomeRoute() {
 							: null,
 						waitingDevice: waitingDevice
 							? {
-									label: waitingDevice.entry.label || t`A device`,
+									label: waitingName(waitingDevice.entry.label) || t`A device`,
 									onEnterPassword: () =>
 										void navigate({ to: "/settings", search: { tab: "sync" } }),
 									// Closed for this open only: it comes back while the device still waits.

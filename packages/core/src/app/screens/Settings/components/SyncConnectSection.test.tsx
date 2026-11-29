@@ -496,12 +496,15 @@ describe("what each device needs", () => {
 	});
 
 	it("names a device that is waiting", async () => {
-		mount({ group: group(), meta: { "sync.waiting": [{ entry: tablet, records: [], at: 1 }] } });
+		mount({
+			group: group(),
+			meta: { "sync.waiting": [{ entry: tablet, records: [], at: Date.now() }] },
+		});
 		await screen.findByText("Tablet is waiting to sync with this device");
 	});
 
 	it("says when a waiting device uses another password", async () => {
-		const waiting = [{ entry: tablet, records: [admit("J", tablet)], at: 1 }];
+		const waiting = [{ entry: tablet, records: [admit("J", tablet)], at: Date.now() }];
 		mount({ group: group(), meta: { ...keyed, "sync.waiting": waiting } });
 		await screen.findByText(
 			"Added from a device using a different master password. Make the passwords match.",
@@ -511,7 +514,7 @@ describe("what each device needs", () => {
 	it("says when a waiting device has no record", async () => {
 		mount({
 			group: group(),
-			meta: { ...keyed, "sync.waiting": [{ entry: tablet, records: [], at: 1 }] },
+			meta: { ...keyed, "sync.waiting": [{ entry: tablet, records: [], at: Date.now() }] },
 		});
 		await screen.findByText(
 			"Added by an older version of Bramble. Update that device, then enter your master password on it.",
