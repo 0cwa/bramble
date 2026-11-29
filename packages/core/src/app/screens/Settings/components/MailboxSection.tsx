@@ -136,6 +136,8 @@ export function MailboxSection({ connected }: { connected: boolean }) {
 				return <Trans>Add an account number to start the mailbox</Trans>;
 			case "account_unknown":
 				return <Trans>The mailbox doesn't recognize this account number</Trans>;
+			case "token_required":
+				return <Trans>The server didn't accept the access token</Trans>;
 			case "other_vault":
 				return (
 					<Trans>

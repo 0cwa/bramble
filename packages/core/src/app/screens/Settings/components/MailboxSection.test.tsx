@@ -114,6 +114,14 @@ describe("MailboxSection", () => {
 		expect(await screen.findByText("Waiting for another device to add this one")).toBeTruthy();
 	});
 
+	it("a refused access token says so, not that the server can't be reached", async () => {
+		mount({
+			config: { ...CUSTOM, token: "t".repeat(16) },
+			meta: { "mailbox.status:vault-a": { status: "token_required", at: 1 } },
+		});
+		expect(await screen.findByText("The server didn't accept the access token")).toBeTruthy();
+	});
+
 	it("remembers this device's opt-out when reopened", async () => {
 		mount({ config: CUSTOM, meta: { "pref.mailboxOff:vault-a": true } });
 		const toggle = await screen.findByRole("button", { name: "Use the mailbox on this device" });

@@ -4751,6 +4751,10 @@ msgstr "L’autre version"
 msgid "the saved passphrase doesn't open it"
 msgstr "La phrase secrète enregistrée ne l’ouvre pas"
 
+#: packages/core/src/app/screens/Settings/components/MailboxSection.tsx
+msgid "The server didn't accept the access token"
+msgstr "Le serveur n’a pas accepté le jeton d’accès"
+
 #: packages/core/src/app/screens/Settings/components/SshAgentSection.tsx
 msgid "The setting didn't change. Try again."
 msgstr "Le réglage n'a pas changé. Réessayez."

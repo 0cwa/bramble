@@ -91,6 +91,7 @@ export const MailboxStatusRecordSchema = z.object({
 		"quota_exceeded",
 		"account_required",
 		"account_unknown",
+		"token_required",
 		"other_vault",
 		"off",
 	]),

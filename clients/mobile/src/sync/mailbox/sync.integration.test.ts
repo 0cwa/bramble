@@ -483,3 +483,29 @@ describe("a group on the hosted mailbox", () => {
 		expect(b.state.active).toBe(true);
 	});
 });
+
+describe("a group on a private server", () => {
+	const TOKEN = "private-server-token-1";
+	let own: TestMailbox;
+	beforeAll(async () => {
+		own = await startTestMailbox({ MAILBOX_TOKEN: TOKEN });
+	});
+	afterAll(() => own.close());
+
+	it("without the token, a round says the token was refused", async () => {
+		const [a] = (await testGroup(own, ["a", "b"])) as [TestDevice];
+		expect(await engine(a).sync()).toBe("token_required");
+	});
+
+	it("with a wrong token, a round says the token was refused", async () => {
+		const [a] = (await testGroup(own, ["a", "b"], { token: "not-the-servers-token" })) as [
+			TestDevice,
+		];
+		expect(await engine(a).sync()).toBe("token_required");
+	});
+
+	it("with the server's token, a round syncs", async () => {
+		const [a] = (await testGroup(own, ["a", "b"], { token: TOKEN })) as [TestDevice];
+		expect(await engine(a).sync()).toBe("synced");
+	});
+});

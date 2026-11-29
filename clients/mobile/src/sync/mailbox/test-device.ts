@@ -81,6 +81,8 @@ export async function testGroup(
 		keys?: GroupKeys;
 		/** The hosted account number every device starts with. */
 		account?: string;
+		/** The access token every device sends to a private server. */
+		token?: string;
 	} = {},
 ): Promise<TestDevice[]> {
 	const mailboxId = opts.keys?.mailboxId ?? randomBytes(32).toString("base64url");
@@ -138,7 +140,11 @@ export async function testGroup(
 		const ctx: MailboxContext = {
 			api: mailboxApi({
 				http: fetchTransport,
-				server: { url: box.url, ...(opts.account ? { account: opts.account } : {}) },
+				server: {
+					url: box.url,
+					...(opts.account ? { account: opts.account } : {}),
+					...(opts.token ? { token: opts.token } : {}),
+				},
 				signer,
 				mailboxId,
 			}),

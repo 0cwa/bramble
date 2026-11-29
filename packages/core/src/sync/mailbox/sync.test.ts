@@ -167,6 +167,60 @@ describe("a mailbox round on a collect-only account", () => {
 	});
 });
 
+describe("a mailbox round on a server that wants an access token", () => {
+	it("a missing or wrong token reads token_required, not unreachable", async () => {
+		const me = await ed25519Signer();
+		const roster: RosterPayload = {
+			devices: [
+				{
+					id: "laptop",
+					publicKey: "pk",
+					label: "laptop",
+					addedAt: 1,
+					hlc: { wall: 1, counter: 0, node: "laptop" },
+					sigKey: me.sigKey,
+				},
+			],
+			revoked: [],
+		};
+		const vault: MailboxVaultPort = {
+			readLocal: async () => ({ entries: { entries: [], tombstones: [] }, roster }),
+			previewRoster: async () => roster,
+			apply: async () => ({ setAside: false, refused: [] }),
+			quarantine: async () => {},
+			current: () => true,
+		};
+		// Every /v1 request is refused before its signature is even read.
+		const refuse = async () => {
+			throw new MailboxApiError(403, "token_required");
+		};
+		const known: Record<string, unknown> = {
+			mailboxId: MAILBOX,
+			account: null,
+			serverNow: () => Date.now(),
+		};
+		const api = new Proxy(known, {
+			get: (target, key) => (typeof key === "string" && key in target ? target[key] : refuse),
+		}) as unknown as MailboxApi;
+		const engine = mailboxSync({
+			api,
+			crypto: fakeMailboxCrypto(MAILBOX, me),
+			vault,
+			blobs: {
+				store: memoryBlobStore().store,
+				mover: {
+					upload: async () => ({ stored: true, recipients: 0 }),
+					download: async () => "stored",
+				},
+			},
+			groupKeyB64: "G",
+			sigKey: me.sigKey,
+			state: { load: async () => freshState(random), save: async () => {} },
+		});
+		expect(await engine.sync()).toBe("token_required");
+	});
+});
+
 describe("fetching on a collect-only account", () => {
 	it("a round that was refused earlier still fetches a blob the mailbox holds", async () => {
 		const me = await ed25519Signer();

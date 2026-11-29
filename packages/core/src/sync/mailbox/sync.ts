@@ -25,7 +25,8 @@ export type MailboxStatus =
 	| "collect_only"
 	| "quota_exceeded"
 	| "account_required"
-	| "account_unknown";
+	| "account_unknown"
+	| "token_required";
 
 /** Activation, where a hosted mailbox that can't be created yet says why instead of failing. */
 async function activate(
@@ -133,6 +134,8 @@ export function mailboxSync(
 		try {
 			return await round(state);
 		} catch (err) {
+			// Your own server wants an access token this group doesn't send: say so, not "can't reach".
+			if (err instanceof MailboxApiError && err.code === "token_required") return "token_required";
 			console.warn("[mailbox] sync stopped; the next one retries:", err);
 			return "retry";
 		} finally {

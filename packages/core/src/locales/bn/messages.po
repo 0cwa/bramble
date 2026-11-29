@@ -4747,6 +4747,10 @@ msgstr "অন্য ভার্সনটি"
 msgid "the saved passphrase doesn't open it"
 msgstr "সংরক্ষিত পাসফ্রেজ দিয়ে এটি খোলে না"
 
+#: packages/core/src/app/screens/Settings/components/MailboxSection.tsx
+msgid "The server didn't accept the access token"
+msgstr "সার্ভার অ্যাক্সেস টোকেনটি গ্রহণ করেনি"
+
 #: packages/core/src/app/screens/Settings/components/SshAgentSection.tsx
 msgid "The setting didn't change. Try again."
 msgstr "সেটিংটি পরিবর্তন হয়নি। আবার চেষ্টা করুন।"

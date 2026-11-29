@@ -4398,6 +4398,10 @@ msgstr "다른 버전"
 msgid "the saved passphrase doesn't open it"
 msgstr "저장된 암호로 열 수 없습니다."
 
+#: packages/core/src/app/screens/Settings/components/MailboxSection.tsx
+msgid "The server didn't accept the access token"
+msgstr "서버가 액세스 토큰을 거부했습니다"
+
 #: packages/core/src/app/screens/Settings/components/SshAgentSection.tsx
 msgid "The setting didn't change. Try again."
 msgstr "설정이 변경되지 않았습니다. 다시 시도하십시오."
