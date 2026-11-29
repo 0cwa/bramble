@@ -22,10 +22,10 @@ use crate::{lifetime, storage, storage::ops};
 /// under the user mid-keystroke.
 static ANCHOR: Mutex<Option<(f64, f64)>> = Mutex::new(None);
 
-/// Height of the search row on its own, matching the `h-16` header in spotlight.tsx. What the
-/// panel collapses to when there is nothing to show. Kept in step with that class by hand: if
-/// it drifts low the panel opens short and jumps once the webview measures itself.
-const COLLAPSED_HEIGHT: f64 = 64.0;
+/// The search row and the hint bar that is always under it (`h-16` + `h-11` in spotlight.tsx):
+/// the panel with nothing typed. Kept in step with those classes by hand: set lower, the panel
+/// opens clipped, since the webview only asks to resize when its content changes size.
+const COLLAPSED_HEIGHT: f64 = 108.0;
 
 /// Never let the panel outgrow this, however many results match.
 const MAX_HEIGHT: f64 = 460.0;
@@ -171,7 +171,7 @@ pub fn toggle(app: &AppHandle) {
     // Open collapsed. The webview clears its query on opening and will ask to grow if anything
     // matches; starting at the last size would flash an empty results area first.
     if let Ok(scale) = window.scale_factor() {
-        if let Ok(size) = window.outer_size() {
+        if let Ok(size) = window.inner_size() {
             let width = size.to_logical::<f64>(scale).width;
             let _ = window.set_size(LogicalSize::new(width, COLLAPSED_HEIGHT));
         }
@@ -270,7 +270,9 @@ pub fn spotlight_set_height(app: AppHandle, height: f64) {
     let Ok(scale) = window.scale_factor() else {
         return;
     };
-    let current = match window.outer_size() {
+    // Inner, as that is what `set_size` sets. Windows counts invisible resize borders in the outer
+    // size, which never matched: each call widened the panel 16 px and its ResizeObserver looped.
+    let current = match window.inner_size() {
         Ok(size) => size.to_logical::<f64>(scale),
         Err(_) => return,
     };
