@@ -20,12 +20,17 @@ keywords:
   - self-host mailbox
   - own server
   - Mailbox server
+  - access token
+  - change the token
+  - The server didn't accept the access token
+  - Can't reach the mailbox; trying again soon
+  - "403"
   - The mailbox is full
   - The mailbox only delivers right now
   - The mailbox doesn't recognize this account number
   - Connect a device to enable the mailbox.
   - Mailbox time ends
-updatedDate: 2026-11-24
+updatedDate: 2026-11-29
 since: "605dc73e"
 ---
 
@@ -59,7 +64,7 @@ The Mailbox card in **Settings → Sync** shows what the last round did, your pa
 | --- | --- |
 | Synced through the mailbox | The last round worked. |
 | Waiting for another device to add this one | This device hasn't been let into the mailbox yet. Unlock one of your other devices. |
-| Can't reach the mailbox; trying again soon | No connection to the mailbox. It tries again on its own. |
+| Can't reach the mailbox; trying again soon | No connection to the mailbox. It tries again on its own.<Until commit="1609723a"> On your own server, it can also mean the access token is wrong: see [Change the token](#change-the-token).</Until> |
 | The mailbox only delivers right now | The paid time has ended. Your devices still collect what's waiting, but can't leave new changes. |
 | The mailbox is full | The account holds 1 GB already. It frees up as your other devices collect what's waiting. |
 | The mailbox doesn't recognize this account number | Check the number under **Change account number**. |
@@ -93,7 +98,17 @@ You can run the mailbox server yourself: it's open source, and the instructions 
 2. Enter your server's address in **Mailbox server**, and your token in **Access token (only for your own server)** if you set one.
 3. Choose **Use this server**.
 
+The address and token are one setting of the vault, so your other devices pick up both on their own the next time they sync with this one. A device that's never online with the others can't learn them from the mailbox, which it doesn't know yet: enter the same address and token on it.
+
 Your own server has no accounts and no time limit.
+
+### Change the token
+
+Change it in Bramble first, on any one device. Bramble makes one last trip to the mailbox with the old token, which hands the new one to the devices that only meet there. Once each of your devices has synced, change it on the server. If you change it on the server first, those devices are shut out until they sync with another device directly, or you enter the new token on them.
+
+Every device in the vault has the token, and a device you remove keeps it. It can't collect your changes any more, but it could still use your server, so change the token after removing a device if that matters to you.
+
+<Since commit="1609723a">If the Mailbox card says **The server didn't accept the access token**, the token in Bramble doesn't match the server's.</Since><Until commit="1609723a">If the Mailbox card keeps saying **Can't reach the mailbox; trying again soon** while your server is up, check that the token in Bramble matches the server's.</Until> A reverse proxy in front of the server logs those requests as 403.
 
 ## What the mailbox can see
 

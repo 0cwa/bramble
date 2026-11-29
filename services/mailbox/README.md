@@ -24,7 +24,7 @@ app.
 | --- | --- | --- |
 | `PORT` | `7401` | Port to listen on (the signalling relay uses 7400). |
 | `DATA_DIR` | `./data` | Where `mailbox.db` and the `bodies/` directory live. Back it up or not: everything in it is in transit, and the apps hold the real copies. |
-| `MAILBOX_TOKEN` | unset | When set (at least 16 of `A-Z a-z 0-9 _ -`), every `/v1` request must carry it, which makes the mailbox private to whoever has the token. `/health` stays open. |
+| `MAILBOX_TOKEN` | unset | When set (at least 16 of `A-Z a-z 0-9 _ -`), every `/v1` request must carry it, which makes the mailbox private to whoever has the token. A request without it gets `403 token_required`, which the app shows as "The server didn't accept the access token". `/health` stays open. |
 | `MAILBOX_TOKEN_FILE` | unset | A file holding `MAILBOX_TOKEN` instead (one final newline is ignored), so the token stays out of the environment and the service file. Set one or the other, not both. Read once at start: restart to change it. |
 | `RETENTION_MAX_DAYS` | `365` | The longest anything is held for a device that never collects it. Clients can ask for less, never more. |
 | `QUOTA_BYTES` | unset | The most one mailbox may hold at once. Unset means no limit. |
@@ -93,6 +93,13 @@ volumes:
 For devices off your network, put it behind a TLS reverse proxy and give the app
 `https://<host>`. The token goes in the app's mailbox settings, never in the URL, so it cannot end
 up in a proxy's access log.
+
+The app keeps the address and token as one synced setting of the vault, so every device in the vault
+gets both from whichever device set them, and a removed device keeps them. To shut a removed device
+out of the server, change the token. Change it in the app first: the app's last round with the old
+token hands the new one to devices that only meet through the mailbox. Once each device has synced,
+change it here and restart. If you change it here first, those devices can't reach the server until
+they sync with another device directly or someone enters the new token on them.
 
 ## Hosted (Cloudflare)
 

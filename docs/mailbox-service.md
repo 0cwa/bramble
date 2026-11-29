@@ -581,7 +581,8 @@ bramble-mailbox/v1\n<METHOD>\n<path and query>\n<time>\n<content sha256>
 ```
 
 A clock outside the window gets `401 stale_time` with `serverTime`, so the client can correct and
-retry. A private server also wants `x-bramble-token`.
+retry. A private server also wants `x-bramble-token`, and answers `403 token_required` without
+it, before reading the signature.
 
 Three rules the clients rely on:
 
@@ -854,6 +855,9 @@ Worker and hands off to Stripe or BTCPay). No app sells anything in-app.
     `{ kind: "custom", url, token? }`), and the per-device opt-out is `pref.mailboxOff:<vaultId>`.
   - The status of the last round is `mailbox.status:<vaultId>`, which the Sync tab's Mailbox card
     and the devices list's check-ins read.
+  - A round a private server refuses for its token records `token_required`, so the card names
+    the token ("The server didn't accept the access token") rather than reading as unreachable
+    (`retry`).
   - The hosted kind exists but is off (`mailboxHosted` capability) until the hosted service
     ships, so the card opens with its server field under Advanced.
 - **Verifying.** Signatures and roster entries are verified in the crypto host (`SYNC_SIG_VERIFY`,
@@ -939,7 +943,10 @@ The Node server (built; `pnpm --filter bramble-mailbox-server start`, see
 - `PORT`: default 7401.
 - `DATA_DIR`: where `mailbox.db` and the bodies live; default `./data`.
 - `MAILBOX_TOKEN`: optional; when set, every `/v1` request must carry it. This is the private
-  mode, as `RELAY_TOKEN` is for the relay.
+  mode, as `RELAY_TOKEN` is for the relay. It rides the synced `pref.mailbox` setting, so every
+  device of the group has it, a removed one too: rotating it is how a removed device is kept off
+  the server. Rotate in the app first, then on the server: the driver's last round on the old
+  settings (`lastRound`) carries the change to devices that only meet through the mailbox.
 - `MAILBOX_TOKEN_FILE`: the token from a file instead (Docker secrets, systemd credentials), so
   it stays out of the environment; not both.
 - `RETENTION_MAX_DAYS`: default 365.
