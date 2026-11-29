@@ -234,6 +234,18 @@ describe("the group admission key", () => {
 		);
 	});
 
+	it("a device signing its entry for the first time is admitted with its signing key", async () => {
+		const unsigned = { ...own, sigKey: undefined, sig: undefined };
+		const { meta } = await unlocked({
+			groupKey: "Z2s=",
+			roster: { devices: [unsigned, peer], revoked: [] },
+		});
+		await waitFor(() => {
+			const mine = records(meta).find((r) => r.kind === "admit" && r.key === "adm-master");
+			expect(mine?.kind === "admit" && mine.devices[0]?.sigKey).toBe("bmV3LWtleQ==");
+		});
+	});
+
 	it("a device that re-stamps its entry removes a legacy admission from it", async () => {
 		const legacy = { ...own, sigKey: undefined, sig: undefined, admission: { by: "x", sig: "y" } };
 		const { meta } = await unlocked({
@@ -516,6 +528,33 @@ describe("devices waiting to be checked", () => {
 		const v = await withWaiting("adm-master");
 		await waitFor(() => expect(rosterIds(v.meta)).toEqual(["device-1", "device-2", "device-3"]));
 		expect(v.meta.get("sync.waiting:v1")).toEqual([]);
+	});
+
+	it("a waiting device stamped in the future isn't let in", async () => {
+		const p = makePlatform({ groupKey: "Z2s=", roster: { devices: [own, peer], revoked: [] } });
+		const future = {
+			...tablet,
+			hlc: { wall: Date.now() + 365 * 86_400_000, counter: 0, node: tablet.id },
+		};
+		p.meta.set("sync.waiting:v1", [
+			{ entry: future, records: [recordFor("adm-master")], at: Date.now() },
+		]);
+		const v = { ...p, ...mountVault(p.platform) };
+		await waitFor(() => expect(v.state().ready).toBe(true));
+		await act(() => v.actions().unlock("master"));
+		await waitFor(() => expect(v.meta.get("sync.admission:v1")).toBeDefined());
+		await act(async () => {});
+		expect(rosterIds(v.meta)).toEqual(["device-1", "device-2"]);
+	});
+
+	it("removing a waiting device forgets it, and no roster brings it back", async () => {
+		const v = await withWaiting("adm-other");
+		await waitFor(() => expect(v.meta.get("sync.admission:v1")).toBeDefined());
+		await act(() => v.actions().removeWaitingDevice(tablet.id));
+		expect(v.meta.get("sync.waiting:v1")).toEqual([]);
+		const { roster } = v.meta.get("sync.group:v1") as { roster: RosterPayload };
+		expect(roster.revoked.map((t) => t.id)).toContain(tablet.id);
+		expect(roster.revokedKeys).toEqual(expect.arrayContaining([tablet.publicKey]));
 	});
 
 	it("a waiting device admitted under another password stays, with the reason", async () => {

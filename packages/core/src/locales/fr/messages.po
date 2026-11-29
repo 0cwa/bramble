@@ -3758,6 +3758,7 @@ msgid "Remove"
 msgstr "Supprimer"
 
 #. placeholder {0}: k.label
+#. placeholder {0}: label || "device"
 #. placeholder {0}: nameOf(d) || "device"
 #: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
 #: packages/core/src/app/screens/Settings/components/TapToUnlockSection.tsx

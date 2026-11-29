@@ -580,6 +580,9 @@ export interface VaultActions {
 	): Promise<string>;
 	/** Revoke a device from the sync group (roster tombstone); propagates over ongoing sync. */
 	removeDevice(deviceId: string): Promise<void>;
+	/** Turn away a device waiting to be checked: forget it, and tombstone it so no roster brings it
+	 * back. */
+	removeWaitingDevice(deviceId: string): Promise<void>;
 }
 
 /** The full vault API: reactive state plus actions. */
@@ -2282,12 +2285,22 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 		[biometric, crypto, loadEntries, shell, activeId, t],
 	);
 
+	// Unlock, a password change and an invite rewrite the stored group after an unlock; one at a time, so neither writes back
+	// a copy read before the other's change.
+	const groupWrites = useRef<Promise<unknown>>(Promise.resolve());
+	const oneGroupWriteAtATime = useCallback(<T,>(run: () => Promise<T>): Promise<T> => {
+		const next = groupWrites.current.then(run, run);
+		groupWrites.current = next.catch(() => {});
+		return next;
+	}, []);
+
 	// Device enrollment lives in its own hook; it consumes the shared clock, blob
 	// read, unlock, and entries-payload read from here.
 	const {
 		inviteDevice,
 		joinGroup,
 		removeDevice,
+		removeWaitingDevice,
 		ensureOwnEntrySigned,
 		ensureGroupAdmission,
 		changeGroupPassword,
@@ -2299,16 +2312,9 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 		readDecodedBlob,
 		unlock,
 		readEntriesPayload: mutations.readEntriesPayload,
+		oneGroupWriteAtATime,
 	});
 
-	// Both of these rewrite the stored group after an unlock; one at a time, so neither writes back
-	// a copy read before the other's change.
-	const groupWrites = useRef<Promise<unknown>>(Promise.resolve());
-	const oneGroupWriteAtATime = useCallback(<T,>(run: () => Promise<T>): Promise<T> => {
-		const next = groupWrites.current.then(run, run);
-		groupWrites.current = next.catch(() => {});
-		return next;
-	}, []);
 	groupPasswordChange.current = async (current, next, slotId) => {
 		const change = await oneGroupWriteAtATime(() => changeGroupPassword(current, next, slotId));
 		return (
@@ -2733,6 +2739,7 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 			joinGroup,
 			startJoin,
 			removeDevice,
+			removeWaitingDevice,
 		}),
 		[
 			unlock,
@@ -2793,6 +2800,7 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 			joinGroup,
 			startJoin,
 			removeDevice,
+			removeWaitingDevice,
 		],
 	);
 

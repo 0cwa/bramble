@@ -102,8 +102,13 @@ function DeviceNameField({
  */
 export function SyncConnectSection() {
 	const { shell, storage } = usePlatform();
-	const { inviteDevice, removeDevice, verifyMasterPassword, confirmSyncPassword } =
-		useVaultActions();
+	const {
+		inviteDevice,
+		removeDevice,
+		removeWaitingDevice,
+		verifyMasterPassword,
+		confirmSyncPassword,
+	} = useVaultActions();
 	const { hasPasswordSlot } = useVault();
 	const navigate = useNavigate();
 	const { syncKey } = useVaultRegistry();
@@ -580,7 +585,21 @@ export function SyncConnectSection() {
 							const reason = waitingReason(w, admission?.key ?? null, records);
 							return (
 								<div key={w.entry.id} className="-mt-2 text-xs">
-									<p>{t`${label} is waiting to sync with this device`}</p>
+									<div className="flex items-center justify-between gap-2">
+										<p>{t`${label} is waiting to sync with this device`}</p>
+										<Button
+											variant="secondary"
+											size="sm"
+											aria-label={t`Remove ${label || "device"}`}
+											onClick={() =>
+												void removeWaitingDevice(w.entry.id).catch((e: Error) =>
+													note(`error: ${e.message}`),
+												)
+											}
+										>
+											<Trans>Remove</Trans>
+										</Button>
+									</div>
 									{reason === "other_password" && (
 										<p className="text-muted-foreground">
 											<Trans>

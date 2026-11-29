@@ -1,7 +1,7 @@
 /** @vitest-environment happy-dom */
 import { i18n } from "@lingui/core";
 import { I18nProvider } from "@lingui/react";
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { SyncEvent } from "../../../../adapters/shell";
 import { type Platform, PlatformProvider } from "../../../../context/PlatformContext";
@@ -21,6 +21,7 @@ const h = vi.hoisted(() => ({
 	setMeta: vi.fn(async () => {}),
 	removeMeta: vi.fn(async () => {}),
 	confirmSyncPassword: vi.fn(async (_p: string) => false),
+	removeWaitingDevice: vi.fn(async (_id: string) => {}),
 }));
 vi.mock("../../../../hooks/useVault", () => ({
 	useVault: () => ({ hasPasswordSlot: h.hasPasswordSlot }),
@@ -29,6 +30,7 @@ vi.mock("../../../../hooks/useVault", () => ({
 		removeDevice: vi.fn(),
 		verifyMasterPassword: h.verifyMasterPassword,
 		confirmSyncPassword: h.confirmSyncPassword,
+		removeWaitingDevice: h.removeWaitingDevice,
 	}),
 }));
 vi.mock("@tanstack/react-router", () => ({ useNavigate: () => h.navigate }));
@@ -493,6 +495,16 @@ describe("what each device needs", () => {
 	it("asks for the master password when this device has no key", async () => {
 		mount({ group: group() });
 		await screen.findByText("Enter your master password to finish securing sync");
+	});
+
+	it("turns a waiting device away", async () => {
+		mount({
+			group: group(),
+			meta: { "sync.waiting": [{ entry: tablet, records: [], at: Date.now() }] },
+		});
+		await screen.findByText("Tablet is waiting to sync with this device");
+		fireEvent.click(screen.getByRole("button", { name: "Remove Tablet" }));
+		await waitFor(() => expect(h.removeWaitingDevice).toHaveBeenCalledWith(tablet.id));
 	});
 
 	it("names a device that is waiting", async () => {
