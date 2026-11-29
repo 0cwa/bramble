@@ -1,13 +1,12 @@
 ---
-version: 0.23.0
+version: 0.24.0
 ---
 
-O Bramble agora está disponível para Windows, e o app para desktop pode ser seu agente SSH.
+Adicionar um dispositivo agora verifica sua senha mestra antes de enviar qualquer dado do seu cofre, e o Bramble não causa mais travamentos no Windows.
 
-- O app para desktop agora funciona no Windows 10 e 11.
-- Ative a opção Usar suas chaves SSH no terminal em Configurações → Geral, e ssh, git e scp passam a usar as chaves SSH dos seus cofres sem que as chaves privadas saiam do Bramble.
-- Sincronize por meio de uma caixa de correio quando seus dispositivos nunca estiverem online ao mesmo tempo. Use a caixa de correio do Bramble, por US$ 2 por mês, ou execute seu próprio servidor, em Configurações → Sincronização → Caixa de correio.
-- O Bramble mantém suas janelas fora de capturas de tela e do compartilhamento de tela no Windows, e pede ao macOS para fazer o mesmo. Desative isso na opção Bloquear capturas de tela em Configurações → Geral.
-- No Acesso Rápido, ⌘T (Ctrl+T no Windows e Linux) copia o código 2FA do login destacado.
-- No macOS, desbloquear no AutoFill também desbloqueia o app para desktop.
-- Ao exportar para o KeePass, os sites extras de um login são preservados nos campos que o KeePassXC e o Keepass2Android leem.
+- No Windows, o Bramble não faz mais a tela inteira travar enquanto está em execução, e o Acesso rápido abre no tamanho certo.
+- Adicionar um dispositivo agora verifica se os dois dispositivos conhecem sua senha mestra antes de enviar qualquer dado do seu cofre.
+- Um novo dispositivo só sincroniza depois que seus outros dispositivos confirmam que ele foi adicionado com sua senha mestra. Configurações → Sincronização mostra quais dispositivos estão confirmados, e você pode remover um que esteja aguardando.
+- Um dispositivo que é desbloqueado sem sua senha mestra a pede uma vez, em Configurações → Sincronização, para poder verificar novos dispositivos.
+- O código de recuperação agora se chama código de emergência.
+- Quando seu próprio servidor de caixa de correio não aceita o token de acesso, o Bramble agora informa isso.

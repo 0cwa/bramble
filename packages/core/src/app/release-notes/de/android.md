@@ -1,12 +1,11 @@
 ---
-version: 0.35.0
+version: 0.36.0
 ---
 
-Bramble blockiert jetzt Screenshots und Bildschirmlese-Assistenten und kann über ein Postfach synchronisieren.
+Beim Hinzufügen eines Geräts wird jetzt Ihr Master-Passwort geprüft, bevor Daten Ihres Tresors gesendet werden.
 
-- Bramble hält Ihren Tresor jetzt von Screenshots, Bildschirmaufnahmen und Assistenten fern, die den Bildschirm lesen, wie Gemini und Circle to Search. Um einen Screenshot zu erstellen, wählen Sie unter „Screenshots blockieren“ in Einstellungen → Allgemein die Option „Für 10 Minuten erlauben“.
-- Synchronisieren Sie über ein Postfach, wenn Ihre Geräte nie gleichzeitig online sind. Nutzen Sie Brambles Postfach für 2 $ pro Monat oder betreiben Sie Ihren eigenen Server – unter Einstellungen → Synchronisierung → Postfach.
-- SSH-Schlüssel können die Hosts auflisten, für die sie bestimmt sind, und die Desktop-App kann sie jetzt im Terminal verwenden.
-- Beim Export nach KeePass bleiben die zusätzlichen Websites eines Logins dort erhalten, wo KeePassXC und Keepass2Android sie auslesen.
-- Das Löschen eines von zwei Tresoren aus der Tresorliste öffnet jetzt den verbleibenden Tresor.
-- Geräte, die kurz nach der vollen Stunde entsperrt werden, finden einander jetzt sofort.
+- Beim Hinzufügen eines Geräts wird jetzt geprüft, ob beide Geräte Ihr Master-Passwort kennen, bevor Daten Ihres Tresors gesendet werden.
+- Ein neues Gerät synchronisiert erst, wenn Ihre anderen Geräte bestätigen, dass es mit Ihrem Master-Passwort hinzugefügt wurde. Unter „Einstellungen → Synchronisierung“ sehen Sie, welche Geräte bestätigt sind, und können ein wartendes Gerät entfernen.
+- Ein Gerät, das ohne Ihr Master-Passwort entsperrt wird, fragt einmal danach, unter „Einstellungen → Synchronisierung“, damit es neue Geräte prüfen kann.
+- Der Wiederherstellungscode heißt jetzt Notfallcode.
+- Wenn Ihr eigener Postfach-Server das Zugriffstoken nicht akzeptiert, meldet Bramble das jetzt.

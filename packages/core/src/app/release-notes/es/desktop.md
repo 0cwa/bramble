@@ -1,13 +1,12 @@
 ---
-version: 0.23.0
+version: 0.24.0
 ---
 
-Bramble ya está disponible en Windows, y la aplicación de escritorio puede actuar como su agente SSH.
+Al añadir un dispositivo, ahora se comprueba su contraseña maestra antes de enviar ningún dato de su bóveda, y Bramble ya no hace que Windows vaya a tirones.
 
-- La aplicación de escritorio ahora funciona en Windows 10 y 11.
-- Active la opción Usar sus claves SSH en la terminal en Configuración → General, y ssh, git y scp usan las claves SSH de sus bóvedas sin que las claves privadas salgan de Bramble.
-- Sincronice mediante un buzón cuando sus dispositivos nunca estén en línea al mismo tiempo. Use el de Bramble, por $2 al mes, o ejecute su propio servidor, en Configuración → Sincronización → Buzón.
-- Bramble mantiene sus ventanas fuera de las capturas de pantalla y de la compartición de pantalla en Windows, y pide a macOS que haga lo mismo. Desactívelo con Bloquear capturas de pantalla en Configuración → General.
-- En Acceso rápido, ⌘T (Ctrl+T en Windows y Linux) copia el código de 2FA del inicio de sesión resaltado.
-- En macOS, al desbloquear en Autorrelleno también se desbloquea la aplicación de escritorio.
-- Exportar a KeePass conserva los sitios web adicionales de un inicio de sesión donde KeePassXC y Keepass2Android los leen.
+- En Windows, Bramble ya no hace que toda la pantalla vaya a tirones mientras se ejecuta, y Acceso rápido se abre con el tamaño correcto.
+- Al añadir un dispositivo, ahora se comprueba que ambos conocen su contraseña maestra antes de enviar ningún dato de su bóveda.
+- Un dispositivo nuevo solo se sincroniza cuando sus otros dispositivos confirman que se añadió con su contraseña maestra. Configuración → Sincronización muestra qué dispositivos están confirmados y le permite eliminar uno que está en espera.
+- Un dispositivo que se desbloquea sin su contraseña maestra la pide una vez, en Configuración → Sincronización, para poder comprobar los dispositivos nuevos.
+- El código de recuperación ahora se llama código de emergencia.
+- Cuando su propio servidor de buzón no acepta el token de acceso, Bramble ahora lo indica.

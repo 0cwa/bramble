@@ -1,11 +1,11 @@
 ---
-version: 1.41.0
+version: 1.42.0
 ---
 
-Sincronice a través de un buzón cuando sus dispositivos nunca están en línea al mismo tiempo.
+Al añadir un dispositivo, ahora se comprueba su contraseña maestra antes de enviar ningún dato de su bóveda.
 
-- Sincronice a través de un buzón cuando sus dispositivos nunca están en línea al mismo tiempo. Utilice el de Bramble, por $2 al mes, o ejecute su propio servidor, en Configuración → Sincronización → Buzón.
-- Las claves SSH pueden indicar para qué hosts sirven, y la aplicación de escritorio ahora puede usarlas en la terminal.
-- Exportar a KeePass conserva los sitios web adicionales de un inicio de sesión en el lugar donde KeePassXC y Keepass2Android los leen.
-- Eliminar una de las dos bóvedas de la lista de bóvedas ahora abre la que queda.
-- Los dispositivos que se desbloquean justo después de la hora en punto ahora se encuentran de inmediato.
+- Al añadir un dispositivo, ahora se comprueba que ambos conocen su contraseña maestra antes de enviar ningún dato de su bóveda.
+- Un dispositivo nuevo solo se sincroniza cuando sus otros dispositivos confirman que se añadió con su contraseña maestra. Configuración → Sincronización muestra qué dispositivos están confirmados y le permite eliminar uno que está en espera.
+- Un dispositivo que se desbloquea sin su contraseña maestra la pide una vez, en Configuración → Sincronización, para poder comprobar los dispositivos nuevos.
+- El código de recuperación ahora se llama código de emergencia.
+- Cuando su propio servidor de buzón no acepta el token de acceso, Bramble ahora lo indica.

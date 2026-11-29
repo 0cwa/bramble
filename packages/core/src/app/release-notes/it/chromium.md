@@ -1,11 +1,11 @@
 ---
-version: 1.44.0
+version: 1.45.0
 ---
 
-Sincronizzare tramite una casella di posta quando i dispositivi non sono mai online insieme.
+L'aggiunta di un dispositivo ora verifica la password principale prima che venga inviato qualsiasi dato della cassaforte.
 
-- Sincronizzare tramite una casella di posta quando i dispositivi non sono mai online insieme. Utilizzare il servizio di Bramble, a 2 dollari al mese, oppure eseguire il proprio server, in Impostazioni → Sincronizzazione → Casella.
-- Le chiavi SSH possono elencare gli host a cui sono destinate e l'app desktop ora può utilizzarle nel terminale.
-- L'esportazione in KeePass conserva i siti web aggiuntivi di un accesso in modo che KeePassXC e Keepass2Android possano leggerli.
-- L'eliminazione di una delle due casseforti dall'elenco delle casseforti ora apre quella rimasta.
-- I dispositivi che si sbloccano subito dopo l'ora adesso si trovano immediatamente.
+- L'aggiunta di un dispositivo ora verifica che entrambi i dispositivi conoscano la password principale prima che venga inviato qualsiasi dato della cassaforte.
+- Un nuovo dispositivo si sincronizza solo quando gli altri dispositivi confermano che è stato aggiunto con la password principale. Impostazioni → Sincronizzazione mostra quali dispositivi sono confermati e consente di rimuovere quello in attesa.
+- Un dispositivo che si sblocca senza la password principale la richiede una volta, in Impostazioni → Sincronizzazione, per poter verificare i nuovi dispositivi.
+- Il codice di recupero ora si chiama codice di emergenza.
+- Quando il server della casella autogestito non accetta il token di accesso, Bramble ora lo segnala.

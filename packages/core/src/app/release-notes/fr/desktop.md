@@ -1,13 +1,12 @@
 ---
-version: 0.23.0
+version: 0.24.0
 ---
 
-Bramble est désormais disponible sur Windows, et l’application de bureau peut servir d’agent SSH.
+L’ajout d’un appareil vérifie désormais votre mot de passe maître avant l’envoi de toute donnée de votre coffre, et Bramble ne fait plus saccader Windows.
 
-- L’application de bureau fonctionne désormais sous Windows 10 et 11.
-- Activez l’option « Utiliser vos clés SSH dans le terminal » dans Paramètres → Général, et ssh, git et scp utilisent les clés SSH de vos coffres sans que les clés privées ne quittent Bramble.
-- Synchronisez via une boîte aux lettres lorsque vos appareils ne sont jamais en ligne en même temps. Utilisez la boîte aux lettres de Bramble, pour 2 $ par mois, ou exécutez votre propre serveur, dans Paramètres → Synchronisation → Boîte aux lettres.
-- Bramble empêche ses fenêtres d’apparaître dans les captures d’écran et lors du partage d’écran sous Windows, et demande à macOS de faire de même. Désactivez cette option avec « Bloquer les captures d’écran » dans Paramètres → Général.
-- Dans Accès rapide, ⌘T (Ctrl+T sous Windows et Linux) copie le code 2FA de l’identifiant sélectionné.
-- Sur macOS, le déverrouillage dans AutoFill déverrouille également l’application de bureau.
-- L’exportation vers KeePass conserve les sites web supplémentaires d’un identifiant là où KeePassXC et Keepass2Android les lisent.
+- Sous Windows, Bramble ne fait plus saccader tout l’écran pendant son exécution, et Accès rapide s’ouvre à la bonne taille.
+- L’ajout d’un appareil vérifie désormais que les deux appareils connaissent votre mot de passe maître avant l’envoi de toute donnée de votre coffre.
+- Un nouvel appareil ne se synchronise qu’une fois que vos autres appareils ont confirmé qu’il a été ajouté avec votre mot de passe maître. Paramètres → Synchronisation indique quels appareils sont confirmés, et vous pouvez supprimer un appareil en attente.
+- Un appareil qui se déverrouille sans votre mot de passe maître le demande une fois, dans Paramètres → Synchronisation, afin de pouvoir vérifier les nouveaux appareils.
+- Le code de récupération s’appelle désormais le code d’urgence.
+- Lorsque votre propre serveur de boîte aux lettres n’accepte pas le jeton d’accès, Bramble l’indique désormais.

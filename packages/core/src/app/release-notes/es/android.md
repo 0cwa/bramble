@@ -1,12 +1,11 @@
 ---
-version: 0.35.0
+version: 0.36.0
 ---
 
-Bramble ahora bloquea las capturas de pantalla y los asistentes de lectura de pantalla, y puede sincronizarse a través de un buzón.
+Al añadir un dispositivo, ahora se comprueba su contraseña maestra antes de enviar ningún dato de su bóveda.
 
-- Bramble ahora mantiene su caja fuerte fuera de las capturas de pantalla, las grabaciones de pantalla y los asistentes que leen la pantalla, como Gemini y Circle to Search. Para hacer una captura de pantalla, elija Permitir durante 10 minutos en Bloquear capturas de pantalla en Configuración → General.
-- Sincronice a través de un buzón cuando sus dispositivos nunca estén en línea al mismo tiempo. Use el buzón de Bramble, por $2 al mes, o ejecute su propio servidor, en Configuración → Sincronización → Buzón.
-- Las claves SSH pueden enumerar los hosts para los que sirven, y la aplicación de escritorio ahora puede usarlas en la terminal.
-- Al exportar a KeePass, los sitios web adicionales de un inicio de sesión se conservan donde KeePassXC y Keepass2Android los leen.
-- Eliminar una de dos cajas fuertes de la lista ahora abre la que queda.
-- Los dispositivos que se desbloquean justo después de la hora ahora se encuentran de inmediato.
+- Al añadir un dispositivo, ahora se comprueba que ambos conocen su contraseña maestra antes de enviar ningún dato de su bóveda.
+- Un dispositivo nuevo solo se sincroniza cuando sus otros dispositivos confirman que se añadió con su contraseña maestra. Configuración → Sincronización muestra qué dispositivos están confirmados y le permite eliminar uno que está en espera.
+- Un dispositivo que se desbloquea sin su contraseña maestra la pide una vez, en Configuración → Sincronización, para poder comprobar los dispositivos nuevos.
+- El código de recuperación ahora se llama código de emergencia.
+- Cuando su propio servidor de buzón no acepta el token de acceso, Bramble ahora lo indica.

@@ -1,13 +1,12 @@
 ---
-version: 0.23.0
+version: 0.24.0
 ---
 
-Bramble è ora disponibile su Windows e l'app desktop può fungere da agente SSH.
+L'aggiunta di un dispositivo ora verifica la password principale prima che venga inviato qualsiasi dato della cassaforte, e Bramble non fa più andare a scatti Windows.
 
-- L'app desktop ora funziona su Windows 10 e 11.
-- Attivi l'opzione Usare le sue chiavi SSH nel terminale in Impostazioni → Generale: ssh, git e scp useranno le chiavi SSH nelle Sue casseforti senza che le chiavi private lascino Bramble.
-- Sincronizzi tramite una casella di posta quando i Suoi dispositivi non sono mai online contemporaneamente. Usi quella di Bramble, a $2 al mese, oppure esegua il proprio server, in Impostazioni → Sincronizzazione → Casella.
-- Bramble mantiene le sue finestre fuori dagli screenshot e dalla condivisione dello schermo su Windows e chiede a macOS di fare lo stesso. Lo disattivi con l'opzione Bloccare gli screenshot in Impostazioni → Generale.
-- In Accesso rapido, ⌘T (Ctrl+T su Windows e Linux) copia il codice 2FA dell'elemento di accesso evidenziato.
-- Su macOS, lo sblocco in AutoFill sblocca anche l'app desktop.
-- L'esportazione in KeePass conserva i siti web aggiuntivi di un elemento di accesso dove KeePassXC e Keepass2Android possono leggerli.
+- Su Windows, Bramble non fa più andare a scatti l'intero schermo mentre è in esecuzione, e Accesso rapido si apre con le dimensioni corrette.
+- L'aggiunta di un dispositivo ora verifica che entrambi i dispositivi conoscano la password principale prima che venga inviato qualsiasi dato della cassaforte.
+- Un nuovo dispositivo si sincronizza solo quando gli altri dispositivi confermano che è stato aggiunto con la password principale. Impostazioni → Sincronizzazione mostra quali dispositivi sono confermati e consente di rimuovere quello in attesa.
+- Un dispositivo che si sblocca senza la password principale la richiede una volta, in Impostazioni → Sincronizzazione, per poter verificare i nuovi dispositivi.
+- Il codice di recupero ora si chiama codice di emergenza.
+- Quando il server della casella autogestito non accetta il token di accesso, Bramble ora lo segnala.

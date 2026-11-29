@@ -1,13 +1,12 @@
 ---
-version: 0.23.0
+version: 0.24.0
 ---
 
-Bramble ist jetzt unter Windows verfügbar, und die Desktop-App kann als SSH-Agent fungieren.
+Beim Hinzufügen eines Geräts wird jetzt Ihr Master-Passwort geprüft, bevor Daten Ihres Tresors gesendet werden, und Bramble lässt Windows nicht mehr ruckeln.
 
-- Die Desktop-App läuft jetzt unter Windows 10 und 11.
-- Aktivieren Sie unter „Einstellungen → Allgemein“ die Option „SSH-Schlüssel im Terminal verwenden“, und ssh, git und scp verwenden dann die SSH-Schlüssel in Ihren Tresoren, ohne dass die privaten Schlüssel Bramble verlassen.
-- Synchronisieren Sie über ein Postfach, wenn Ihre Geräte nie gleichzeitig online sind. Nutzen Sie das Postfach von Bramble für 2 $ pro Monat oder betreiben Sie Ihren eigenen Server – unter „Einstellungen → Synchronisierung → Postfach“.
-- Bramble verhindert unter Windows, dass seine Fenster in Screenshots und Bildschirmfreigaben erscheinen, und bittet macOS, dasselbe zu tun. Schalten Sie dies mit „Screenshots blockieren“ unter „Einstellungen → Allgemein“ aus.
-- Im Schnellzugriff kopiert ⌘T (Strg+T unter Windows und Linux) den 2FA-Code des markierten Logins.
-- Unter macOS wird beim Entsperren in AutoFill auch die Desktop-App entsperrt.
-- Beim Export nach KeePass bleiben die zusätzlichen Websites eines Logins erhalten, damit KeePassXC und Keepass2Android sie lesen können.
+- Unter Windows lässt Bramble nicht mehr den ganzen Bildschirm ruckeln, und der Schnellzugriff öffnet sich in der richtigen Größe.
+- Beim Hinzufügen eines Geräts wird jetzt geprüft, ob beide Geräte Ihr Master-Passwort kennen, bevor Daten Ihres Tresors gesendet werden.
+- Ein neues Gerät synchronisiert erst, wenn Ihre anderen Geräte bestätigen, dass es mit Ihrem Master-Passwort hinzugefügt wurde. Unter „Einstellungen → Synchronisierung“ sehen Sie, welche Geräte bestätigt sind, und können ein wartendes Gerät entfernen.
+- Ein Gerät, das ohne Ihr Master-Passwort entsperrt wird, fragt einmal danach, unter „Einstellungen → Synchronisierung“, damit es neue Geräte prüfen kann.
+- Der Wiederherstellungscode heißt jetzt Notfallcode.
+- Wenn Ihr eigener Postfach-Server das Zugriffstoken nicht akzeptiert, meldet Bramble das jetzt.
