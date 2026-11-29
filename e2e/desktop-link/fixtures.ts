@@ -28,7 +28,10 @@ import { optionsUrl, popupUrl } from "../extension/helpers";
 const dir = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(dir, "../..");
 const TAURI = path.join(ROOT, "clients/desktop/src-tauri");
-const DESKTOP_BIN = path.join(TAURI, "target/debug/bramble-desktop");
+// BRAMBLE_DESKTOP_BIN runs another build instead, e.g. target/release/bramble-desktop from a plain
+// `cargo build --release`: release Rust, still on the dev frontend, so the bridge works.
+const DESKTOP_BIN =
+	process.env.BRAMBLE_DESKTOP_BIN ?? path.join(TAURI, "target/debug/bramble-desktop");
 const EXTENSION_BUILD = path.join(ROOT, "clients/extension/dist-chromium");
 const BRIDGE = "http://localhost:1420/__bramble_e2e";
 
