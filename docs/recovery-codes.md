@@ -5,6 +5,9 @@ last-resort unlock, for the disaster case of a lost master password and lost
 security keys. Code: `packages/core/src/vault/recovery-code.ts`, with the slot
 mechanics in `slot-policy.ts` and `vault-format.ts`.
 
+The UI calls it the **emergency code** (since 2026-11-29), because erasing a lost device
+will ask for it too. Code, slots and this document keep the name recovery code.
+
 ## A backup, never a primary method
 
 Cryptographically a recovery code is a password slot: its KEK is an Argon2id
