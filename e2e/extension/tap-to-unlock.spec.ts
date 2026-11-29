@@ -170,7 +170,7 @@ test("a key-only vault can confirm a sensitive action with its platform key", as
 	await expect(popup.getByText(/Off\. You unlock by tapping a key/i)).toBeVisible();
 
 	await popup.getByRole("button", { name: "Reset", exact: true }).click();
-	await expect(popup.getByRole("heading", { name: "Your new recovery code" })).toBeVisible();
+	await expect(popup.getByRole("heading", { name: "Your new emergency code" })).toBeVisible();
 	await expect(popup.getByText(/Couldn't verify your key/i)).toHaveCount(0);
 });
 

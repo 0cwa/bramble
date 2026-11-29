@@ -63,7 +63,7 @@ export function RotateSecretSection() {
 				<div className="space-y-3">
 					<p className="text-xs text-muted-foreground">
 						<Trans>
-							Done. Your old recovery code no longer works. Save this one now: it is shown only
+							Done. Your old emergency code no longer works. Save this one now: it is shown only
 							here, and it is the only way back in if you forget your master password.
 						</Trans>
 					</p>
@@ -125,7 +125,7 @@ export function RotateSecretSection() {
 			) : (
 				<div className="space-y-3">
 					{/* Every consequence, before the password field. Two of these lock people out of
-					    things if they are not read: a recovery code they think still works, and
+					    things if they are not read: an emergency code they think still works, and
 					    devices they assume will catch up on their own. */}
 					<p className="text-xs text-muted-foreground">
 						<Trans>Before you continue, three things change and none of them can be undone:</Trans>
@@ -139,8 +139,8 @@ export function RotateSecretSection() {
 						</li>
 						<li>
 							<Trans>
-								Your recovery code stops working. A new one is shown once, right after, and you will
-								need to save it.
+								Your emergency code stops working. A new one is shown once, right after, and you
+								will need to save it.
 							</Trans>
 						</li>
 						<li>

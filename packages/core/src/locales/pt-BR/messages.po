@@ -123,8 +123,12 @@ msgid "{affected, plural, one {Untag # entry} other {Untag # entries}}"
 msgstr "{affected, plural, one {Remover tag de # entrada} other {Remover tag de # entradas}}"
 
 #: packages/core/src/app/components/RecoveryCodeDisplay.tsx
-msgid "{appName} recovery code"
-msgstr "Código de recuperação {appName}"
+msgid "{appName} emergency code"
+msgstr "Código de emergência do {appName}"
+
+#: packages/core/src/app/components/RecoveryCodeDisplay.tsx
+#~ msgid "{appName} recovery code"
+#~ msgstr "Código de recuperação {appName}"
 
 #: packages/core/src/app/screens/Import/util/count-line.tsx
 msgid "{attachments, plural, one {# attachment} other {# attachments}}"
@@ -1415,12 +1419,20 @@ msgid "Confirm with your key"
 msgstr "Confirmar com a sua chave"
 
 #: packages/core/src/app/screens/Settings/components/RecoveryCodeSection.tsx
-msgid "Confirm your master password to generate the recovery code."
-msgstr "Confirme sua senha mestra para gerar o código de recuperação."
+msgid "Confirm your master password to generate the emergency code."
+msgstr "Confirme sua senha mestra para gerar o código de emergência."
 
 #: packages/core/src/app/screens/Settings/components/RecoveryCodeSection.tsx
-msgid "Confirm your master password to reset the recovery code."
-msgstr "Confirme sua senha mestra para redefinir o código de recuperação."
+#~ msgid "Confirm your master password to generate the recovery code."
+#~ msgstr "Confirme sua senha mestra para gerar o código de recuperação."
+
+#: packages/core/src/app/screens/Settings/components/RecoveryCodeSection.tsx
+msgid "Confirm your master password to reset the emergency code."
+msgstr "Confirme sua senha mestra para redefinir o código de emergência."
+
+#: packages/core/src/app/screens/Settings/components/RecoveryCodeSection.tsx
+#~ msgid "Confirm your master password to reset the recovery code."
+#~ msgstr "Confirme sua senha mestra para redefinir o código de recuperação."
 
 #: packages/core/src/app/screens/Settings/components/MasterPasswordSection.tsx
 msgid "Confirm your new password"
@@ -1734,6 +1746,10 @@ msgid "Current code"
 msgstr "Código atual"
 
 #: packages/core/src/app/screens/Settings/components/MasterPasswordSection.tsx
+msgid "Current emergency code"
+msgstr "Código de emergência atual"
+
+#: packages/core/src/app/screens/Settings/components/MasterPasswordSection.tsx
 msgid "Current password"
 msgstr "Senha atual"
 
@@ -1742,8 +1758,8 @@ msgid "Current password is incorrect"
 msgstr "A senha atual está incorreta"
 
 #: packages/core/src/app/screens/Settings/components/MasterPasswordSection.tsx
-msgid "Current recovery code"
-msgstr "Código de recuperação atual"
+#~ msgid "Current recovery code"
+#~ msgstr "Código de recuperação atual"
 
 #: packages/core/src/app/entry-modes/custom-fields.tsx
 msgid "Custom fields"
@@ -1927,8 +1943,12 @@ msgid "Done selecting"
 msgstr "Concluir seleção"
 
 #: packages/core/src/app/screens/Settings/components/RotateSecretSection.tsx
-msgid "Done. Your old recovery code no longer works. Save this one now: it is shown only here, and it is the only way back in if you forget your master password."
-msgstr "Concluído. Seu código de recuperação antigo não funciona mais. Guarde este agora: ele é mostrado somente aqui, e é o único meio de acesso caso se esqueça da sua senha mestra."
+msgid "Done. Your old emergency code no longer works. Save this one now: it is shown only here, and it is the only way back in if you forget your master password."
+msgstr "Pronto. Seu código de emergência antigo não funciona mais. Salve o novo agora: ele é exibido somente aqui e é a única forma de entrar caso você esqueça sua senha mestra."
+
+#: packages/core/src/app/screens/Settings/components/RotateSecretSection.tsx
+#~ msgid "Done. Your old recovery code no longer works. Save this one now: it is shown only here, and it is the only way back in if you forget your master password."
+#~ msgstr "Concluído. Seu código de recuperação antigo não funciona mais. Guarde este agora: ele é mostrado somente aqui, e é o único meio de acesso caso se esqueça da sua senha mestra."
 
 #: packages/core/src/app/screens/Settings/components/AliasSection.tsx
 msgid "Double-check this. Bramble cannot test it, and a wrong domain gives you addresses that quietly go nowhere."
@@ -2006,6 +2026,15 @@ msgstr "Elefante"
 msgid "Email alias"
 msgstr "Alias de e-mail"
 
+#: packages/core/src/app/screens/Auth/Auth.tsx
+#: packages/core/src/app/screens/Settings/components/RecoveryCodeSection.tsx
+msgid "Emergency code"
+msgstr "Código de emergência"
+
+#: packages/core/src/app/screens/Settings/components/MasterPasswordSection.tsx
+msgid "Emergency code is incorrect"
+msgstr "Código de emergência incorreto"
+
 #: packages/core/src/app/components/PasswordGenerator.tsx
 msgid "Empty falls back to the standard set."
 msgstr "Vazio usa o conjunto padrão."
@@ -2069,6 +2098,14 @@ msgstr "Insira a senha para o banco de dados {providerLabel}"
 msgid "Enter your current password"
 msgstr "Insira sua senha atual"
 
+#: packages/core/src/app/screens/Settings/components/MasterPasswordSection.tsx
+msgid "Enter your emergency code"
+msgstr "Inserir código de emergência"
+
+#: packages/core/src/app/screens/Auth/Auth.tsx
+msgid "Enter your emergency code to unlock. Older copies call it a recovery code. After signing in, generate a new one in Settings."
+msgstr "Insira seu código de emergência para desbloquear. Em versões antigas, ele era chamado de código de recuperação. Depois de entrar, gere um novo em Configurações."
+
 #: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
 msgid "Enter your master password so this device can check which devices may sync with it."
 msgstr "Insira sua senha mestre para que este dispositivo possa verificar quais dispositivos podem sincronizar com ele."
@@ -2094,12 +2131,12 @@ msgid "Enter your Nextcloud WebDAV address, not the site you sign in to. Files, 
 msgstr "Digite seu endereço WebDAV do Nextcloud, não o site onde você faz login. No app Arquivos, vá em Configurações de Arquivos; o endereço aparece no canto inferior esquerdo e se parece com https://cloud.example.com/remote.php/dav/files/USERNAME/. Faça login com uma senha de aplicativo e escreva a pasta de backup abaixo como um caminho, por exemplo /path/to/dir."
 
 #: packages/core/src/app/screens/Settings/components/MasterPasswordSection.tsx
-msgid "Enter your recovery code"
-msgstr "Inserir seu código de recuperação"
+#~ msgid "Enter your recovery code"
+#~ msgstr "Inserir seu código de recuperação"
 
 #: packages/core/src/app/screens/Auth/Auth.tsx
-msgid "Enter your recovery code to unlock. After signing in, generate a new one in Settings."
-msgstr "Insira seu código de recuperação para desbloquear. Após o login, gere um novo nas Configurações."
+#~ msgid "Enter your recovery code to unlock. After signing in, generate a new one in Settings."
+#~ msgstr "Insira seu código de recuperação para desbloquear. Após o login, gere um novo nas Configurações."
 
 #: packages/core/src/app/screens/Settings/components/BackupSection.tsx
 msgid "Enter your WebDAV address and an app password for your account."
@@ -2540,6 +2577,10 @@ msgstr "Na extensão do Bramble, pressione Vincular na primeira tela ou abra Con
 msgid "Include a number"
 msgstr "Incluir um número"
 
+#: packages/core/src/hooks/useVault.tsx
+msgid "Incorrect emergency code"
+msgstr "Código de emergência incorreto"
+
 #: packages/core/src/app/routes/PasskeyVerifyRoute.tsx
 #: packages/core/src/app/screens/Settings/components/BrowserPairingSection.tsx
 #: packages/core/src/app/screens/Settings/components/RecoveryCodeSection.tsx
@@ -2553,8 +2594,8 @@ msgid "Incorrect master password for this backup."
 msgstr "Senha mestra incorreta para este backup."
 
 #: packages/core/src/hooks/useVault.tsx
-msgid "Incorrect recovery code"
-msgstr "Código de recuperação incorreto"
+#~ msgid "Incorrect recovery code"
+#~ msgstr "Código de recuperação incorreto"
 
 #: packages/core/src/app/screens/Settings/components/BackupSection.tsx
 msgid "Interrupted: Bramble was closed before this backup was confirmed. It will run again next time you open Bramble."
@@ -3060,6 +3101,10 @@ msgstr "Nenhum item arquivado encontrado para sua pesquisa."
 #~ msgid "No authenticator QR code found on the page. Make sure it's visible, then retry, or paste the setup key."
 #~ msgstr "Nenhum código QR do autenticador foi encontrado na página. Certifique-se de que ele esteja visível, tente novamente ou cole a chave de configuração."
 
+#: packages/core/src/app/screens/Settings/components/RecoveryCodeSection.tsx
+msgid "No emergency code yet. Generate one as a backup way in."
+msgstr "Ainda não há código de emergência. Gere um como forma de acesso reserva."
+
 #: packages/core/src/app/screens/Import/ImportShell.tsx
 msgid "No importable items were found in this database."
 msgstr "Nenhum item importável foi encontrado neste banco de dados."
@@ -3097,8 +3142,8 @@ msgid "No QR code found on the page. Make sure it's visible, then retry, or past
 msgstr "Nenhum código QR encontrado na página. Verifique se ele está visível e tente novamente, ou cole a chave de configuração."
 
 #: packages/core/src/app/screens/Settings/components/RecoveryCodeSection.tsx
-msgid "No recovery code yet. Generate one as a backup way in."
-msgstr "Nenhum código de recuperação disponível. Gere um como método de backup."
+#~ msgid "No recovery code yet. Generate one as a backup way in."
+#~ msgstr "Nenhum código de recuperação disponível. Gere um como método de backup."
 
 #: packages/core/src/app/screens/Settings/components/GeneralSection.tsx
 msgid "No save card on these sites. Remove to start prompting again."
@@ -3714,12 +3759,12 @@ msgstr "Reconectar"
 
 #: packages/core/src/app/screens/Auth/Auth.tsx
 #: packages/core/src/app/screens/Settings/components/RecoveryCodeSection.tsx
-msgid "Recovery code"
-msgstr "Código de recuperação"
+#~ msgid "Recovery code"
+#~ msgstr "Código de recuperação"
 
 #: packages/core/src/app/screens/Settings/components/MasterPasswordSection.tsx
-msgid "Recovery code is incorrect"
-msgstr "O código de recuperação está incorreto."
+#~ msgid "Recovery code is incorrect"
+#~ msgstr "O código de recuperação está incorreto."
 
 #: packages/core/src/app/screens/Settings/components/BackupSection.tsx
 msgid "Region"
@@ -4017,8 +4062,12 @@ msgstr "Salvar novo login"
 #~ msgstr "Salvar em um novo login"
 
 #: packages/core/src/app/components/RecoveryCodeDisplay.tsx
-msgid "Save your recovery code"
-msgstr "Salvar seu código de recuperação"
+msgid "Save your emergency code"
+msgstr "Salvar código de emergência"
+
+#: packages/core/src/app/components/RecoveryCodeDisplay.tsx
+#~ msgid "Save your recovery code"
+#~ msgstr "Salvar seu código de recuperação"
 
 #. placeholder {0}: formatDateTime(saved)
 #: packages/core/src/app/screens/EntryDetail/ConflictBanner.tsx
@@ -4784,8 +4833,12 @@ msgid "Theme"
 msgstr "Tema"
 
 #: packages/core/src/app/screens/VaultSetup/components/PasswordCard.tsx
-msgid "There's no vendor reset. Memorize this password and keep the recovery code you'll get next somewhere safe. If you lose both, your vault can't be recovered."
-msgstr "Não há redefinição pelo fornecedor. Memorize esta senha e guarde o código de recuperação que você receberá em segurança. Se perder ambos, seu cofre não poderá ser recuperado."
+msgid "There's no vendor reset. Memorize this password and keep the emergency code you'll get next somewhere safe. If you lose both, your vault can't be recovered."
+msgstr "Não há redefinição pelo fornecedor. Memorize esta senha e guarde o código de emergência que você receberá em seguida em um local seguro. Se você perder ambos, seu cofre não poderá ser recuperado."
+
+#: packages/core/src/app/screens/VaultSetup/components/PasswordCard.tsx
+#~ msgid "There's no vendor reset. Memorize this password and keep the recovery code you'll get next somewhere safe. If you lose both, your vault can't be recovered."
+#~ msgstr "Não há redefinição pelo fornecedor. Memorize esta senha e guarde o código de recuperação que você receberá em segurança. Se perder ambos, seu cofre não poderá ser recuperado."
 
 #: packages/core/src/app/screens/Settings/components/BackupSection.tsx
 msgid "These destinations belong to the vault you're in. Every vault keeps its own targets and its own backup folder."
@@ -5005,6 +5058,10 @@ msgid "This vault already syncs with the desktop app."
 msgstr "Este cofre já sincroniza com o aplicativo de desktop."
 
 #: packages/core/src/hooks/useVault.tsx
+msgid "This vault has no emergency code."
+msgstr "Este cofre não tem código de emergência."
+
+#: packages/core/src/hooks/useVault.tsx
 msgid "This vault has no master password to change."
 msgstr "Este cofre não possui senha mestra para alterar."
 
@@ -5017,8 +5074,8 @@ msgid "This vault has no password set."
 msgstr "Este cofre não possui senha definida."
 
 #: packages/core/src/hooks/useVault.tsx
-msgid "This vault has no recovery code."
-msgstr "Este cofre não possui código de recuperação."
+#~ msgid "This vault has no recovery code."
+#~ msgstr "Este cofre não possui código de recuperação."
 
 #: packages/core/src/app/screens/Settings/components/DesktopLinkSection.tsx
 msgid "This vault syncs with the desktop app."
@@ -5265,8 +5322,12 @@ msgid "Unlock the vault before enabling biometric unlock."
 msgstr "Desbloqueie o cofre antes de ativar o desbloqueio biométrico."
 
 #: packages/core/src/hooks/useVault.tsx
-msgid "Unlock the vault before generating a recovery code."
-msgstr "Desbloqueie o cofre antes de gerar um código de recuperação."
+#~ msgid "Unlock the vault before generating a recovery code."
+#~ msgstr "Desbloqueie o cofre antes de gerar um código de recuperação."
+
+#: packages/core/src/hooks/useVault.tsx
+msgid "Unlock the vault before generating an emergency code."
+msgstr "Desbloqueie o cofre antes de gerar um código de emergência."
 
 #: packages/core/src/hooks/useVault.tsx
 msgid "Unlock the vault before rotating."
@@ -5285,6 +5346,10 @@ msgid "Unlock with biometrics"
 msgstr "Desbloquear com biometria"
 
 #: packages/core/src/app/screens/Auth/Auth.tsx
+msgid "Unlock with emergency code"
+msgstr "Desbloquear com código de emergência"
+
+#: packages/core/src/app/screens/Auth/Auth.tsx
 msgid "Unlock with Face ID"
 msgstr "Desbloquear com Face ID"
 
@@ -5301,8 +5366,8 @@ msgid "Unlock with passcode"
 msgstr "Desbloquear com o código"
 
 #: packages/core/src/app/screens/Auth/Auth.tsx
-msgid "Unlock with recovery code"
-msgstr "Desbloquear com código de recuperação"
+#~ msgid "Unlock with recovery code"
+#~ msgstr "Desbloquear com código de recuperação"
 
 #: packages/core/src/app/screens/Auth/Auth.tsx
 #~ msgid "Unlock with security key"
@@ -5496,12 +5561,16 @@ msgid "Use with the SSH agent"
 msgstr "Usar com o agente SSH"
 
 #: packages/core/src/app/screens/Settings/components/MasterPasswordSection.tsx
+msgid "Use your emergency code instead"
+msgstr "Usar código de emergência em vez disso"
+
+#: packages/core/src/app/screens/Settings/components/MasterPasswordSection.tsx
 msgid "Use your master password instead"
 msgstr "Usar sua senha mestra em vez disso"
 
 #: packages/core/src/app/screens/Settings/components/MasterPasswordSection.tsx
-msgid "Use your recovery code instead"
-msgstr "Usar seu código de recuperação em vez disso"
+#~ msgid "Use your recovery code instead"
+#~ msgstr "Usar seu código de recuperação em vez disso"
 
 #: packages/core/src/app/screens/Settings/components/SshAgentSection.tsx
 msgid "Use your SSH keys in the terminal"
@@ -5713,24 +5782,40 @@ msgid "You need a vault before you can import into it"
 msgstr "É necessário um cofre antes de poder importar para ele."
 
 #: packages/core/src/app/screens/Settings/components/MasterPasswordSection.tsx
-msgid "You unlocked with your recovery code. If you've forgotten your master password, change it here."
-msgstr "Você desbloqueou com seu código de recuperação. Se você esqueceu sua senha mestra, altere-a aqui."
+msgid "You unlocked with your emergency code. If you've forgotten your master password, change it here."
+msgstr "Você desbloqueou usando seu código de emergência. Se esqueceu sua senha mestra, altere-a aqui."
 
 #: packages/core/src/app/screens/Settings/components/MasterPasswordSection.tsx
-msgid "You unlocked with your recovery code. You can set a master password here."
-msgstr "Você desbloqueou com seu código de recuperação. Você pode definir uma senha mestra aqui."
+msgid "You unlocked with your emergency code. You can set a master password here."
+msgstr "Você desbloqueou usando seu código de emergência. Você pode definir uma senha mestra aqui."
+
+#: packages/core/src/app/screens/Settings/components/MasterPasswordSection.tsx
+#~ msgid "You unlocked with your recovery code. If you've forgotten your master password, change it here."
+#~ msgstr "Você desbloqueou com seu código de recuperação. Se você esqueceu sua senha mestra, altere-a aqui."
+
+#: packages/core/src/app/screens/Settings/components/MasterPasswordSection.tsx
+#~ msgid "You unlocked with your recovery code. You can set a master password here."
+#~ msgstr "Você desbloqueou com seu código de recuperação. Você pode definir uma senha mestra aqui."
 
 #: packages/core/src/app/screens/Settings/components/RecoveryCodeSection.tsx
-msgid "You used your recovery code. You can reset it now so the old one stops working."
-msgstr "Você usou seu código de recuperação. Você pode redefini-lo agora para que o antigo pare de funcionar."
+msgid "You used your emergency code. You can reset it now so the old one stops working."
+msgstr "Você usou seu código de emergência. Você pode redefini-lo agora para que o antigo pare de funcionar."
+
+#: packages/core/src/app/screens/Settings/components/RecoveryCodeSection.tsx
+#~ msgid "You used your recovery code. You can reset it now so the old one stops working."
+#~ msgstr "Você usou seu código de recuperação. Você pode redefini-lo agora para que o antigo pare de funcionar."
 
 #: packages/core/src/app/components/RecoveryCodeDisplay.tsx
 msgid "You won't be able to see this code again."
 msgstr "Não será possível visualizar este código novamente."
 
 #: packages/core/src/app/screens/Settings/components/MasterPasswordSection.tsx
-msgid "You'll unlock this vault by tapping a key only. If you lose access to all of them, your recovery code is the only way back in. There's no master password to fall back on."
-msgstr "Você desbloqueará este cofre apenas tocando em uma chave. Se você perder o acesso a todas elas, o seu código de recuperação será a única forma de voltar a entrar. Não há senha mestre à qual recorrer."
+msgid "You'll unlock this vault by tapping a key only. If you lose access to all of them, your emergency code is the only way back in. There's no master password to fall back on."
+msgstr "Você desbloqueará este cofre apenas tocando em uma chave. Se perder o acesso a todas elas, seu código de emergência é a única forma de entrar novamente. Não há senha mestra como alternativa."
+
+#: packages/core/src/app/screens/Settings/components/MasterPasswordSection.tsx
+#~ msgid "You'll unlock this vault by tapping a key only. If you lose access to all of them, your recovery code is the only way back in. There's no master password to fall back on."
+#~ msgstr "Você desbloqueará este cofre apenas tocando em uma chave. Se você perder o acesso a todas elas, o seu código de recuperação será a única forma de voltar a entrar. Não há senha mestre à qual recorrer."
 
 #: packages/core/src/app/screens/Settings/components/MasterPasswordSection.tsx
 #~ msgid "You'll unlock this vault with your security key only. If you lose all your security keys, your recovery code is the only way back in. There's no master password to fall back on."
@@ -5781,6 +5866,10 @@ msgstr "Seus dispositivos só sincronizam quando estão online juntos."
 msgid "Your domain"
 msgstr "Seu domínio"
 
+#: packages/core/src/app/screens/Settings/components/RotateSecretSection.tsx
+msgid "Your emergency code stops working. A new one is shown once, right after, and you will need to save it."
+msgstr "Seu código de emergência deixa de funcionar. Um novo é exibido uma única vez, logo em seguida, e você precisará salvá-lo."
+
 #: packages/core/src/app/screens/Settings/components/SshAgentSection.tsx
 msgid "Your home folder's path is too long for the agent's socket."
 msgstr "O caminho da sua pasta pessoal é longo demais para o socket do agente."
@@ -5790,8 +5879,12 @@ msgid "Your master password was changed on another device. Change it here too."
 msgstr "Sua senha mestre foi alterada em outro dispositivo. Altere-a aqui também."
 
 #: packages/core/src/app/screens/Settings/components/RecoveryCodeSection.tsx
-msgid "Your new recovery code"
-msgstr "Seu novo código de recuperação"
+msgid "Your new emergency code"
+msgstr "Seu novo código de emergência"
+
+#: packages/core/src/app/screens/Settings/components/RecoveryCodeSection.tsx
+#~ msgid "Your new recovery code"
+#~ msgstr "Seu novo código de recuperação"
 
 #: packages/core/src/app/screens/VaultSetup/VaultSetup.tsx
 #~ msgid "Your other device is showing a number. Confirm it there only if it matches this one."
@@ -5822,13 +5915,17 @@ msgstr "Seus outros dispositivos deixam de poder ler este cofre. Todos compartil
 #~ msgstr "seu código de acesso"
 
 #: packages/core/src/app/screens/Settings/components/RotateSecretSection.tsx
-msgid "Your recovery code stops working. A new one is shown once, right after, and you will need to save it."
-msgstr "Seu código de recuperação deixa de funcionar. Um novo é exibido uma única vez, logo em seguida, e você precisará guardá-lo."
+#~ msgid "Your recovery code stops working. A new one is shown once, right after, and you will need to save it."
+#~ msgstr "Seu código de recuperação deixa de funcionar. Um novo é exibido uma única vez, logo em seguida, e você precisará guardá-lo."
 
 #: packages/core/src/app/screens/VaultHome/VaultHome.tsx
 msgid "Your vault is empty. Add your first item."
 msgstr "Seu cofre está vazio. Adicione o primeiro item."
 
 #: packages/core/src/app/screens/Auth/Auth.tsx
-msgid "Your vault stays on this device, encrypted with AES-256-GCM. Keep your master password and recovery code somewhere safe."
-msgstr "Seu cofre permanece neste dispositivo, criptografado com AES-256-GCM. Mantenha sua senha mestra e código de recuperação em um local seguro."
+msgid "Your vault stays on this device, encrypted with AES-256-GCM. Keep your master password and emergency code somewhere safe."
+msgstr "Seu cofre permanece neste dispositivo, criptografado com AES-256-GCM. Guarde sua senha mestra e seu código de emergência em um local seguro."
+
+#: packages/core/src/app/screens/Auth/Auth.tsx
+#~ msgid "Your vault stays on this device, encrypted with AES-256-GCM. Keep your master password and recovery code somewhere safe."
+#~ msgstr "Seu cofre permanece neste dispositivo, criptografado com AES-256-GCM. Mantenha sua senha mestra e código de recuperação em um local seguro."

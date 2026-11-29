@@ -55,11 +55,11 @@ afterEach(cleanup);
 describe("RecoveryCodeSection rotation suggestion", () => {
 	it("shows only when highlighted", () => {
 		mount();
-		expect(screen.queryByText(/you used your recovery code/i)).toBeNull();
+		expect(screen.queryByText(/you used your emergency code/i)).toBeNull();
 		cleanup();
 		h.highlight = "recovery-code";
 		mount();
-		expect(screen.getByText(/you used your recovery code/i)).toBeTruthy();
+		expect(screen.getByText(/you used your emergency code/i)).toBeTruthy();
 	});
 
 	it("clears once the code is reset", async () => {

@@ -103,7 +103,7 @@ describe("MasterPasswordSection after a recovery-code unlock", () => {
 	it("asks for the recovery code, changes the password, then suggests a new code", async () => {
 		mount();
 		fireEvent.click(screen.getByRole("button", { name: "Change" }));
-		expect(screen.getByLabelText("Current recovery code")).toBeTruthy();
+		expect(screen.getByLabelText("Current emergency code")).toBeTruthy();
 
 		await submitChange("RECOVERY");
 
@@ -118,7 +118,7 @@ describe("MasterPasswordSection after a recovery-code unlock", () => {
 		fireEvent.click(screen.getByRole("button", { name: "Change" }));
 		await submitChange("WRONG");
 
-		await screen.findByText("Recovery code is incorrect");
+		await screen.findByText("Emergency code is incorrect");
 		expect(h.changed).toEqual([]);
 		expect(h.highlights).toEqual([]);
 	});
@@ -126,7 +126,7 @@ describe("MasterPasswordSection after a recovery-code unlock", () => {
 	it("explains the highlight it lands on", () => {
 		h.highlight = "master-password";
 		mount();
-		expect(screen.getByText(/you unlocked with your recovery code/i)).toBeTruthy();
+		expect(screen.getByText(/you unlocked with your emergency code/i)).toBeTruthy();
 	});
 });
 
@@ -169,8 +169,8 @@ describe("MasterPasswordSection in a password session", () => {
 	it("can switch to the recovery code, which then suggests rotating it", async () => {
 		mount();
 		fireEvent.click(screen.getByRole("button", { name: "Change" }));
-		fireEvent.click(screen.getByRole("button", { name: "Use your recovery code instead" }));
-		expect(screen.getByLabelText("Current recovery code")).toBeTruthy();
+		fireEvent.click(screen.getByRole("button", { name: "Use your emergency code instead" }));
+		expect(screen.getByLabelText("Current emergency code")).toBeTruthy();
 
 		await submitChange("RECOVERY");
 

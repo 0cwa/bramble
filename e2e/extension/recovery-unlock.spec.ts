@@ -25,21 +25,23 @@ test("a recovery-code unlock leads to setting a new master password", async ({
 	await lock(popup);
 
 	const unlockWithCode = async () => {
-		await popup.getByRole("button", { name: "Unlock with recovery code" }).click();
-		await popup.getByLabel("Recovery code").fill(code);
+		await popup.getByRole("button", { name: "Unlock with emergency code" }).click();
+		// Saved copies made before the rename call it a recovery code.
+		await expect(popup.getByText(/Older copies call it a recovery code/)).toBeVisible();
+		await popup.getByLabel("Emergency code").fill(code);
 		await popup.getByRole("button", { name: "Unlock", exact: true }).click();
 		await expectUnlocked(popup);
 	};
 	await unlockWithCode();
 
-	await expect(popup.getByText(/You unlocked with your recovery code/)).toBeVisible();
+	await expect(popup.getByText(/You unlocked with your emergency code/)).toBeVisible();
 	await popup.getByRole("button", { name: "Change", exact: true }).click();
-	await popup.getByLabel("Current recovery code").fill(code);
+	await popup.getByLabel("Current emergency code").fill(code);
 	await popup.getByLabel("New password", { exact: true }).fill(NEW_PW);
 	await popup.getByLabel("Confirm new password").fill(NEW_PW);
 	await popup.getByRole("button", { name: "Update password" }).click();
 	await expect(popup.getByText("Master password updated.")).toBeVisible();
-	await expect(popup.getByText(/You used your recovery code/)).toBeVisible();
+	await expect(popup.getByText(/You used your emergency code/)).toBeVisible();
 
 	// The new password unlocks, and the old code still works until the user resets it.
 	await lock(popup);

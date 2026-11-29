@@ -2148,7 +2148,7 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 	const generateRecoveryCode = useCallback(async (): Promise<string> => {
 		setError(null);
 		if (await crypto.isLocked()) {
-			throw new Error(t`Unlock the vault before generating a recovery code.`);
+			throw new Error(t`Unlock the vault before generating an emergency code.`);
 		}
 		const code = makeRecoveryCode();
 		const slot = await wrapRecoverySlot(code);
@@ -2172,7 +2172,7 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 				console.error("[vault] failed to read vault blob:", e);
 				throw new Error(t`Couldn't open this vault. The file may be missing or unreadable.`);
 			}
-			if (slots.length === 0) throw new Error(t`This vault has no recovery code.`);
+			if (slots.length === 0) throw new Error(t`This vault has no emergency code.`);
 			// See unlock(): record the active vault before the unwrap so sync-on-unlock targets it.
 			await shell.setActiveVault?.(activeId ?? null);
 			const normalized = normalizeRecoveryCode(code);
@@ -2192,7 +2192,7 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 					break;
 				}
 			}
-			if (!opened) throw new Error(t`Incorrect recovery code`);
+			if (!opened) throw new Error(t`Incorrect emergency code`);
 			await openUnlocked(activeId ?? null);
 			setIsLocked(false);
 			setUnlockedWithRecoveryCode(true);

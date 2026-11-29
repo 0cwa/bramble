@@ -93,17 +93,17 @@ export function RecoveryCodeSection() {
 			{highlighted && (
 				<p className="text-xs text-primary">
 					<Trans>
-						You used your recovery code. You can reset it now so the old one stops working.
+						You used your emergency code. You can reset it now so the old one stops working.
 					</Trans>
 				</p>
 			)}
 			<Row
 				icon={<LifeBuoy className="w-4 h-4 text-primary" />}
-				title={t`Recovery code`}
+				title={t`Emergency code`}
 				subtitle={
 					hasRecoveryCode
 						? t`A one-time backup code that unlocks your vault if you're locked out.`
-						: t`No recovery code yet. Generate one as a backup way in.`
+						: t`No emergency code yet. Generate one as a backup way in.`
 				}
 			>
 				{!gating && (
@@ -123,9 +123,9 @@ export function RecoveryCodeSection() {
 				<form className="ml-12 mt-2 space-y-2" onSubmit={confirmWithPassword}>
 					<p className="text-xs text-muted-foreground">
 						{hasRecoveryCode ? (
-							<Trans>Confirm your master password to reset the recovery code.</Trans>
+							<Trans>Confirm your master password to reset the emergency code.</Trans>
 						) : (
-							<Trans>Confirm your master password to generate the recovery code.</Trans>
+							<Trans>Confirm your master password to generate the emergency code.</Trans>
 						)}
 					</p>
 					<PasswordField
@@ -167,7 +167,7 @@ export function RecoveryCodeSection() {
 					{freshCode && (
 						<RecoveryCodeDisplay
 							code={freshCode}
-							title={t`Your new recovery code`}
+							title={t`Your new emergency code`}
 							continueLabel={t`Done`}
 							onContinue={() => setFreshCode(null)}
 						/>

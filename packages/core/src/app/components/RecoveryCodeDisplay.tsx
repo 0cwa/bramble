@@ -26,7 +26,7 @@ export function RecoveryCodeDisplay({
 	const { shell } = usePlatform();
 	const appName = shell.appName;
 	const [copied, setCopied] = useState(false);
-	const titleText = title ?? t`Save your recovery code`;
+	const titleText = title ?? t`Save your emergency code`;
 	const continueText = continueLabel ?? t`I've saved it, continue`;
 
 	const copy = async () => {
@@ -41,7 +41,7 @@ export function RecoveryCodeDisplay({
 
 	const download = async () => {
 		const body = [
-			t`${appName} recovery code`,
+			t`${appName} emergency code`,
 			"",
 			code,
 			"",
@@ -50,7 +50,7 @@ export function RecoveryCodeDisplay({
 		].join("\n");
 		// Hardcoded rather than built from appName: a file name would need slugging, and this
 		// matches the `.bramble` extension the rest of the app writes.
-		const name = "bramble-recovery-code.txt";
+		const name = "bramble-emergency-code.txt";
 		try {
 			// On native platforms this saves via the OS share sheet ("Save to Files", Mail, ...);
 			// a WKWebView ignores <a download>, so the blob path below is a web/extension fallback.

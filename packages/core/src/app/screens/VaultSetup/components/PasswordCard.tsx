@@ -132,7 +132,7 @@ function NoRecoveryWarning() {
 		<div className="rounded-md p-3 bg-destructive/5 border border-destructive/30 text-xs text-muted-foreground">
 			<span className="text-destructive">⚠</span>{" "}
 			<Trans>
-				There's no vendor reset. Memorize this password and keep the recovery code you'll get next
+				There's no vendor reset. Memorize this password and keep the emergency code you'll get next
 				somewhere safe. If you lose both, your vault can't be recovered.
 			</Trans>
 		</div>

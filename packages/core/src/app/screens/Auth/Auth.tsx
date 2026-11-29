@@ -513,8 +513,8 @@ export function Auth() {
 								>
 									<p className="text-xs text-muted-foreground">
 										<Trans>
-											Enter your recovery code to unlock. After signing in, generate a new one in
-											Settings.
+											Enter your emergency code to unlock. Older copies call it a recovery code.
+											After signing in, generate a new one in Settings.
 										</Trans>
 									</p>
 									<input
@@ -526,7 +526,7 @@ export function Auth() {
 										autoCapitalize="characters"
 										autoComplete="off"
 										spellCheck={false}
-										aria-label={t`Recovery code`}
+										aria-label={t`Emergency code`}
 										disabled={busy}
 										className="w-full px-3 py-2 text-sm font-mono rounded-lg border border-input-border bg-transparent focus:outline-none focus:border-primary"
 									/>
@@ -570,7 +570,7 @@ export function Auth() {
 											}}
 											className="text-xs transition-colors"
 										>
-											<Trans>Unlock with recovery code</Trans>
+											<Trans>Unlock with emergency code</Trans>
 										</Button>
 									)}
 									{recoveryAvailable && showDifferentVault && (
@@ -623,7 +623,7 @@ export function Auth() {
 								<p className="text-xs text-muted-foreground leading-relaxed">
 									<Trans>
 										Your vault stays on this device, encrypted with AES-256-GCM. Keep your master
-										password and recovery code somewhere safe.
+										password and emergency code somewhere safe.
 									</Trans>
 								</p>
 							</div>

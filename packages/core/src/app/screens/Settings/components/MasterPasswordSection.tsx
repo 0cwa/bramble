@@ -108,7 +108,7 @@ export function MasterPasswordSection() {
 						"currentPassword",
 						{
 							message: withRecoveryCode
-								? t`Recovery code is incorrect`
+								? t`Emergency code is incorrect`
 								: t`Current password is incorrect`,
 						},
 						{ shouldFocus: true },
@@ -176,11 +176,13 @@ export function MasterPasswordSection() {
 				<p className="text-xs text-primary">
 					{hasPasswordSlot ? (
 						<Trans>
-							You unlocked with your recovery code. If you've forgotten your master password, change
-							it here.
+							You unlocked with your emergency code. If you've forgotten your master password,
+							change it here.
 						</Trans>
 					) : (
-						<Trans>You unlocked with your recovery code. You can set a master password here.</Trans>
+						<Trans>
+							You unlocked with your emergency code. You can set a master password here.
+						</Trans>
 					)}
 				</p>
 			)}
@@ -266,12 +268,12 @@ export function MasterPasswordSection() {
 					{formMode === "change" && (
 						<div>
 							<PasswordField
-								label={withRecoveryCode ? t`Current recovery code` : t`Current password`}
+								label={withRecoveryCode ? t`Current emergency code` : t`Current password`}
 								autoFocus
 								error={errors.currentPassword?.message}
 								{...register("currentPassword", {
 									required: withRecoveryCode
-										? t`Enter your recovery code`
+										? t`Enter your emergency code`
 										: t`Enter your current password`,
 								})}
 							/>
@@ -288,7 +290,7 @@ export function MasterPasswordSection() {
 									{withRecoveryCode ? (
 										<Trans>Use your master password instead</Trans>
 									) : (
-										<Trans>Use your recovery code instead</Trans>
+										<Trans>Use your emergency code instead</Trans>
 									)}
 								</Button>
 							)}
@@ -361,7 +363,7 @@ export function MasterPasswordSection() {
 							<p className="text-sm text-muted-foreground mt-1">
 								<Trans>
 									You'll unlock this vault by tapping a key only. If you lose access to all of them,
-									your recovery code is the only way back in. There's no master password to fall
+									your emergency code is the only way back in. There's no master password to fall
 									back on.
 								</Trans>
 							</p>
