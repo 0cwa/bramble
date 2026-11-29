@@ -68,7 +68,7 @@ Choose **Add New** above your list, then pick one:
 | **Login** | Websites, a username or email, a password, an **Authenticator key (TOTP)** for two-factor codes (Steam Guard too), passkeys and notes. |
 | **Payment card** | Cardholder name, card number, expiry date, CVV and notes. |
 | **Secure note** | A title and any text. |
-| **SSH key** | A public key, a private key, its passphrase<Since commit="9eb30a92">, the hosts it's for</Since> and notes.<Since commit="b33f6e32" on="desktop"> The desktop app can [use it in the terminal](/docs/ssh-agent).</Since> |
+| **SSH key** | A public key, a private key, its passphrase, the hosts it's for and notes. The desktop app can [use it in the terminal](/docs/ssh-agent). |
 
 Any item can also hold:
 
@@ -76,7 +76,7 @@ Any item can also hold:
 - **Tags**: see below.
 - Files: see [Attach files to an entry](/docs/file-attachments).
 
-<Since commit="50a14f29">To copy an item, choose **⋮** beside it in the list, or open it, and choose **Duplicate**.</Since><Until commit="50a14f29">To copy an item, open it and choose **Duplicate**.</Until> The copy leaves out passkeys.
+To copy an item, choose **⋮** beside it in the list, or open it, and choose **Duplicate**. The copy leaves out passkeys.
 
 When you show a password or a hidden field, each character has its position under it, for sites that ask for, say, the 3rd and 7th character.
 
@@ -116,6 +116,6 @@ Archive an item to keep it without seeing it every day. Archived items stay in y
 
 The **Overview** above your list counts **Total Items**, **At Risk** and **Strong**. Choose a count to list those items.
 
-**At Risk** shows logins whose password another login also uses, marked **Reused**, or whose password is in a known data breach. Bramble finds reused passwords on your device. The breach check is off by default: open **Settings → General** and turn on **Check passwords for breaches**. Bramble sends only the first 5 characters of a hash of each password to haveibeenpwned.com, never the password itself.<Since commit="8ffbb526"> Turning it on checks every login you have. After that, while Bramble is open and unlocked, it checks new and changed logins, and each login again every week. Archived logins are checked when you open them. Under **Password**, a login shows when it was last checked, such as **Checked for breaches 3 days ago**.</Since>
+**At Risk** shows logins whose password another login also uses, marked **Reused**, or whose password is in a known data breach. Bramble finds reused passwords on your device. The breach check is off by default: open **Settings → General** and turn on **Check passwords for breaches**. Bramble sends only the first 5 characters of a hash of each password to haveibeenpwned.com, never the password itself. Turning it on checks every login you have. After that, while Bramble is open and unlocked, it checks new and changed logins, and each login again every week. Archived logins are checked when you open them. Under **Password**, a login shows when it was last checked, such as **Checked for breaches 3 days ago**.
 
 A breached login shows **This password appeared in a known data breach.** Change the password on that site, then update it in Bramble. The [password generator](/docs/password-generator) can make a new one.
