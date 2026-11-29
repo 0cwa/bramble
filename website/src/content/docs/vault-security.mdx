@@ -53,7 +53,7 @@ Bramble encrypts your vault on your device, and only your devices hold the key t
 
 - **One random key per vault.** Each vault has its own random 256-bit key, made on your device when you create the vault. Everything in the vault is encrypted with AES-256-GCM. Each entry has its own key, and the vault key protects them all.
 - **Your master password unlocks that key.** Bramble runs your master password through Argon2id (64 MiB of memory, 3 passes) to make the key that unlocks your vault's key. That makes every guess slow and expensive for anyone trying to crack it.
-- **Other ways in work the same way.** Your recovery code goes through Argon2id too. Security keys, and Touch ID or Windows Hello in the browser extension, unlock with a secret that only your key or passkey can produce.
+- **Other ways in work the same way.** Your <Since commit="256e2816">emergency code</Since><Until commit="256e2816">recovery code</Until> goes through Argon2id too. Security keys, and Touch ID or Windows Hello in the browser extension, unlock with a secret that only your key or passkey can produce.
 - **Quick unlock in the apps stays on the device.** In the phone and desktop apps, Face ID, fingerprint and Touch ID keep your vault's key behind your device's own lock, on that device only.
 
 Your master password is never stored and never sent anywhere. That's why nobody can reset it for you: see [I forgot my master password](/docs/forgot-master-password).
