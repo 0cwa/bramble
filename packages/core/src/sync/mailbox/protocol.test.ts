@@ -149,6 +149,12 @@ describe("InboxResponseSchema", () => {
 		expect(InboxResponseSchema.safeParse(page(INBOX_PAGE)).success).toBe(true);
 	});
 
+	it("a want cleared while the server built the page still parses", () => {
+		// The wanter's row went between the server's two queries: the hash comes back wanted by nobody.
+		const racy = { ...page(1), wanted: [{ hash: "0".repeat(64), by: [] }] };
+		expect(InboxResponseSchema.safeParse(racy).success).toBe(true);
+	});
+
 	it("an inbox list longer than INBOX_PAGE is refused", () => {
 		expect(InboxResponseSchema.safeParse(page(INBOX_PAGE + 1)).success).toBe(false);
 	});

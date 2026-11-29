@@ -126,7 +126,8 @@ export const InboxResponseSchema = z.object({
 		)
 		.max(INBOX_PAGE),
 	/** Hashes other active members want and have no delivery for, held or not, in hash order. */
-	wanted: z.array(z.object({ hash: BlobHashSchema, by: keys(1) })).max(INBOX_PAGE),
+	// `by` can come back empty: a want cleared while the server built the page. Nobody gets the file.
+	wanted: z.array(z.object({ hash: BlobHashSchema, by: keys() })).max(INBOX_PAGE),
 	/** More wanted hashes follow the last one: ask again with `wantedAfter` set to it. */
 	wantedMore: z.boolean(),
 	markers: z
