@@ -4,7 +4,7 @@ Status: design, not built (2026-11-29).
 
 Removing a device from sync stops it syncing, but the vault stays on it, encrypted
 ([p2p-sync.md](p2p-sync.md), "Revoke is not a remote wipe"). This design lets another device in the
-group tell a lost one to delete its copy.
+group tell a lost one to delete its copy, and lets the same code vouch for a new master password.
 
 ## What it is for
 
@@ -77,6 +77,24 @@ Typing the code on each device is also the proof that it was saved. A fake finge
 prompt nobody can complete; no code ever arrives by sync.
 
 This also fixes recovery itself: the code on paper opens every device again after a reset.
+
+## The code also vouches for a new password
+
+Today, setting a new master password with the code leaves the other devices trusting the old one:
+no link can be signed, because the old password is forgotten. A device added afterwards waits on
+them until each one is moved to the new password by hand.
+
+With the pinned erase key, the device that was reset signs the link from the old admission key to the
+new one with the code's key instead. The other devices check it against their pinned key and accept
+the new password, so a reset with the code works like a normal password change:
+
+- New devices join right away. Nothing waits.
+- Each other device shows "Your master password was changed on another device. Change it here too."
+  as it does after any change. Its own unlock, including biometrics, keeps working until then.
+
+The cost: someone holding the code and one of your devices can add a device of their own. With
+those two they can already open the vault, so what they gain is future changes. The code alone, with
+no device, still gets nothing.
 
 ## Costs
 

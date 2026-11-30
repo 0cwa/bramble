@@ -16,7 +16,7 @@ comments point here instead of repeating it.
 | [totp.md](totp.md) | Stored authenticator keys: accepted input shapes and the "only digits reach the page" model |
 | [totp-uri-handler.md](totp-uri-handler.md) | Appearing in iOS's and macOS's "Set Up Codes In" and Android's chooser by handling inbound `otpauth://` URIs (macOS planned), and why an arriving URI is both untrusted and a secret |
 | [recovery-codes.md](recovery-codes.md) | High-entropy offline recovery codes (the UI's emergency code): format, entropy, normalization |
-| [remote-erase.md](remote-erase.md) | Design: erasing a lost device with an order signed by a key from the emergency code, pinned per device, and a reset that reaches every device |
+| [remote-erase.md](remote-erase.md) | Design: erasing a lost device with an order signed by a key from the emergency code, pinned per device, a reset that reaches every device, and the code vouching for a new master password |
 | [vault-format.md](vault-format.md) | The VLT1 v2 on-disk binary layout and TLV slots |
 | [password-changelog.md](password-changelog.md) | Superseded passwords kept on a login for propagation lag: the cap, who may write the field, and where it must not leak |
 | [autofill.md](autofill.md) | Index, matching, the fetch-on-pick fill model, corner prompt, password generation |
