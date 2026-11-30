@@ -10,6 +10,7 @@ import {
 	sealFromHandoff,
 } from "./host";
 import { idbBlobBackend, putHandoff, readHandoff } from "./idb";
+import { scrubBlob } from "./scrub";
 
 // The host's job is the loop around the wasm streams: feed the right chunks with the right final
 // flag, stage and publish what comes out, and never touch the VEK after construction. The crypto
@@ -93,7 +94,13 @@ describe("sealing from a handoff", () => {
 		const plain = body(2 * CHUNK_LEN + 123);
 		const handoff = await putHandoff(new Blob([plain]));
 
-		const sealed = await sealFromHandoff(wasm, { vaultId, handoff, metaJson: "{m}", vekB64: "k1" });
+		const { file: sealed, scrub } = await sealFromHandoff(wasm, {
+			vaultId,
+			handoff,
+			metaJson: "{m}",
+			vekB64: "k1",
+		});
+		expect(scrub).toBeNull();
 
 		// The key goes in, the stream is built, and nothing asks for the key again.
 		expect(log.slice(0, 2)).toEqual(["vek:k1", "seal:{m}"]);
@@ -142,6 +149,65 @@ describe("sealing from a handoff", () => {
 		).rejects.toThrow("seal failed");
 		expect(log.at(-1)).toBe("free");
 		expect(await idbBlobBackend(vaultId).list()).toEqual([]);
+	});
+
+	it("seals the scrubbed blob when asked", async () => {
+		const vaultId = crypto.randomUUID();
+		const { wasm, fed, log } = stubWasm();
+		const handoff = await putHandoff(new Blob([body(100)]));
+		const seen: Blob[] = [];
+		const scrubber = async (blob: Blob) => {
+			seen.push(blob);
+			return { blob: new Blob([body(40)]), outcome: "scrubbed" as const };
+		};
+		const out = await sealFromHandoff(
+			wasm,
+			{ vaultId, handoff, metaJson: "{}", vekB64: "k", scrub: true },
+			scrubber,
+		);
+		expect(seen).toHaveLength(1);
+		expect(fed).toEqual([{ len: 40, last: true }]);
+		expect(out.scrub).toBe("scrubbed");
+		// The key is loaded after the scrub, in the same synchronous section as the stream.
+		expect(log.slice(0, 2)).toEqual(["vek:k", "seal:{}"]);
+	});
+
+	it("ignores scrubbing when not asked", async () => {
+		const { wasm, fed } = stubWasm();
+		const handoff = await putHandoff(new Blob([body(10)]));
+		let called = false;
+		const out = await sealFromHandoff(
+			wasm,
+			{ vaultId: crypto.randomUUID(), handoff, metaJson: "{}", vekB64: "k" },
+			async (blob) => {
+				called = true;
+				return { blob, outcome: "scrubbed" as const };
+			},
+		);
+		expect(called).toBe(false);
+		expect(fed).toEqual([{ len: 10, last: true }]);
+		expect(out.scrub).toBeNull();
+	});
+
+	it("a worker that throws leaves the host sealing", async () => {
+		const { wasm, fed } = stubWasm();
+		const handoff = await putHandoff(new Blob([body(10)]));
+		const broken = {
+			onmessage: null,
+			onerror: null as ((e: unknown) => void) | null,
+			onmessageerror: null,
+			postMessage() {
+				queueMicrotask(() => broken.onerror?.({ message: "RuntimeError: unreachable" }));
+			},
+			terminate() {},
+		};
+		const out = await sealFromHandoff(
+			wasm,
+			{ vaultId: crypto.randomUUID(), handoff, metaJson: "{}", vekB64: "k", scrub: true },
+			(blob) => scrubBlob(blob, () => broken as unknown as Worker),
+		);
+		expect(out.scrub).toBe("kept-unreadable");
+		expect(fed).toEqual([{ len: 10, last: true }]);
 	});
 
 	it("refuses a handoff that is gone", async () => {

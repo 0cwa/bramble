@@ -12,7 +12,6 @@ import {
 	decodeFileMeta,
 	encodeFileMeta,
 	type FileSealer,
-	type SealedFile,
 	type SealResult,
 } from "@core/vault/file-mutations";
 import { dispatch, FILE_OP_TIMEOUT_MS } from "./crypto";
@@ -20,7 +19,7 @@ import { deleteVaultFiles, dropHandoff, idbBlobStore, putHandoff, readHandoff } 
 
 function createExtensionSealer(vaultId: string): FileSealer {
 	return {
-		async seal(source, meta): Promise<SealResult> {
+		async seal(source, meta, opts): Promise<SealResult> {
 			const blob =
 				source.kind === "blob"
 					? source.blob
@@ -30,13 +29,12 @@ function createExtensionSealer(vaultId: string): FileSealer {
 			if (!blob) throw new Error(`the extension seals a picked file, got ${source.kind}`);
 			const handoff = await putHandoff(blob);
 			try {
-				const file = await dispatch<SealedFile>(
+				return await dispatch<SealResult>(
 					"CRYPTO_FILE_SEAL",
-					{ handoff, metaJson: encodeFileMeta(meta) },
+					{ handoff, metaJson: encodeFileMeta(meta), scrub: opts?.scrub ?? false },
 					vaultId,
 					FILE_OP_TIMEOUT_MS,
 				);
-				return { file, scrub: null };
 			} finally {
 				await dropHandoff(handoff).catch(() => {});
 			}

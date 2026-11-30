@@ -8,9 +8,10 @@
 // IndexedDB between chunks without breaking the host's atomicity rule, since another op loading
 // its vault's key into the slot mid-file changes nothing here. See docs/multiple-vaults.md.
 
-import type { SealedFile } from "@core/vault/file-mutations";
+import type { ScrubOutcome, SealedFile, SealResult } from "@core/vault/file-mutations";
 import type { CryptoSaveKdbx } from "../crypto/messages";
 import { idbBlobBackend, publishStagedAs, putHandoff, readHandoff } from "./idb";
+import { scrubBlob } from "./scrub";
 
 /** Plaintext bytes per sealed chunk. Mirrors core-rust's files::CHUNK_LEN. */
 export const CHUNK_LEN = 256 * 1024;
@@ -40,13 +41,18 @@ export interface FileWasm {
 	) => OpenStream;
 }
 
-/** Seal the file parked under `handoff` into the vault's store. Returns its record fields. */
+/** Seal the file parked under `handoff` into the vault's store, scrubbing its metadata first when
+ * asked. Returns its record fields and what scrubbing came to. */
 export async function sealFromHandoff(
 	w: FileWasm,
-	p: { vaultId: string; handoff: string; metaJson: string; vekB64: string },
-): Promise<SealedFile> {
-	const file = await readHandoff(p.handoff);
-	if (!file) throw new Error("the file to attach is no longer staged");
+	p: { vaultId: string; handoff: string; metaJson: string; vekB64: string; scrub?: boolean },
+	scrubber: (blob: Blob) => Promise<{ blob: Blob; outcome: ScrubOutcome }> = scrubBlob,
+): Promise<SealResult> {
+	const parked = await readHandoff(p.handoff);
+	if (!parked) throw new Error("the file to attach is no longer staged");
+	// Before the key is loaded: the load and the stream's construction stay one synchronous section.
+	const scrubbed = p.scrub ? await scrubber(parked) : null;
+	const file = scrubbed?.blob ?? parked;
 
 	w.unlock_with_vek(p.vekB64);
 	const stream = new w.FileSealStream(p.metaJson);
@@ -64,9 +70,9 @@ export async function sealFromHandoff(
 			plain.fill(0);
 			await backend.appendStaged(staging, sealed);
 		}
-		const sealed = stream.finish();
+		const sealed: SealedFile = stream.finish();
 		await publishStagedAs(p.vaultId, staging, sealed.hash);
-		return sealed;
+		return { file: sealed, scrub: scrubbed?.outcome ?? null };
 	} catch (e) {
 		await backend.discardStaged(staging).catch(() => {});
 		throw e;

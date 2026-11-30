@@ -186,6 +186,7 @@ export type CryptoSaveKdbx = z.infer<typeof CryptoSaveKdbxSchema>;
 export const CryptoFileSealSchema = z.object({
 	handoff: z.string(),
 	metaJson: z.string(),
+	scrub: z.boolean().optional(),
 	...fileScope,
 });
 export const CryptoFileOpenSchema = z.object({

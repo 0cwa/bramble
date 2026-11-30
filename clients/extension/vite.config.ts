@@ -76,6 +76,9 @@ export default defineConfig({
 			"@core": resolve(import.meta.dirname, "../../packages/core/src"),
 		},
 	},
+	// The scrub worker (files/scrub-worker.ts) loads its wasm with a dynamic import, which a
+	// classic worker bundle can't hold.
+	worker: { format: "es" },
 	build: {
 		outDir,
 		emptyOutDir: true,

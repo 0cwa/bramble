@@ -61,7 +61,9 @@ describe("extension sealing", () => {
 		const [call] = h.calls;
 		expect(call?.type).toBe("CRYPTO_FILE_SEAL");
 		expect(call?.vaultId).toBe(VAULT);
-		expect(Object.keys(call?.payload ?? {}).sort()).toEqual(["handoff", "metaJson"]);
+		// Only a key and the metadata cross, never the file. Scrubbing is off unless asked for.
+		expect(Object.keys(call?.payload ?? {}).sort()).toEqual(["handoff", "metaJson", "scrub"]);
+		expect(call?.payload.scrub).toBe(false);
 		expect(JSON.parse(call?.payload.metaJson as string)).toEqual({
 			name: "a.txt",
 			mime: "text/plain",
@@ -108,5 +110,19 @@ describe("extension open", () => {
 		expect(revoked).toHaveBeenCalledWith(created.mock.results[0]?.value);
 		expect(await readHandoff(h.openedHandoff)).toBeNull();
 		vi.unstubAllGlobals();
+	});
+
+	it("asks the host to scrub when the attach does, and hands back its outcome", async () => {
+		h.calls.length = 0;
+		h.onSeal = async () => ({ file: { hash: "b".repeat(64) }, scrub: "kept-signed" });
+		const out = await extensionFiles
+			.forVault(VAULT)
+			.sealer.seal(
+				{ kind: "blob", blob: new Blob(["pdf"]) },
+				{ name: "c.pdf", mime: "application/pdf" },
+				{ scrub: true },
+			);
+		expect(h.calls[0]?.payload.scrub).toBe(true);
+		expect(out.scrub).toBe("kept-signed");
 	});
 });
