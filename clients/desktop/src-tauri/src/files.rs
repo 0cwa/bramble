@@ -431,7 +431,9 @@ pub(crate) mod ops {
         } else {
             seal(root, vault_id, token, src, meta_json)
         };
-        not_found_ok(fs::remove_dir_all(&dir), "discard scrubbed copy")?;
+        // Best effort: the seal's result is what the caller needs, and the lock and startup
+        // sweeps take a copy left behind.
+        let _ = fs::remove_dir_all(&dir);
         Ok(SealOutput { file: sealed?, scrub: Some(outcome.as_str()) })
     }
 
@@ -1152,6 +1154,31 @@ mod tests {
         let failed = ops::seal_picked(&not_a_dir, cache.path(), VAULT, "tok-f", &src, meta, true);
         assert!(failed.is_err());
         assert!(!cache.path().join("open").join("tok-f").exists());
+        vault_crypto::lock();
+    }
+
+    // The file is sealed and published by the time the copy is cleaned up, so a cleanup that
+    // fails (a scanner holding the folder) must not report the attach as failed. The lock and
+    // startup sweeps take what's left.
+    #[cfg(unix)]
+    #[test]
+    fn a_failed_cleanup_does_not_fail_a_sealed_file() {
+        use std::os::unix::fs::PermissionsExt;
+        let _vek = unlocked();
+        let dir = tempfile::tempdir().unwrap();
+        let cache = tempfile::tempdir().unwrap();
+        let src = dir.path().join("photo.jpg");
+        fs::write(&src, gps_photo()).unwrap();
+        let locked = cache.path().join("open").join("tok-c").join("locked");
+        fs::create_dir_all(&locked).unwrap();
+        fs::write(locked.join("held"), b"x").unwrap();
+        fs::set_permissions(&locked, fs::Permissions::from_mode(0o500)).unwrap();
+        let meta = r#"{"name":"photo.jpg","mime":"image/jpeg"}"#;
+        let out = ops::seal_picked(dir.path(), cache.path(), VAULT, "tok-c", &src, meta, true);
+        fs::set_permissions(&locked, fs::Permissions::from_mode(0o700)).unwrap();
+        let out = out.unwrap();
+        assert_eq!(out.scrub, Some("scrubbed"));
+        assert!(ops::has(dir.path(), VAULT, &out.file.hash).unwrap());
         vault_crypto::lock();
     }
 
