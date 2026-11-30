@@ -210,3 +210,16 @@ fn scrub_path_reports_unreadable_on_panic() {
     assert!(!dst.exists());
     std::fs::remove_dir_all(&dir).unwrap();
 }
+
+#[test]
+#[ignore = "dev helper"]
+fn probe_files() {
+    for name in std::env::var("SCRUB_PROBE")
+        .unwrap_or_default()
+        .split(',')
+        .filter(|s| !s.is_empty())
+    {
+        let bytes = std::fs::read(name).unwrap();
+        println!("{name}: {}", plan(&bytes).outcome.as_str());
+    }
+}

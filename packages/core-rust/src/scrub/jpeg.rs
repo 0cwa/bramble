@@ -113,8 +113,12 @@ pub(crate) fn plan(src: &[u8]) -> Result<Planned, KeptReason> {
 /// A JPEG embedded elsewhere (a PDF image, an Office file's media), scrubbed and verified.
 /// `None` when there was nothing to remove or it couldn't be read.
 pub(crate) fn scrub_embedded(src: &[u8]) -> Option<Vec<u8>> {
+    // Whatever the container says, only a JPEG is planned: never a PDF or archive inside a PDF.
+    if super::sniff(src) != super::Format::Jpeg {
+        return None;
+    }
     let plan = super::plan(src);
-    if plan.outcome != Outcome::Scrubbed || super::sniff(src) != super::Format::Jpeg {
+    if plan.outcome != Outcome::Scrubbed {
         return None;
     }
     let mut out = Vec::with_capacity(src.len());
@@ -314,5 +318,11 @@ mod tests {
         assert!(scrub_embedded(b"\xFF\xD8\xFF\xE1\xFF").is_none());
         let clean = scrub_embedded(&fixture("photo-gps.jpg")).unwrap();
         assert_erased(&clean);
+    }
+
+    #[test]
+    fn scrub_embedded_takes_only_jpegs() {
+        assert!(scrub_embedded(b"%PDF-1.7\n%%EOF").is_none());
+        assert!(scrub_embedded(b"PK\x03\x04rest").is_none());
     }
 }

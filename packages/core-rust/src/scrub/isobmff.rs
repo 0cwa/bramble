@@ -84,25 +84,52 @@ fn is_metadata_uuid(b: &Bx) -> bool {
     b.uuid == Some(XMP_UUID) || b.uuid == Some(C2PA_UUID)
 }
 
-/// Same-length replacements, applied as one edit list.
+/// One same-length replacement: these bytes, or this many zeros.
+enum Patch {
+    Bytes(Vec<u8>),
+    Zeros(usize),
+}
+
+impl Patch {
+    fn len(&self) -> usize {
+        match self {
+            Patch::Bytes(b) => b.len(),
+            Patch::Zeros(n) => *n,
+        }
+    }
+}
+
+/// Same-length replacements, applied as one edit list. Zeros are kept as lengths until they're
+/// known not to overlap, so a table that names the same bytes many times costs nothing.
 #[derive(Default)]
-struct Patches(Vec<(usize, Vec<u8>)>);
+struct Patches(Vec<(usize, Patch)>);
 
 impl Patches {
     fn add(&mut self, at: usize, bytes: Vec<u8>) {
         if !bytes.is_empty() {
-            self.0.push((at, bytes));
+            self.0.push((at, Patch::Bytes(bytes)));
+        }
+    }
+
+    fn zeros(&mut self, at: usize, len: usize) {
+        if len > 0 {
+            self.0.push((at, Patch::Zeros(len)));
         }
     }
 
     /// Rename a box to `free` and zero everything after its size, uuid included.
     fn free(&mut self, src: &[u8], b: &Bx) -> Result<(), KeptReason> {
         let size_len = if be32(src, b.start) == Some(1) { 16 } else { 8 };
-        let mut bytes = src.get(b.start..b.start + size_len).ok_or(BAD)?.to_vec();
-        bytes.splice(4..8, *b"free");
-        bytes.resize(b.end - b.start, 0);
-        self.add(b.start, bytes);
+        let mut header = src.get(b.start..b.start + size_len).ok_or(BAD)?.to_vec();
+        header.splice(4..8, *b"free");
+        self.add(b.start, header);
+        self.zeros(b.start + size_len, b.end - b.start - size_len);
         Ok(())
+    }
+
+    /// Zero a `free` or `skip` box's payload: unused space can still hold what an editor left.
+    fn blank(&mut self, b: &Bx) {
+        self.zeros(b.body, b.end - b.body);
     }
 
     /// Zero a full box's creation and modification times (mvhd, tkhd, mdhd).
@@ -115,26 +142,32 @@ impl Patches {
         if b.body + 4 + width > b.end {
             return Err(BAD);
         }
-        self.add(b.body + 4, vec![0; width]);
+        self.zeros(b.body + 4, width);
         Ok(())
     }
 
     fn into_edits(mut self, total: usize) -> Result<Vec<Edit>, KeptReason> {
         self.0.sort_by_key(|(at, _)| *at);
-        let mut edits = EditList::default();
         let mut last_end = 0;
-        for (at, bytes) in self.0 {
+        for (at, patch) in &self.0 {
             let end = at
-                .checked_add(bytes.len())
+                .checked_add(patch.len())
                 .filter(|&e| e <= total)
                 .ok_or(BAD)?;
-            if at < last_end {
+            if *at < last_end {
                 return Err(BAD);
             }
-            edits.keep_to(at as u64);
-            edits.skip_to(end as u64);
-            edits.insert(bytes);
             last_end = end;
+        }
+        let mut edits = EditList::default();
+        for (at, patch) in self.0 {
+            let len = patch.len();
+            edits.keep_to(at as u64);
+            edits.skip_to((at + len) as u64);
+            edits.insert(match patch {
+                Patch::Bytes(bytes) => bytes,
+                Patch::Zeros(n) => vec![0; n],
+            });
         }
         Ok(edits.finish(total as u64))
     }
@@ -151,37 +184,48 @@ pub(crate) fn plan(src: &[u8]) -> Result<Planned, KeptReason> {
             })
     });
     let mut patches = Patches::default();
+    let mut timed_metadata = false;
     for b in &top {
         match &b.kind {
-            b"moov" => movie(src, b, &mut patches)?,
+            b"moov" => timed_metadata |= movie(src, b, &mut patches)?,
             b"meta" if heif => items(src, b, &mut patches)?,
             b"meta" => patches.free(src, b)?,
             b"uuid" if is_metadata_uuid(b) => patches.free(src, b)?,
+            b"free" | b"skip" => patches.blank(b),
             _ => {}
         }
+    }
+    // A fragmented movie keeps later samples in fragments this doesn't follow, so a metadata
+    // track's location there would stay.
+    if timed_metadata && top.iter().any(|b| &b.kind == b"moof") {
+        return Err(KeptReason::Unsupported);
     }
     Ok(Planned::Edits(patches.into_edits(src.len())?))
 }
 
-fn movie(src: &[u8], moov: &Bx, patches: &mut Patches) -> Result<(), KeptReason> {
+/// The movie's metadata, freed and zeroed. True when it had a timed-metadata track.
+fn movie(src: &[u8], moov: &Bx, patches: &mut Patches) -> Result<bool, KeptReason> {
+    let mut timed_metadata = false;
     for b in inside(src, moov, 0)? {
         match &b.kind {
             b"cmov" => return Err(KeptReason::Unsupported),
             b"mvhd" => patches.zero_times(src, &b)?,
             b"udta" | b"meta" => patches.free(src, &b)?,
             b"uuid" if is_metadata_uuid(&b) => patches.free(src, &b)?,
-            b"trak" => track(src, &b, patches)?,
+            b"free" | b"skip" => patches.blank(&b),
+            b"trak" => timed_metadata |= track(src, &b, patches)?,
             _ => {}
         }
     }
-    Ok(())
+    Ok(timed_metadata)
 }
 
 fn find<'a>(boxes: &'a [Bx], kind: &[u8; 4]) -> Option<&'a Bx> {
     boxes.iter().find(|b| &b.kind == kind)
 }
 
-fn track(src: &[u8], trak: &Bx, patches: &mut Patches) -> Result<(), KeptReason> {
+/// One track's metadata, freed and zeroed. True when the track itself is timed metadata.
+fn track(src: &[u8], trak: &Bx, patches: &mut Patches) -> Result<bool, KeptReason> {
     let kids = inside(src, trak, 0)?;
     let mdia = match find(&kids, b"mdia") {
         Some(m) => inside(src, m, 0)?,
@@ -191,13 +235,15 @@ fn track(src: &[u8], trak: &Bx, patches: &mut Patches) -> Result<(), KeptReason>
     if handler == Some(b"meta".as_slice()) {
         // Timed metadata, like a phone video's location for every frame: its samples go too.
         zero_samples(src, &mdia, patches)?;
-        return patches.free(src, trak);
+        patches.free(src, trak)?;
+        return Ok(true);
     }
     for b in kids {
         match &b.kind {
             b"tkhd" => patches.zero_times(src, &b)?,
             b"udta" | b"meta" => patches.free(src, &b)?,
             b"uuid" if is_metadata_uuid(&b) => patches.free(src, &b)?,
+            b"free" | b"skip" => patches.blank(&b),
             _ => {}
         }
     }
@@ -208,7 +254,7 @@ fn track(src: &[u8], trak: &Bx, patches: &mut Patches) -> Result<(), KeptReason>
             _ => {}
         }
     }
-    Ok(())
+    Ok(false)
 }
 
 /// The `count` big-endian integers of `width` bytes at `at`, refused if they run past `end`.
@@ -304,15 +350,25 @@ fn zero_samples(src: &[u8], mdia: &[Bx], patches: &mut Patches) -> Result<(), Ke
         None => return Ok(()),
     };
 
+    // Runs are in chunk order, so one index walks them alongside the chunks.
+    let runs: Vec<(u64, u64)> = runs
+        .chunks(3)
+        .filter_map(|r| Some((*r.first()?, *r.get(1)?)))
+        .collect();
+    let mut run = 0;
     let mut sample = 0;
     for (i, &offset) in chunks.iter().enumerate() {
         let chunk_no = i as u64 + 1;
+        while runs
+            .get(run + 1)
+            .is_some_and(|&(first, _)| first <= chunk_no)
+        {
+            run += 1;
+        }
         let per_chunk = runs
-            .chunks(3)
-            .take_while(|run| run.first().is_some_and(|&first| first <= chunk_no))
-            .last()
-            .and_then(|run| run.get(1).copied())
-            .unwrap_or(0);
+            .get(run)
+            .filter(|&&(first, _)| first <= chunk_no)
+            .map_or(0, |&(_, n)| n);
         let mut at = offset;
         for _ in 0..per_chunk {
             let Some(&size) = sizes.get(sample) else {
@@ -323,7 +379,7 @@ fn zero_samples(src: &[u8], mdia: &[Bx], patches: &mut Patches) -> Result<(), Ke
             if start.checked_add(len).is_none_or(|e| e > src.len()) {
                 return Err(BAD);
             }
-            patches.add(start, vec![0; len]);
+            patches.zeros(start, len);
             at += size;
             sample += 1;
         }
@@ -946,5 +1002,101 @@ mod tests {
     fn clean_movie_is_clean() {
         let out = scrub(&movie().file);
         assert_eq!(plan_file(&out).outcome, Outcome::Clean);
+    }
+
+    #[test]
+    fn free_box_payloads_are_zeroed() {
+        let free = bx(b"free", b"left behind: Fixture Phone");
+        let skip = bx(b"skip", b"Fixture Author");
+        let h = heif(&exif_payload(1), &[free.clone(), skip], 0);
+        let out = scrub(&h.file);
+        let at = h.file.windows(4).position(|w| w == b"free").unwrap() - 4;
+        assert_eq!(&out[at + 4..at + 8], b"free");
+        assert!(out[at + 8..at + free.len()].iter().all(|&b| b == 0));
+        assert_erased(&out);
+    }
+
+    #[test]
+    fn fragmented_movie_with_a_metadata_track_is_unsupported() {
+        let m = movie();
+        let file = [m.file, bx(b"moof", &bx(b"mfhd", &[0; 8]))].concat();
+        assert_eq!(
+            plan_file(&file).outcome,
+            Outcome::Kept(KeptReason::Unsupported)
+        );
+    }
+
+    // Thousands of samples all pointing at the same bytes: refused, without a zero buffer each.
+    #[test]
+    fn overlapping_samples_are_unreadable() {
+        let count = 50_000u32;
+        let stsc = full(
+            b"stsc",
+            0,
+            &[
+                &1u32.to_be_bytes()[..],
+                &[0, 0, 0, 1],
+                &count.to_be_bytes(),
+                &[0, 0, 0, 1],
+            ]
+            .concat(),
+        );
+        let stsz = full(
+            b"stsz",
+            0,
+            &[
+                &0u32.to_be_bytes()[..],
+                &count.to_be_bytes(),
+                &[0u8; 4].repeat(count as usize),
+            ]
+            .concat(),
+        );
+        let stco_for = |off: u32| {
+            full(
+                b"stco",
+                0,
+                &[
+                    &count.to_be_bytes()[..],
+                    &off.to_be_bytes().repeat(count as usize),
+                ]
+                .concat(),
+            )
+        };
+        let track = |off: u32| {
+            let stbl = bx(
+                b"stbl",
+                &[stsc.clone(), stsz.clone(), stco_for(off)].concat(),
+            );
+            bx(
+                b"trak",
+                &bx(b"mdia", &[hdlr(b"meta"), bx(b"minf", &stbl)].concat()),
+            )
+        };
+        let ftyp = bx(b"ftyp", b"isom\0\0\x02\0isom");
+        let data = ftyp.len() + bx(b"moov", &track(0)).len() + 8;
+        // Each chunk holds one sample of the whole mdat payload, so every sample overlaps.
+        let stsz_full = full(
+            b"stsz",
+            0,
+            &[
+                &0u32.to_be_bytes()[..],
+                &count.to_be_bytes(),
+                &64u32.to_be_bytes().repeat(count as usize),
+            ]
+            .concat(),
+        );
+        let stbl = bx(
+            b"stbl",
+            &[stsc.clone(), stsz_full, stco_for(data as u32)].concat(),
+        );
+        let trak = bx(
+            b"trak",
+            &bx(b"mdia", &[hdlr(b"meta"), bx(b"minf", &stbl)].concat()),
+        );
+        let file = [ftyp, bx(b"moov", &trak), bx(b"mdat", &[7; 64])].concat();
+        assert_eq!(
+            plan_file(&file).outcome,
+            Outcome::Kept(KeptReason::Unreadable)
+        );
     }
 }

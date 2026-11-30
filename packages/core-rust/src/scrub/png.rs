@@ -3,9 +3,9 @@
 use super::{be32, exif, EditList, KeptReason, Planned};
 
 /// Ancillary chunks that change how the picture looks. Everything else ancillary goes.
-const KEEP: [&[u8; 4]; 13] = [
+const KEEP: [&[u8; 4]; 14] = [
     b"tRNS", b"gAMA", b"cHRM", b"sRGB", b"iCCP", b"sBIT", b"bKGD", b"pHYs", b"cICP", b"mDCv",
-    b"cLLi", b"acTL", b"fcTL",
+    b"cLLi", b"acTL", b"fcTL", b"fdAT",
 ];
 
 /// A chunk whose type starts with a capital letter is critical: the picture needs it.
@@ -185,5 +185,24 @@ mod tests {
     #[test]
     fn png_clean_is_clean() {
         assert_eq!(plan_file(&synthetic(&[])).outcome, Outcome::Clean);
+    }
+
+    #[test]
+    fn apng_keeps_every_frame() {
+        let mut src = SIG.to_vec();
+        src.extend(chunk(b"IHDR", &[0, 0, 0, 1, 0, 0, 0, 1, 8, 2, 0, 0, 0]));
+        src.extend(chunk(b"acTL", &[0, 0, 0, 2, 0, 0, 0, 0]));
+        src.extend(chunk(b"fcTL", &[0; 26]));
+        src.extend(chunk(b"IDAT", &[1, 2, 3]));
+        src.extend(chunk(b"tEXt", b"Author\0Fixture Author"));
+        src.extend(chunk(b"fcTL", &[1; 26]));
+        src.extend(chunk(b"fdAT", &[0, 0, 0, 2, 4, 5, 6]));
+        src.extend(chunk(b"IEND", &[]));
+        let out = scrub(&src);
+        let kinds: Vec<[u8; 4]> = chunks(&out).into_iter().map(|(k, _)| k).collect();
+        assert_eq!(
+            kinds,
+            [*b"IHDR", *b"acTL", *b"fcTL", *b"IDAT", *b"fcTL", *b"fdAT", *b"IEND"]
+        );
     }
 }

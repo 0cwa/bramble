@@ -103,7 +103,15 @@ fn kind(entries: &[Entry]) -> Option<Kind> {
         && first.raw.starts_with(b"application/vnd.oasis.opendocument")
     {
         Some(Kind::Odf)
-    } else if entries.iter().any(|e| e.name == b"[Content_Types].xml") {
+    } else if entries.iter().any(|e| e.name == b"[Content_Types].xml")
+        && entries.iter().any(|e| {
+            [&b"word/"[..], b"xl/", b"ppt/"]
+                .iter()
+                .any(|dir| e.name.starts_with(dir))
+        })
+    {
+        // Only Word, Excel and PowerPoint: XPS, 3MF and app packages share the container, with
+        // signatures of their own a rewrite would break.
         Some(Kind::Ooxml)
     } else {
         None
@@ -122,6 +130,8 @@ fn is_signed(kind: Kind, name: &[u8]) -> bool {
 enum Rewrite {
     Properties,
     Media,
+    /// A part that records a folder path, with the user's name in it.
+    Paths,
 }
 
 fn rewrite(kind: Kind, name: &[u8]) -> Option<Rewrite> {
@@ -130,6 +140,7 @@ fn rewrite(kind: Kind, name: &[u8]) -> Option<Rewrite> {
             b"docProps/core.xml" | b"docProps/app.xml" | b"docProps/custom.xml" => {
                 Some(Rewrite::Properties)
             }
+            b"xl/workbook.xml" | b"word/_rels/settings.xml.rels" => Some(Rewrite::Paths),
             _ if name.windows(7).any(|w| w == b"/media/")
                 || name.starts_with(b"docProps/thumbnail.") =>
             {
@@ -216,16 +227,85 @@ fn empty_root(xml: &[u8], odf: bool) -> Result<Vec<u8>, KeptReason> {
     }
 }
 
-fn scrub_media(data: Vec<u8>) -> Vec<u8> {
-    let plan = super::plan(&data);
+/// A picture or clip inside a document, scrubbed; `None` when nothing changed. Only the image and
+/// movie scrubbers run here, never this one or the PDF one, so a document can't nest its way into
+/// unbounded work.
+fn scrub_media(data: &[u8]) -> Option<Vec<u8>> {
+    use super::Format;
+    let format = super::sniff(data);
+    if !matches!(
+        format,
+        Format::Jpeg | Format::Png | Format::Webp | Format::Gif | Format::Isobmff
+    ) {
+        return None;
+    }
+    let plan = super::plan(data);
     if plan.outcome != Outcome::Scrubbed {
-        return data;
+        return None;
     }
     let mut out = Vec::with_capacity(data.len());
-    match apply(&plan.edits, &data, &mut out) {
-        Ok(()) => out,
-        Err(_) => data,
+    apply(&plan.edits, data, &mut out).ok()?;
+    Some(out)
+}
+
+/// In each tag that starts with `tag` and passes `wants`, the value of `attr` replaced by
+/// `value(old)`. Byte-level, so nothing else in the part moves.
+fn rewrite_attr(
+    xml: &[u8],
+    tag: &[u8],
+    attr: &[u8],
+    wants: impl Fn(&[u8]) -> bool,
+    value: impl Fn(&[u8]) -> Vec<u8>,
+) -> Vec<u8> {
+    let mut out = Vec::with_capacity(xml.len());
+    let mut rest = xml;
+    while let Some(at) = rest.windows(tag.len()).position(|w| w == tag) {
+        let Some(len) = rest
+            .get(at..)
+            .and_then(|t| t.iter().position(|&b| b == b'>'))
+        else {
+            break;
+        };
+        let open = rest.get(at..at + len).unwrap_or_default();
+        let value_at = open.windows(attr.len() + 3).position(|w| {
+            w.first() == Some(&b' ')
+                && w.get(1..=attr.len()) == Some(attr)
+                && w.get(attr.len() + 1) == Some(&b'=')
+                && matches!(w.get(attr.len() + 2), Some(b'"' | b'\''))
+        });
+        if let (true, Some(a)) = (wants(open), value_at) {
+            let start = a + attr.len() + 3;
+            let quote = open.get(start - 1).copied().unwrap_or(b'"');
+            if let Some(end) = open
+                .get(start..)
+                .and_then(|v| v.iter().position(|&b| b == quote))
+            {
+                out.extend_from_slice(rest.get(..at + start).unwrap_or_default());
+                out.extend_from_slice(&value(open.get(start..start + end).unwrap_or_default()));
+                rest = rest.get(at + start + end..).unwrap_or_default();
+                continue;
+            }
+        }
+        out.extend_from_slice(rest.get(..at + len).unwrap_or_default());
+        rest = rest.get(at + len..).unwrap_or_default();
     }
+    out.extend_from_slice(rest);
+    out
+}
+
+/// Excel's last-saved folder emptied, and Word's template reduced to its file name.
+fn strip_paths(name: &[u8], xml: &[u8]) -> Vec<u8> {
+    if name == b"xl/workbook.xml" {
+        return rewrite_attr(xml, b"<x15ac:absPath", b"url", |_| true, |_| Vec::new());
+    }
+    let is_template = |tag: &[u8]| tag.windows(17).any(|w| w == b"attachedTemplate\"");
+    rewrite_attr(xml, b"<Relationship ", b"Target", is_template, |old| {
+        let base = old
+            .iter()
+            .rposition(|&b| b == b'\\' || b == b'/')
+            .map_or(0, |i| i + 1);
+        old.get(base..).unwrap_or_default().to_vec()
+    })
 }
 
 fn push16(out: &mut Vec<u8>, v: u16) {
@@ -257,14 +337,30 @@ pub(crate) fn plan(src: &[u8]) -> Result<Planned, KeptReason> {
                     compress(entry.method, &xml)?,
                 )
             }
-            Some(Rewrite::Media) if entry.method == STORED || entry.method == DEFLATED => {
-                let media = scrub_media(inflate(entry)?);
+            Some(Rewrite::Paths) => {
+                let xml = strip_paths(entry.name, &inflate(entry)?);
                 (
                     entry.method,
-                    crc32fast::hash(&media),
-                    media.len(),
-                    compress(entry.method, &media)?,
+                    crc32fast::hash(&xml),
+                    xml.len(),
+                    compress(entry.method, &xml)?,
                 )
+            }
+            Some(Rewrite::Media) if entry.method == STORED || entry.method == DEFLATED => {
+                match scrub_media(&inflate(entry)?) {
+                    Some(media) => (
+                        entry.method,
+                        crc32fast::hash(&media),
+                        media.len(),
+                        compress(entry.method, &media)?,
+                    ),
+                    None => (
+                        entry.method,
+                        entry.crc,
+                        entry.size as usize,
+                        entry.raw.to_vec(),
+                    ),
+                }
             }
             _ => (
                 entry.method,
@@ -666,5 +762,76 @@ mod tests {
     fn scrubbed_document_is_clean() {
         let out = scrub(&docx(&[]));
         assert_eq!(plan_file(&out).outcome, Outcome::Clean);
+    }
+
+    // XPS, 3MF, MSIX and signed NuGet packages carry [Content_Types].xml too, and signatures of
+    // their own that a rewrite would break.
+    #[test]
+    fn opc_package_that_isnt_office_is_not_applicable() {
+        let src = build(&[
+            e("[Content_Types].xml", b"<Types/>", true),
+            e("Documents/1/FixedDocument.fdoc", b"<FixedDocument/>", true),
+            e(
+                "package/services/digital-signature/origin.psdor",
+                b"",
+                false,
+            ),
+        ]);
+        assert_eq!(plan_file(&src).outcome, Outcome::NotApplicable);
+    }
+
+    #[test]
+    fn unchanged_media_is_copied_raw() {
+        // A clean GIF whose pixels compress, so recompressing it would change its bytes.
+        let pixels: Vec<u8> = (0..4000u32).map(|i| ((i * i) % 7) as u8).collect();
+        let mut clean = b"GIF89a\x02\0\x02\0\0\0\0".to_vec();
+        clean.extend([0x2C, 0, 0, 0, 0, 2, 0, 2, 0, 0, 2]);
+        for piece in pixels.chunks(255) {
+            clean.push(piece.len() as u8);
+            clean.extend_from_slice(piece);
+        }
+        clean.extend([0, 0x3B]);
+        assert_eq!(plan_file(&clean).outcome, Outcome::Clean);
+        let src = docx(&[e("word/media/clean.gif", &clean, true)]);
+        let (before, _) = read(&src);
+        let (after, _) = read(&scrub(&src));
+        let (a, b) = (
+            entry(&before, "word/media/clean.gif"),
+            entry(&after, "word/media/clean.gif"),
+        );
+        assert_eq!(a.raw, b.raw);
+    }
+
+    #[test]
+    fn embedded_media_never_recurses_into_documents() {
+        let inner = docx(&[]);
+        let src = docx(&[
+            e("word/embeddings/inner.docx", &inner, false),
+            e("word/media/inner.docx", &inner, false),
+        ]);
+        let (out, _) = read(&scrub(&src));
+        assert_eq!(entry(&out, "word/media/inner.docx").data, inner);
+        assert_eq!(entry(&out, "word/embeddings/inner.docx").data, inner);
+    }
+
+    #[test]
+    fn office_paths_hold_no_username() {
+        let workbook = "<workbook xmlns:x15ac=\"http://schemas.microsoft.com/office/spreadsheetml/2010/11/ac\"><mc:AlternateContent><mc:Choice Requires=\"x15ac\"><x15ac:absPath url=\"C:\\Users\\Fixture Author\\Documents\\\" xmlns:x15ac=\"x\"/></mc:Choice></mc:AlternateContent><sheets/></workbook>";
+        let rels = "<Relationships><Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/attachedTemplate\" Target=\"file:///C:\\Users\\Fixture Author\\AppData\\Roaming\\Microsoft\\Templates\\Normal.dotm\" TargetMode=\"External\"/></Relationships>";
+        let src = build(&[
+            e("[Content_Types].xml", b"<Types/>", true),
+            e("xl/workbook.xml", workbook.as_bytes(), true),
+            e("word/_rels/settings.xml.rels", rels.as_bytes(), true),
+        ]);
+        let (out, _) = read(&scrub(&src));
+        for e in &out {
+            assert_erased(&e.data);
+        }
+        let wb = String::from_utf8(entry(&out, "xl/workbook.xml").data.clone()).unwrap();
+        assert!(wb.contains("<x15ac:absPath url=\"\""), "{wb}");
+        assert!(wb.ends_with("<sheets/></workbook>"), "{wb}");
+        let r =
+            String::from_utf8(entry(&out, "word/_rels/settings.xml.rels").data.clone()).unwrap();
+        assert!(r.contains("Target=\"Normal.dotm\""), "{r}");
     }
 }

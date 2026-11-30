@@ -1,7 +1,9 @@
 //! PDF: rewritten without its document information, XMP, editing-application data and earlier
 //! revisions, with the images inside scrubbed. Signed and encrypted files are never touched.
 
-use lopdf::xref::XrefType;
+use std::collections::{HashMap, HashSet};
+
+use lopdf::xref::{XrefEntry, XrefType};
 use lopdf::{
     dictionary, Dictionary, Document, Object, ObjectId, SaveOptions, Stream, StringFormat,
 };
@@ -10,6 +12,11 @@ use super::{jpeg, Edit, KeptReason, Planned};
 
 /// Keys that describe the file rather than the page: XMP, and what an editing application left.
 const METADATA_KEYS: [&[u8]; 3] = [b"Metadata", b"PieceInfo", b"LastModified"];
+/// Far more objects than ordinary documents have (a long tagged report has tens of thousands).
+/// The parser holds each one at many times its size on disk, and verifying holds two documents
+/// at once: 100,000 objects peaked at about 720 MB. Past this, the file is attached as it is.
+pub(crate) const MAX_OBJECTS: usize = 50_000;
+
 /// The conformance claims a PDF/A or PDF/UA file must keep in its XMP to remain one.
 const CONFORMANCE: [&str; 3] = ["pdfaid:part", "pdfaid:conformance", "pdfuaid:part"];
 
@@ -139,6 +146,10 @@ pub(crate) fn plan(src: &[u8]) -> Result<Planned, KeptReason> {
     if is_signed(&doc) {
         return Err(KeptReason::Signed);
     }
+    // The parser skips an object it can't read and carries on; a rewrite would then drop it.
+    if doc.objects.len() > MAX_OBJECTS || !every_listed_object_loaded(&doc) {
+        return Err(KeptReason::Unreadable);
+    }
 
     let existing = catalog_metadata(&doc);
     let claims: Vec<(&str, String)> = existing
@@ -164,7 +175,9 @@ pub(crate) fn plan(src: &[u8]) -> Result<Planned, KeptReason> {
         Object::Dictionary(d) => Some(d),
         _ => None,
     });
-    let mut found = info.is_some_and(|d| !d.is_empty()) || doc.trailer.has(b"Prev");
+    // The parser folds earlier revisions away, so look for them in the file itself: a revision
+    // the latest no longer shows still holds what it said.
+    let mut found = info.is_some_and(|d| !d.is_empty()) || has_earlier_revision(src);
     let kept_metadata_ok = |id: ObjectId, d: &Dictionary| {
         id == catalog_id
             && match (&existing, &keep_xmp) {
@@ -180,6 +193,7 @@ pub(crate) fn plan(src: &[u8]) -> Result<Planned, KeptReason> {
                 _ => false,
             }
     };
+    let mut images: HashMap<ObjectId, Vec<u8>> = HashMap::new();
     for (id, obj) in &doc.objects {
         let Some(d) = dict_of(obj) else { continue };
         if d.has(b"PieceInfo")
@@ -189,7 +203,11 @@ pub(crate) fn plan(src: &[u8]) -> Result<Planned, KeptReason> {
             found = true;
         }
         if let Object::Stream(s) = obj {
-            if is_dct_only(&s.dict) && jpeg::scrub_embedded(&s.content).is_some() {
+            if let Some(clean) = is_dct_only(&s.dict)
+                .then(|| jpeg::scrub_embedded(&s.content))
+                .flatten()
+            {
+                images.insert(*id, clean);
                 found = true;
             }
         }
@@ -198,8 +216,21 @@ pub(crate) fn plan(src: &[u8]) -> Result<Planned, KeptReason> {
         return Ok(Planned::Clean);
     }
 
-    doc.trailer.remove(b"Info");
-    doc.trailer.remove(b"Prev");
+    // The trailer the parser hands back can be a cross-reference stream's dictionary; the writer
+    // makes its own, so only the document's keys carry over.
+    for key in [
+        &b"Info"[..],
+        b"Prev",
+        b"XRefStm",
+        b"Type",
+        b"W",
+        b"Index",
+        b"Length",
+        b"Filter",
+        b"DecodeParms",
+    ] {
+        doc.trailer.remove(key);
+    }
     let ids: Vec<ObjectId> = doc.objects.keys().copied().collect();
     for id in ids {
         let Some(obj) = doc.objects.get_mut(&id) else {
@@ -215,10 +246,8 @@ pub(crate) fn plan(src: &[u8]) -> Result<Planned, KeptReason> {
                 for key in METADATA_KEYS {
                     s.dict.remove(key);
                 }
-                if is_dct_only(&s.dict) {
-                    if let Some(clean) = jpeg::scrub_embedded(&s.content) {
-                        s.set_content(clean);
-                    }
+                if let Some(clean) = images.remove(&id) {
+                    s.set_content(clean);
                 }
             }
             _ => {}
@@ -238,13 +267,17 @@ pub(crate) fn plan(src: &[u8]) -> Result<Planned, KeptReason> {
     crate::random_bytes(&mut id).map_err(|_| KeptReason::Unreadable)?;
     let id = Object::String(id.to_vec(), StringFormat::Hexadecimal);
     doc.trailer.set("ID", vec![id.clone(), id]);
-    doc.prune_objects();
+    prune_unreachable(&mut doc);
 
     let modern = matches!(
         doc.reference_table.cross_reference_type,
         XrefType::CrossReferenceStream
     );
     let mut out = Vec::with_capacity(src.len());
+    if pdfa1 {
+        // PDF/A-1 predates cross-reference streams.
+        doc.reference_table.cross_reference_type = XrefType::CrossReferenceTable;
+    }
     let saved = if modern && !pdfa1 {
         let options = SaveOptions::builder()
             .use_object_streams(true)
@@ -256,6 +289,83 @@ pub(crate) fn plan(src: &[u8]) -> Result<Planned, KeptReason> {
     };
     saved.map_err(|_| KeptReason::Unreadable)?;
     Ok(Planned::Edits(vec![Edit::Insert(out)]))
+}
+
+/// Whether the file's last cross-reference section points back at an earlier one, which an
+/// incremental save leaves behind. Read from the bytes: the parser merges revisions away. Only the
+/// last section is read, so a PDF carried inside a stream can't look like a revision.
+fn has_earlier_revision(src: &[u8]) -> bool {
+    let Some(at) = src.windows(9).rposition(|w| w == b"startxref") else {
+        return false;
+    };
+    let digits: Vec<u8> = src
+        .get(at + 9..)
+        .unwrap_or_default()
+        .iter()
+        .copied()
+        .skip_while(u8::is_ascii_whitespace)
+        .take_while(u8::is_ascii_digit)
+        .take(20)
+        .collect();
+    let offset = std::str::from_utf8(&digits)
+        .ok()
+        .and_then(|d| d.parse::<usize>().ok());
+    offset
+        .and_then(|o| src.get(o..at))
+        .is_some_and(|section| find(section, b"/Prev").is_some())
+}
+
+/// Every object the cross-reference table lists as in use made it into the document. Object
+/// streams and cross-reference streams are containers the parser unpacks, so they don't count.
+fn every_listed_object_loaded(doc: &Document) -> bool {
+    let containers: HashSet<u32> = doc
+        .reference_table
+        .entries
+        .values()
+        .filter_map(|e| match e {
+            XrefEntry::Compressed { container, .. } => Some(*container),
+            _ => None,
+        })
+        .collect();
+    doc.reference_table
+        .entries
+        .iter()
+        .all(|(id, entry)| match entry {
+            XrefEntry::Normal { generation, .. } => {
+                containers.contains(id) || doc.objects.contains_key(&(*id, *generation))
+            }
+            XrefEntry::Compressed { .. } => doc.objects.contains_key(&(*id, 0)),
+            _ => true,
+        })
+}
+
+fn references(obj: &Object, out: &mut Vec<ObjectId>) {
+    let mut stack = vec![obj];
+    while let Some(o) = stack.pop() {
+        match o {
+            Object::Reference(id) => out.push(*id),
+            Object::Array(items) => stack.extend(items.iter()),
+            Object::Dictionary(d) => stack.extend(d.iter().map(|(_, v)| v)),
+            Object::Stream(s) => stack.extend(s.dict.iter().map(|(_, v)| v)),
+            _ => {}
+        }
+    }
+}
+
+/// Drop every object nothing reachable from the trailer refers to. A set, where the library's own
+/// prune scans a list per object, which a document of many small objects turns quadratic.
+pub(crate) fn prune_unreachable(doc: &mut Document) {
+    let mut reached: HashSet<ObjectId> = HashSet::new();
+    let mut pending = Vec::new();
+    references(&Object::Dictionary(doc.trailer.clone()), &mut pending);
+    while let Some(id) = pending.pop() {
+        if reached.insert(id) {
+            if let Some(obj) = doc.objects.get(&id) {
+                references(obj, &mut pending);
+            }
+        }
+    }
+    doc.objects.retain(|id, _| reached.contains(id));
 }
 
 /// Same pages, and each page's content streams byte for byte.
@@ -294,6 +404,7 @@ mod tests {
 
     use super::super::tests::{assert_erased, fixture, materialize, sweep};
     use super::super::{jpeg, plan as plan_file, KeptReason, Outcome};
+    use super::{is_dct_only, prune_unreachable};
 
     fn text(s: &str) -> Object {
         Object::String(s.as_bytes().to_vec(), StringFormat::Literal)
@@ -574,7 +685,11 @@ mod tests {
             ..opts()
         });
         let out = scrub(&src);
-        assert!(out.windows(5).any(|w| w == b"xref\n"));
+        assert!(
+            out.windows(6).any(|w| w == b"\nxref\n"),
+            "a cross-reference table"
+        );
+        assert!(!out.windows(5).any(|w| w == b"/XRef"));
         assert!(!out.windows(6).any(|w| w == b"ObjStm"));
     }
 
@@ -663,8 +778,167 @@ mod tests {
     }
 
     #[test]
+    fn too_many_objects_are_kept_as_they_are() {
+        let mut doc = Document::load_mem(&build(opts())).unwrap();
+        let filler: Vec<Object> = (0..super::MAX_OBJECTS)
+            .map(|i| doc.add_object(Object::Integer(i as i64)).into())
+            .collect();
+        let catalog = doc.trailer.get(b"Root").unwrap().as_reference().unwrap();
+        if let Ok(Object::Dictionary(c)) = doc.get_object_mut(catalog) {
+            c.set("Filler", filler);
+        }
+        let mut src = Vec::new();
+        doc.save_to(&mut src).unwrap();
+        assert_eq!(
+            plan_file(&src).outcome,
+            Outcome::Kept(KeptReason::Unreadable)
+        );
+    }
+
+    #[test]
     fn pdf_no_panic_sweep() {
         sweep(&build(opts()));
         sweep(&with_update(&build(opts())));
+    }
+
+    /// A classic-xref PDF with object `id`'s offset off by three bytes, as viewers often repair.
+    fn with_shifted_object(id: u32) -> Vec<u8> {
+        let mut doc = Document::load_mem(&build(Options {
+            image: false,
+            ..opts()
+        }))
+        .unwrap();
+        doc.reference_table.cross_reference_type = lopdf::xref::XrefType::CrossReferenceTable;
+        doc.prune_objects();
+        let mut pdf = Vec::new();
+        doc.save_to(&mut pdf).unwrap();
+        let text = String::from_utf8_lossy(&pdf).into_owned();
+        let xref = text.rfind("\nxref\n").unwrap() + 6;
+        let first_line = text[xref..].find('\n').unwrap() + xref + 1;
+        let entry = first_line + id as usize * 20;
+        let offset: usize = text[entry..entry + 10].parse().unwrap();
+        pdf[entry..entry + 10].copy_from_slice(format!("{:010}", offset + 3).as_bytes());
+        pdf
+    }
+
+    #[test]
+    fn objects_the_parser_skips_are_refused() {
+        let doc = Document::load_mem(&build(Options {
+            image: false,
+            ..opts()
+        }))
+        .unwrap();
+        let content = doc.get_page_contents(*doc.get_pages().values().next().unwrap())[0];
+        let src = with_shifted_object(content.0);
+        assert_eq!(
+            plan_file(&src).outcome,
+            Outcome::Kept(KeptReason::Unreadable)
+        );
+    }
+
+    #[test]
+    fn earlier_revision_with_metadata_is_found_when_the_latest_has_none() {
+        let pdf = build(Options {
+            page_metadata: false,
+            image: false,
+            ..opts()
+        });
+        let doc = Document::load_mem(&pdf).unwrap();
+        let info = doc.trailer.get(b"Info").unwrap().as_reference().unwrap();
+        let root = doc.trailer.get(b"Root").unwrap().as_reference().unwrap();
+        let s = String::from_utf8_lossy(&pdf);
+        let prev: usize = s[s.rfind("startxref").unwrap() + 9..]
+            .split_whitespace()
+            .next()
+            .unwrap()
+            .parse()
+            .unwrap();
+        let mut src = pdf.clone();
+        // The update empties Info and drops every metadata stream reference from the catalog.
+        let at_info = src.len();
+        src.extend_from_slice(format!("{} 0 obj\n<< >>\nendobj\n", info.0).as_bytes());
+        let at_root = src.len();
+        let pages = doc
+            .catalog()
+            .unwrap()
+            .get(b"Pages")
+            .unwrap()
+            .as_reference()
+            .unwrap();
+        src.extend_from_slice(
+            format!(
+                "{} 0 obj\n<< /Type /Catalog /Pages {} 0 R >>\nendobj\n",
+                root.0, pages.0
+            )
+            .as_bytes(),
+        );
+        let xref = src.len();
+        src.extend_from_slice(format!(
+            "xref\n0 1\n0000000000 65535 f \n{} 1\n{at_info:010} 00000 n \n{} 1\n{at_root:010} 00000 n \ntrailer\n<< /Size {} /Root {} 0 R /Info {} 0 R /Prev {prev} >>\nstartxref\n{xref}\n%%EOF\n",
+            info.0, root.0, doc.max_id + 1, root.0, info.0
+        ).as_bytes());
+        let p = plan_file(&src);
+        assert_eq!(p.outcome, Outcome::Scrubbed);
+        assert_erased(&materialize(&src, &p.edits));
+    }
+
+    #[test]
+    fn a_pdf_inside_an_image_is_not_scrubbed_as_a_pdf() {
+        let inner = build(opts());
+        let mut doc = Document::with_version("1.7");
+        let pages_id = doc.new_object_id();
+        let image = doc.add_object(Stream::new(
+            dictionary! { "Subtype" => "Image", "Filter" => "DCTDecode" },
+            inner.clone(),
+        ));
+        let content = doc.add_object(Stream::new(dictionary! {}, CONTENT.to_vec()));
+        let page = doc.add_object(dictionary! {
+            "Type" => "Page", "Parent" => pages_id, "Contents" => content,
+            "Resources" => dictionary! { "XObject" => dictionary! { "Im1" => image } },
+        });
+        doc.objects.insert(
+            pages_id,
+            Object::Dictionary(
+                dictionary! { "Type" => "Pages", "Kids" => vec![page.into()], "Count" => 1 },
+            ),
+        );
+        let catalog = doc.add_object(dictionary! { "Type" => "Catalog", "Pages" => pages_id });
+        doc.trailer.set("Root", catalog);
+        let info = doc.add_object(dictionary! { "Author" => text("Fixture Author") });
+        doc.trailer.set("Info", info);
+        let mut src = Vec::new();
+        doc.save_to(&mut src).unwrap();
+        let out = scrub(&src);
+        let back = Document::load_mem(&out).unwrap();
+        let kept = back
+            .objects
+            .values()
+            .filter_map(|o| o.as_stream().ok())
+            .find(|s| is_dct_only(&s.dict))
+            .unwrap();
+        assert_eq!(kept.content, inner);
+    }
+
+    #[test]
+    fn unreachable_objects_are_pruned_and_reachable_ones_kept() {
+        let mut doc = Document::load_mem(&build(opts())).unwrap();
+        let orphan = doc.add_object(dictionary! { "Orphan" => text("Fixture Phone") });
+        prune_unreachable(&mut doc);
+        assert!(!doc.objects.contains_key(&orphan));
+        assert!(doc.catalog().is_ok());
+        let page = *doc.get_pages().values().next().unwrap();
+        assert!(doc.get_page_content(page).unwrap().starts_with(CONTENT));
+        // Everything left is reachable from the trailer: the loaded cross-reference stream isn't.
+        assert!(doc
+            .objects
+            .values()
+            .all(|o| o.as_stream().map_or(true, |s| !s.dict.has(b"ByteRange"))));
+        assert!(!doc.objects.values().any(|o| {
+            o.as_stream()
+                .ok()
+                .and_then(|s| s.dict.get(b"Type").ok())
+                .and_then(|t| t.as_name().ok())
+                == Some(b"XRef".as_slice())
+        }));
     }
 }
