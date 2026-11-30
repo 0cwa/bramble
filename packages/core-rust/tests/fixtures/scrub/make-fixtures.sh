@@ -34,3 +34,20 @@ exiftool -q -overwrite_original "${gps[@]}" -Make="Fixture Phone" -XMP-dc:Creato
 
 ffmpeg -loglevel error -y -f lavfi -i testsrc=size=16x12:rate=2 -frames:v 2 -loop 0 anim-comment.gif
 exiftool -q -overwrite_original -Comment="Fixture Author" -XMP-dc:Creator="Fixture Author" anim-comment.gif
+
+# HEIC through macOS's own encoder, then the same fake details.
+sips -s format heic photo-portrait.jpg --out "$tmp/photo.heic" >/dev/null
+cp "$tmp/photo.heic" photo-gps.heic
+exiftool -q -overwrite_original "${gps[@]}" -Make="Fixture Phone" -Model="Fixture Phone" \
+	-XMP-dc:Creator="Fixture Author" -XMP-dc:Description="+48.8584+002.2945/" photo-gps.heic
+
+loc=(-metadata location="+48.8584+002.2945/" -metadata make="Fixture Phone"
+	-metadata artist="Fixture Author" -metadata creation_time="2026-01-02T03:04:05Z")
+ffmpeg -loglevel error -y -f lavfi -i testsrc=size=32x24:rate=4 -frames:v 4 -c:v libx264 \
+	-pix_fmt yuv420p "${loc[@]}" -fflags +bitexact -flags +bitexact video-gps.mp4
+# QuickTime keys (moov/meta), the way phones write them.
+ffmpeg -loglevel error -y -f lavfi -i testsrc=size=32x24:rate=4 -frames:v 4 -c:v libx264 \
+	-pix_fmt yuv420p "${loc[@]}" -movflags use_metadata_tags -fflags +bitexact -flags +bitexact \
+	video-gps.mov
+ffmpeg -loglevel error -y -f lavfi -i sine=duration=0.2 -c:a aac "${loc[@]}" \
+	-fflags +bitexact -flags +bitexact audio.m4a

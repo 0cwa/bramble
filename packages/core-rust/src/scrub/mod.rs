@@ -14,6 +14,7 @@ use std::io::{self, Write};
 
 mod exif;
 mod gif;
+mod isobmff;
 mod jpeg;
 mod png;
 mod webp;
@@ -254,7 +255,8 @@ fn plan_format(format: Format, src: &[u8]) -> Result<Planned, KeptReason> {
         Format::Png => png::plan(src),
         Format::Webp => webp::plan(src),
         Format::Gif => gif::plan(src),
-        Format::Isobmff | Format::Zip | Format::Pdf => Ok(Planned::Clean),
+        Format::Isobmff => isobmff::plan(src),
+        Format::Zip | Format::Pdf => Ok(Planned::Clean),
         Format::KnownUnsupported => Err(KeptReason::Unsupported),
         Format::Other => Ok(Planned::NotApplicable),
     }
