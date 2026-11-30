@@ -5355,11 +5355,11 @@ msgstr "Desbloquear con Face ID"
 
 #: packages/core/src/app/screens/Auth/Auth.tsx
 msgid "Unlock with master password"
-msgstr "Desbloquear con Optic ID"
+msgstr "Desbloquear con contraseña maestra"
 
 #: packages/core/src/app/screens/Auth/Auth.tsx
 msgid "Unlock with Optic ID"
-msgstr "Desbloquear con llave de seguridad"
+msgstr "Desbloquear con Optic ID"
 
 #: packages/core/src/app/screens/Auth/Auth.tsx
 msgid "Unlock with passcode"
@@ -5375,7 +5375,7 @@ msgstr "Desbloquear con código"
 
 #: packages/core/src/app/screens/Auth/Auth.tsx
 msgid "Unlock with Touch ID"
-msgstr "Desbloquear con contraseña maestra"
+msgstr "Desbloquear con Touch ID"
 
 #: packages/core/src/app/screens/Auth/Auth.tsx
 msgid "Unlock with Windows Hello"

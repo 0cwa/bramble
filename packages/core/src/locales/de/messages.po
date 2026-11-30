@@ -5355,11 +5355,11 @@ msgstr "Mit Face ID entsperren"
 
 #: packages/core/src/app/screens/Auth/Auth.tsx
 msgid "Unlock with master password"
-msgstr "Mit Optic ID entsperren"
+msgstr "Mit Master-Passwort entsperren"
 
 #: packages/core/src/app/screens/Auth/Auth.tsx
 msgid "Unlock with Optic ID"
-msgstr "Mit Wiederherstellungscode entsperren"
+msgstr "Mit Optic ID entsperren"
 
 #: packages/core/src/app/screens/Auth/Auth.tsx
 msgid "Unlock with passcode"
@@ -5375,7 +5375,7 @@ msgstr "Mit Gerätecode entsperren"
 
 #: packages/core/src/app/screens/Auth/Auth.tsx
 msgid "Unlock with Touch ID"
-msgstr "Mit Master-Passwort entsperren"
+msgstr "Mit Touch ID entsperren"
 
 #: packages/core/src/app/screens/Auth/Auth.tsx
 msgid "Unlock with Windows Hello"
