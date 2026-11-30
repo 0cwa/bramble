@@ -19,6 +19,7 @@ import {
 	makeEnrollHandler,
 	RECEIPT,
 	receiveBundle,
+	STALE_CODE,
 	sendBundle,
 	startEnroll,
 } from "./enroll-host";
@@ -877,6 +878,77 @@ describe("invite lifecycle — single use + bounded waits", () => {
 		}
 	});
 
+	// Issue #283: every code of a vault meets in one room, so a device holding an older code reaches
+	// a newer invite. The joiner's last handshake message carries the code's secret, so that one
+	// failing to open means the device has a different code, not that it should simply retry.
+	describe("a joiner with a different code", () => {
+		function staleJoiner() {
+			const sent: string[] = [];
+			const { channel, push } = makeChannel((d) => void sent.push(d));
+			let reads = 0;
+			const wasm = inviteWasm({
+				handshake_read: () => {
+					reads++;
+					if (reads === 2) throw new Error("handshake read: decrypt error");
+					return { message: "msg2", done: false };
+				},
+			});
+			push("msg1");
+			push("msg3");
+			const peer: PeerSession = {
+				remotePubkey: "dddddddd",
+				initiator: false,
+				channel,
+				close: vi.fn(),
+			};
+			return { wasm, peer, sent, push };
+		}
+
+		it("names the code and tells that device, holding the channel until it answers", async () => {
+			vi.useFakeTimers();
+			try {
+				const onEnrollAttemptFailed = vi.fn();
+				const stop = vi.fn();
+				const j = staleJoiner();
+				const handle = makeEnrollHandler(
+					"inviter",
+					hostOpts({ wasm: j.wasm, onEnrollAttemptFailed }),
+					stop,
+				);
+				const done = handle(j.peer);
+				await flushUntil(() => j.sent.includes(STALE_CODE), "the notice to the joiner");
+
+				expect(onEnrollAttemptFailed).toHaveBeenCalledWith(
+					"A device tried to join with a different code. Use the code shown here.",
+				);
+				// Closed only once it has the notice, or the notice goes down with the transport.
+				expect(j.peer.close).not.toHaveBeenCalled();
+				j.push(RECEIPT);
+				await done;
+				expect(j.peer.close).toHaveBeenCalled();
+				// The code on screen is still good: the right device may be on its way.
+				expect(stop).not.toHaveBeenCalled();
+			} finally {
+				vi.useRealTimers();
+			}
+		});
+
+		it("still hangs up on a device that never answers the notice", async () => {
+			vi.useFakeTimers();
+			try {
+				const j = staleJoiner();
+				const handle = makeEnrollHandler("inviter", hostOpts({ wasm: j.wasm }), vi.fn());
+				const done = handle(j.peer);
+				await vi.advanceTimersByTimeAsync(60_000);
+				await done;
+				expect(j.sent).toContain(STALE_CODE);
+				expect(j.peer.close).toHaveBeenCalled();
+			} finally {
+				vi.useRealTimers();
+			}
+		});
+	});
+
 	it("refuses a joiner whose entry claims a key it did not prove, before sending", async () => {
 		const approve = vi.fn(async () => true);
 		const onEnrolled = vi.fn();
@@ -1196,6 +1268,35 @@ describe("joiner — inviter pin", () => {
 		expect(String(onJoinError.mock.calls[0]?.[0])).toMatch(/didn't confirm|used up/i);
 		// Still acknowledged, so the inviter can flush the notice before tearing the transport down.
 		expect(sent.filter(Boolean).at(-1)).toBe(RECEIPT);
+	});
+
+	// Issue #283: its handshake "finished" on this side, but the inviter couldn't open the last
+	// message because this code is not its current one. Without the notice it sat on the symbols
+	// for the whole invite window, still knocking on every new invite in the vault.
+	it("is told its code is out of date, says so, and answers so the inviter can hang up", async () => {
+		const onJoined = vi.fn();
+		const onJoinError = vi.fn();
+		const sent: string[] = [];
+		const close = vi.fn();
+		const { channel, push } = makeChannel((d) => void sent.push(d));
+		push("handshake");
+		const wasm = mockWasm({ handshake_remote_static: () => "inviterpub" });
+		const handle = makeEnrollHandler(
+			"joiner",
+			joinerOpts(wasm, { inviterPub: "inviterpub", onJoined, onJoinError }),
+			vi.fn(),
+		);
+
+		const done = handle({ remotePubkey: "x", initiator: true, channel, close });
+		push(STALE_CODE);
+		await done;
+
+		expect(onJoined).not.toHaveBeenCalled();
+		expect(onJoinError).toHaveBeenCalledWith(
+			"That code is out of date. Copy the newest code from your other device.",
+		);
+		expect(sent.at(-1)).toBe(RECEIPT);
+		expect(close).toHaveBeenCalled();
 	});
 
 	it("sends its introduction first and its receipt last", async () => {

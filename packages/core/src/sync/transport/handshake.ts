@@ -24,9 +24,26 @@ export interface Session {
 	remoteStatic: string;
 }
 
+/** A handshake message that didn't open. `read` counts this side's reads from 1. */
+export class HandshakeReadError extends Error {
+	constructor(
+		readonly read: number,
+		cause: unknown,
+	) {
+		super(cause instanceof Error ? cause.message : String(cause));
+		this.name = "HandshakeReadError";
+	}
+}
+
 async function pump(wasm: PumpWasm, channel: Channel, sessionId: number): Promise<void> {
-	for (let done = false; !done; ) {
-		const reply = await wasm.handshake_read(sessionId, await channel.recv());
+	for (let read = 1, done = false; !done; read++) {
+		const message = await channel.recv();
+		let reply: { message?: string; done: boolean };
+		try {
+			reply = await wasm.handshake_read(sessionId, message);
+		} catch (e) {
+			throw new HandshakeReadError(read, e);
+		}
 		if (reply.message) channel.send(reply.message);
 		done = reply.done;
 	}

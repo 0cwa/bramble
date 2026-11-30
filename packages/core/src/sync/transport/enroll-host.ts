@@ -42,6 +42,7 @@ import {
 } from "./enroll-pake";
 import {
 	type Awaitable,
+	HandshakeReadError,
 	type PumpWasm,
 	runInitiator,
 	runResponder,
@@ -75,6 +76,22 @@ export const RECEIPT = "bramble/enroll/received";
 
 /** Sent on rejection so the joiner fails now instead of waiting out its approval budget. */
 export const ENROLL_REJECTED = "bramble/enroll/rejected";
+
+/** Sent in the clear when the joiner's code isn't this invite's: there is no shared key to send it
+ * under. It can only end a join, which anyone on the path can do anyway. Never base64, so it can't
+ * be mistaken for a sealed frame, and a build that predates it fails to open it and stops too. */
+export const STALE_CODE = "bramble/enroll/stale-code";
+
+/** The responder's read that carries the code's secret: XXpsk3 mixes the PSK into message 3. */
+const CODE_READ = 2;
+
+/** The joiner learned its code isn't the inviter's current one. */
+class StaleCodeError extends Error {
+	constructor() {
+		super("the other device has a newer code");
+		this.name = "StaleCodeError";
+	}
+}
 
 /** The XXpsk3 enrollment handshake exports. Returns are Awaitable so the native
  * plugin (async bridge) and the in-webview WASM module share one interface. */
@@ -325,9 +342,15 @@ export function makeEnrollHandler(
 			// that an attempt had come and gone, until expiry three minutes later (issue #37).
 			opts.report(`⚠ handshake with ${remotePubkey.slice(0, 8)} failed: ${(e as Error).message}`);
 			if (role === "inviter") {
+				// Every code of a vault meets in one room, so this is usually a device still holding an
+				// older one (issue #283). It can't tell on its own: its side of the handshake finished.
+				const otherCode = e instanceof HandshakeReadError && e.read === CODE_READ;
 				opts.onEnrollAttemptFailed?.(
-					"A device tried to connect but didn't finish. This code still works: try again from the other device.",
+					otherCode
+						? "A device tried to join with a different code. Use the code shown here."
+						: "A device tried to connect but didn't finish. This code still works: try again from the other device.",
 				);
+				if (otherCode) await tellOtherCode(channel);
 			}
 			peer.close();
 			return;
@@ -361,9 +384,14 @@ export function makeEnrollHandler(
 				} catch (e) {
 					// A stalled inviter used to hang the joiner forever (the host awaits `joined`).
 					opts.report(`⚠ enrollment failed: ${(e as Error).message}`);
+					const stale = e instanceof StaleCodeError;
+					// In the clear, like the notice it answers.
+					if (stale) trySend(channel, RECEIPT);
 					peer.close();
 					opts.onJoinError?.(
-						"Pairing didn't complete. Check the code was confirmed on your other device, then generate a new one.",
+						stale
+							? "That code is out of date. Copy the newest code from your other device."
+							: "Pairing didn't complete. Check the code was confirmed on your other device, then generate a new one.",
 					);
 				}
 				return;
@@ -397,14 +425,35 @@ export function makeEnrollHandler(
 /** What the joiner is told when the passwords differ. */
 const PASSWORD_DIFFERS = "That doesn't match your other device's master password.";
 
-/** A receive whose first wait is human time (the other device's confirm prompt), then frame time. */
+/** A send onto a channel the other side may already have closed. */
+function trySend(channel: Channel, frame: string): void {
+	try {
+		channel.send(frame);
+	} catch {}
+}
+
+/** Tell a joiner its code isn't this invite's, and give it until its answer to read that. */
+async function tellOtherCode(channel: Channel): Promise<void> {
+	trySend(channel, STALE_CODE);
+	// Its hello may come first: it sends that before it reads anything.
+	const answered = async () => {
+		while ((await channel.recv()) !== RECEIPT) {}
+	};
+	await withTimeout(answered(), ENROLL_TIMEOUT_MS, "acknowledgement").catch(() => {});
+}
+
+/** A receive whose first wait is human time (the other device's confirm prompt), then frame time.
+ * The first frame may instead be the inviter saying this code isn't its current one. */
 function humanThenFrames(channel: Channel): () => Promise<string> {
 	let first = true;
-	return () => {
+	return async () => {
 		const ms = first ? APPROVAL_WAIT_MS : ENROLL_TIMEOUT_MS;
 		const label = first ? "confirmation on the other device" : "vault transfer";
+		const wasFirst = first;
 		first = false;
-		return withTimeout(channel.recv(), ms, label);
+		const frame = await withTimeout(channel.recv(), ms, label);
+		if (wasFirst && frame === STALE_CODE) throw new StaleCodeError();
+		return frame;
 	};
 }
 
