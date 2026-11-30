@@ -186,13 +186,15 @@ final class UnlockModel: ObservableObject {
 	/// Other vaults with a copy, when the request leaves the choice to the user.
 	let others: [(id: String, name: String)]
 	let canTouchId: Bool
+	/// Touch ID can't answer on this Mac right now, so the prompt goes to the Apple Watch.
+	let watch: Bool
 	let onSwitch: (String) -> Void
 	let onTouchId: () -> Void
 	let onPassword: (String) -> Void
 	let onCancel: () -> Void
 
 	init(
-		vault: String?, others: [(id: String, name: String)] = [], canTouchId: Bool,
+		vault: String?, others: [(id: String, name: String)] = [], canTouchId: Bool, watch: Bool = false,
 		onSwitch: @escaping (String) -> Void = { _ in }, onTouchId: @escaping () -> Void,
 		onPassword: @escaping (String) -> Void, onCancel: @escaping () -> Void
 	) {
@@ -200,6 +202,7 @@ final class UnlockModel: ObservableObject {
 		self.others = others
 		self.onSwitch = onSwitch
 		self.canTouchId = canTouchId
+		self.watch = watch
 		self.showPassword = !canTouchId
 		self.onTouchId = onTouchId
 		self.onPassword = onPassword
@@ -221,7 +224,8 @@ struct UnlockView: View {
 				Glyph(size: 44).padding(.top, 4)
 				Text(
 					model.showPassword
-						? LocalizedStringKey("Enter your master password") : LocalizedStringKey("Unlock with Touch ID"))
+						? LocalizedStringKey("Enter your master password")
+						: model.watch ? LocalizedStringKey("Unlock with Apple Watch") : LocalizedStringKey("Unlock with Touch ID"))
 					.font(.system(size: 15, weight: .medium)).foregroundColor(Theme.foreground)
 				Card {
 					VStack(spacing: 10) {
@@ -238,7 +242,9 @@ struct UnlockView: View {
 	private var touchIdWait: some View {
 		Group {
 			Button(action: touchId) {
-				Label("Try Touch ID again", systemImage: "touchid")
+				Label(
+					model.watch ? LocalizedStringKey("Try Apple Watch again") : LocalizedStringKey("Try Touch ID again"),
+					systemImage: gateSymbol)
 			}
 			.buttonStyle(PrimaryButtonStyle())
 			.keyboardShortcut(.defaultAction)
@@ -288,13 +294,19 @@ struct UnlockView: View {
 			.keyboardShortcut(.defaultAction)
 			.disabled(model.busy || model.password.isEmpty)
 			if model.canTouchId {
-				Button(action: touchId) { Label("Use Touch ID", systemImage: "touchid") }
+				Button(action: touchId) {
+					Label(
+						model.watch ? LocalizedStringKey("Use Apple Watch") : LocalizedStringKey("Use Touch ID"),
+						systemImage: gateSymbol)
+				}
 					.buttonStyle(PrimaryButtonStyle(filled: false))
 					.disabled(model.busy)
 			}
 		}
 		.onAppear { focused = true }
 	}
+
+	private var gateSymbol: String { model.watch ? "applewatch" : "touchid" }
 
 	private func touchId() {
 		model.error = nil

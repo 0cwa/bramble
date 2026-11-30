@@ -1,8 +1,9 @@
-# Desktop biometric unlock: Touch ID and Windows Hello
+# Desktop biometric unlock: Touch ID, Apple Watch and Windows Hello
 
-Plan for unlocking the desktop app with Touch ID on macOS and Windows Hello on Windows instead of
-the master password. Asked for repeatedly, most recently in #180, which also covered the browser
-extension; that half shipped separately (the extension's passkey unlock gained "Unlock on open").
+Plan for unlocking the desktop app with Touch ID or an Apple Watch on macOS and Windows Hello on
+Windows instead of the master password. Asked for repeatedly, most recently in #180, which also
+covered the browser extension; that half shipped separately (the extension's passkey unlock gained
+"Unlock on open"). The Apple Watch came with #291, for Macs without a Touch ID keyboard.
 
 Status: **built 2026-11-03; Windows Hello and Touch ID both work in the app.** Core flag and
 labels, the desktop adapter, the Rust module, the macOS gate and the Windows Hello gate. On a
@@ -13,6 +14,11 @@ entitlement and the embedded profile; see docs/release-signing.md) armed the gat
 one Touch ID sheet, and prompted once on open. An unsigned build reports the gate unavailable,
 which a test pins. CI needs the `APPLE_PROVISIONING_PROFILE` secret before the next desktop
 release. Nothing is released.
+
+The Apple Watch (#291, 2026-11-29) is built but not tried on a device: the Mac it was written on has
+Touch ID and no watch. Unit tests cover the labels, the policies and that macOS accepts every access
+control; whether a watch opens each kind of item, and the silent upgrade of older items, need a Mac
+with a watch.
 
 ## What already exists
 
@@ -78,9 +84,27 @@ The iOS design (`clients/mobile/ios/App/App/BiometricVault.swift`), in Rust:
 - A generic-password item in the **data protection keychain**, one per vault, access group
   `BHGR3PP64J.app.bramble.desktop`, accessible only when the Mac is unlocked and only on this
   device.
-- Access control fixed when the item is written: `.biometryCurrentSet` (Touch ID only; macOS
-  deletes the item if the enrolled fingers change, which surfaces as `invalidated`) or, with
-  passcode fallback on, `.userPresence` (Touch ID or the Mac's login password).
+- Access control fixed when the item is written, and named in the item's label so an unlock can
+  pick the matching prompt without reading the item (a read can prompt):
+
+  | Gate | Access control | Prompt (`LAPolicy`) |
+  |---|---|---|
+  | Touch ID or Apple Watch | `.biometryCurrentSet` or `.watch` | biometrics or watch (4) |
+  | Apple Watch, on a Mac without Touch ID | `.watch` | watch (3) |
+  | Passcode fallback on | `.userPresence` | device owner (2) |
+
+  `.biometryCurrentSet` can only be written while Touch ID is set up, so arming tries the first
+  gate and falls back to the watch alone only when Touch ID can't answer. With the lid closed on
+  an enrolled Mac the first one is tried anyway, as KeePassXC does, so Touch ID comes back with the
+  lid. A change to the enrolled fingers kills Touch ID's half: a Touch ID unlock then fails to read
+  the item, which goes, surfacing as `invalidated`. `.userPresence` on macOS is Touch ID, a paired
+  watch or the login password (Apple's `deviceOwnerAuthentication` docs), so that gate needed no
+  change.
+- Items written before the watch carry the plain label "Bramble vault key": Touch ID alone, or
+  `.userPresence`, and the core's passcode setting picks the prompt as before. After one of them
+  opens, it is re-armed with the gate the setting asks for, using the context that opened it with
+  `interactionNotAllowed`, so it never prompts: a delete that would need UI fails and the old item
+  stays. Should writing the new item then fail, the old access control is written back.
 - Unlock evaluates an `LAContext` first, so cancel and lockout are told apart, then reads the item
   with that authenticated context, as iOS does.
 - Every other read must not prompt, and on macOS even an attribute read can (its generic "needs
@@ -90,12 +114,19 @@ The iOS design (`clients/mobile/ios/App/App/BiometricVault.swift`), in Rust:
   arming not silent and the core never re-arms after an unlock. A passcode-fallback change
   re-arms from Settings, where a prompt is expected.
 - Availability from `LAContext.canEvaluatePolicy`. **Decision:** offered only when Touch ID is
-  enrolled. On a Mac without it, the only gate would be the login password, which is mostly a
-  weaker master password; iOS offers its passcode-only gate because a phone's passcode is the
-  everyday unlock, which a Mac password typed at login is not.
+  enrolled or a paired watch can answer ("Use Apple Watch to unlock apps and your Mac"). With
+  neither, the only gate would be the login password, which is mostly a weaker master password;
+  iOS offers its passcode-only gate because a phone's passcode is the everyday unlock, which a Mac
+  password typed at login is not. The watch is not that: macOS releases the item only after the
+  unlocked watch on the user's wrist approves.
+- The modality is what can answer now: `touchId`, `appleWatch`, or `touchIdOrWatch` when both can
+  (and when neither, so the greyed-out switch names both ways to turn it on). With the lid closed,
+  a MacBook reports the watch.
+- The AutoFill extension reads the same labels to pick its prompt, and offers the gate only when
+  that prompt can answer and Touch ID or the watch is there, as the app does.
 
 Crates: `security-framework` (already in the tree through `keyring`) for the keychain and access
-control, `objc2-local-authentication` for `LAContext`.
+control, `objc2` messages for `LAContext`.
 
 **Signing is a hard requirement.** The data protection keychain needs the app signed with a
 `keychain-access-groups` entitlement and its provisioning profile embedded in the bundle.

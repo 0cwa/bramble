@@ -20,6 +20,12 @@ private let appGroup = "BHGR3PP64J.group.app.bramble.desktop"
 // The desktop app's Touch ID item (biometric_macos.rs): one per vault, read-only here.
 private let touchIdService = "app.bramble.desktop.biometric"
 private let touchIdGroup = "BHGR3PP64J.app.bramble.desktop"
+// What opens it, named in its label (`Gate` there). One from before the watch takes Touch ID.
+private let gatePolicies: [(label: String, policy: LAPolicy)] = [
+	("Bramble vault key (Touch ID or Apple Watch)", .deviceOwnerAuthenticationWithBiometricsOrWatch),
+	("Bramble vault key (Apple Watch)", .deviceOwnerAuthenticationWithWatch),
+	("Bramble vault key (Touch ID, Apple Watch or password)", .deviceOwnerAuthentication),
+]
 
 private func groupURL(_ name: String) -> URL? {
 	FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroup)?
@@ -273,15 +279,23 @@ final class CredentialProviderViewController: ASCredentialProviderViewController
 	private func open(_ copy: VaultCopy, among copies: [VaultCopy]) {
 		vault = copy.vaultName
 		let others = copies.filter { $0.vaultId != copy.vaultId }
+		let policy = copy.vaultId.flatMap(touchIdPolicy)
+		let touchId = canAnswer(.deviceOwnerAuthenticationWithBiometrics)
 		let model = UnlockModel(
 			vault: copy.vaultName,
 			others: others.map { (id: $0.vaultId ?? "", name: menuLabel($0)) },
-			canTouchId: touchIdItemExists(vaultId: copy.vaultId),
+			// Only what can answer now, as the app's own check: not a Touch ID item with the lid
+			// closed, nor the login password alone.
+			canTouchId: policy.map(canAnswer) == true
+				&& (touchId || canAnswer(.deviceOwnerAuthenticationWithWatch)),
+			watch: !touchId,
 			onSwitch: { [weak self] id in
 				guard let next = copies.first(where: { $0.vaultId == id }) else { return }
 				self?.open(next, among: copies)
 			},
-			onTouchId: { [weak self] in self?.unlockWithTouchId(copy) },
+			onTouchId: { [weak self] in
+				if let policy { self?.unlockWithTouchId(copy, policy: policy) }
+			},
 			onPassword: { [weak self] in self?.unlockWithPassword($0, copy) },
 			onCancel: { [weak self] in self?.cancel(.userCanceled) })
 		unlock = model
@@ -320,25 +334,34 @@ final class CredentialProviderViewController: ASCredentialProviderViewController
 	}
 
 	// Without prompting: "would have needed you" counts as present, as the desktop app's check does.
-	private func touchIdItemExists(vaultId: String?) -> Bool {
-		guard let vaultId, !vaultId.isEmpty else { return false }
+	private func touchIdItemExists(_ vaultId: String, label: String? = nil) -> Bool {
 		let ctx = LAContext()
 		ctx.interactionNotAllowed = true
 		var query = touchIdQuery(vaultId)
 		query[kSecReturnAttributes as String] = true
 		query[kSecUseAuthenticationContext as String] = ctx
+		if let label { query[kSecAttrLabel as String] = label }
 		let status = SecItemCopyMatching(query as CFDictionary, nil)
 		return status == errSecSuccess || status == errSecInteractionNotAllowed
 	}
 
+	private func canAnswer(_ policy: LAPolicy) -> Bool {
+		LAContext().canEvaluatePolicy(policy, error: nil)
+	}
+
+	/// The prompt that opens this vault's item, or nil when it has none.
+	private func touchIdPolicy(_ vaultId: String) -> LAPolicy? {
+		guard !vaultId.isEmpty, touchIdItemExists(vaultId) else { return nil }
+		return gatePolicies.first { touchIdItemExists(vaultId, label: $0.label) }?.policy
+			?? .deviceOwnerAuthenticationWithBiometrics
+	}
+
 	// Authenticate, then read the item with that context, as the desktop app does, so a cancel is
 	// told apart from a key that is gone.
-	private func unlockWithTouchId(_ mirror: VaultCopy) {
+	private func unlockWithTouchId(_ mirror: VaultCopy, policy: LAPolicy) {
 		guard let vaultId = mirror.vaultId else { return }
 		let ctx = LAContext()
-		ctx.evaluatePolicy(
-			.deviceOwnerAuthenticationWithBiometrics, localizedReason: String(localized: "unlock Bramble")
-		) { [weak self] ok, _ in
+		ctx.evaluatePolicy(policy, localizedReason: String(localized: "unlock Bramble")) { [weak self] ok, _ in
 			guard let self else { return }
 			var vek: String?
 			if ok {
@@ -355,7 +378,10 @@ final class CredentialProviderViewController: ASCredentialProviderViewController
 					self.unlock?.busy = false
 					self.unlock?.showPassword = true
 					self.unlock?.error =
-						ok ? String(localized: "Touch ID isn't set up for this vault. Use your master password.") : nil
+						!ok ? nil
+						: self.unlock?.watch == true
+							? String(localized: "Apple Watch isn't set up for this vault. Use your master password.")
+							: String(localized: "Touch ID isn't set up for this vault. Use your master password.")
 					return
 				}
 				self.onUnlocked(mirror)
@@ -366,7 +392,10 @@ final class CredentialProviderViewController: ASCredentialProviderViewController
 	private func unlockWithPassword(_ password: String, _ mirror: VaultCopy) {
 		guard let slot = mirror.slot, let magic = Data(base64Encoded: slot.magicVersionB64) else {
 			unlock?.busy = false
-			unlock?.error = String(localized: "This vault has no master password. Use Touch ID.")
+			unlock?.error =
+				unlock?.watch == true
+				? String(localized: "This vault has no master password. Use Apple Watch.")
+				: String(localized: "This vault has no master password. Use Touch ID.")
 			return
 		}
 		DispatchQueue.global(qos: .userInitiated).async { [weak self] in

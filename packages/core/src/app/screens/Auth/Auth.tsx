@@ -1,16 +1,9 @@
 import { Trans, useLingui } from "@lingui/react/macro";
-import {
-	Asterisk,
-	ExternalLink,
-	Fingerprint,
-	KeyRound,
-	LockKeyhole,
-	Plus,
-	ScanFace,
-} from "lucide-react";
+import { Asterisk, ExternalLink, KeyRound, Plus } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import {
+	type BiometryType,
 	isBiometricInterrupted,
 	isBiometricInvalidated,
 	isBiometricLockout,
@@ -22,6 +15,7 @@ import { useVault } from "../../../hooks/useVault";
 import { useVaultRegistry } from "../../../hooks/useVaultRegistry";
 import { effectiveAllowPasscode, StaleBiometricCacheError } from "../../../vault/biometric-unlock";
 import { displayLabel } from "../../../vault/vault-registry";
+import { BiometryIcon } from "../../components/BiometryIcon";
 import { BrambleGlyph } from "../../components/BrambleGlyph";
 import { CryptoErrorText } from "../../components/CryptoErrorText";
 import { SshAgentRequestLine } from "../../components/SshAgentRequests";
@@ -355,23 +349,19 @@ export function Auth() {
 		appActive,
 		runWebauthnUnlock,
 	]);
-	// Label/icon track the enrolled modality: Face ID gets its own icon, a passcode-only
-	// device (iOS, nothing enrolled) gets the lock, everything else the fingerprint.
-	const isFaceId = biometryType === "faceId" || biometryType === "opticId";
-	const BiometricIcon =
-		biometryType === "passcode" ? LockKeyhole : isFaceId ? ScanFace : Fingerprint;
-	const biometricLabel =
-		biometryType === "faceId"
-			? t`Unlock with Face ID`
-			: biometryType === "opticId"
-				? t`Unlock with Optic ID`
-				: biometryType === "touchId"
-					? t`Unlock with Touch ID`
-					: biometryType === "windowsHello"
-						? t`Unlock with Windows Hello`
-						: biometryType === "passcode"
-							? t`Unlock with passcode`
-							: t`Unlock with biometrics`;
+	// The label tracks the enrolled modality, like the icon.
+	const biometricLabel = (
+		{
+			faceId: t`Unlock with Face ID`,
+			opticId: t`Unlock with Optic ID`,
+			touchId: t`Unlock with Touch ID`,
+			appleWatch: t`Unlock with Apple Watch`,
+			touchIdOrWatch: t`Unlock with Touch ID or Apple Watch`,
+			windowsHello: t`Unlock with Windows Hello`,
+			passcode: t`Unlock with passcode`,
+			biometric: t`Unlock with biometrics`,
+		} satisfies Record<BiometryType, string>
+	)[biometryType];
 
 	return (
 		<div className="relative h-screen overflow-y-auto bg-linear-to-br from-background via-background to-primary/5">
@@ -442,7 +432,7 @@ export function Auth() {
 										disabled={busy}
 										className="text-sm"
 									>
-										<BiometricIcon className="w-4 h-4" />
+										<BiometryIcon type={biometryType} className="w-4 h-4" />
 										{busy ? t`Verifying…` : biometricLabel}
 									</Button>
 								</div>

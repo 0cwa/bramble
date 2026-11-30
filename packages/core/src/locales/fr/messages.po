@@ -748,6 +748,10 @@ msgstr "Apparence"
 msgid "Apple"
 msgstr "Pomme"
 
+#: packages/core/src/app/screens/Settings/components/BiometricSection.tsx
+msgid "Apple Watch"
+msgstr "Apple Watch"
+
 #: packages/core/src/app/screens/Settings/components/BrowserPairingSection.tsx
 msgid "Approve"
 msgstr "Approuver"
@@ -3328,6 +3332,10 @@ msgid "Only for a self-hosted {0}. Leave empty to use the hosted service."
 msgstr "Uniquement pour un {0} auto-hébergé. Laissez vide pour utiliser le service hébergé."
 
 #: packages/core/src/app/screens/Settings/components/BiometricSection.tsx
+msgid "Only your Apple Watch can unlock."
+msgstr "Seule votre Apple Watch peut déverrouiller."
+
+#: packages/core/src/app/screens/Settings/components/BiometricSection.tsx
 msgid "Only your passcode can unlock. Adding or removing a face or fingerprint turns this off, and you'll re-enable it with your master password."
 msgstr "Seul votre code d’accès peut déverrouiller. L’ajout ou la suppression d’un visage ou d’une empreinte digitale désactive cette option ; vous devrez la réactiver avec votre mot de passe principal."
 
@@ -5207,6 +5215,10 @@ msgstr "Touch ID pour votre navigateur"
 msgid "Touch ID for your browser is set up"
 msgstr "Touch ID est configuré pour votre navigateur"
 
+#: packages/core/src/app/screens/Settings/components/BiometricSection.tsx
+msgid "Touch ID or Apple Watch"
+msgstr "Touch ID ou Apple Watch"
+
 #: packages/core/src/app/screens/VaultSetup/components/JoinCard.tsx
 #~ msgid "Touch ID or Windows Hello"
 #~ msgstr "Touch ID ou Windows Hello"
@@ -5342,6 +5354,10 @@ msgid "Unlock Vault"
 msgstr "Déverrouiller le coffre"
 
 #: packages/core/src/app/screens/Auth/Auth.tsx
+msgid "Unlock with Apple Watch"
+msgstr "Déverrouiller avec l’Apple Watch"
+
+#: packages/core/src/app/screens/Auth/Auth.tsx
 msgid "Unlock with biometrics"
 msgstr "Déverrouillage biométrique"
 
@@ -5376,6 +5392,10 @@ msgstr "Déverrouiller avec le code d’accès"
 #: packages/core/src/app/screens/Auth/Auth.tsx
 msgid "Unlock with Touch ID"
 msgstr "Déverrouiller avec Touch ID"
+
+#: packages/core/src/app/screens/Auth/Auth.tsx
+msgid "Unlock with Touch ID or Apple Watch"
+msgstr "Déverrouiller avec Touch ID ou l’Apple Watch"
 
 #: packages/core/src/app/screens/Auth/Auth.tsx
 msgid "Unlock with Windows Hello"

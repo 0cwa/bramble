@@ -664,6 +664,10 @@ msgstr "모양"
 msgid "Apple"
 msgstr "Apple"
 
+#: packages/core/src/app/screens/Settings/components/BiometricSection.tsx
+msgid "Apple Watch"
+msgstr "Apple Watch"
+
 #: packages/core/src/app/screens/Settings/components/BrowserPairingSection.tsx
 msgid "Approve"
 msgstr "승인"
@@ -3063,6 +3067,10 @@ msgid "Only for a self-hosted {0}. Leave empty to use the hosted service."
 msgstr "자체 호스팅 {0}에만 사용됩니다. 비워 두면 호스팅 서비스를 이용합니다."
 
 #: packages/core/src/app/screens/Settings/components/BiometricSection.tsx
+msgid "Only your Apple Watch can unlock."
+msgstr "Apple Watch로만 잠금을 해제할 수 있습니다."
+
+#: packages/core/src/app/screens/Settings/components/BiometricSection.tsx
 msgid "Only your passcode can unlock. Adding or removing a face or fingerprint turns this off, and you'll re-enable it with your master password."
 msgstr "기기 암호만 잠금을 해제할 수 있습니다. 얼굴 또는 지문을 추가하거나 제거하면 이 기능이 꺼지며 마스터 비밀번호로 다시 활성화해야 합니다."
 
@@ -4805,6 +4813,10 @@ msgstr "브라우저용 Touch ID"
 msgid "Touch ID for your browser is set up"
 msgstr "브라우저용 Touch ID가 설정됨"
 
+#: packages/core/src/app/screens/Settings/components/BiometricSection.tsx
+msgid "Touch ID or Apple Watch"
+msgstr "Touch ID 또는 Apple Watch"
+
 #: packages/core/src/hooks/useVault.tsx
 #~ msgid "Touch ID was cancelled."
 #~ msgstr "Touch ID가 취소되었습니다."
@@ -4932,6 +4944,10 @@ msgid "Unlock Vault"
 msgstr "보관함 잠금 해제"
 
 #: packages/core/src/app/screens/Auth/Auth.tsx
+msgid "Unlock with Apple Watch"
+msgstr "Apple Watch로 잠금 해제"
+
+#: packages/core/src/app/screens/Auth/Auth.tsx
 msgid "Unlock with biometrics"
 msgstr "생체 인식으로 잠금 해제"
 
@@ -4962,6 +4978,10 @@ msgstr "암호로 잠금 해제"
 #: packages/core/src/app/screens/Auth/Auth.tsx
 msgid "Unlock with Touch ID"
 msgstr "Touch ID로 잠금 해제"
+
+#: packages/core/src/app/screens/Auth/Auth.tsx
+msgid "Unlock with Touch ID or Apple Watch"
+msgstr "Touch ID 또는 Apple Watch로 잠금 해제"
 
 #: packages/core/src/app/screens/Auth/Auth.tsx
 msgid "Unlock with Windows Hello"

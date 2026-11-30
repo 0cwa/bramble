@@ -1,10 +1,12 @@
 import { useLingui } from "@lingui/react/macro";
-import { Fingerprint, KeyRound, LockKeyhole, ScanFace, Zap } from "lucide-react";
+import { KeyRound, Zap } from "lucide-react";
 import { useEffect, useState } from "react";
+import type { BiometryType } from "../../../../adapters/biometric";
 import { useCan } from "../../../../context/PlatformContext";
 import { usePrefs } from "../../../../hooks/usePrefs";
 import { useVault } from "../../../../hooks/useVault";
 import { effectiveAllowPasscode } from "../../../../vault/biometric-unlock";
+import { BiometryIcon } from "../../../components/BiometryIcon";
 import { Toggle } from "../../../components/ui/toggle";
 import { Row } from "./primitives";
 
@@ -37,35 +39,25 @@ export function BiometricSection() {
 	// Track the enrolled modality. Android can't tell face from fingerprint, so it
 	// reports "biometric" and we keep the generic "Face ID or a fingerprint" copy;
 	// iOS reports "passcode" when nothing is enrolled but the gate still opens.
-	const isFaceId = biometryType === "faceId" || biometryType === "opticId";
-	const Icon = biometryType === "passcode" ? LockKeyhole : isFaceId ? ScanFace : Fingerprint;
-	const title =
-		biometryType === "faceId"
-			? t`Face ID`
-			: biometryType === "opticId"
-				? t`Optic ID`
-				: biometryType === "touchId"
-					? t`Touch ID`
-					: biometryType === "windowsHello"
-						? t`Windows Hello`
-						: biometryType === "passcode"
-							? t`Device passcode`
-							: t`Biometric unlock`;
+	const title = (
+		{
+			faceId: t`Face ID`,
+			opticId: t`Optic ID`,
+			touchId: t`Touch ID`,
+			appleWatch: t`Apple Watch`,
+			touchIdOrWatch: t`Touch ID or Apple Watch`,
+			windowsHello: t`Windows Hello`,
+			passcode: t`Device passcode`,
+			biometric: t`Biometric unlock`,
+		} satisfies Record<BiometryType, string>
+	)[biometryType];
 	// Every sentence below is written out per modality rather than built by dropping a noun into
 	// a template. German (and every other case-marking language) declines the noun after a
 	// preposition, so an interpolated "your passcode" came out as "mit Ihr Passcode" where it
 	// wants "mit Ihrem Passcode" - and a translator handed a fragment cannot fix that.
-	// Face ID / Optic ID / Touch ID stay interpolated: they are invariant brand names, so one
-	// string covers all three in any language, and only the two real noun phrases need spelling
-	// out. Three forms per sentence instead of five.
-	const brand =
-		biometryType === "opticId"
-			? t`Optic ID`
-			: biometryType === "touchId"
-				? t`Touch ID`
-				: biometryType === "windowsHello"
-					? t`Windows Hello`
-					: t`Face ID`;
+	// The brand names stay interpolated: they are invariant, so one string covers them all in any
+	// language, and only the two real noun phrases need spelling out. Three forms per sentence.
+	const brand = title;
 	/** Pick the sentence for this device's modality; all three are evaluated so all three extract. */
 	const say = (branded: string, passcode: string, generic: string) =>
 		biometryType === "passcode" ? passcode : biometryType === "biometric" ? generic : branded;
@@ -143,15 +135,21 @@ export function BiometricSection() {
 	// `say` needs all three and an honest sentence beats a placeholder that could one day show.
 	const passcodeSubtitle = passcodeFallback
 		? t`Your device passcode can also unlock this vault.`
-		: say(
-				t`Only ${brand} can unlock. Adding or removing a face or fingerprint turns this off, and you'll re-enable it with your master password.`,
-				t`Only your passcode can unlock. Adding or removing a face or fingerprint turns this off, and you'll re-enable it with your master password.`,
-				t`Only Face ID or a fingerprint can unlock. Adding or removing a face or fingerprint turns this off, and you'll re-enable it with your master password.`,
-			);
+		: biometryType === "appleWatch"
+			? t`Only your Apple Watch can unlock.`
+			: say(
+					t`Only ${brand} can unlock. Adding or removing a face or fingerprint turns this off, and you'll re-enable it with your master password.`,
+					t`Only your passcode can unlock. Adding or removing a face or fingerprint turns this off, and you'll re-enable it with your master password.`,
+					t`Only Face ID or a fingerprint can unlock. Adding or removing a face or fingerprint turns this off, and you'll re-enable it with your master password.`,
+				);
 
 	return (
 		<>
-			<Row icon={<Icon className="w-4 h-4 text-primary" />} title={title} subtitle={subtitle}>
+			<Row
+				icon={<BiometryIcon type={biometryType} className="w-4 h-4 text-primary" />}
+				title={title}
+				subtitle={subtitle}
+			>
 				<Toggle
 					checked={biometricEnabled && biometricAvailable}
 					onChange={(next) => void onToggle(next)}

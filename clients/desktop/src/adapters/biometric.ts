@@ -2,7 +2,7 @@ import type { BiometricUnlock, BiometryType } from "@core/index";
 import { invoke } from "@tauri-apps/api/core";
 import { markUnlocked } from "./vault-session";
 
-// Touch ID (and later Windows Hello) from src-tauri/src/biometric.rs. The gate holds the key
+// Touch ID or Apple Watch, and Windows Hello, from src-tauri/src/biometric.rs. The gate holds the key
 // natively: arming reads the VEK from the Rust crypto session and unlocking installs it there, so
 // nothing here ever sees the key. Rejections are `{ code, message }`, which the core's
 // isBiometricCancel and friends read. See docs/desktop-biometric-unlock.md.
@@ -14,6 +14,13 @@ interface Status {
 }
 
 const NONE: Status = { available: false, biometryType: "", biometryEnrolled: false };
+
+const NAMED: readonly string[] = [
+	"touchId",
+	"appleWatch",
+	"touchIdOrWatch",
+	"windowsHello",
+] satisfies BiometryType[];
 
 // Swallowed like mobile's probes: a build that can't reach the gate hides the feature.
 const status = () => invoke<Status>("biometric_status").catch(() => NONE);
@@ -30,7 +37,7 @@ export const desktopBiometric: BiometricUnlock = {
 	},
 	async biometryType(): Promise<BiometryType> {
 		const t = (await status()).biometryType;
-		return t === "touchId" || t === "windowsHello" ? t : "biometric";
+		return NAMED.includes(t) ? (t as BiometryType) : "biometric";
 	},
 	async biometryEnrolled() {
 		return (await status()).biometryEnrolled;

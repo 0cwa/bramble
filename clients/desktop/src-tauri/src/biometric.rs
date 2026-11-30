@@ -1,4 +1,5 @@
-//! Touch ID / Windows Hello unlock: each vault's VEK cached on this device behind an OS gate.
+//! Touch ID or Apple Watch / Windows Hello unlock: each vault's VEK cached on this device behind an
+//! OS gate.
 //!
 //! The key never enters the webview. Arming reads it from the crypto session and unlocking
 //! installs it there, so these commands carry a vault id and a verdict, nothing else. The core
@@ -44,7 +45,8 @@ mod os {
 #[serde(rename_all = "camelCase")]
 pub struct Status {
     pub available: bool,
-    /// `touchId` or `windowsHello`; empty where nothing is available.
+    /// `touchId`, `appleWatch`, `touchIdOrWatch` or `windowsHello`; empty where the build can't
+    /// offer the gate at all.
     pub biometry_type: &'static str,
     pub biometry_enrolled: bool,
 }
@@ -101,8 +103,8 @@ pub fn biometric_is_enabled(vault_id: String) -> bool {
     checked(&vault_id).map(os::has).unwrap_or(false)
 }
 
-/// Cache the open vault's VEK behind the gate. `allow_passcode` picks the gate on macOS (Touch ID
-/// alone, or Touch ID or the login password) and is fixed until the next `enable`; Windows Hello
+/// Cache the open vault's VEK behind the gate. `allow_passcode` picks the gate on macOS (Touch ID or
+/// the watch, or those or the login password) and is fixed until the next `enable`; Windows Hello
 /// always takes its PIN and ignores it.
 #[tauri::command(async)]
 pub fn biometric_enable(vault_id: String, allow_passcode: bool) -> BioResult<()> {

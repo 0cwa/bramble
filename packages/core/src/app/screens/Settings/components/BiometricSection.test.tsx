@@ -97,6 +97,21 @@ describe("BiometricSection passcode fallback", () => {
 		expect(passcodeToggle().getAttribute("aria-pressed")).toBe("false");
 	});
 
+	it("is offered for an Apple Watch on a Mac without Touch ID, with no fingers to mention", () => {
+		h.biometryType = "appleWatch";
+		mount("desktop");
+		expect(passcodeToggle().getAttribute("aria-pressed")).toBe("false");
+		expect(screen.getByLabelText(/^apple watch$/i)).toBeTruthy();
+		expect(screen.getByText("Only your Apple Watch can unlock.")).toBeTruthy();
+	});
+
+	it("names both where Touch ID and a watch can answer", () => {
+		h.biometryType = "touchIdOrWatch";
+		mount("desktop");
+		expect(screen.getByLabelText(/^touch id or apple watch$/i)).toBeTruthy();
+		expect(screen.getByText(/only touch id or apple watch can unlock/i)).toBeTruthy();
+	});
+
 	it("is not offered for Windows Hello, which always takes its PIN", () => {
 		h.biometryType = "windowsHello";
 		mount("desktop");

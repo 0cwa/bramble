@@ -748,6 +748,10 @@ msgstr "অ্যাপিয়ারেন্স"
 msgid "Apple"
 msgstr "আপেল"
 
+#: packages/core/src/app/screens/Settings/components/BiometricSection.tsx
+msgid "Apple Watch"
+msgstr "Apple Watch"
+
 #: packages/core/src/app/screens/Settings/components/BrowserPairingSection.tsx
 msgid "Approve"
 msgstr "অনুমোদন করুন"
@@ -3328,6 +3332,10 @@ msgid "Only for a self-hosted {0}. Leave empty to use the hosted service."
 msgstr "শুধু নিজে হোস্ট করা {0}-এর জন্য। হোস্ট করা সার্ভিস ব্যবহার করতে খালি রাখুন।"
 
 #: packages/core/src/app/screens/Settings/components/BiometricSection.tsx
+msgid "Only your Apple Watch can unlock."
+msgstr "শুধু আপনার Apple Watch দিয়েই আনলক করা যাবে।"
+
+#: packages/core/src/app/screens/Settings/components/BiometricSection.tsx
 msgid "Only your passcode can unlock. Adding or removing a face or fingerprint turns this off, and you'll re-enable it with your master password."
 msgstr "শুধু আপনার পাসকোড দিয়েই আনলক করা যাবে। কোনো ফেস বা ফিঙ্গারপ্রিন্ট যোগ করলে বা সরালে এটি বন্ধ হয়ে যাবে, তখন মাস্টার পাসওয়ার্ড দিয়ে আবার চালু করতে হবে।"
 
@@ -5199,6 +5207,10 @@ msgstr "আপনার ব্রাউজারের জন্য Touch ID"
 msgid "Touch ID for your browser is set up"
 msgstr "আপনার ব্রাউজারের জন্য Touch ID সেট আপ করা হয়েছে"
 
+#: packages/core/src/app/screens/Settings/components/BiometricSection.tsx
+msgid "Touch ID or Apple Watch"
+msgstr "Touch ID বা Apple Watch"
+
 #: packages/core/src/app/screens/VaultSetup/components/JoinCard.tsx
 #~ msgid "Touch ID or Windows Hello"
 #~ msgstr "Touch ID or Windows Hello"
@@ -5330,6 +5342,10 @@ msgid "Unlock Vault"
 msgstr "ভল্ট আনলক করুন"
 
 #: packages/core/src/app/screens/Auth/Auth.tsx
+msgid "Unlock with Apple Watch"
+msgstr "Apple Watch দিয়ে আনলক করুন"
+
+#: packages/core/src/app/screens/Auth/Auth.tsx
 msgid "Unlock with biometrics"
 msgstr "বায়োমেট্রিক্স দিয়ে আনলক করুন"
 
@@ -5364,6 +5380,10 @@ msgstr "পাসকোড দিয়ে আনলক করুন"
 #: packages/core/src/app/screens/Auth/Auth.tsx
 msgid "Unlock with Touch ID"
 msgstr "Touch ID দিয়ে আনলক করুন"
+
+#: packages/core/src/app/screens/Auth/Auth.tsx
+msgid "Unlock with Touch ID or Apple Watch"
+msgstr "Touch ID বা Apple Watch দিয়ে আনলক করুন"
 
 #: packages/core/src/app/screens/Auth/Auth.tsx
 msgid "Unlock with Windows Hello"

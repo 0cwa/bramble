@@ -8,12 +8,15 @@
 // mobile supplies it; the extension leaves it undefined.
 /** Best-effort modality for UI copy/icon. Android can't distinguish the enrolled
  * modality, so it reports "biometric"; iOS maps LAContext.biometryType, and reports
- * "passcode" when nothing is enrolled but the device passcode can still open the gate. */
+ * "passcode" when nothing is enrolled but the device passcode can still open the gate.
+ * A Mac reports what can answer right now: Touch ID, a paired Apple Watch, or both. */
 export type BiometryType =
 	| "faceId"
 	| "touchId"
 	| "opticId"
 	| "windowsHello"
+	| "appleWatch"
+	| "touchIdOrWatch"
 	| "passcode"
 	| "biometric";
 
