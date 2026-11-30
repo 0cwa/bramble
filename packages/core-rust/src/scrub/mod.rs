@@ -18,6 +18,7 @@ mod isobmff;
 mod jpeg;
 mod png;
 mod webp;
+mod zip;
 
 /// Mirrors `MAX_ATTACHMENT_BYTES` in packages/core/src/backup/archive.ts.
 pub(crate) const MAX_OUTPUT: u64 = 90 * 1024 * 1024;
@@ -256,15 +257,19 @@ fn plan_format(format: Format, src: &[u8]) -> Result<Planned, KeptReason> {
         Format::Webp => webp::plan(src),
         Format::Gif => gif::plan(src),
         Format::Isobmff => isobmff::plan(src),
-        Format::Zip | Format::Pdf => Ok(Planned::Clean),
+        Format::Zip => zip::plan(src),
+        Format::Pdf => Ok(Planned::Clean),
         Format::KnownUnsupported => Err(KeptReason::Unsupported),
         Format::Other => Ok(Planned::NotApplicable),
     }
 }
 
 /// A format-specific check of a scrubbed copy against its source, beyond re-planning it.
-fn verify_format(_format: Format, _src: &[u8], _out: &[u8]) -> bool {
-    true
+fn verify_format(format: Format, src: &[u8], out: &[u8]) -> bool {
+    match format {
+        Format::Zip => zip::verify(src, out),
+        _ => true,
+    }
 }
 
 /// What scrubbing `src` comes to, before verification.

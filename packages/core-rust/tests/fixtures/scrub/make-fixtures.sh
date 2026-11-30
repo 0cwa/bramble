@@ -51,3 +51,10 @@ ffmpeg -loglevel error -y -f lavfi -i testsrc=size=32x24:rate=4 -frames:v 4 -c:v
 	video-gps.mov
 ffmpeg -loglevel error -y -f lavfi -i sine=duration=0.2 -c:a aac "${loc[@]}" \
 	-fflags +bitexact -flags +bitexact audio.m4a
+
+# Word and OpenDocument through macOS's own writers.
+printf 'Hello fixture\n' >"$tmp/in.txt"
+for ext in docx odt; do
+	textutil -convert "$ext" "$tmp/in.txt" -output "doc.$ext" -author "Fixture Author" \
+		-company "Fixture Co" -creationtime 2026-01-02T03:04:05Z
+done
