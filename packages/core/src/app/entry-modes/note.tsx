@@ -4,6 +4,7 @@ import { useLingui } from "@lingui/react/macro";
 import { FileText } from "lucide-react";
 import { useFormContext } from "react-hook-form";
 import type { NoteEntryData } from "../../hooks/useVault";
+import { markdownPreview } from "../../util/markdown";
 import { TextArea } from "../components/ui/text-area";
 import { TextField } from "../components/ui/text-field";
 import { DetailNotes } from "./DetailField";
@@ -12,12 +13,6 @@ import type { EntryDetailBodyProps, EntryMode } from "./types";
 interface NoteFormValues {
 	name: string;
 	notes: string;
-}
-
-/** First non-blank line of the body, for the list's secondary line. */
-function firstLine(notes: string | undefined): string {
-	const line = (notes ?? "").split("\n").find((l) => l.trim().length > 0);
-	return line?.trim() ?? "";
 }
 
 function NoteFields() {
@@ -65,7 +60,7 @@ export const noteMode: EntryMode = {
 
 	row: (entry) => {
 		const note = entry as NoteEntryData & { id: string };
-		const preview = firstLine(note.notes);
+		const preview = markdownPreview(note.notes ?? "");
 		return {
 			icon: FileText,
 			secondary: preview || i18n._(msg`Secure note`),

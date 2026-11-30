@@ -2,6 +2,7 @@ import { useLingui } from "@lingui/react/macro";
 import { Check, Copy } from "lucide-react";
 import type { ReactNode } from "react";
 import { Button } from "../components/ui/button";
+import { Markdown } from "../components/ui/markdown";
 import { cn } from "../components/ui/utils";
 
 interface DetailValueProps {
@@ -121,7 +122,7 @@ interface DetailNotesProps {
 	copy: (label: string, value: string) => void;
 }
 
-/** Multi-line notes for a detail view; `data-selectable` opts the text back in where desktop.css disables selection. */
+/** Notes for a detail view, as markdown. Copy takes the saved text, markers and all. */
 export function DetailNotes({ label, value, copied, copy }: DetailNotesProps) {
 	const { t } = useLingui();
 	return (
@@ -142,9 +143,7 @@ export function DetailNotes({ label, value, copied, copy }: DetailNotesProps) {
 					)}
 				</Button>
 			</div>
-			<p className="text-sm whitespace-pre-wrap" data-selectable>
-				{value || "-"}
-			</p>
+			<Markdown source={value || "-"} />
 		</div>
 	);
 }

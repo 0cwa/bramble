@@ -61,7 +61,7 @@ describe.each(MODES)("%s detail notes", (_, mode, value, copyLabel) => {
 	it("opts the text into selection", () => {
 		show(mode, value);
 		const text = screen.getByText(/Door code 4512/);
-		expect(text.hasAttribute("data-selectable")).toBe(true);
+		expect(text.closest("[data-selectable]")).toBeTruthy();
 		expect(text.closest(".select-none")).toBeNull();
 	});
 
