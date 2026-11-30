@@ -1,4 +1,4 @@
-# Scrubbing metadata from attachments (planned)
+# Scrubbing metadata from attachments
 
 Files carry more than their content. A phone photo of a passport records where and when it was
 taken and on which phone, and its embedded thumbnail can show the uncropped original. A PDF or a
@@ -174,21 +174,31 @@ inside Office and PDF documents, form values, and names inside a document's own 
 content: removing them changes what the document says, which is a different feature (Word's
 Document Inspector) from removing what the file says about itself.
 
-### New dependencies
+### Dependencies
 
-- `lopdf` (MIT), `default-features = false`, for the PDF rewrite. Parsing and re-serializing a PDF
-  correctly is not a few hundred lines, and the verify step above guards against its mistakes. It
-  is the heavy one: 0.47 brings `nom`, `brotli-decompressor`, `encoding_rs`, `getrandom` 0.4 and
-  second majors of `aes`, `cbc` and `sha2` beside the crate's own. The newest release whose
-  RustCrypto majors match the crate's is preferred if it has no open advisory; otherwise the
-  duplicates are accepted. The size each binary gains (scrub wasm, desktop, the iOS app and its
-  AutoFill extension, which link the same library) is measured and recorded when it lands.
-- `zip` (MIT), `default-features = false, features = ["deflate-flate2"]`, reusing the `flate2`
-  already in the crate for KDBX. `quick-xml` is already there too.
+- `lopdf` 0.42 (MIT), `default-features = false`, for the PDF rewrite. Parsing and re-serializing a
+  PDF correctly is not a few hundred lines, and the verify step above guards against its mistakes.
+  0.42 is the newest release whose `aes`, `cbc` and `sha2` majors match the crate's own, so it adds
+  no second copy of them, and the first that limits nesting depth (RUSTSEC-2026-0187, a stack
+  overflow from a deeply nested file, which `catch_unwind` can't catch). It still brings `nom`,
+  `encoding_rs`, `ttf-parser` and `getrandom` 0.4, whose browser backend `scrub-wasm` selects.
+- `crc32fast`, already in the tree through `flate2`, for PNG chunk and ZIP entry checksums.
 
-JPEG, PNG, WebP, GIF and ISOBMFF are walked by hand: each is a short loop over length-prefixed
-segments, and owning it is what gives exact control over the keep lists and the edit list. No
-image-decoding crate is added; nothing is decoded.
+Every format is walked by hand except PDF. JPEG, PNG, WebP, GIF and ISOBMFF are short loops over
+length-prefixed segments, and owning them is what gives exact control over the keep lists and the
+edit list. ZIP is too: the `zip` crate was the plan, but it pulls `nix` and `typed-path` on macOS,
+and what an office file needs (read the central directory, copy each entry still compressed,
+rewrite a few with the `flate2` and `quick-xml` already here, write a fresh directory) is a couple
+of hundred lines under the module's no-panic lints. ZIP64, multi-disk and encrypted archives come
+out `Kept(Unreadable)`; no office file under the size limit is any of those. No image-decoding crate
+is added; nothing is decoded.
+
+### Which builds carry it
+
+`scrub` is a feature of its own. The desktop asks for it, and `scripts/build-crypto-ffi.sh` turns it
+on for the iOS app and the Android library. The main wasm build leaves it out, and so does the slim
+Swift glue the iOS and macOS AutoFill extensions link: their binaries never reference `scrub_file`,
+so the linker drops the scrubber and lopdf from them, the way it already drops webrtc.
 
 ## Where it runs
 
@@ -241,19 +251,24 @@ Both wasm builds go through the reproducible-build flags (see
 
 ## Testing
 
-- **Rust, per format:** fixtures built in the test (synthesized segments, `zip` and `lopdf` writing
-  their own inputs) plus a few real ones committed under `core-rust/tests/fixtures/scrub/`: an
-  iPhone HEIC and MOV, a Pixel motion photo, a Samsung JPEG with its trailer, Word, Excel and
-  LibreOffice documents, a scanner app's PDF with EXIF inside its images, a signed PDF and an
-  encrypted one. Location and names in the fixtures are fake. Each test asserts what's gone, what
-  stays, byte identity of everything outside removed spans, idempotence, and the outcome.
+- **Rust, per format:** files built in the test (synthesized segments for each image and movie
+  case, a ZIP writer and lopdf for documents, including a signed PDF, an encrypted one, a PDF/A and
+  an incremental update) plus real ones made by macOS and ffmpeg, committed under
+  `core-rust/tests/fixtures/scrub/` with the script that made them: JPEG, PNG, WebP, GIF, HEIC,
+  MOV, MP4, M4A, Word and OpenDocument files, and a PDF made from a photo. Every location, name and
+  device in them is fake, and `assert_erased` checks none of those values survives anywhere in a
+  scrubbed copy's bytes. Each test also asserts what stays, byte identity outside removed spans,
+  idempotence, and the outcome.
 - **No-panic sweep** over every fixture, truncated at every length up to 4 KiB and with bit flips.
 - **An independent check while developing:** `exiftool -a -G1` on each scrubbed fixture lists no
   location, device, author or date tags. It is a dev-time oracle, not a CI dependency.
-- **Each target:** a desktop `ops::seal` test with `scrub`; an Android instrumented test through
-  the real uniffi binding, like `FileSealInstrumentedTest`; a Playwright spec that attaches a photo
-  with GPS in the extension, downloads it back, and finds no EXIF location, then repeats with the
-  setting off and gets the file back byte for byte.
+- **Each target:** desktop `seal_picked` tests (the picked file and its mtime untouched, no
+  plaintext left behind on success or failure, and a mutation check that the scrubbed copy is what
+  gets sealed); an Android instrumented test through the real uniffi binding
+  (`ScrubInstrumentedTest`); `verify-scrub.ts` against the built scrub-only wasm; and a Playwright
+  spec (`e2e/extension/attachments-scrub.spec.ts`) that attaches a photo with GPS in the extension,
+  downloads it back without its EXIF and with its picture bytes unchanged, then turns the setting
+  off and gets the next one back byte for byte.
 
 ## Not in this design
 
