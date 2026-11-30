@@ -124,3 +124,55 @@ fn as_str_matches_bindings() {
         "kept-unsupported"
     );
 }
+
+/// Every fixture, cut short at every length up to 4 KiB and with seeded single-bit flips, ends
+/// in an outcome. A panic here is a crash in the app or a dead crypto host in the extension.
+#[test]
+fn no_panic_sweep() {
+    let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/scrub");
+    let mut seed: u64 = 0x5eed;
+    for entry in std::fs::read_dir(dir).unwrap() {
+        let path = entry.unwrap().path();
+        if path.extension().is_some_and(|e| e == "sh") {
+            continue;
+        }
+        let bytes = std::fs::read(&path).unwrap();
+        for len in 0..bytes.len().min(4096) {
+            plan(&bytes[..len]);
+        }
+        for _ in 0..2000 {
+            seed = seed
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
+            let mut flipped = bytes.clone();
+            if flipped.is_empty() {
+                break;
+            }
+            let bit = (seed >> 33) as usize % (flipped.len() * 8);
+            flipped[bit / 8] ^= 1 << (bit % 8);
+            plan(&flipped);
+        }
+    }
+}
+
+/// Writes each fixture's scrubbed copy to $TMPDIR/scrub-out, for `exiftool -a -G1 -s`.
+#[test]
+#[ignore = "dev helper"]
+fn dump_scrubbed_fixtures() {
+    let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/scrub");
+    let out_dir = std::env::temp_dir().join("scrub-out");
+    std::fs::create_dir_all(&out_dir).unwrap();
+    for entry in std::fs::read_dir(dir).unwrap() {
+        let path = entry.unwrap().path();
+        let bytes = std::fs::read(&path).unwrap();
+        let p = plan(&bytes);
+        println!("{}: {}", path.display(), p.outcome.as_str());
+        if p.outcome == Outcome::Scrubbed {
+            std::fs::write(
+                out_dir.join(path.file_name().unwrap()),
+                materialize(&bytes, &p.edits),
+            )
+            .unwrap();
+        }
+    }
+}

@@ -12,6 +12,9 @@
 
 use std::io::{self, Write};
 
+mod exif;
+mod jpeg;
+
 /// Mirrors `MAX_ATTACHMENT_BYTES` in packages/core/src/backup/archive.ts.
 pub(crate) const MAX_OUTPUT: u64 = 90 * 1024 * 1024;
 
@@ -148,6 +151,36 @@ pub fn apply(edits: &[Edit], src: &[u8], out: &mut impl Write) -> io::Result<()>
     Ok(())
 }
 
+pub(crate) fn be16(src: &[u8], at: usize) -> Option<u16> {
+    Some(u16::from_be_bytes(
+        src.get(at..at.checked_add(2)?)?.try_into().ok()?,
+    ))
+}
+
+pub(crate) fn be32(src: &[u8], at: usize) -> Option<u32> {
+    Some(u32::from_be_bytes(
+        src.get(at..at.checked_add(4)?)?.try_into().ok()?,
+    ))
+}
+
+pub(crate) fn be64(src: &[u8], at: usize) -> Option<u64> {
+    Some(u64::from_be_bytes(
+        src.get(at..at.checked_add(8)?)?.try_into().ok()?,
+    ))
+}
+
+pub(crate) fn le16(src: &[u8], at: usize) -> Option<u16> {
+    Some(u16::from_le_bytes(
+        src.get(at..at.checked_add(2)?)?.try_into().ok()?,
+    ))
+}
+
+pub(crate) fn le32(src: &[u8], at: usize) -> Option<u32> {
+    Some(u32::from_le_bytes(
+        src.get(at..at.checked_add(4)?)?.try_into().ok()?,
+    ))
+}
+
 fn starts(src: &[u8], magic: &[u8]) -> bool {
     src.starts_with(magic)
 }
@@ -212,15 +245,12 @@ fn is_svg(head: &[u8]) -> bool {
     starts(text, b"<svg") || (starts(text, b"<?xml") && find(text, b"<svg").is_some())
 }
 
-fn plan_format(format: Format, _src: &[u8]) -> Result<Planned, KeptReason> {
+fn plan_format(format: Format, src: &[u8]) -> Result<Planned, KeptReason> {
     match format {
-        Format::Jpeg
-        | Format::Png
-        | Format::Webp
-        | Format::Gif
-        | Format::Isobmff
-        | Format::Zip
-        | Format::Pdf => Ok(Planned::Clean),
+        Format::Jpeg => jpeg::plan(src),
+        Format::Png | Format::Webp | Format::Gif | Format::Isobmff | Format::Zip | Format::Pdf => {
+            Ok(Planned::Clean)
+        }
         Format::KnownUnsupported => Err(KeptReason::Unsupported),
         Format::Other => Ok(Planned::NotApplicable),
     }
