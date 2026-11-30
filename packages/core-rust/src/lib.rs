@@ -1405,6 +1405,15 @@ mod ffi_exports {
         seal_file_core(&src_path, &dst_path, &meta_json)
     }
 
+    /// Scrub a picked file's metadata into `dst_path`, written only when something was removed.
+    /// Returns the outcome as every binding spells it. See docs/attachment-metadata-scrubbing.md.
+    #[cfg_attr(feature = "ffi", uniffi::export)]
+    pub fn scrub_file(src_path: String, dst_path: String) -> String {
+        scrub::scrub_path(std::path::Path::new(&src_path), std::path::Path::new(&dst_path))
+            .as_str()
+            .to_owned()
+    }
+
     /// Open a file's sealed metadata, returning the JSON that was sealed.
     #[cfg_attr(feature = "ffi", uniffi::export)]
     pub fn open_file_meta(

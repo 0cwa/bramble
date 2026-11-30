@@ -11,6 +11,7 @@
 )]
 
 use std::io::{self, Write};
+use std::path::Path;
 
 mod exif;
 mod gif;
@@ -316,6 +317,41 @@ pub fn plan(src: &[u8]) -> ScrubPlan {
         }
     };
     ScrubPlan { outcome, edits }
+}
+
+/// Scrub the file at `src` into `dst`, which is written only when the outcome is `Scrubbed`.
+/// For the native callers, which seal from a path: the desktop shell and the phones.
+pub fn scrub_path(src: &Path, dst: &Path) -> Outcome {
+    scrub_path_with(src, dst, plan)
+}
+
+fn scrub_path_with(
+    src: &Path,
+    dst: &Path,
+    planner: impl Fn(&[u8]) -> ScrubPlan + std::panic::UnwindSafe,
+) -> Outcome {
+    let unreadable = Outcome::Kept(KeptReason::Unreadable);
+    let Ok(bytes) = std::fs::read(src) else {
+        return unreadable;
+    };
+    // The parsers are panic-free by lint; a third-party one may not be.
+    let source = bytes.as_slice();
+    let Ok(plan) = std::panic::catch_unwind(move || planner(source)) else {
+        return unreadable;
+    };
+    if plan.outcome != Outcome::Scrubbed {
+        return plan.outcome;
+    }
+    let written = std::fs::File::create(dst).and_then(|file| {
+        let mut out = io::BufWriter::new(file);
+        apply(&plan.edits, &bytes, &mut out)?;
+        out.flush()
+    });
+    if written.is_err() {
+        let _ = std::fs::remove_file(dst);
+        return unreadable;
+    }
+    Outcome::Scrubbed
 }
 
 #[cfg(test)]

@@ -179,3 +179,34 @@ fn dump_scrubbed_fixtures() {
         }
     }
 }
+
+#[test]
+fn scrub_path_writes_only_when_scrubbed() {
+    let dir = std::env::temp_dir().join(format!("scrub-path-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let fixtures = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/scrub/");
+    let dst = dir.join("gps.clean");
+    let src = std::path::PathBuf::from(format!("{fixtures}photo-gps.jpg"));
+    assert_eq!(scrub_path(&src, &dst), Outcome::Scrubbed);
+    assert_erased(&std::fs::read(&dst).unwrap());
+    let dst = dir.join("clean.clean");
+    let src = std::path::PathBuf::from(format!("{fixtures}photo-clean.jpg"));
+    assert_eq!(scrub_path(&src, &dst), Outcome::Clean);
+    assert!(!dst.exists());
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn scrub_path_reports_unreadable_on_panic() {
+    let dir = std::env::temp_dir().join(format!("scrub-panic-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let src = std::path::PathBuf::from(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/fixtures/scrub/photo-gps.jpg"
+    ));
+    let dst = dir.join("out");
+    let outcome = scrub_path_with(&src, &dst, |_| panic!("a parser bug"));
+    assert_eq!(outcome, Outcome::Kept(KeptReason::Unreadable));
+    assert!(!dst.exists());
+    std::fs::remove_dir_all(&dir).unwrap();
+}

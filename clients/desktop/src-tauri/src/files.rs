@@ -78,6 +78,7 @@ pub(crate) mod ops {
         path::{Path, PathBuf},
     };
 
+    use serde::Serialize;
     use sha2::{Digest, Sha256};
     use vault_crypto::SealedFileBlob;
 
@@ -398,6 +399,42 @@ pub(crate) mod ops {
         Ok(dir)
     }
 
+    /// What sealing a picked file produced, and what scrubbing it came to when asked.
+    #[derive(Serialize)]
+    #[serde(rename_all = "camelCase")]
+    pub struct SealOutput {
+        pub file: SealedFileBlob,
+        pub scrub: Option<&'static str>,
+    }
+
+    /// Seal a file the user picked, scrubbing its metadata first when asked. The picked file is
+    /// the user's own and never touched: the scrubbed copy goes among the decrypted copies, which
+    /// every lock sweeps, and is deleted whether or not the seal succeeds.
+    pub fn seal_picked(
+        root: &Path,
+        cache: &Path,
+        vault_id: &str,
+        token: &str,
+        src: &Path,
+        meta_json: &str,
+        scrub: bool,
+    ) -> CmdResult<SealOutput> {
+        if !scrub {
+            let file = seal(root, vault_id, token, src, meta_json)?;
+            return Ok(SealOutput { file, scrub: None });
+        }
+        let dir = open_folder(cache, token)?;
+        let clean = dir.join("plaintext");
+        let outcome = vault_crypto::scrub::scrub_path(src, &clean);
+        let sealed = if outcome == vault_crypto::scrub::Outcome::Scrubbed {
+            restrict_file(&clean).and_then(|_| seal(root, vault_id, token, &clean, meta_json))
+        } else {
+            seal(root, vault_id, token, src, meta_json)
+        };
+        not_found_ok(fs::remove_dir_all(&dir), "discard scrubbed copy")?;
+        Ok(SealOutput { file: sealed?, scrub: Some(outcome.as_str()) })
+    }
+
     /// Seal bytes the webview already holds, as an import's files are, read from the export.
     /// Written among the decrypted copies, so a lock's sweep takes them if this is cut short,
     /// sealed from there as a picked file is, and deleted whether or not the seal succeeded.
@@ -619,8 +656,18 @@ pub fn files_seal(
     token: String,
     src_path: String,
     meta_json: String,
-) -> CmdResult<vault_crypto::SealedFileBlob> {
-    ops::seal(&root(&window)?, &vault_id, &token, Path::new(&src_path), &meta_json)
+    scrub: bool,
+) -> CmdResult<ops::SealOutput> {
+    let cache = cache_dir(window.app_handle())?;
+    ops::seal_picked(
+        &root(&window)?,
+        &cache,
+        &vault_id,
+        &token,
+        Path::new(&src_path),
+        &meta_json,
+        scrub,
+    )
 }
 
 #[derive(Deserialize)]
@@ -1051,6 +1098,75 @@ mod tests {
 
         ops::sweep_opened(cache.path()).unwrap();
         assert!(!copy.exists());
+        vault_crypto::lock();
+    }
+
+    fn gps_photo() -> Vec<u8> {
+        fs::read(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../../packages/core-rust/tests/fixtures/scrub/photo-gps.jpg"
+        ))
+        .unwrap()
+    }
+
+    fn opened(
+        root: &std::path::Path,
+        cache: &std::path::Path,
+        sealed: &vault_crypto::SealedFileBlob,
+        token: &str,
+    ) -> Vec<u8> {
+        let copy = ops::open_copy(
+            root, cache, VAULT, &sealed.hash, token, "photo.jpg",
+            &sealed.wrapped_fek, &sealed.fek_iv, &sealed.nonce_prefix,
+        )
+        .unwrap();
+        fs::read(copy).unwrap()
+    }
+
+    // The picked file is the user's own: scrubbing works on a copy among the swept plaintext,
+    // which is gone once the seal returns, whether or not it succeeded.
+    #[test]
+    fn seal_with_scrub_leaves_original_and_no_copy() {
+        let _vek = unlocked();
+        let dir = tempfile::tempdir().unwrap();
+        let cache = tempfile::tempdir().unwrap();
+        let src = dir.path().join("photo.jpg");
+        let photo = gps_photo();
+        fs::write(&src, &photo).unwrap();
+        let mtime = fs::metadata(&src).unwrap().modified().unwrap();
+        let meta = r#"{"name":"photo.jpg","mime":"image/jpeg"}"#;
+
+        let out =
+            ops::seal_picked(dir.path(), cache.path(), VAULT, "tok-s", &src, meta, true).unwrap();
+        assert_eq!(out.scrub, Some("scrubbed"));
+        assert_eq!(fs::read(&src).unwrap(), photo);
+        assert_eq!(fs::metadata(&src).unwrap().modified().unwrap(), mtime);
+        assert!(!cache.path().join("open").join("tok-s").exists());
+        let back = opened(dir.path(), cache.path(), &out.file, "open-s");
+        assert_ne!(back, photo);
+        assert!(!back.windows(4).any(|w| w == b"Exif"));
+
+        // A seal that fails still leaves no copy behind.
+        let not_a_dir = dir.path().join("file-not-dir");
+        fs::write(&not_a_dir, b"x").unwrap();
+        let failed = ops::seal_picked(&not_a_dir, cache.path(), VAULT, "tok-f", &src, meta, true);
+        assert!(failed.is_err());
+        assert!(!cache.path().join("open").join("tok-f").exists());
+        vault_crypto::lock();
+    }
+
+    #[test]
+    fn seal_without_scrub_is_byte_identical() {
+        let _vek = unlocked();
+        let dir = tempfile::tempdir().unwrap();
+        let cache = tempfile::tempdir().unwrap();
+        let src = dir.path().join("photo.jpg");
+        fs::write(&src, gps_photo()).unwrap();
+        let meta = r#"{"name":"photo.jpg","mime":"image/jpeg"}"#;
+        let out =
+            ops::seal_picked(dir.path(), cache.path(), VAULT, "tok-n", &src, meta, false).unwrap();
+        assert_eq!(out.scrub, None);
+        assert_eq!(opened(dir.path(), cache.path(), &out.file, "open-n"), gps_photo());
         vault_crypto::lock();
     }
 
