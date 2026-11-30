@@ -13,7 +13,10 @@
 use std::io::{self, Write};
 
 mod exif;
+mod gif;
 mod jpeg;
+mod png;
+mod webp;
 
 /// Mirrors `MAX_ATTACHMENT_BYTES` in packages/core/src/backup/archive.ts.
 pub(crate) const MAX_OUTPUT: u64 = 90 * 1024 * 1024;
@@ -248,9 +251,10 @@ fn is_svg(head: &[u8]) -> bool {
 fn plan_format(format: Format, src: &[u8]) -> Result<Planned, KeptReason> {
     match format {
         Format::Jpeg => jpeg::plan(src),
-        Format::Png | Format::Webp | Format::Gif | Format::Isobmff | Format::Zip | Format::Pdf => {
-            Ok(Planned::Clean)
-        }
+        Format::Png => png::plan(src),
+        Format::Webp => webp::plan(src),
+        Format::Gif => gif::plan(src),
+        Format::Isobmff | Format::Zip | Format::Pdf => Ok(Planned::Clean),
         Format::KnownUnsupported => Err(KeptReason::Unsupported),
         Format::Other => Ok(Planned::NotApplicable),
     }

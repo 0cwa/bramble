@@ -39,7 +39,7 @@ wasm = [
 native = ["dep:snow", "dep:k256", "scrub"]
 # Metadata scrubbing for attachments (docs/attachment-metadata-scrubbing.md). Native only, plus the
 # extension's separate scrub-only wasm: the main wasm build leaves it out.
-scrub = []
+scrub = ["dep:crc32fast"]
 # Native FFI binding layer: uniffi -> Swift + Kotlin for the iOS autofill credential
 # provider and Lockdown-Mode-safe (JIT-free) main-app crypto. Inherits snow/k256 from
 # `native` so sync handshake + nostr run natively on device (no WASM under Lockdown Mode).
@@ -116,6 +116,9 @@ cbc = { version = "0.1", features = ["alloc"] }
 chacha20 = "0.9"
 flate2 = "1"        # default backend is pure-Rust miniz_oxide -> wasm-clean
 quick-xml = "0.37"
+
+# --- Attachment metadata scrubbing (`scrub`) ---
+crc32fast = { version = "1", optional = true }
 
 # Host-only: build.rs parses packages/core/src/flags.json to generate feature-flag constants; not
 # shipped in the binary.

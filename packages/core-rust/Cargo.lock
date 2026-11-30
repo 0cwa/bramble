@@ -2596,6 +2596,7 @@ dependencies = [
  "chacha20",
  "ciborium",
  "coset",
+ "crc32fast",
  "curve25519-dalek",
  "ed25519",
  "ed25519-dalek",

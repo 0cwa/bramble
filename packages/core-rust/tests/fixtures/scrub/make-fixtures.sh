@@ -23,3 +23,14 @@ exiftool -q -overwrite_original "${gps[@]}" "${who[@]}" -Comment="Fixture Author
 
 cp "$tmp/base.jpg" photo-portrait.jpg
 exiftool -q -overwrite_original "${gps[@]}" -Make="Fixture Phone" -Orientation#=6 photo-portrait.jpg
+
+ffmpeg -loglevel error -y -f lavfi -i testsrc=size=32x24 -frames:v 1 -bitexact "$tmp/base.png"
+cp "$tmp/base.png" image-text.png
+exiftool -q -overwrite_original "${gps[@]}" -Make="Fixture Phone" -PNG:Author="Fixture Author" \
+	-PNG:ModifyDate="2026:01:02 03:04:05" -XMP-dc:Creator="Fixture Author" image-text.png
+
+ffmpeg -loglevel error -y -f lavfi -i testsrc=size=32x24 -frames:v 1 -c:v libwebp -lossless 1 image.webp
+exiftool -q -overwrite_original "${gps[@]}" -Make="Fixture Phone" -XMP-dc:Creator="Fixture Author" image.webp
+
+ffmpeg -loglevel error -y -f lavfi -i testsrc=size=16x12:rate=2 -frames:v 2 -loop 0 anim-comment.gif
+exiftool -q -overwrite_original -Comment="Fixture Author" -XMP-dc:Creator="Fixture Author" anim-comment.gif
