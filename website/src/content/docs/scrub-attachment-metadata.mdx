@@ -46,7 +46,7 @@ In Firefox, the setting appears once Firefox is [linked to the desktop app](/doc
 - **Photos** (JPEG, PNG, WebP, GIF, HEIC, AVIF): the location, date and time, the phone or camera and its serial numbers, editing software, captions and keywords, and the small preview a camera stores, which can show a photo before you cropped it. Content Credentials, the signed record some cameras add, go too.
 - **Videos and audio** (MP4, MOV, M4A): the location, dates, the device, and tags such as artist.
 - **PDFs:** the author, title, subject, keywords, the app that made it, dates, earlier saved versions of the file, and the details inside photos in the PDF.
-- **Word, Excel, PowerPoint and OpenDocument files:** the author, who saved it last, company, manager, template, editing time, dates, and the details inside pictures in the document.
+- **Word, Excel, PowerPoint and OpenDocument files:** the author, who saved it last, company, manager, template, editing time, dates, the folders Word and Excel record (which name your user account), and the details inside pictures in the document.
 
 ## What Bramble keeps
 
@@ -62,7 +62,7 @@ Bramble attaches the file unchanged and says so under **Attach a file**, or in a
 
 - **Metadata kept: the file is signed.** Any change to a signed PDF or Office document would break its signature.
 - **Metadata kept: the file is encrypted.** An encrypted PDF keeps its details encrypted with it.
-- **Metadata kept: couldn't read the file.** The file may be damaged, or built in a way Bramble can't change safely.
-- **Metadata kept: this file type isn't supported yet.** TIFF and camera RAW photos, MP3, older .doc and .xls files, and SVG.
+- **Metadata kept: couldn't read the file.** The file may be damaged, built in a way Bramble can't change safely, or a very large PDF.
+- **Metadata kept: this file type isn't supported yet.** TIFF and camera RAW photos, MP3, older .doc and .xls files, SVG, and videos recorded in fragments that carry a location track.
 
 Other files, such as text, keys and certificates, don't carry details like these, so Bramble attaches them without a word.

@@ -107,6 +107,17 @@ Across every binding the outcome is one string: `scrubbed`, `clean`, `not-applic
 The input is the whole file in memory, at most `MAX_ATTACHMENT_BYTES`, and verifying (below)
 materializes the scrubbed copy once more, so a scrub peaks at about twice the file's size. That is
 bounded by the 90 MB limit and short-lived, unlike the seal, which never holds more than two chunks.
+PDF is the exception: the parser holds each object at many times its size, and verifying loads two
+documents at once, so a 9.5 MB file of 100,000 objects peaked at about 720 MB. A PDF with more than
+50,000 objects (far beyond ordinary documents) is attached as it is, as `Kept(Unreadable)`.
+
+**Nothing nests.** A picture inside a document goes only to the image and movie scrubbers, never
+back into the ZIP or PDF one, so a document inside a document inside a document is copied as it
+is rather than costing work that grows with every level.
+
+**Native callers get their own thread.** On the phones every plugin call shares one queue, so
+`scrubFile` runs on a queue of its own (iOS) or a thread of its own (Android), and a slow document
+can't hold up unlock, saves or sync.
 
 The format is sniffed from magic bytes, never from the name or MIME type, and the ZIP subtypes
 from their contents (`[Content_Types].xml` for Office Open XML, a stored `mimetype` entry for
@@ -139,6 +150,10 @@ scan data, movie samples and page content can't change. A PDF rewrite is the exc
 - **Signed and encrypted files are never rewritten.** Signed: a PDF with a `/ByteRange` signature
   dictionary or `/SigFlags`, an Office file with `_xmlsignatures/`, an OpenDocument file with
   `META-INF/documentsignatures.xml`. Encrypted: a PDF with `/Encrypt`.
+- **What the parser skipped is a refusal.** The PDF parser logs an object it can't read and carries
+  on, so a rewrite would drop it, and verification, which uses the same parser on both sides, can't
+  see that. Every object the cross-reference table lists as in use must have loaded, or the file
+  is kept as it is.
 - **Orientation survives.** A photo whose EXIF says "rotate 90°" would show sideways without it, so
   where EXIF is removed, a minimal EXIF holding only `Orientation` is written back when it wasn't 1.
   Nothing else in it.
@@ -154,9 +169,9 @@ scan data, movie samples and page content can't change. A PDF rewrite is the exc
 | WebP | Every chunk but the kept ones: `EXIF`, `XMP `, `C2PA` and unknown chunks, with the VP8X flags cleared and the RIFF size fixed | `VP8 `, `VP8L`, `VP8X`, `ALPH`, `ANIM`, `ANMF`, `ICCP`, Orientation |
 | GIF | Comment extensions, application extensions other than looping (`NETSCAPE2.0`, `ANIMEXTS1.0`), which removes XMP | Everything else |
 | HEIC, HEIF, AVIF | The `Exif` item's payload (replaced in place by an EXIF holding only Orientation, zero-padded to the same length), XMP `mime` items (replaced by an empty XMP packet, space-padded), and the Content Credentials `uuid` box (`D8FEC3D6-1B0E-483C-9297-5828877EC481`, freed and zeroed) | Everything else, byte for byte: no offset moves, so `iloc` stays valid. Rotation lives in `irot`/`imir`, and HDR gain maps and depth are image items, all untouched |
-| MP4, MOV, M4A, 3GP | `udta` and `meta` boxes under `moov` and each `trak`, a top-level `meta` in a non-HEIF file, XMP and Content Credentials `uuid` boxes, and timed-metadata tracks (handler `meta`: an iPhone video's per-frame location), each renamed to `free` in place with its payload zeroed; that track's samples in `mdat`, found through its sample tables, zeroed; creation and modification times in `mvhd`, `tkhd` and `mdhd` zeroed | Every audio and video sample, every offset |
-| PDF | The `/Info` dictionary, every `/Metadata` stream (document, pages, images), `/PieceInfo`, `/LastModified`, EXIF and other APP segments inside embedded JPEG images (`DCTDecode` streams, through the JPEG scrubber), and earlier revisions of an incrementally saved file. `/ID` is regenerated | Pages, fonts, forms, annotations, outlines, attached files. A PDF/A or PDF/UA file keeps a document XMP holding only its conformance identification (`pdfaid:part`, `pdfaid:conformance`, `pdfuaid:part`), uncompressed, and a PDF/A-1 file is written without object or xref streams, so it stays conformant |
-| Office Open XML (`.docx`, `.xlsx`, `.pptx`) | `docProps/core.xml` (author, last modified by, dates, title, subject, keywords, revision, last printed), `docProps/app.xml` (company, manager, template, editing time, application), `docProps/custom.xml`, each emptied to its root element; image metadata in `*/media/*` and `docProps/thumbnail.*`; ZIP entry timestamps (set to 1980-01-01) and extra fields | Every other part, raw, without recompressing |
+| MP4, MOV, M4A, 3GP | `udta` and `meta` boxes under `moov` and each `trak`, a top-level `meta` in a non-HEIF file, XMP and Content Credentials `uuid` boxes, and timed-metadata tracks (handler `meta`: an iPhone video's per-frame location), each renamed to `free` in place with its payload zeroed; that track's samples in `mdat`, found through its sample tables, zeroed; creation and modification times in `mvhd`, `tkhd` and `mdhd` zeroed; the payload of every `free` and `skip` box, where an editor can leave old data. A fragmented movie with a timed-metadata track is `Kept(Unsupported)`, since its later samples sit in fragments | Every audio and video sample, every offset |
+| PDF | The `/Info` dictionary, every `/Metadata` stream (document, pages, images), `/PieceInfo`, `/LastModified`, EXIF and other APP segments inside embedded JPEG images (`DCTDecode` streams, through the JPEG scrubber), and earlier revisions of an incrementally saved file, found from the last cross-reference section's `/Prev` in the file's bytes, since the parser merges revisions away. `/ID` is regenerated | Pages, fonts, forms, annotations, outlines, attached files. A PDF/A or PDF/UA file keeps a document XMP holding only its conformance identification (`pdfaid:part`, `pdfaid:conformance`, `pdfuaid:part`), uncompressed, and a PDF/A-1 file is written without object or xref streams, so it stays conformant |
+| Office Open XML (`.docx`, `.xlsx`, `.pptx`; a package with `word/`, `xl/` or `ppt/`, so XPS, 3MF and app packages are left alone) | `docProps/core.xml` (author, last modified by, dates, title, subject, keywords, revision, last printed), `docProps/app.xml` (company, manager, template, editing time, application), `docProps/custom.xml`, each emptied to its root element; the folder Excel last saved to (`x15ac:absPath` in `xl/workbook.xml`) and the folder of Word's template (`attachedTemplate` in `word/_rels/settings.xml.rels`, cut to the file name), both of which name the user; image metadata in `*/media/*` and `docProps/thumbnail.*`; ZIP entry timestamps (set to 1980-01-01) and extra fields | Every other part, raw, without recompressing; a picture with nothing to remove is copied as it was |
 | OpenDocument (`.odt`, `.ods`, `.odp`) | `meta.xml` emptied to `<office:meta/>`; image metadata in `Pictures/` and `Thumbnails/`; ZIP timestamps and extra fields | `mimetype` first and stored, as the format requires; every other part, raw |
 
 **Two losses that are chosen, not accidental.** A JPEG's HDR gain map and a motion photo's video
