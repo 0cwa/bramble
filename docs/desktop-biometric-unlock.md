@@ -106,7 +106,8 @@ The iOS design (`clients/mobile/ios/App/App/BiometricVault.swift`), in Rust:
   `interactionNotAllowed`, so it never prompts: a delete that would need UI fails and the old item
   stays. Should writing the new item then fail, the old access control is written back.
 - Unlock evaluates an `LAContext` first, so cancel and lockout are told apart, then reads the item
-  with that authenticated context, as iOS does.
+  with that authenticated context, as iOS does. Without the password in the gate, the prompt's
+  "Use Password…" could only end it, so it is hidden (an empty `localizedFallbackTitle`).
 - Every other read must not prompt, and on macOS even an attribute read can (its generic "needs
   to authenticate to continue" sheet). The existence check passes a context with
   `interactionNotAllowed`, and "would have needed you" counts as present, as iOS's check does.

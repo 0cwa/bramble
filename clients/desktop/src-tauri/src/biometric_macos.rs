@@ -237,6 +237,10 @@ fn load(vault_id: &str, allow_passcode: bool) -> BioResult<Zeroizing<String>> {
         // Authenticate first, as iOS does, so a cancel and a lockout are told apart, then read
         // the item with that context rather than letting the keychain prompt a second time.
         let ctx = la_context();
+        // Without the password in the gate, the sheet's "Use Password…" only ends it.
+        if policy != POLICY_OWNER {
+            hide_fallback(&ctx);
+        }
         evaluate(&ctx, policy, &crate::i18n::t("biometric.reason")).map_err(|code| {
             BioError::new(la_code(code), format!("Authentication failed ({code})"))
         })?;
@@ -321,8 +325,7 @@ pub fn delete(vault_id: &str) -> BioResult<()> {
 /// The core's code for an LAError, by its documented value.
 fn la_code(code: isize) -> &'static str {
     match code {
-        // userCancel, appCancel, and userFallback: "Enter Password" on a Touch ID-only prompt,
-        // which offers nothing to enter here.
+        // userCancel, appCancel, and userFallback, should a hidden "Use Password…" still show.
         -2 | -9 | -3 => "cancelled",
         // systemCancel (another app took focus), notInteractive.
         -4 | -1004 => "interrupted",
@@ -341,6 +344,13 @@ fn la_context() -> Retained<AnyObject> {
 fn no_ui(ctx: &AnyObject) {
     unsafe {
         let _: () = msg_send![ctx, setInteractionNotAllowed: Bool::YES];
+    }
+}
+
+fn hide_fallback(ctx: &AnyObject) {
+    let empty = NSString::from_str("");
+    unsafe {
+        let _: () = msg_send![ctx, setLocalizedFallbackTitle: &*empty];
     }
 }
 
@@ -401,6 +411,7 @@ mod tests {
                 POLICY_BIOMETRICS_OR_WATCH,
             ] {
                 let ctx = la_context();
+                hide_fallback(&ctx);
                 let _ = can_evaluate(&ctx, policy);
                 let kind: isize = unsafe { msg_send![&*ctx, biometryType] };
                 assert!((0..=4).contains(&kind), "{kind}");
