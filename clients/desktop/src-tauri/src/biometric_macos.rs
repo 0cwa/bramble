@@ -284,20 +284,27 @@ fn load(vault_id: &str, allow_passcode: bool) -> BioResult<Zeroizing<String>> {
 /// that would need it fails and the old item stays.
 fn upgrade(vault_id: &str, ctx: &AnyObject, secret: &[u8], allow_passcode: bool) {
     no_ui(ctx);
-    if query(vault_id)
+    if let Err(e) = query(vault_id)
         .local_authentication_context(Some(cf(ctx)))
         .delete()
-        .is_err()
     {
+        log::info!(
+            "[biometric] kept an older item: macOS refused the delete ({})",
+            e.code()
+        );
         return;
     }
-    if write_for(vault_id, secret, allow_passcode).is_err() {
-        let old = if allow_passcode {
-            AccessControlOptions::USER_PRESENCE
-        } else {
-            AccessControlOptions::BIOMETRY_CURRENT_SET
-        };
-        let _ = write(vault_id, secret, old, LEGACY_LABEL);
+    match write_for(vault_id, secret, allow_passcode) {
+        Ok(()) => log::info!("[biometric] re-armed an older item for the watch"),
+        Err(e) => {
+            log::warn!("[biometric] re-arming an older item failed: {}", e.message);
+            let old = if allow_passcode {
+                AccessControlOptions::USER_PRESENCE
+            } else {
+                AccessControlOptions::BIOMETRY_CURRENT_SET
+            };
+            let _ = write(vault_id, secret, old, LEGACY_LABEL);
+        }
     }
 }
 
