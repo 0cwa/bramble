@@ -24,6 +24,11 @@ keywords:
   - No QR code detected
   - Camera permission denied
   - not a bramble pairing code
+  - That isn't a Bramble pairing code
+  - That code is incomplete
+  - That code is out of date
+  - tried to join with a different code
+  - same code
   - no longer recognize this one
   - new phone won't connect
   - can't pair
@@ -69,10 +74,10 @@ The new device can't reach your other device. Try these in order:
 | Your other device didn't confirm this pairing. That code is now used up. | The other device chose **Reject** or closed the screen. Make a new code and approve the symbols. |
 | <Since commit="8a1748ff">That device is running an older version of Bramble: update it there, then generate a new code.</Since><Until commit="8a1748ff">That device didn't respond. It's probably running an older version of Bramble.</Until> | Update Bramble on the other device, then make a new code. |
 | That device couldn't be verified, so nothing was sent.<Since commit="8a1748ff"> Or: That device stopped responding. Generate a new code and try again.</Since> | Make a new code and try again.<Since commit="8a1748ff"> Keep Bramble open on the new device until it finishes.</Since> |
-| A device tried to connect but didn't finish. This code still works. | Try joining again from the new device with the same code. |
+| A device tried to connect but didn't finish. This code still works.<Since commit="04af264b"> Or: A device tried to join with a different code. Use the code shown here.</Since> | Try joining again from the new device with the same code.<Since commit="04af264b"> If the new device says **That code is out of date**, it has an older code: paste the one this device shows now.</Since> |
 | No QR code detected. Try again, or paste the code. | Hold the camera steady in good light, or choose **Paste code instead**. |
 | Camera permission denied. | Allow camera access for Bramble in your phone's settings, or paste the code. |
-| not a bramble pairing code | Copy the whole code with **Copy** on your other device and paste it again. |
+| <Since commit="bf2304f8">That isn't a Bramble pairing code. Or: That code is incomplete. Copy the whole code from your other device.</Since><Until commit="bf2304f8">not a bramble pairing code</Until> | Copy the whole code with **Copy** on your other device and paste it again. |
 | Not syncing: your other devices no longer recognize this one. | This device was removed from the group. Choose **Disconnect**, then [join again](/docs/add-a-device) with a new code. |
 
 ## The symbols don't match
