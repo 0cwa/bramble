@@ -1,6 +1,6 @@
 ---
 title: What you can store, and how to find it
-description: Logins, cards, notes and SSH keys, plus tags, custom fields, the archive and breach warnings.
+description: Logins, cards, notes and SSH keys, plus tags, custom fields, the archive and password warnings.
 section: start
 kind: guide
 order: 2
@@ -50,13 +50,22 @@ keywords:
   - how often
   - Add New
   - At Risk
+  - Strong
   - Reused
   - reused password
+  - same password
+  - duplicate password
+  - Show same password
+  - Another login uses this password
+  - Weak
+  - Weak password
+  - Couldn't check for breaches
+  - Try again
   - Steam Guard
   - Duplicate
   - search notes
   - Archived items
-updatedDate: 2026-11-19
+updatedDate: 2026-11-30
 ---
 
 ## Kinds of item
@@ -112,10 +121,10 @@ Archive an item to keep it without seeing it every day. Archived items stay in y
 - To find archived items, choose the archive button next to **Sort**. It appears once something is archived.
 - To bring an item back, open it and choose **Restore**.
 
-## Breach warnings
+## Password warnings
 
 The **Overview** above your list counts **Total Items**, **At Risk** and **Strong**. Choose a count to list those items.
 
-**At Risk** shows logins whose password another login also uses, marked **Reused**, or whose password is in a known data breach. Bramble finds reused passwords on your device. The breach check is off by default: open **Settings → General** and turn on **Check passwords for breaches**. Bramble sends only the first 5 characters of a hash of each password to haveibeenpwned.com, never the password itself. Turning it on checks every login you have. After that, while Bramble is open and unlocked, it checks new and changed logins, and each login again every week. Archived logins are checked when you open them. Under **Password**, a login shows when it was last checked, such as **Checked for breaches 3 days ago**.
+**At Risk** shows logins whose password another login also uses, marked **Reused**, <Since commit="d79a1d97">whose password is easy to guess, marked **Weak**, </Since>or whose password is in a known data breach. <Since commit="d79a1d97">**Strong** shows the other logins: a password that is hard to guess, or a passkey and no password. </Since>Bramble finds reused<Since commit="d79a1d97"> and weak</Since> passwords on your device.<Since commit="d79a1d97"> To find the logins that share a password, open one of them and choose the line under **Password** that says how many other logins use it, such as **Another login uses this password**. Or choose **Show same password** in its menu in the list.</Since> The breach check is off by default: open **Settings → General** and turn on **Check passwords for breaches**. Bramble sends only the first 5 characters of a hash of each password to haveibeenpwned.com, never the password itself. Turning it on checks every login you have. After that, while Bramble is open and unlocked, it checks new and changed logins, and each login again every week. Archived logins are checked when you open them. Under **Password**, a login shows when it was last checked, such as **Checked for breaches 3 days ago**.<Since commit="d79a1d97"> If Bramble couldn't reach the check, it says **Couldn't check for breaches**: choose **Try again**.</Since>
 
 A breached login shows **This password appeared in a known data breach.** Change the password on that site, then update it in Bramble. The [password generator](/docs/password-generator) can make a new one.
