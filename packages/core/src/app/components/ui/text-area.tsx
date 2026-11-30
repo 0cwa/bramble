@@ -1,6 +1,7 @@
 import {
 	type ComponentProps,
 	forwardRef,
+	type ReactNode,
 	type RefObject,
 	useId,
 	useImperativeHandle,
@@ -10,11 +11,13 @@ import {
 import { FieldOutline } from "./field-outline";
 import { cn } from "./utils";
 
-interface TextAreaProps extends Omit<ComponentProps<"textarea">, "id" | "placeholder"> {
+export interface TextAreaProps extends Omit<ComponentProps<"textarea">, "id" | "placeholder"> {
 	label: string;
 	error?: string;
 	/** Grow with the content from `rows` up to a capped height, then scroll. */
 	autoGrow?: boolean;
+	/** Rendered inside the outline, under the text (the notes toolbar). */
+	footer?: ReactNode;
 }
 
 function fitToContent(el: HTMLTextAreaElement) {
@@ -71,7 +74,7 @@ function useAutoGrow(ref: RefObject<HTMLTextAreaElement | null>, enabled: boolea
 
 /** Multi-line text field (same fieldset+legend pattern as TextField), with a top-pinned label. */
 export const TextArea = forwardRef<HTMLTextAreaElement, TextAreaProps>(function TextArea(
-	{ label, error, className, disabled, rows = 3, autoGrow = false, ...props },
+	{ label, error, className, disabled, rows = 3, autoGrow = false, footer, ...props },
 	ref,
 ) {
 	const id = useId();
@@ -99,6 +102,7 @@ export const TextArea = forwardRef<HTMLTextAreaElement, TextAreaProps>(function 
 					)}
 					{...props}
 				/>
+				{footer}
 				<FieldOutline label={label} invalid={invalid} notch="textarea" />
 				<label
 					htmlFor={id}

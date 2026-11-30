@@ -7,6 +7,7 @@ import { useFieldArray, useFormContext } from "react-hook-form";
 import type { SshKeyEntry, SshKeyEntryData } from "../../hooks/useVault";
 import { deriveKeyType, normalizeHost, sshFingerprint } from "../../util/ssh";
 import { Button } from "../components/ui/button";
+import { NotesField } from "../components/ui/notes-field";
 import { SecretArea } from "../components/ui/secret-area";
 import { TextArea } from "../components/ui/text-area";
 import { TextField } from "../components/ui/text-field";
@@ -145,7 +146,7 @@ function SshKeyFields() {
 				checked={watch("useAgent")}
 				onChange={(v) => setValue("useAgent", v, { shouldDirty: true })}
 			/>
-			<TextArea label={t`Notes (optional)`} rows={2} autoGrow {...register("notes")} />
+			<NotesField label={t`Notes (optional)`} rows={2} autoGrow {...register("notes")} />
 		</>
 	);
 }

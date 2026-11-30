@@ -43,9 +43,9 @@ import { PasswordGeneratorModal } from "../components/PasswordGeneratorModal";
 import { TotpCode } from "../components/TotpCode";
 import { AdvancedDisclosure } from "../components/ui/advanced-disclosure";
 import { Button } from "../components/ui/button";
+import { NotesField } from "../components/ui/notes-field";
 import { PasswordStrengthMeter } from "../components/ui/password-strength-meter";
 import { SelectField } from "../components/ui/select-field";
-import { TextArea } from "../components/ui/text-area";
 import { TextField } from "../components/ui/text-field";
 import { useRevealState } from "../hooks/useRevealState";
 import { DetailField, DetailNotes, DetailValue, NumberedChars } from "./DetailField";
@@ -445,7 +445,7 @@ function LoginFields({ initialBreach }: EntryFieldsProps) {
 				</div>
 			)}
 
-			<TextArea label={t`Notes (optional)`} rows={3} autoGrow {...register("notes")} />
+			<NotesField label={t`Notes (optional)`} rows={3} autoGrow {...register("notes")} />
 
 			<AdvancedDisclosure>
 				<ToggleRow

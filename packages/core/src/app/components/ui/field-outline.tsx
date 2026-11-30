@@ -8,7 +8,8 @@ import { cn } from "./utils";
  *   (the password reveal) also lives in the group, so `focus-within` notched the border while
  *   the label, which keys off the input, stayed centred: a gap in the border with nothing in
  *   it. Do not "simplify" this back.
- * - `textarea`: `focus-within` is safe here, there is no adornment inside the group.
+ * - `textarea`: the same, keyed to the TEXTAREA's focus: a reveal button or the notes toolbar
+ *   sits in the group.
  * - `always`: a select always has a value, so the notch never closes and needs no transition.
  */
 export type FieldNotch = "input" | "textarea" | "always";
@@ -29,7 +30,7 @@ const NOTCH: Record<FieldNotch, string[]> = {
 		"group-has-[input:not(:placeholder-shown)]:max-w-full",
 	],
 	textarea: [
-		"group-focus-within:max-w-full",
+		"group-has-[textarea:focus]:max-w-full",
 		"group-has-[textarea:not(:placeholder-shown)]:max-w-full",
 	],
 	always: [],

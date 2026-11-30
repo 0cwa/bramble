@@ -15,7 +15,7 @@ import {
 	formatCardNumber,
 } from "../../util/card";
 import { Button } from "../components/ui/button";
-import { TextArea } from "../components/ui/text-area";
+import { NotesField } from "../components/ui/notes-field";
 import { TextField } from "../components/ui/text-field";
 import { useRevealState } from "../hooks/useRevealState";
 import { DetailField, DetailNotes, DetailValue } from "./DetailField";
@@ -180,7 +180,7 @@ function CardFields() {
 				/>
 			</div>
 
-			<TextArea label={t`Notes (optional)`} rows={2} autoGrow {...register("notes")} />
+			<NotesField label={t`Notes (optional)`} rows={2} autoGrow {...register("notes")} />
 		</>
 	);
 }

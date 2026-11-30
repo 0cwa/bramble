@@ -5,7 +5,7 @@ import { FileText } from "lucide-react";
 import { useFormContext } from "react-hook-form";
 import type { NoteEntryData } from "../../hooks/useVault";
 import { markdownPreview } from "../../util/markdown";
-import { TextArea } from "../components/ui/text-area";
+import { NotesField } from "../components/ui/notes-field";
 import { TextField } from "../components/ui/text-field";
 import { DetailNotes } from "./DetailField";
 import type { EntryDetailBodyProps, EntryMode } from "./types";
@@ -21,7 +21,7 @@ function NoteFields() {
 	return (
 		<>
 			<TextField label={t`Title`} type="text" {...register("name")} />
-			<TextArea label={t`Content`} rows={8} autoGrow {...register("notes")} />
+			<NotesField label={t`Content`} rows={8} autoGrow {...register("notes")} />
 		</>
 	);
 }
