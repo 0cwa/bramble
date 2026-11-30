@@ -66,8 +66,9 @@ Each store adds its own signature, and that is all a package may differ by:
 
 So `manifest.json` is compared as data with only `update_url` allowed to differ, those two folders
 are ignored, and every other file must match byte for byte. The GitHub zip leaves out the
-TypeScript declarations and `wasm/package.json` (the `zip -x` list in
-`clients/extension/package.json`), which the store packages carry; those are compared too.
+TypeScript declarations and the `package.json` wasm-pack writes into `wasm/` and `wasm-scrub/`
+(the `zip -x` list in `clients/extension/package.json`), which the store packages carry; those
+are compared too.
 
 ## Why the build runs as x86_64 Linux
 

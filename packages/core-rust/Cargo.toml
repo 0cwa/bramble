@@ -40,6 +40,10 @@ native = ["dep:snow", "dep:k256", "scrub"]
 # Metadata scrubbing for attachments (docs/attachment-metadata-scrubbing.md). Native only, plus the
 # extension's separate scrub-only wasm: the main wasm build leaves it out.
 scrub = ["dep:crc32fast", "dep:lopdf"]
+# The extension's scrub-only WASM (pnpm wasm:build:scrub): the scrubber and nothing else, built
+# with --no-default-features so it carries none of the vault crypto. lopdf's wasm_js picks
+# getrandom 0.4's browser backend.
+scrub-wasm = ["scrub", "dep:wasm-bindgen", "dep:js-sys", "getrandom/js", "lopdf/wasm_js"]
 # Native FFI binding layer: uniffi -> Swift + Kotlin for the iOS autofill credential
 # provider and Lockdown-Mode-safe (JIT-free) main-app crypto. Inherits snow/k256 from
 # `native` so sync handshake + nostr run natively on device (no WASM under Lockdown Mode).

@@ -19,6 +19,8 @@ mod isobmff;
 mod jpeg;
 mod pdf;
 mod png;
+#[cfg(feature = "scrub-wasm")]
+mod wasm;
 mod webp;
 mod zip;
 

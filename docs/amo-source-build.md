@@ -22,7 +22,7 @@ this file is the human-readable build recipe, and it ships inside that archive.
 ```sh
 corepack enable
 pnpm install --frozen-lockfile        # the lockfile pins every JS dependency
-pnpm run wasm:build                    # Rust -> WASM into clients/extension/public/wasm
+pnpm run wasm:build                    # Rust -> WASM into clients/extension/public/wasm and wasm-scrub
 pnpm run build:firefox                 # TARGET=firefox vite build
 ```
 
