@@ -64,6 +64,10 @@ describe("desktopBiometric", () => {
 		const err = await desktopBiometric.unlock("v1", false).catch((e: unknown) => e);
 		expect(isBiometricCancel(err)).toBe(true);
 		expect(h.unlocked).toBe(0);
+		// Tauri rejects with the plain object; the unlock screen prints an Error's message and
+		// anything else as "[object Object]".
+		expect(err).toBeInstanceOf(Error);
+		expect((err as Error).message).toBe("Cancelled");
 	});
 
 	it("names the modality Rust reports, and hides the feature when it can't be reached", async () => {

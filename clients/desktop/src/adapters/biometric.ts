@@ -25,6 +25,15 @@ const NAMED: readonly string[] = [
 // Swallowed like mobile's probes: a build that can't reach the gate hides the feature.
 const status = () => invoke<Status>("biometric_status").catch(() => NONE);
 
+/** Tauri rejects with the command's plain `{ code, message }`. As an Error, like a Capacitor
+ * rejection, the unlock screen can print its message, and the core still reads its code. */
+const call = (cmd: string, args: Record<string, unknown>) =>
+	invoke<void>(cmd, args).catch((e: unknown) => {
+		throw typeof e === "object" && e !== null && "message" in e
+			? Object.assign(new Error(String(e.message)), e)
+			: e;
+	});
+
 export const desktopBiometric: BiometricUnlock = {
 	holdsKeyNatively: true,
 	// Re-arming prompts on both: macOS guards deleting the old Touch ID item with Touch ID (its own
@@ -43,13 +52,12 @@ export const desktopBiometric: BiometricUnlock = {
 		return (await status()).biometryEnrolled;
 	},
 	isEnabled: (vaultId) => invoke<boolean>("biometric_is_enabled", { vaultId }).catch(() => false),
-	enable: (_vek, vaultId, allowPasscode) =>
-		invoke<void>("biometric_enable", { vaultId, allowPasscode }),
+	enable: (_vek, vaultId, allowPasscode) => call("biometric_enable", { vaultId, allowPasscode }),
 	async unlock(vaultId, allowPasscode) {
-		await invoke<void>("biometric_unlock", { vaultId, allowPasscode });
+		await call("biometric_unlock", { vaultId, allowPasscode });
 		// The key is loaded now, which unlockWithVek would otherwise have reported (./crypto.ts).
 		markUnlocked();
 		return null;
 	},
-	disable: (vaultId) => invoke<void>("biometric_disable", { vaultId }),
+	disable: (vaultId) => call("biometric_disable", { vaultId }),
 };
