@@ -177,7 +177,7 @@ export async function invite(page: Page): Promise<string> {
 		.click();
 	await page.locator('input[type="password"]').first().fill(PW);
 	await page.getByRole("button", { name: "Continue", exact: true }).click();
-	const codeField = page.locator("input[readonly]");
+	const codeField = page.locator("textarea[readonly]");
 	await expect(codeField).toBeVisible();
 	const code = await codeField.inputValue();
 	expect(code).toMatch(/^bramble-pair-1\./);

@@ -95,7 +95,7 @@ test("an attachment crosses between the extension and the phone, both ways", asy
 			.click();
 		await inviter.page.locator('input[type="password"]').first().fill(STRONG_PW);
 		await inviter.page.getByRole("button", { name: "Continue", exact: true }).click();
-		const code = await inviter.page.locator("input[readonly]").inputValue();
+		const code = await inviter.page.locator("textarea[readonly]").inputValue();
 
 		// --- joiner: the app on the device ---
 		const joinTab = device.getByRole("button", { name: /^Join a device$/i });

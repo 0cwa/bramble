@@ -40,7 +40,7 @@ async function extensionInvites(ext) {
 	await page.getByRole("button", { name: /^Add a device$/i }).last().click();
 	await page.locator('input[type="password"]').first().fill(PW);
 	await page.getByRole("button", { name: "Continue", exact: true }).click();
-	return { page, code: await page.locator("input[readonly]").inputValue() };
+	return { page, code: await page.locator("textarea[readonly]").inputValue() };
 }
 
 async function appJoins(app, code, password) {

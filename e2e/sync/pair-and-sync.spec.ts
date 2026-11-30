@@ -113,7 +113,7 @@ test("the extension and the mobile app pair over a real relay and share a vault"
 	await ext.page.getByRole("button", { name: /They match, approve/i }).click();
 	// Answering spends the invite, so the code comes off screen. Approving used to leave the QR up
 	// while the transfer ran behind it, which reads as "still waiting" and invites a second scan.
-	await expect(ext.page.locator("input[readonly]")).toBeHidden();
+	await expect(ext.page.locator("textarea[readonly]")).toBeHidden();
 
 	// --- both sides observe the pairing ---
 	// The joiner ends up in an unlocked vault it did not create.

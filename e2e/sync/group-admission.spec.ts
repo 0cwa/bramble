@@ -30,7 +30,7 @@ async function inviteWith(page: Page, password: string): Promise<string> {
 		.click();
 	await page.locator('input[type="password"]').first().fill(password);
 	await page.getByRole("button", { name: "Continue", exact: true }).click();
-	const codeField = page.locator("input[readonly]");
+	const codeField = page.locator("textarea[readonly]");
 	await expect(codeField).toBeVisible();
 	return codeField.inputValue();
 }

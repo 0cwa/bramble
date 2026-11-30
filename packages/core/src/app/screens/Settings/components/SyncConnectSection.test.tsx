@@ -362,6 +362,26 @@ describe("the relay setting", () => {
 		await vi.waitFor(() => expect(h.inviteDevice).toHaveBeenCalled());
 		expect(h.inviteDevice.mock.calls[0]?.[0]).toBe("wss://bramble-relay.flythenimbus.workers.dev");
 	});
+
+	// Issue #283: in a one-line field the code looked a few dozen characters long, and the visible
+	// part got typed by hand.
+	it("shows the whole pairing code, wrapped over several lines", async () => {
+		const long = `bramble-pair-1.${"x".repeat(300)}`;
+		h.verifyMasterPassword.mockResolvedValueOnce(true);
+		h.inviteDevice.mockResolvedValueOnce(long);
+		mount({ group: groupOf("me", "other") });
+
+		fireEvent.click(await screen.findByRole("button", { name: "Add another device" }));
+		fireEvent.change(await screen.findByLabelText("Master password"), {
+			target: { value: "pw" },
+		});
+		fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+
+		const field = await screen.findByRole("textbox", { name: "Pairing code" });
+		expect(field.tagName).toBe("TEXTAREA");
+		expect((field as HTMLTextAreaElement).value).toBe(long);
+		expect((field as HTMLTextAreaElement).readOnly).toBe(true);
+	});
 });
 
 describe("device names", () => {

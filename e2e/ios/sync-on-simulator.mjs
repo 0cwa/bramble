@@ -51,7 +51,7 @@ try {
 	await setup.getByRole("button", { name: /^Add a device$/i }).last().click();
 	await setup.locator('input[type="password"]').first().fill(PW);
 	await setup.getByRole("button", { name: "Continue", exact: true }).click();
-	const code = await setup.locator("input[readonly]").inputValue();
+	const code = await setup.locator("textarea[readonly]").inputValue();
 	log("invite ready");
 
 	// --- the app joins ---

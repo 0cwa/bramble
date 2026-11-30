@@ -3481,6 +3481,7 @@ msgstr "Paid time ends {date}"
 msgid "Pair with another device"
 msgstr "Pair with another device"
 
+#: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
 #: packages/core/src/app/screens/VaultSetup/components/JoinCard.tsx
 msgid "Pairing code"
 msgstr "Pairing code"

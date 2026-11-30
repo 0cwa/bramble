@@ -91,7 +91,7 @@ test("the extension pairs with the app on the device and its data lands there", 
 		// Exact: the desktop-link section's "Allow and continue" also matches /Continue/i.
 		await inviter.page.getByRole("button", { name: "Continue", exact: true }).click();
 
-		const code = await inviter.page.locator("input[readonly]").inputValue();
+		const code = await inviter.page.locator("textarea[readonly]").inputValue();
 		expect(code).toMatch(/^bramble-pair-1\./);
 		// The device resolves this URL literally, via adb reverse, so it has to be OUR relay —
 		// otherwise the test would quietly pair through production infrastructure.

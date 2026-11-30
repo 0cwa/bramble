@@ -69,7 +69,7 @@ async function invite(): Promise<{ inviter: Inviter; code: string }> {
 		.click();
 	await page.locator('input[type="password"]').first().fill(STRONG_PW);
 	await page.getByRole("button", { name: "Continue", exact: true }).click();
-	const code = await page.locator("input[readonly]").inputValue();
+	const code = await page.locator("textarea[readonly]").inputValue();
 	const decoded = JSON.parse(
 		Buffer.from(code.replace("bramble-pair-1.", ""), "base64").toString("utf8"),
 	) as { relay: string };

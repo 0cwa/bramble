@@ -3465,6 +3465,7 @@ msgstr "Bezahlte Zeit endet am {date}"
 msgid "Pair with another device"
 msgstr "Mit einem anderen Gerät koppeln"
 
+#: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
 #: packages/core/src/app/screens/VaultSetup/components/JoinCard.tsx
 msgid "Pairing code"
 msgstr "Kopplungscode"

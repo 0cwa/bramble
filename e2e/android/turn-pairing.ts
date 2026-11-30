@@ -138,7 +138,7 @@ export async function pairOverHostedRelay(
 			.click();
 		await popup.locator('input[type="password"]').first().fill(STRONG_PW);
 		await popup.getByRole("button", { name: "Continue", exact: true }).click();
-		const code = await popup.locator("input[readonly]").inputValue();
+		const code = await popup.locator("textarea[readonly]").inputValue();
 		expect(code).toMatch(/^bramble-pair-1\./);
 
 		const picker = device.getByRole("heading", { name: /Choose a vault/i });

@@ -59,17 +59,30 @@ export function pairingCodeExpired(
 
 /** Serialize a pairing code to a compact, prefixed string. */
 export function encodePairingCode(code: PairingCode): string {
-	const json = JSON.stringify(PairingCodeSchema.parse(code));
+	const { psk, ...rest } = PairingCodeSchema.parse(code);
+	// The one-time secret first, so each code differs from the start. With the group key first, a
+	// vault's codes shared their first 191 characters and a new one passed for the last (issue
+	// #283). Readers don't care about key order.
+	const json = JSON.stringify({ psk, ...rest });
 	return PAIRING_PREFIX + bytesToBase64(new TextEncoder().encode(json));
 }
 
-/** Parse a pairing code; throws on a wrong prefix or malformed body. */
+/** Parse a pairing code; throws a message for the user on a wrong prefix or a cut-off body. */
 export function decodePairingCode(text: string): PairingCode {
 	const trimmed = text.trim();
-	if (!trimmed.startsWith(PAIRING_PREFIX)) throw new Error("not a bramble pairing code");
+	if (!trimmed.startsWith(PAIRING_PREFIX)) throw new Error("That isn't a Bramble pairing code.");
 	const body = trimmed.slice(PAIRING_PREFIX.length);
-	const json = new TextDecoder().decode(Uint8Array.from(atob(body), (c) => c.charCodeAt(0)));
-	return PairingCodeSchema.parse(JSON.parse(json));
+	let json: unknown;
+	try {
+		json = JSON.parse(
+			new TextDecoder().decode(Uint8Array.from(atob(body), (c) => c.charCodeAt(0))),
+		);
+	} catch {
+		throw new Error("That code is incomplete. Copy the whole code from your other device.");
+	}
+	const parsed = PairingCodeSchema.safeParse(json);
+	if (!parsed.success) throw new Error("That isn't a Bramble pairing code.");
+	return parsed.data;
 }
 
 /** The handoff sent over the authenticated channel once enrollment connects. */

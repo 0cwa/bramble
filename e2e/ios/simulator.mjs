@@ -96,7 +96,7 @@ export async function connectApp() {
 			return true;
 		},
 		readonly() {
-			const input = [...document.querySelectorAll("input[readonly]")].find((i) => i.offsetParent);
+			const input = [...document.querySelectorAll("textarea[readonly]")].find((i) => i.offsetParent);
 			return input ? input.value : null;
 		},
 		text() { return document.body.innerText; },

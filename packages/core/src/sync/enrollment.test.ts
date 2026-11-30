@@ -50,6 +50,37 @@ describe("pairing code", () => {
 	it("does not carry a VEK field", () => {
 		expect(Object.keys(code)).not.toContain("vek");
 	});
+
+	// Issue #283: a vault's codes shared their first 191 characters, so a new one looked like the
+	// last on screen and the user pasted the old one on purpose.
+	it("starts differently every time, so a new code can't pass for the last one", () => {
+		const a = encodePairingCode({ ...code, psk: randomKeyB64() });
+		const b = encodePairingCode({ ...code, psk: randomKeyB64() });
+		let same = 0;
+		while (a[same] === b[same]) same++;
+		expect(same).toBeLessThan("bramble-pair-1.".length + 12);
+	});
+
+	it("reads a code laid out by an older build", () => {
+		const { v, groupKey, inviterPub, psk, relay } = code;
+		const older = `bramble-pair-1.${btoa(JSON.stringify({ v, groupKey, inviterPub, psk, relay }))}`;
+		expect(decodePairingCode(older)).toEqual(code);
+	});
+
+	it("says a code that was cut off is incomplete", () => {
+		const full = encodePairingCode({ ...code, psk: randomKeyB64() });
+		for (const cut of [full.slice(0, 40), full.slice(0, 41), full.slice(0, -5)]) {
+			expect(() => decodePairingCode(cut)).toThrow(
+				"That code is incomplete. Copy the whole code from your other device.",
+			);
+		}
+	});
+
+	it("says when the text isn't a pairing code at all", () => {
+		expect(() => decodePairingCode("hello")).toThrow("That isn't a Bramble pairing code.");
+		const notOurs = `bramble-pair-1.${btoa(JSON.stringify({ v: 1 }))}`;
+		expect(() => decodePairingCode(notOurs)).toThrow("That isn't a Bramble pairing code.");
+	});
 });
 
 // The invite window (GHSA-x4f5-4wq4-c6c8). `exp` is additive: it must not break a code produced

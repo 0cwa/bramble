@@ -3196,6 +3196,7 @@ msgstr "유료 시간 종료: {date}"
 msgid "Pair with another device"
 msgstr "다른 기기와 페어링"
 
+#: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
 #: packages/core/src/app/screens/VaultSetup/components/JoinCard.tsx
 msgid "Pairing code"
 msgstr "페어링 코드"

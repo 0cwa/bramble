@@ -28,7 +28,7 @@ test("rejecting the prompt sends nothing and kills the code", async ({ ext, mobi
 	// Rejecting just closes the pairing UI: no confirmation screen to dismiss. Both the prompt and
 	// the code itself go away, so a dead code can't be left on screen to be scanned.
 	await expect(ext.page.getByText(/Is this your device\?/i)).toBeHidden();
-	await expect(ext.page.locator("input[readonly]")).toBeHidden();
+	await expect(ext.page.locator("textarea[readonly]")).toBeHidden();
 
 	// The joiner is TOLD, rather than being left on a spinner until its own wait expires. That wait
 	// is the whole invite window, so without the explicit notice the real device sits there for

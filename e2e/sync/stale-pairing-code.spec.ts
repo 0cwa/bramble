@@ -27,7 +27,7 @@ async function inviteWith(page: Page): Promise<string> {
 		.click();
 	await page.locator('input[type="password"]').first().fill(PW);
 	await page.getByRole("button", { name: "Continue", exact: true }).click();
-	const codeField = page.locator("input[readonly]");
+	const codeField = page.locator("textarea[readonly]");
 	await expect(codeField).toBeVisible();
 	return codeField.inputValue();
 }
@@ -45,6 +45,8 @@ async function oldAndCurrentCodes(ext: Peer & { extensionId: string }) {
 	const old = await inviteWith(ext.page);
 	await closeInvite(ext.page);
 	const current = await inviteWith(ext.page);
+	// They used to share 191 of ~320 characters, so the new one passed for the old one.
+	expect(old.slice(0, 30)).not.toBe(current.slice(0, 30));
 	return { old, current };
 }
 
@@ -72,7 +74,7 @@ test("a device with an older code is told so, and joins with the current one", a
 	await expectToldApart(ext.page, ext2.page);
 
 	// The way out the message gives: the code on screen now.
-	const current = await ext.page.locator("input[readonly]").inputValue();
+	const current = await ext.page.locator("textarea[readonly]").inputValue();
 	await ext2.page.getByPlaceholder(/Paste the code from your other device/i).fill(current);
 	await ext2.page.getByLabel(/Master password/i).fill(PW);
 	await ext2.page.getByRole("button", { name: /Join vault/i }).click();

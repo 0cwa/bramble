@@ -965,12 +965,17 @@ export function SyncConnectSection() {
 											className="h-auto w-full"
 										/>
 									</div>
-									<div className="flex gap-2">
-										<input
+									{/* Wrapped, not one line: a one-line field showed a few dozen of its ~300
+									    characters, and that part got typed by hand (issue #283). */}
+									<div className="flex items-start gap-2">
+										<textarea
 											readOnly
+											aria-label={t`Pairing code`}
 											value={pairingCode}
+											rows={4}
+											spellCheck={false}
 											onFocus={(e) => e.currentTarget.select()}
-											className={`${inputClass} flex-1`}
+											className={`${inputClass} flex-1 break-all resize-none`}
 										/>
 										<Button
 											variant="secondary"

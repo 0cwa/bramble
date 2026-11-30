@@ -44,7 +44,7 @@ async function inviteFrom(page: Page): Promise<string> {
 		.click();
 	await page.locator('input[type="password"]').first().fill(STRONG_PW);
 	await page.getByRole("button", { name: "Continue", exact: true }).click();
-	return page.locator("input[readonly]").inputValue();
+	return page.locator("textarea[readonly]").inputValue();
 }
 
 async function joinWith(page: Page, code: string, password: string): Promise<void> {
