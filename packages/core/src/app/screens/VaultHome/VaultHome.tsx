@@ -1,6 +1,13 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { ChevronDown, ListChecks, type LucideIcon, TrendingDown, TrendingUp } from "lucide-react";
+import {
+	ChevronDown,
+	ListChecks,
+	type LucideIcon,
+	TrendingDown,
+	TrendingUp,
+	X,
+} from "lucide-react";
 import {
 	type ReactNode,
 	useCallback,
@@ -32,6 +39,7 @@ import {
 	filterAndSortEntries,
 	type HealthFilter,
 	isAtRisk,
+	type LoginHealth,
 	type VaultSearch,
 } from "./vault-search";
 
@@ -46,9 +54,10 @@ export interface VaultListItem {
 	icon: LucideIcon;
 	initials?: string;
 	secondary: string;
-	leaked?: boolean;
-	/** A login whose password another live login also uses. */
-	reused?: boolean;
+	/** Logins only: the password's standing, for the badge and the Overview. */
+	health?: LoginHealth;
+	/** Shared by the live logins with the same password, for the same-password filter. */
+	reuseGroup?: number;
 	passkeys?: number;
 	/** Sync kept other versions of it, or a concurrent delete, awaiting a choice. */
 	conflict?: boolean;
@@ -197,10 +206,27 @@ export function VaultHome({
 		let strong = 0;
 		for (const item of live) {
 			if (isAtRisk(item)) atRisk += 1;
-			else if (item.type === "login") strong += 1;
+			else if (item.health === "strong") strong += 1;
 		}
 		return { atRisk, strong };
 	}, [live]);
+	// The whole group, so every other filter is lifted: a narrower list would hide the very login
+	// this is for finding.
+	const onShowReused = useCallback(
+		(id: string) =>
+			onSearchChange({
+				samePassword: id,
+				q: "",
+				type: "all",
+				health: "all",
+				attachments: false,
+				archived: false,
+			}),
+		[onSearchChange],
+	);
+	// A card is a different question than "which logins share this password".
+	const selectHealth = (next: HealthFilter) =>
+		onSearchChange({ health: next, samePassword: undefined });
 
 	// Virtualize the row list so a large vault (1000+ entries) mounts only the
 	// visible rows, not every EntryRow at once (the main open-time render cost).
@@ -252,7 +278,7 @@ export function VaultHome({
 						label={t`Total Items`}
 						count={live.length}
 						selected={health === "all"}
-						onSelect={() => onSearchChange({ health: "all" })}
+						onSelect={() => selectHealth("all")}
 					/>
 					<StatCard
 						label={t`At Risk`}
@@ -260,7 +286,7 @@ export function VaultHome({
 						count={atRisk}
 						tone="destructive"
 						selected={health === "atRisk"}
-						onSelect={() => onSearchChange({ health: "atRisk" })}
+						onSelect={() => selectHealth("atRisk")}
 					/>
 					<StatCard
 						label={t`Strong`}
@@ -268,7 +294,7 @@ export function VaultHome({
 						count={strong}
 						tone="primary"
 						selected={health === "strong"}
-						onSelect={() => onSearchChange({ health: "strong" })}
+						onSelect={() => selectHealth("strong")}
 					/>
 				</div>
 			)}
@@ -291,9 +317,27 @@ export function VaultHome({
 					// reach a 44px tap target, and the row's height is that button. Stacking the
 					// container's 8px on top made a header that says "Items (12)" 60px tall.
 					<div className="shrink-0 px-4 py-2 pointer-coarse:py-0 border-b border-border/50 flex items-center justify-between gap-3">
-						<h3 className="text-sm">
-							<Trans>Items ({filtered.length})</Trans>
-						</h3>
+						{search.samePassword === undefined ? (
+							<h3 className="text-sm">
+								<Trans>Items ({filtered.length})</Trans>
+							</h3>
+						) : (
+							<div className="flex items-center gap-1 min-w-0">
+								<h3 className="text-sm truncate">
+									<Trans>Same password ({filtered.length})</Trans>
+								</h3>
+								<Button
+									variant="ghost"
+									size="none"
+									onClick={() => onSearchChange({ samePassword: undefined })}
+									className="p-1.5 rounded-md shrink-0"
+									aria-label={t`Show all items`}
+									title={t`Show all items`}
+								>
+									<X className="w-3.5 h-3.5" />
+								</Button>
+							</div>
+						)}
 						{/* The only way into selection mode on a pointer surface; touch also has
 							long-press. Nothing to select in an empty list. */}
 						<Button
@@ -338,8 +382,8 @@ export function VaultHome({
 											secondary={item.secondary}
 											icon={item.icon}
 											initials={item.initials}
-											leaked={item.leaked}
-											reused={item.reused}
+											risk={riskOf(item.health)}
+											onShowReused={item.reuseGroup !== undefined ? onShowReused : undefined}
 											passkeys={item.passkeys}
 											conflict={item.conflict}
 											copyItems={item.copyItems}
@@ -388,6 +432,10 @@ export function VaultHome({
 			{!selectMode && nudge}
 		</main>
 	);
+}
+
+function riskOf(health: LoginHealth | undefined) {
+	return health === "strong" ? undefined : health;
 }
 
 interface StatCardProps {

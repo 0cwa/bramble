@@ -36,6 +36,15 @@ describe("checkPasswordBreach", () => {
 		);
 		await expect(checkPasswordBreach("password")).resolves.toMatchObject({ leaked: true });
 	});
+
+	// An error page holds no hash, so it read as "not breached" and held that for a week.
+	it("treats a refused request as a failed check, not a clean one", async () => {
+		vi.stubGlobal(
+			"fetch",
+			vi.fn(async () => new Response("Too many requests", { status: 429 })),
+		);
+		await expect(checkPasswordBreach("password")).resolves.toBeUndefined();
+	});
 });
 
 describe("isBreachCheckDue", () => {

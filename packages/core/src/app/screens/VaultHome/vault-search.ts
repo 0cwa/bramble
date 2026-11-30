@@ -19,7 +19,7 @@ export type SortKey = (typeof SORT_KEYS)[number];
 
 export const isSortKey = (v: unknown): v is SortKey => SORT_KEYS.includes(v as SortKey);
 
-/** The Overview cards as filters: every item, breached logins, or the logins that are not. */
+/** The Overview cards as filters: every item, the logins at risk, or the strong ones. */
 const HEALTH_FILTERS = ["all", "atRisk", "strong"] as const;
 export type HealthFilter = (typeof HEALTH_FILTERS)[number];
 
@@ -39,6 +39,8 @@ export interface VaultSearch {
 	attachments: boolean;
 	/** Which Overview card is selected; "all" is Total Items. */
 	health: HealthFilter;
+	/** Only the logins sharing this login's password, by its entry id. Never the password. */
+	samePassword?: string;
 }
 
 export const DEFAULT_SEARCH: VaultSearch = {
@@ -60,7 +62,15 @@ export const vaultSearchSchema = z.object({
 	archived: z.boolean().optional().catch(undefined),
 	attachments: z.boolean().optional().catch(undefined),
 	health: z.enum(HEALTH_FILTERS).optional().catch(undefined),
+	samePassword: z.string().optional().catch(undefined),
 });
+
+/**
+ * A login password's standing, worst first: in a known breach (while breach checks are on), used
+ * by another live login, easy to guess, or none of those. Absent for other types, for a login with
+ * neither password nor passkey, and for a password not scored yet.
+ */
+export type LoginHealth = "breached" | "reused" | "weak" | "strong";
 
 /** The fields the search reads. A `VaultListItem` satisfies this. */
 export interface SearchableEntry {
@@ -79,15 +89,14 @@ export interface SearchableEntry {
 	tagKeys?: string[];
 	/** Has at least one attachment. */
 	hasFiles?: boolean;
-	/** A login whose password is in a known breach (and breach checks are on). */
-	leaked?: boolean;
-	/** A login whose password another live login also uses. */
-	reused?: boolean;
+	health?: LoginHealth;
+	/** Shared by the live logins with the same password; absent when no other login has it. */
+	reuseGroup?: number;
 }
 
 /** What the Overview's At Risk card counts and lists. */
-export function isAtRisk(item: Pick<SearchableEntry, "leaked" | "reused">): boolean {
-	return item.leaked === true || item.reused === true;
+export function isAtRisk(item: Pick<SearchableEntry, "health">): boolean {
+	return item.health !== undefined && item.health !== "strong";
 }
 
 /** Split a raw query into lowercased tokens. */
@@ -195,6 +204,8 @@ export function filterAndSortEntries<T extends SearchableEntry>(
 	matchedIds?: ReadonlySet<string>,
 ): T[] {
 	const { text, tags } = parseQuery(search.q);
+	const anchor = search.samePassword;
+	const group = anchor === undefined ? undefined : items.find((i) => i.id === anchor)?.reuseGroup;
 	const filtered = items.filter((item) => {
 		// The archive side is a hard gate, ahead of the query: searching the live vault must
 		// never surface an archived entry, however well it matches.
@@ -203,7 +214,14 @@ export function filterAndSortEntries<T extends SearchableEntry>(
 		if (search.attachments && !item.hasFiles) return false;
 		// The same tests the Overview counts with, so a card lists exactly what it counted.
 		if (search.health === "atRisk" && !isAtRisk(item)) return false;
-		if (search.health === "strong" && (item.type !== "login" || isAtRisk(item))) return false;
+		if (search.health === "strong" && item.health !== "strong") return false;
+		// The login itself stays listed, so a group its password change broke up isn't an empty list.
+		if (
+			anchor !== undefined &&
+			item.id !== anchor &&
+			(group === undefined || item.reuseGroup !== group)
+		)
+			return false;
 		// Every tag token must match some tag, as with text tokens: two of them narrow.
 		const keys = item.tagKeys;
 		if (tags.length > 0 && !tags.every((t) => keys?.some((k) => k.startsWith(t)))) return false;

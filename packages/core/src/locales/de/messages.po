@@ -206,6 +206,10 @@ msgstr "{count, plural, one {# ausgewählt} other {# ausgewählt}}"
 msgid "{count, plural, one {Show # change} other {Show # changes}}"
 msgstr "{count, plural, one {# Änderung anzeigen} other {# Änderungen anzeigen}}"
 
+#: packages/core/src/app/entry-modes/login.tsx
+msgid "{count} other logins use this password"
+msgstr "{count} andere Logins verwenden dieses Passwort"
+
 #: packages/core/src/app/screens/Import/ImportShell.tsx
 msgid "{duplicates} more were already in your vault and will not be added again."
 msgstr "{duplicates} weitere befanden sich bereits in Ihrem Tresor und werden nicht erneut hinzugefügt."
@@ -731,6 +735,10 @@ msgstr "Anker"
 #: packages/core/src/app/components/EntryRow.tsx
 msgid "Another item uses this password"
 msgstr "Ein anderer Eintrag verwendet dieses Passwort"
+
+#: packages/core/src/app/entry-modes/login.tsx
+msgid "Another login uses this password"
+msgstr "Ein anderes Login verwendet dieses Passwort"
 
 #: packages/core/src/app/screens/Settings/components/AliasSection.tsx
 msgid "API key"
@@ -1265,6 +1273,10 @@ msgstr "Auf Datenlecks überprüft {when}"
 msgid "Checked for breaches just now"
 msgstr "Gerade eben auf Datenlecks überprüft"
 
+#: packages/core/src/app/entry-modes/login.tsx
+msgid "Checking for breaches…"
+msgstr "Prüfung auf Datenlecks…"
+
 #: packages/core/src/app/screens/Settings/components/UpdatesSection.tsx
 msgid "Checking…"
 msgstr "Suche nach Updates…"
@@ -1634,6 +1646,10 @@ msgstr "Die Desktop-App konnte nicht erreicht werden."
 #: packages/core/src/app/hooks/useDesktopLink.tsx
 msgid "Could not sync with the desktop app."
 msgstr "Konnte nicht mit der Desktop-App synchronisiert werden."
+
+#: packages/core/src/app/entry-modes/login.tsx
+msgid "Couldn't check for breaches"
+msgstr "Prüfung auf Datenlecks nicht möglich"
 
 #. placeholder {0}: (e as Error).message
 #: packages/core/src/app/screens/Settings/components/DataSection.tsx
@@ -2024,6 +2040,10 @@ msgstr "Duplizieren"
 #: packages/core/src/app/screens/EntryDetail/EntryDetail.tsx
 msgid "Duplicate entry"
 msgstr "Eintrag duplizieren"
+
+#: packages/core/src/app/components/EntryRow.tsx
+msgid "Easy to guess"
+msgstr "Leicht zu erraten"
 
 #: packages/core/src/app/components/EntryRow.tsx
 #: packages/core/src/app/screens/EntryDetail/EntryDetail.tsx
@@ -4086,6 +4106,11 @@ msgstr "Die Rotation ist fehlgeschlagen und nichts wurde geändert. Entsperren S
 msgid "Runs quietly in the menu bar so scheduled backups happen without you opening the app."
 msgstr "Läuft unauffällig in der Menüleiste, damit geplante Backups erfolgen, ohne dass Sie die App öffnen."
 
+#. placeholder {0}: filtered.length
+#: packages/core/src/app/screens/VaultHome/VaultHome.tsx
+msgid "Same password ({0})"
+msgstr "Gleiches Passwort ({0})"
+
 #: packages/core/src/app/components/SasDisplay.tsx
 msgid "Santa"
 msgstr "Weihnachtsmann"
@@ -4393,6 +4418,10 @@ msgstr "Zeigt eine Karte zum Speichern/Aktualisieren in der Ecke der Seite an, w
 #~ msgid "Show a save / update card in the corner of the page when you sign in with credentials Vault doesn't have."
 #~ msgstr "Anzeige einer Speicher-/Aktualisierungskarte in der Ecke der Seite bei Anmeldung mit Zugangsdaten, die im Tresor fehlen."
 
+#: packages/core/src/app/screens/VaultHome/VaultHome.tsx
+msgid "Show all items"
+msgstr "Alle Einträge anzeigen"
+
 #: packages/core/src/app/screens/VaultHome/VaultSearchBar.tsx
 msgid "Show archived items"
 msgstr "Archivierte Einträge anzeigen"
@@ -4437,6 +4466,10 @@ msgstr "Vorheriges Passwort anzeigen"
 #: packages/core/src/app/entry-modes/ssh-key.tsx
 msgid "Show private key"
 msgstr "Privaten Schlüssel anzeigen"
+
+#: packages/core/src/app/components/EntryRow.tsx
+msgid "Show same password"
+msgstr "Gleiches Passwort anzeigen"
 
 #: packages/core/src/app/entry-modes/login.tsx
 msgid "Show this entry in the autofill dropdown. When off, it's never auto-filled but stays in your vault."
@@ -5326,6 +5359,7 @@ msgstr "Trophäe"
 msgid "Trumpet"
 msgstr "Trompete"
 
+#: packages/core/src/app/entry-modes/login.tsx
 #: packages/core/src/app/ErrorBoundary.tsx
 #: packages/core/src/app/screens/Settings/components/DesktopLinkSection.tsx
 #: packages/core/src/app/screens/VaultSetup/components/DesktopLinkCard.tsx
@@ -5783,9 +5817,14 @@ msgstr "Warten auf die Desktop-App…"
 msgid "Waiting for your key…"
 msgstr "Warte auf Ihren Schlüssel…"
 
+#: packages/core/src/app/components/EntryRow.tsx
 #: packages/core/src/app/components/ui/password-strength-meter.tsx
 msgid "Weak"
 msgstr "Schwach"
+
+#: packages/core/src/app/entry-modes/login.tsx
+msgid "Weak password"
+msgstr "Schwaches Passwort"
 
 #: packages/core/src/app/screens/Settings/components/BackupSection.tsx
 msgid "WebDAV URL"

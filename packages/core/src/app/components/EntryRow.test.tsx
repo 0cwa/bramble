@@ -80,24 +80,50 @@ describe("EntryRow passkey marker", () => {
 // invisible on mobile.
 describe("EntryRow risk badge", () => {
 	it("says Reused for a shared password (#210)", () => {
-		renderRow({ reused: true });
+		renderRow({ risk: "reused" });
 		expect(screen.getByText("Reused")).toBeTruthy();
 	});
 
-	it("says Breached when a reused password is also breached", () => {
-		renderRow({ reused: true, leaked: true });
+	it("says Breached for a breached password", () => {
+		renderRow({ risk: "breached" });
 		expect(screen.getByText("Breached")).toBeTruthy();
-		expect(screen.queryByText("Reused")).toBeNull();
+	});
+
+	it("says Weak for an easily guessed password (#294)", () => {
+		renderRow({ risk: "weak" });
+		expect(screen.getByTitle("Easy to guess").textContent).toBe("Weak");
+	});
+
+	it("shows nothing for a password with no risk", () => {
+		renderRow({});
+		expect(screen.queryByText(/Breached|Reused|Weak/)).toBeNull();
 	});
 
 	it("sits under the name on a phone, leaving the name the row's width (#266)", () => {
-		renderRow({ reused: true, target: "ios" });
+		renderRow({ risk: "reused", target: "ios" });
 		expect(rowButton().contains(screen.getByText("Reused"))).toBe(true);
 	});
 
 	it("shares the right slot with the actions on a pointer surface", () => {
-		renderRow({ reused: true });
+		renderRow({ risk: "reused" });
 		expect(rowButton().contains(screen.getByText("Reused"))).toBe(false);
+	});
+});
+
+// The badge can't find the other login, and search doesn't match passwords.
+describe("EntryRow same-password menu item", () => {
+	it("lists the logins sharing the password", () => {
+		const onShowReused = vi.fn();
+		renderRow({ risk: "reused", onShowReused });
+		fireEvent.click(screen.getByLabelText("More options"));
+		fireEvent.click(screen.getByText("Show same password"));
+		expect(onShowReused).toHaveBeenCalledWith("e1");
+	});
+
+	it("is not offered where no other login shares it", () => {
+		renderRow({});
+		fireEvent.click(screen.getByLabelText("More options"));
+		expect(screen.queryByText("Show same password")).toBeNull();
 	});
 });
 

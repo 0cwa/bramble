@@ -32,6 +32,7 @@ async function isPasswordLeaked(password: string) {
 			headers: { "Add-Padding": "true" },
 			signal: abort.signal,
 		});
+		if (!response.ok) throw new Error(`HIBP answered ${response.status}`);
 		const data = await response.text();
 		return data.includes(hashedPasswordString.substring(5).toUpperCase());
 	} finally {

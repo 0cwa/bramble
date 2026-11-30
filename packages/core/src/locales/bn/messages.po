@@ -206,6 +206,10 @@ msgstr "{count, plural, one {#টি বাছাই করা হয়েছ�
 msgid "{count, plural, one {Show # change} other {Show # changes}}"
 msgstr "{count, plural, one {#টি পরিবর্তন দেখান} other {#টি পরিবর্তন দেখান}}"
 
+#: packages/core/src/app/entry-modes/login.tsx
+msgid "{count} other logins use this password"
+msgstr "{count}টি অন্য লগইন এই পাসওয়ার্ডটি ব্যবহার করে"
+
 #: packages/core/src/app/screens/Import/ImportShell.tsx
 msgid "{duplicates} more were already in your vault and will not be added again."
 msgstr "আরও {duplicates}টি আগে থেকেই আপনার ভল্টে আছে, তাই আবার যোগ করা হবে না।"
@@ -731,6 +735,10 @@ msgstr "নোঙর"
 #: packages/core/src/app/components/EntryRow.tsx
 msgid "Another item uses this password"
 msgstr "অন্য একটি আইটেমেও এই পাসওয়ার্ড ব্যবহার করা হয়েছে"
+
+#: packages/core/src/app/entry-modes/login.tsx
+msgid "Another login uses this password"
+msgstr "অন্য একটি লগইন এই পাসওয়ার্ডটি ব্যবহার করে"
 
 #: packages/core/src/app/screens/Settings/components/AliasSection.tsx
 msgid "API key"
@@ -1261,6 +1269,10 @@ msgstr "ব্রিচ পরীক্ষা করা হয়েছে {when
 msgid "Checked for breaches just now"
 msgstr "এইমাত্র ব্রিচ পরীক্ষা করা হয়েছে"
 
+#: packages/core/src/app/entry-modes/login.tsx
+msgid "Checking for breaches…"
+msgstr "ব্রিচের জন্য পরীক্ষা করা হচ্ছে…"
+
 #: packages/core/src/app/screens/Settings/components/UpdatesSection.tsx
 msgid "Checking…"
 msgstr "চেক করা হচ্ছে…"
@@ -1630,6 +1642,10 @@ msgstr "ডেস্কটপ অ্যাপের সাথে কানেক
 #: packages/core/src/app/hooks/useDesktopLink.tsx
 msgid "Could not sync with the desktop app."
 msgstr "ডেস্কটপ অ্যাপের সাথে সিঙ্ক করা যায়নি।"
+
+#: packages/core/src/app/entry-modes/login.tsx
+msgid "Couldn't check for breaches"
+msgstr "ব্রিচের জন্য পরীক্ষা করা যায়নি"
 
 #. placeholder {0}: (e as Error).message
 #: packages/core/src/app/screens/Settings/components/DataSection.tsx
@@ -2020,6 +2036,10 @@ msgstr "ডুপ্লিকেট করুন"
 #: packages/core/src/app/screens/EntryDetail/EntryDetail.tsx
 msgid "Duplicate entry"
 msgstr "এন্ট্রি ডুপ্লিকেট করুন"
+
+#: packages/core/src/app/components/EntryRow.tsx
+msgid "Easy to guess"
+msgstr "সহজেই অনুমানযোগ্য"
 
 #: packages/core/src/app/components/EntryRow.tsx
 #: packages/core/src/app/screens/EntryDetail/EntryDetail.tsx
@@ -4086,6 +4106,11 @@ msgstr "কি বদলানো যায়নি এবং কোনো প�
 msgid "Runs quietly in the menu bar so scheduled backups happen without you opening the app."
 msgstr "মেনু বারে নীরবে চলে, তাই অ্যাপ না খুললেও নির্ধারিত সময়ে ব্যাকআপ হয়।"
 
+#. placeholder {0}: filtered.length
+#: packages/core/src/app/screens/VaultHome/VaultHome.tsx
+msgid "Same password ({0})"
+msgstr "একই পাসওয়ার্ড ({0})"
+
 #: packages/core/src/app/components/SasDisplay.tsx
 msgid "Santa"
 msgstr "সান্তা"
@@ -4385,6 +4410,10 @@ msgstr "Bramble-এ নেই এমন শংসাপত্র দিয়ে
 #~ msgid "Show a save / update card in the corner of the page when you sign in with credentials Vault doesn't have."
 #~ msgstr "ভল্টে নেই এমন লগইন তথ্য দিয়ে সাইন ইন করলে পেজের কোণে সেভ বা আপডেটের পপআপ দেখান।"
 
+#: packages/core/src/app/screens/VaultHome/VaultHome.tsx
+msgid "Show all items"
+msgstr "সব আইটেম দেখান"
+
 #: packages/core/src/app/screens/VaultHome/VaultSearchBar.tsx
 msgid "Show archived items"
 msgstr "আর্কাইভ করা আইটেম দেখান"
@@ -4429,6 +4458,10 @@ msgstr "আগের পাসওয়ার্ড দেখান"
 #: packages/core/src/app/entry-modes/ssh-key.tsx
 msgid "Show private key"
 msgstr "প্রাইভেট কি দেখান"
+
+#: packages/core/src/app/components/EntryRow.tsx
+msgid "Show same password"
+msgstr "একই পাসওয়ার্ড দেখান"
 
 #: packages/core/src/app/entry-modes/login.tsx
 msgid "Show this entry in the autofill dropdown. When off, it's never auto-filled but stays in your vault."
@@ -5314,6 +5347,7 @@ msgstr "ট্রফি"
 msgid "Trumpet"
 msgstr "ট্রাম্পেট"
 
+#: packages/core/src/app/entry-modes/login.tsx
 #: packages/core/src/app/ErrorBoundary.tsx
 #: packages/core/src/app/screens/Settings/components/DesktopLinkSection.tsx
 #: packages/core/src/app/screens/VaultSetup/components/DesktopLinkCard.tsx
@@ -5771,9 +5805,14 @@ msgstr "ডেস্কটপ অ্যাপের জন্য অপেক্
 msgid "Waiting for your key…"
 msgstr "আপনার কি-এর জন্য অপেক্ষা করা হচ্ছে…"
 
+#: packages/core/src/app/components/EntryRow.tsx
 #: packages/core/src/app/components/ui/password-strength-meter.tsx
 msgid "Weak"
 msgstr "দুর্বল"
+
+#: packages/core/src/app/entry-modes/login.tsx
+msgid "Weak password"
+msgstr "দুর্বল পাসওয়ার্ড"
 
 #: packages/core/src/app/screens/Settings/components/BackupSection.tsx
 msgid "WebDAV URL"

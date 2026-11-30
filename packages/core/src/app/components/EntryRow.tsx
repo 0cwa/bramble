@@ -5,6 +5,7 @@ import {
 	Copy,
 	CopyPlus,
 	KeyRound,
+	ListFilter,
 	LogIn,
 	type LucideIcon,
 	MoreVertical,
@@ -29,10 +30,10 @@ interface EntryRowProps {
 	/** Avatar icon, shown unless `initials` is provided. */
 	icon: LucideIcon;
 	initials?: string;
-	/** Login-only "Breached" badge. */
-	leaked?: boolean;
-	/** Login-only "Reused" badge: another login has the same password. Breached wins. */
-	reused?: boolean;
+	/** Login-only badge: the password's worst standing (Breached, then Reused, then Weak). */
+	risk?: "breached" | "reused" | "weak";
+	/** List the logins that share this one's password. Set only where some do. */
+	onShowReused?: (id: string) => void;
 	/** Login-only: passkeys held by this entry. Marked on the row because deleting the entry
 	 * deletes them with it, so a duplicate carrying one is the copy worth keeping. */
 	passkeys?: number;
@@ -74,8 +75,8 @@ export const EntryRow = memo(function EntryRow({
 	secondary,
 	icon: Icon,
 	initials,
-	leaked,
-	reused = false,
+	risk,
+	onShowReused,
 	passkeys = 0,
 	conflict = false,
 	copyItems,
@@ -146,6 +147,10 @@ export const EntryRow = memo(function EntryRow({
 		setMoreOpen(false);
 		onEdit(id);
 	};
+	const handleShowReused = () => {
+		setMoreOpen(false);
+		onShowReused?.(id);
+	};
 	const handleDuplicate = () => {
 		setMoreOpen(false);
 		onDuplicate?.(id);
@@ -176,17 +181,29 @@ export const EntryRow = memo(function EntryRow({
 		enabled: touch && !!onLongPress,
 	});
 
-	const risk = (leaked || reused) && (
+	const badge = risk && (
 		<span
 			className={`inline-flex items-center gap-1 rounded-md text-[10px] uppercase tracking-wide bg-destructive/10 text-destructive border border-destructive/20 pointer-events-none ${
 				touch
 					? "shrink-0 px-1 py-px leading-none"
 					: "px-1.5 py-0.5 row-start-1 col-start-1 justify-self-end self-center opacity-100 group-hover:opacity-0 group-focus-within:opacity-0 transition-opacity"
 			}`}
-			title={leaked ? t`Password found in a known data breach` : t`Another item uses this password`}
+			title={
+				risk === "breached"
+					? t`Password found in a known data breach`
+					: risk === "reused"
+						? t`Another item uses this password`
+						: t`Easy to guess`
+			}
 		>
 			<AlertTriangle className="w-3 h-3" />
-			{leaked ? <Trans>Breached</Trans> : <Trans>Reused</Trans>}
+			{risk === "breached" ? (
+				<Trans>Breached</Trans>
+			) : risk === "reused" ? (
+				<Trans>Reused</Trans>
+			) : (
+				<Trans>Weak</Trans>
+			)}
 		</span>
 	);
 
@@ -267,12 +284,12 @@ export const EntryRow = memo(function EntryRow({
 							</span>
 						)}
 					</div>
-					{touch && risk ? (
+					{touch && badge ? (
 						// Touch keeps the badge off the right slot, where its actions already sit and a
 						// long translation squeezed the name to a letter (#266). It fits the line's 16px,
 						// since the list relies on rows being exactly 60px.
 						<div className="flex items-center gap-1.5 mt-0.5 h-4 min-w-0">
-							{risk}
+							{badge}
 							<p className="text-xs text-muted-foreground truncate">{secondary}</p>
 						</div>
 					) : (
@@ -286,7 +303,7 @@ export const EntryRow = memo(function EntryRow({
 				never shifts. Touch has no hover to swap on, so the badge moves under the
 				name and the actions are always reachable. */}
 			<div className={touch ? "shrink-0 flex items-center gap-1.5" : "relative shrink-0 grid"}>
-				{!touch && risk}
+				{!touch && badge}
 				{/* Dropped in selection mode: the row's job is then the checkbox, and a
 					single-entry copy or delete would be an ambiguous tap. Unmounted rather
 					than `hidden`, which a display utility on the same element would override. */}
@@ -378,6 +395,14 @@ export const EntryRow = memo(function EntryRow({
 												>
 													<Trans>Edit</Trans>
 												</MenuItem>
+												{onShowReused && (
+													<MenuItem
+														icon={<ListFilter className="w-3 h-3 text-muted-foreground" />}
+														onClick={handleShowReused}
+													>
+														<Trans>Show same password</Trans>
+													</MenuItem>
+												)}
 												{onDuplicate && (
 													<MenuItem
 														icon={<CopyPlus className="w-3 h-3 text-muted-foreground" />}

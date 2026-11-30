@@ -87,25 +87,44 @@ describe("filterAndSortEntries", () => {
 	});
 
 	// The Overview cards as filters: each lists exactly what it counts.
-	it("lists only breached logins under At Risk, and the rest of the logins under Strong", () => {
+	it("lists breached, reused and weak logins under At Risk, and strong ones under Strong", () => {
 		const items = [
-			item({ name: "Bank", leaked: true }),
-			item({ name: "Mail" }),
+			item({ name: "Bank", health: "breached" }),
+			item({ name: "Forum", health: "reused" }),
+			item({ name: "Game", health: "weak" }),
+			item({ name: "Mail", health: "strong" }),
 			item({ name: "Wifi", type: "note" }),
 		];
 		const names = (health: VaultSearch["health"]) =>
 			filterAndSortEntries(items, search({ health })).map((i) => i.name);
-		expect(names("atRisk")).toEqual(["Bank"]);
+		expect(names("atRisk")).toEqual(["Bank", "Forum", "Game"]);
 		expect(names("strong")).toEqual(["Mail"]);
-		expect(names("all")).toEqual(["Bank", "Mail", "Wifi"]);
+		expect(names("all")).toEqual(["Bank", "Forum", "Game", "Mail", "Wifi"]);
 	});
 
-	it("counts a reused password as At Risk, not Strong (#210)", () => {
-		const items = [item({ name: "Forum", reused: true }), item({ name: "Mail" })];
+	// #294: Strong used to mean "not At Risk", so a login nobody had scored counted as strong.
+	it("counts a login under neither card until its password is scored", () => {
+		const items = [item({ name: "Mail" })];
 		const names = (health: VaultSearch["health"]) =>
 			filterAndSortEntries(items, search({ health })).map((i) => i.name);
-		expect(names("atRisk")).toEqual(["Forum"]);
-		expect(names("strong")).toEqual(["Mail"]);
+		expect(names("atRisk")).toEqual([]);
+		expect(names("strong")).toEqual([]);
+	});
+
+	it("lists the logins that share one login's password", () => {
+		const items = [
+			item({ name: "Forum", reuseGroup: 0 }),
+			item({ name: "Game", reuseGroup: 0 }),
+			item({ name: "Shop", reuseGroup: 1 }),
+			item({ name: "Mail" }),
+		];
+		const names = (samePassword: string) =>
+			filterAndSortEntries(items, search({ samePassword })).map((i) => i.name);
+		expect(names("Game")).toEqual(["Forum", "Game"]);
+		expect(names("Shop")).toEqual(["Shop"]);
+		// A password changed since: the login is all that is left of its group.
+		expect(names("Mail")).toEqual(["Mail"]);
+		expect(names("gone")).toEqual([]);
 	});
 
 	it("filters by tag when the query carries a #token", () => {
@@ -275,6 +294,7 @@ describe("vaultSearchSchema", () => {
 				archived: true,
 				attachments: true,
 				health: "atRisk",
+				samePassword: "e1",
 			}),
 		).toEqual({
 			q: "hi",
@@ -283,6 +303,7 @@ describe("vaultSearchSchema", () => {
 			archived: true,
 			attachments: true,
 			health: "atRisk",
+			samePassword: "e1",
 		});
 	});
 
@@ -294,6 +315,7 @@ describe("vaultSearchSchema", () => {
 				archived: "yes",
 				attachments: 1,
 				health: "weak",
+				samePassword: 7,
 			}),
 		).toEqual({
 			type: undefined,
@@ -301,6 +323,7 @@ describe("vaultSearchSchema", () => {
 			archived: undefined,
 			attachments: undefined,
 			health: undefined,
+			samePassword: undefined,
 		});
 	});
 

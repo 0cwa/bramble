@@ -14,6 +14,7 @@ import {
 	Globe,
 	History,
 	KeyRound,
+	ListFilter,
 	Loader2,
 	Plus,
 	RefreshCw,
@@ -25,6 +26,7 @@ import type { SubdomainMatchMode } from "../../adapters/autofill";
 import { aliasErrorMessage, aliasSiteOf } from "../../aliases";
 import { usePlatform } from "../../context/PlatformContext";
 import { useAliasProvider } from "../../hooks/useAliasProvider";
+import { usePasswordStrength } from "../../hooks/usePasswordStrength";
 import { usePrefs } from "../../hooks/usePrefs";
 import type {
 	BreachStatus,
@@ -35,6 +37,7 @@ import type {
 } from "../../hooks/useVault";
 import { formatAgo, formatDate, formatDateTimeExact } from "../../util/format-date";
 import { generate } from "../../util/password-gen";
+import { isWeakScore } from "../../util/password-strength";
 import { classifyScannedQr, parseTotp, type QrScanFailure, totpAt } from "../../util/totp";
 import { launchableUrl } from "../../util/url";
 import { isReservedRpId } from "../../vault/reserved-rp";
@@ -50,7 +53,7 @@ import { TextField } from "../components/ui/text-field";
 import { useRevealState } from "../hooks/useRevealState";
 import { DetailField, DetailNotes, DetailValue, NumberedChars } from "./DetailField";
 import { ToggleRow } from "./toggle-row";
-import type { EntryDetailBodyProps, EntryFieldsProps, EntryMode } from "./types";
+import type { EntryDetailBodyProps, EntryFieldsProps, EntryMode, PasswordReport } from "./types";
 
 /** The login form's value shape. (Custom fields are host-owned and shared across modes, so not listed here.) */
 interface LoginFormValues {
@@ -620,10 +623,32 @@ function PasswordChangelogField({
 }
 
 /** When the password was last checked, so "no breach found" can be told apart from "not checked". */
-function BreachChecked({ breach }: { breach: BreachStatus | undefined }) {
+function BreachChecked({
+	breach,
+	check,
+	onRetry,
+}: {
+	breach: BreachStatus | undefined;
+	check: PasswordReport["breachCheck"];
+	onRetry?: () => void;
+}) {
 	const { t } = useLingui();
+	if (check === "failed") {
+		return (
+			<p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+				{t`Couldn't check for breaches`}
+				{onRetry && (
+					<Button variant="link" size="none" onClick={onRetry} className="text-xs underline">
+						{t`Try again`}
+					</Button>
+				)}
+			</p>
+		);
+	}
 	let text: string;
-	if (!breach) {
+	if (check === "checking") {
+		text = t`Checking for breaches…`;
+	} else if (!breach) {
 		text = t`Not checked for breaches yet`;
 	} else if (Date.now() - breach.checkedAt < 60_000) {
 		text = t`Checked for breaches just now`;
@@ -634,10 +659,31 @@ function BreachChecked({ breach }: { breach: BreachStatus | undefined }) {
 	return <p className="text-xs text-muted-foreground">{text}</p>;
 }
 
-function LoginDetail({ entry, copied, copy, breachChecks }: EntryDetailBodyProps) {
+/** Other logins with the same password; the line itself lists them. */
+function ReusedBy({ count, onShow }: { count: number; onShow?: () => void }) {
+	const { t } = useLingui();
+	const text =
+		count === 1 ? t`Another login uses this password` : t`${count} other logins use this password`;
+	if (!onShow) return <p className="text-xs text-destructive">{text}</p>;
+	return (
+		<Button
+			variant="link"
+			size="none"
+			onClick={onShow}
+			className="gap-1.5 text-xs text-destructive hover:text-destructive/80"
+		>
+			<ListFilter className="w-3 h-3 shrink-0" />
+			<span className="underline">{text}</span>
+		</Button>
+	);
+}
+
+function LoginDetail({ entry, copied, copy, passwordReport: report }: EntryDetailBodyProps) {
 	const login = entry as LoginEntry;
 	const { t } = useLingui();
 	const [showPassword, setShowPassword] = useRevealState(false);
+	// Scored only where the report is shown; a conflict's versions say nothing about strength.
+	const score = usePasswordStrength(report ? login.password : "");
 
 	return (
 		<>
@@ -702,7 +748,23 @@ function LoginDetail({ entry, copied, copy, breachChecks }: EntryDetailBodyProps
 						)}
 					</DetailValue>
 				</DetailField>
-				{breachChecks && login.password && <BreachChecked breach={login.breach} />}
+				{report && login.password && (
+					<>
+						{score !== null && isWeakScore(score) && (
+							<p className="text-xs text-destructive">{t`Weak password`}</p>
+						)}
+						{report.reusedBy > 0 && (
+							<ReusedBy count={report.reusedBy} onShow={report.onShowReused} />
+						)}
+						{report.breachChecks && (
+							<BreachChecked
+								breach={login.breach}
+								check={report.breachCheck}
+								onRetry={report.onRetryBreachCheck}
+							/>
+						)}
+					</>
+				)}
 			</div>
 
 			{login.passwordChangelog && login.passwordChangelog.length > 0 && (

@@ -10,6 +10,7 @@ import { getEntryMode } from "../../entry-modes";
 import { AttachmentsDetail } from "../../entry-modes/attachments";
 import { CustomFieldsDetail } from "../../entry-modes/custom-fields";
 import { TagsDetail } from "../../entry-modes/tags";
+import type { PasswordReport } from "../../entry-modes/types";
 import { ConflictBanner } from "./ConflictBanner";
 
 interface EntryDetailProps {
@@ -28,8 +29,8 @@ interface EntryDetailProps {
 	conflict?: EntryConflict;
 	onReadConflictVersions?: () => Promise<ConflictVersion[]>;
 	onResolveConflict?: (choice: ConflictChoice) => Promise<void>;
-	/** Breach checks are on: a login says when its password was last checked. */
-	breachChecks?: boolean;
+	/** A login's password standing: breach checks, other logins using it. */
+	passwordReport?: PasswordReport;
 }
 
 /** Shared chrome for viewing any entry (banner, Edit header, archive/delete footer); the mode supplies the fields. */
@@ -44,7 +45,7 @@ export function EntryDetail({
 	conflict,
 	onReadConflictVersions,
 	onResolveConflict,
-	breachChecks,
+	passwordReport,
 }: EntryDetailProps) {
 	const { clipboard } = usePlatform();
 	const { t } = useLingui();
@@ -166,7 +167,7 @@ export function EntryDetail({
 						</Button>
 					</div>
 
-					<Detail entry={entry} copied={copied} copy={copy} breachChecks={breachChecks} />
+					<Detail entry={entry} copied={copied} copy={copy} passwordReport={passwordReport} />
 
 					{entry.customFields && entry.customFields.length > 0 && (
 						<CustomFieldsDetail fields={entry.customFields} copied={copied} copy={copy} />

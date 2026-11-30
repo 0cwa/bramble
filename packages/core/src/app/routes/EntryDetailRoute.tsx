@@ -1,8 +1,9 @@
 import { useNavigate, useParams } from "@tanstack/react-router";
-import { useEffect, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { usePrefs } from "../../hooks/usePrefs";
 import { useVault } from "../../hooks/useVault";
 import { checkPasswordBreach, isBreachCheckDue } from "../../util/pwned";
+import { sharingPassword } from "../../vault/password-reuse";
 import { useDuplicateEntry } from "../hooks/useDuplicateEntry";
 import { useRouteBack } from "../hooks/useRouteBack";
 import { EntryDetail } from "../screens/EntryDetail/EntryDetail";
@@ -26,24 +27,32 @@ export function EntryDetailRoute() {
 	const { prefs, loaded: prefsLoaded } = usePrefs();
 	const entry = entries.find((e) => e.id === entryId);
 	const refreshAttemptedRef = useRef<string | null>(null);
+	const reusedBy = useMemo(() => sharingPassword(entries, entryId), [entries, entryId]);
+	// This screen's own check, by entry, so moving to another entry doesn't carry it over.
+	const [check, setCheck] = useState<{ id: string; state: "checking" | "failed" } | null>(null);
+
+	const runCheck = useCallback(
+		async (id: string, password: string) => {
+			setCheck({ id, state: "checking" });
+			const breach = await checkPasswordBreach(password);
+			setCheck((c) => (c?.id !== id ? c : breach ? null : { id, state: "failed" }));
+			// Dropped if the vault locked meanwhile; the next unlock checks it again.
+			if (breach) await setEntriesBreach([{ id, password, breach }]).catch(() => {});
+		},
+		[setEntriesBreach],
+	);
 
 	// Lazily refresh stale/missing breach status, once per entry per mount.
 	// refreshAttemptedRef stops the write-back from re-triggering the effect.
 	useEffect(() => {
 		// Breach status is login-only.
 		if (entry?.type !== "login" || !prefsLoaded) return;
-		if (!prefs.breachCheckEnabled) return;
+		if (!prefs.breachCheckEnabled || !entry.password) return;
 		if (refreshAttemptedRef.current === entry.id) return;
 		if (!isBreachCheckDue(entry.breach, Date.now())) return;
 		refreshAttemptedRef.current = entry.id;
-		const { id, password } = entry;
-		void (async () => {
-			const breach = await checkPasswordBreach(password);
-			if (!breach) return;
-			// Dropped if the vault locked meanwhile; the next unlock checks it again.
-			await setEntriesBreach([{ id, password, breach }]).catch(() => {});
-		})();
-	}, [entry, prefsLoaded, prefs.breachCheckEnabled, setEntriesBreach]);
+		void runCheck(entry.id, entry.password);
+	}, [entry, prefsLoaded, prefs.breachCheckEnabled, runCheck]);
 
 	if (!entry) return null;
 
@@ -71,7 +80,17 @@ export function EntryDetailRoute() {
 				conflict={conflicts.get(entryId)}
 				onReadConflictVersions={() => readConflictVersions(entryId)}
 				onResolveConflict={(choice) => resolveConflict(entryId, choice)}
-				breachChecks={prefs.breachCheckEnabled}
+				passwordReport={
+					entry.type === "login"
+						? {
+								breachChecks: prefs.breachCheckEnabled,
+								breachCheck: check?.id === entry.id ? check.state : undefined,
+								onRetryBreachCheck: () => void runCheck(entry.id, entry.password),
+								reusedBy,
+								onShowReused: () => navigate({ to: "/vault", search: { samePassword: entryId } }),
+							}
+						: undefined
+				}
 			/>
 		</div>
 	);

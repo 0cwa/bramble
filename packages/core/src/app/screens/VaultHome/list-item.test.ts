@@ -38,11 +38,6 @@ describe("toListItem", () => {
 		expect(toListItem(login({ passkeys: [passkey] }), true).passkeys).toBe(1);
 	});
 
-	it("marks a reused password only when told to", () => {
-		expect(toListItem(login(), true, undefined, false, true).reused).toBe(true);
-		expect(toListItem(login(), true).reused).toBe(false);
-	});
-
 	it("reports zero for a login with none", () => {
 		expect(toListItem(login(), true).passkeys).toBe(0);
 	});
@@ -60,7 +55,7 @@ describe("toListItem", () => {
 	});
 
 	it("carries whether the entry has an attachment, for that filter", () => {
-		expect(toListItem(login(), true, undefined, true).hasFiles).toBe(true);
+		expect(toListItem(login(), true, { hasFiles: true }).hasFiles).toBe(true);
 		expect(toListItem(login(), true).hasFiles).toBe(false);
 	});
 
@@ -73,12 +68,6 @@ describe("toListItem", () => {
 
 	it("folds tags into the search text, so a plain word finds them too", () => {
 		expect(toListItem(login({ tags: ["Payroll"] }), true).searchText).toContain("payroll");
-	});
-
-	it("still hides the breach badge when breach checks are off", () => {
-		const breached = login({ breach: { leaked: true, checkedAt: 1 } });
-		expect(toListItem(breached, true).leaked).toBe(true);
-		expect(toListItem(breached, false).leaked).toBe(false);
 	});
 
 	it("keeps the entry's own identity fields, not the mode's", () => {
@@ -106,6 +95,47 @@ describe("toListItem", () => {
 		expect(item.searchTiers?.[1]).toContain("me@bank.com");
 		expect(item.searchTiers?.[2]).toContain("branch 42");
 		expect(item.searchTiers?.[2]).toContain("pin");
+	});
+});
+
+// The badge and the Overview read one standing per login, worst first.
+describe("toListItem password health", () => {
+	const breached = { leaked: true, checkedAt: 1 };
+
+	it("is breached before anything else", () => {
+		const item = toListItem(login({ breach: breached }), true, { reuseGroup: 0, score: 0 });
+		expect(item.health).toBe("breached");
+	});
+
+	it("drops the breach while breach checks are off, down to what else applies", () => {
+		const item = toListItem(login({ breach: breached }), false, { reuseGroup: 0, score: 0 });
+		expect(item.health).toBe("reused");
+	});
+
+	it("is reused before weak, and keeps the group for the same-password filter", () => {
+		const item = toListItem(login(), true, { reuseGroup: 3, score: 0 });
+		expect(item.health).toBe("reused");
+		expect(item.reuseGroup).toBe(3);
+	});
+
+	// #294: test / letr0237 read Strong; zxcvbn gives it a 2.
+	it("is weak below zxcvbn's safely-unguessable tier, and strong from it", () => {
+		expect(toListItem(login(), true, { score: 2 }).health).toBe("weak");
+		expect(toListItem(login(), true, { score: 3 }).health).toBe("strong");
+	});
+
+	it("has none until the password is scored", () => {
+		expect(toListItem(login(), true).health).toBeUndefined();
+	});
+
+	it("is strong for a login that signs in with a passkey alone", () => {
+		expect(toListItem(login({ password: "", passkeys: [passkey] }), true).health).toBe("strong");
+	});
+
+	it("has none for a login with neither password nor passkey, or another type", () => {
+		expect(toListItem(login({ password: "" }), true).health).toBeUndefined();
+		const note: Entry = { id: "n1", type: "note", name: "Recovery kit", notes: "…" };
+		expect(toListItem(note, true).health).toBeUndefined();
 	});
 });
 
@@ -166,7 +196,11 @@ describe("card copy items", () => {
 describe("toListItem conflict", () => {
 	it("marks an entry only when it has a conflict", () => {
 		expect(toListItem(login(), false).conflict).toBe(false);
-		expect(toListItem(login(), false, { versions: 1, deleted: false }).conflict).toBe(true);
-		expect(toListItem(login(), false, { versions: 0, deleted: true }).conflict).toBe(true);
+		expect(toListItem(login(), false, { conflict: { versions: 1, deleted: false } }).conflict).toBe(
+			true,
+		);
+		expect(toListItem(login(), false, { conflict: { versions: 0, deleted: true } }).conflict).toBe(
+			true,
+		);
 	});
 });

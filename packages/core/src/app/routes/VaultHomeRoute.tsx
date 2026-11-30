@@ -12,7 +12,7 @@ import { usePrefs } from "../../hooks/usePrefs";
 import { isLogin, useVault } from "../../hooks/useVault";
 import { useVaultRegistry } from "../../hooks/useVaultRegistry";
 import { waitingName } from "../../sync/admission-store";
-import { reusedPasswordIds } from "../../vault/password-reuse";
+import { passwordGroups } from "../../vault/password-reuse";
 import { allTags } from "../../vault/tags";
 import { useToast } from "../components/ui/toast";
 import { VaultListCard } from "../components/VaultListCard";
@@ -22,6 +22,7 @@ import { useDefaultPasswordManager } from "../hooks/useDefaultPasswordManager";
 import { useDuplicateEntry } from "../hooks/useDuplicateEntry";
 import { useListAttach } from "../hooks/useListAttach";
 import { useMailboxExpiry } from "../hooks/useMailboxExpiry";
+import { usePasswordScores } from "../hooks/usePasswordScores";
 import { useReviewNudge } from "../hooks/useReviewNudge";
 import { useSupportAsk } from "../hooks/useSupportAsk";
 import { useWaitingDevice } from "../hooks/useWaitingDevice";
@@ -58,8 +59,18 @@ export function VaultHomeRoute() {
 			archived: raw.archived ?? DEFAULT_SEARCH.archived,
 			attachments: raw.attachments ?? DEFAULT_SEARCH.attachments,
 			health: raw.health ?? DEFAULT_SEARCH.health,
+			samePassword: raw.samePassword,
 		}),
-		[raw.q, raw.type, raw.sort, prefs.vaultSort, raw.archived, raw.attachments, raw.health],
+		[
+			raw.q,
+			raw.type,
+			raw.sort,
+			prefs.vaultSort,
+			raw.archived,
+			raw.attachments,
+			raw.health,
+			raw.samePassword,
+		],
 	);
 	const { entries, files, conflicts, ready, isLocked, lockedAway, deleteEntry, touchEntry } =
 		useVault();
@@ -134,20 +145,21 @@ export function VaultHomeRoute() {
 	// shares the same search box.
 	const tags = useMemo(() => allTags(entries), [entries]);
 
+	const scores = usePasswordScores(entries);
+
 	// Project each entry into a list row via its mode descriptor (type-agnostic).
 	const items = useMemo<VaultListItem[]>(() => {
 		const withFiles = new Set(files.map((f) => f.entryId));
-		const reused = reusedPasswordIds(entries);
+		const groups = passwordGroups(entries);
 		return entries.map((entry) =>
-			toListItem(
-				entry,
-				showBreaches,
-				conflicts.get(entry.id),
-				withFiles.has(entry.id),
-				reused.has(entry.id),
-			),
+			toListItem(entry, showBreaches, {
+				conflict: conflicts.get(entry.id),
+				hasFiles: withFiles.has(entry.id),
+				reuseGroup: groups.get(entry.id),
+				score: scores.get(entry.id),
+			}),
 		);
-	}, [entries, files, showBreaches, conflicts]);
+	}, [entries, files, showBreaches, conflicts, scores]);
 
 	// replace: typing shouldn't stack history entries. A sort is also kept for the next open.
 	const onSearchChange = (patch: Partial<VaultSearch>) => {

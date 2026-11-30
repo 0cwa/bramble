@@ -9,12 +9,24 @@ export interface EntryFieldsProps {
 	initialBreach?: BreachStatus;
 }
 
+/** Login-only: what the detail says under the password. */
+export interface PasswordReport {
+	/** Breach checks are on, so say when the password was last checked. */
+	breachChecks: boolean;
+	/** This screen's own check: running, or the breach service couldn't be reached. */
+	breachCheck?: "checking" | "failed";
+	onRetryBreachCheck?: () => void;
+	/** How many other live logins use this password. */
+	reusedBy: number;
+	/** List them. */
+	onShowReused?: () => void;
+}
+
 /** Props for a mode's detail-body component; the host owns chrome, header, footer, clipboard. */
 export interface EntryDetailBodyProps {
 	entry: Entry;
-	// Login-only: breach checks are on, so say when the password was last checked. Left out where
-	// a conflict's versions are compared.
-	breachChecks?: boolean;
+	// Login-only. Left out where a conflict's versions are compared.
+	passwordReport?: PasswordReport;
 	// Label of the most recently copied field, or null.
 	copied: string | null;
 	copy: (label: string, value: string) => void;

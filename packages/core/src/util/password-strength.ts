@@ -29,10 +29,20 @@ export function preloadPasswordStrength(): void {
 	void loadEstimator();
 }
 
+/** A synchronous scorer, once the estimator has loaded, for scoring many passwords in a row. */
+export async function loadPasswordScorer(): Promise<(password: string) => StrengthScore> {
+	const zxcvbn = await loadEstimator();
+	return (password) => zxcvbn(password.slice(0, MAX_SCORED_LENGTH)).score as StrengthScore;
+}
+
 /** Strength score for a candidate password. Async because the estimator loads on demand. */
 export async function passwordStrength(password: string): Promise<StrengthScore> {
-	const zxcvbn = await loadEstimator();
-	return zxcvbn(password.slice(0, MAX_SCORED_LENGTH)).score as StrengthScore;
+	return (await loadPasswordScorer())(password);
+}
+
+/** Below zxcvbn's "safely unguessable" tier: what the list calls Weak. */
+export function isWeakScore(score: StrengthScore): boolean {
+	return score < MIN_RECOMMENDED_SCORE;
 }
 
 /** Blocking validator: returns a message only for too-short input. Empty is left to the form's required. */

@@ -1,20 +1,32 @@
 /** @vitest-environment happy-dom */
 import { i18n } from "@lingui/core";
 import { I18nProvider } from "@lingui/react";
-import { cleanup, render, screen } from "@testing-library/react";
-import { afterEach, beforeAll, describe, expect, it } from "vitest";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { BreachStatus, Entry } from "../../hooks/useVault";
+import { passwordStrength } from "../../util/password-strength";
 import { loginMode } from "./login";
+import type { PasswordReport } from "./types";
 
 afterEach(cleanup);
-beforeAll(() => {
+beforeAll(async () => {
 	i18n.load("en", {});
 	i18n.activate("en");
+	// Loaded up front, so a score is one tick away and "says nothing" waits for something real.
+	await passwordStrength("warm");
 });
 
-const DAY = 24 * 60 * 60 * 1000;
+/** Lets the strength estimate land. */
+const scored = () => act(() => new Promise((resolve) => setTimeout(resolve, 0)));
 
-function renderDetail(breach?: BreachStatus, password = "hunter2", breachChecks = true) {
+const DAY = 24 * 60 * 60 * 1000;
+const STRONG = "4z8Kq-Vb2Tn-9wRx";
+
+function renderDetail(
+	breach?: BreachStatus,
+	password = STRONG,
+	report: Partial<PasswordReport> | null = {},
+) {
 	const entry = {
 		id: "e1",
 		type: "login",
@@ -27,7 +39,12 @@ function renderDetail(breach?: BreachStatus, password = "hunter2", breachChecks 
 	const Detail = loginMode.Detail;
 	render(
 		<I18nProvider i18n={i18n}>
-			<Detail entry={entry} copied={null} copy={() => {}} breachChecks={breachChecks} />
+			<Detail
+				entry={entry}
+				copied={null}
+				copy={() => {}}
+				passwordReport={report ? { breachChecks: true, reusedBy: 0, ...report } : undefined}
+			/>
 		</I18nProvider>,
 	);
 }
@@ -48,9 +65,8 @@ describe("login detail: when the password was last checked for breaches", () => 
 		expect(screen.getByText("Not checked for breaches yet")).toBeTruthy();
 	});
 
-	// Also how a conflict's versions are shown.
 	it("says nothing while breach checks are off", () => {
-		renderDetail(undefined, "hunter2", false);
+		renderDetail(undefined, STRONG, { breachChecks: false });
 		expect(screen.queryByText(/checked for breaches/i)).toBeNull();
 	});
 
@@ -58,5 +74,65 @@ describe("login detail: when the password was last checked for breaches", () => 
 	it("says nothing for a login without a password", () => {
 		renderDetail(undefined, "");
 		expect(screen.queryByText(/checked for breaches/i)).toBeNull();
+	});
+
+	it("says when a check is running", () => {
+		renderDetail(undefined, STRONG, { breachCheck: "checking" });
+		expect(screen.getByText("Checking for breaches…")).toBeTruthy();
+	});
+
+	// The service refused or couldn't be reached: say so, rather than an old result or "not yet".
+	it("says a check failed, and tries again on request", () => {
+		const onRetryBreachCheck = vi.fn();
+		renderDetail({ leaked: false, checkedAt: Date.now() - 9 * DAY }, STRONG, {
+			breachCheck: "failed",
+			onRetryBreachCheck,
+		});
+		expect(screen.getByText("Couldn't check for breaches")).toBeTruthy();
+		expect(screen.queryByText(/Checked for breaches/)).toBeNull();
+		fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+		expect(onRetryBreachCheck).toHaveBeenCalledOnce();
+	});
+});
+
+describe("login detail: a password other logins use", () => {
+	it("says one other login uses it, and lists them on request", () => {
+		const onShowReused = vi.fn();
+		renderDetail(undefined, STRONG, { reusedBy: 1, onShowReused });
+		fireEvent.click(screen.getByRole("button", { name: "Another login uses this password" }));
+		expect(onShowReused).toHaveBeenCalledOnce();
+	});
+
+	it("counts several", () => {
+		renderDetail(undefined, STRONG, { reusedBy: 3 });
+		expect(screen.getByText("3 other logins use this password")).toBeTruthy();
+	});
+
+	it("says nothing when no other login uses it", () => {
+		renderDetail(undefined, STRONG);
+		expect(screen.queryByText(/use this password|uses this password/)).toBeNull();
+	});
+});
+
+// #294: the list says Weak, and the login says why.
+describe("login detail: an easily guessed password", () => {
+	it("says it is weak", async () => {
+		renderDetail(undefined, "letr0237");
+		expect(await screen.findByText("Weak password")).toBeTruthy();
+	});
+
+	it("says nothing for a strong one", async () => {
+		renderDetail(undefined, "correct horse battery staple");
+		await scored();
+		expect(screen.queryByText("Weak password")).toBeNull();
+	});
+});
+
+// A conflict's versions are shown without the report.
+describe("login detail without a password report", () => {
+	it("says nothing about the password's standing", async () => {
+		renderDetail(undefined, "letr0237", null);
+		await scored();
+		expect(screen.queryByText(/breaches|Weak password/)).toBeNull();
 	});
 });

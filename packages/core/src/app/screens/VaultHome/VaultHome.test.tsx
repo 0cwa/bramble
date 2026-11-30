@@ -3,7 +3,7 @@ import { i18n } from "@lingui/core";
 import { I18nProvider } from "@lingui/react";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { KeyRound } from "lucide-react";
-import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { type Platform, PlatformProvider } from "../../../context/PlatformContext";
 import type { Entry } from "../../../hooks/useVault";
 import { VaultHome, type VaultListItem } from "./VaultHome";
@@ -184,7 +184,11 @@ describe("VaultHome overview cards", () => {
 	function overview(
 		search: Partial<typeof DEFAULT_SEARCH> = {},
 		statsCollapsed = false,
-		items = [item("bank", { leaked: true }), item("mail"), item("wifi", { type: "note" })],
+		items = [
+			item("bank", { health: "breached" }),
+			item("mail", { health: "strong" }),
+			item("wifi", { type: "note" }),
+		],
 	) {
 		const onSearchChange = vi.fn();
 		render(
@@ -214,11 +218,11 @@ describe("VaultHome overview cards", () => {
 	it("filters to a card's items, and Total Items goes back to all of them", () => {
 		const onSearchChange = overview();
 		fireEvent.click(card(/At Risk/));
-		expect(onSearchChange).toHaveBeenLastCalledWith({ health: "atRisk" });
+		expect(onSearchChange).toHaveBeenLastCalledWith({ health: "atRisk", samePassword: undefined });
 		fireEvent.click(card(/Strong/));
-		expect(onSearchChange).toHaveBeenLastCalledWith({ health: "strong" });
+		expect(onSearchChange).toHaveBeenLastCalledWith({ health: "strong", samePassword: undefined });
 		fireEvent.click(card(/Total Items/));
-		expect(onSearchChange).toHaveBeenLastCalledWith({ health: "all" });
+		expect(onSearchChange).toHaveBeenLastCalledWith({ health: "all", samePassword: undefined });
 	});
 
 	it("marks the selected card, with Total Items selected when nothing is filtered", () => {
@@ -232,21 +236,100 @@ describe("VaultHome overview cards", () => {
 	});
 
 	it("disables a card with nothing to show, unless it is the one selected", () => {
-		overview({}, false, [item("mail")]);
+		overview({}, false, [item("mail", { health: "strong" })]);
 		expect((card(/At Risk/) as HTMLButtonElement).disabled).toBe(true);
 		cleanup();
-		overview({ health: "atRisk" }, false, [item("mail")]);
+		overview({ health: "atRisk" }, false, [item("mail", { health: "strong" })]);
 		expect((card(/At Risk/) as HTMLButtonElement).disabled).toBe(false);
 	});
 
 	it("counts reused passwords as At Risk (#210)", () => {
-		overview({ health: "atRisk" }, false, [item("forum", { reused: true }), item("mail")]);
+		overview({ health: "atRisk" }, false, [item("forum", { health: "reused" }), item("mail")]);
 		expect(card(/At Risk/).textContent).toContain("1");
 		expect(screen.getByText("Items (1)")).toBeTruthy();
+	});
+
+	// #294: Strong counted every login not breached or reused, test / letr0237 included.
+	it("counts weak passwords as At Risk, and only strong ones as Strong", () => {
+		overview({}, false, [
+			item("game", { health: "weak" }),
+			item("mail", { health: "strong" }),
+			item("unscored"),
+		]);
+		expect(card(/At Risk/).textContent).toContain("1");
+		expect(card(/Strong/).textContent).toContain("1");
 	});
 
 	it("lifts the filter while the Overview is collapsed", () => {
 		overview({ health: "atRisk" }, true);
 		expect(screen.getByText("Items (3)")).toBeTruthy();
+	});
+});
+
+// Search doesn't match passwords, so this is how to find the login a Reused badge is about.
+describe("VaultHome same-password list", () => {
+	// A scroller with a height, so the virtualizer mounts the rows these tests open menus on.
+	beforeEach(() => {
+		vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(600);
+		vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(400);
+	});
+	afterEach(() => vi.restoreAllMocks());
+
+	function list(search: Partial<typeof DEFAULT_SEARCH>, items: VaultListItem[]) {
+		const onSearchChange = vi.fn();
+		render(
+			<I18nProvider i18n={i18n}>
+				<PlatformProvider platform={platform}>
+					<VaultHome
+						items={items}
+						entries={[]}
+						search={{ ...DEFAULT_SEARCH, ...search }}
+						onSearchChange={onSearchChange}
+						onCreate={() => {}}
+						onSelectEntry={() => {}}
+						onEditEntry={() => {}}
+						onDeleteEntry={async () => {}}
+						onUseEntry={() => {}}
+						tags={[]}
+						statsCollapsed={false}
+						onToggleStats={() => {}}
+					/>
+				</PlatformProvider>
+			</I18nProvider>,
+		);
+		return onSearchChange;
+	}
+	const shared = [
+		item("forum", { health: "reused", reuseGroup: 0 }),
+		item("game", { health: "breached", reuseGroup: 0 }),
+		item("mail", { health: "strong" }),
+	];
+
+	it("opens from a row's menu with every other filter lifted", () => {
+		const onSearchChange = list({ q: "for", health: "atRisk" }, shared);
+		fireEvent.click(screen.getAllByLabelText("More options")[0]!);
+		fireEvent.click(screen.getByText("Show same password"));
+		expect(onSearchChange).toHaveBeenLastCalledWith({
+			samePassword: "forum",
+			q: "",
+			type: "all",
+			health: "all",
+			attachments: false,
+			archived: false,
+		});
+	});
+
+	// The badge reads Breached when it is both, but the password is still shared.
+	it("is offered on every login in a group, whatever its badge says", () => {
+		list({ q: "game" }, shared);
+		fireEvent.click(screen.getByLabelText("More options"));
+		expect(screen.getByText("Show same password")).toBeTruthy();
+	});
+
+	it("lists the group under its own heading, with a way back to everything", () => {
+		const onSearchChange = list({ samePassword: "forum" }, shared);
+		expect(screen.getByText("Same password (2)")).toBeTruthy();
+		fireEvent.click(screen.getByLabelText("Show all items"));
+		expect(onSearchChange).toHaveBeenLastCalledWith({ samePassword: undefined });
 	});
 });
