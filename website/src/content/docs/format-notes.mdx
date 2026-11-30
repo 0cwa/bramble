@@ -1,0 +1,69 @@
+---
+title: Format notes
+description: Headings, bold, lists, checklists, code and links in any notes field, with a toolbar and a preview.
+section: start
+kind: guide
+order: 8
+since: "db05430c"
+keywords:
+  - markdown
+  - format
+  - formatting
+  - rich text
+  - bold
+  - italic
+  - heading
+  - bullet list
+  - Bulleted list
+  - Numbered list
+  - Checklist
+  - to-do list
+  - todo
+  - code block
+  - link
+  - Preview
+  - secure note
+  - notes
+updatedDate: 2026-11-30
+---
+
+Every notes field can be formatted: a secure note's **Content**, and the **Notes** on a login, card or SSH key.
+
+## The toolbar
+
+Under the text are **Heading**, **Bold**, **Italic**, **Bulleted list**, **Numbered list**, **Checklist**, **Code** and **Link**. Select some text and choose one, or choose one and start typing. Choose it again to take it off.
+
+- Choose **Preview** to see the note as it will look. Choose it again to keep editing.
+- In a list, press Enter for the next item. Press Enter on an empty item to end the list.
+- Ctrl+B and Ctrl+I (⌘B and ⌘I on a Mac) make text bold or italic.
+
+## Typing it yourself
+
+The toolbar writes Markdown, so you can also type it:
+
+| Type | To get |
+| --- | --- |
+| `# Wifi` | A heading |
+| `**bold**` | **bold** |
+| `_italic_` | _italic_ |
+| `~~old~~` | ~~old~~ |
+| `` `code` `` | `code`, shown exactly as typed |
+| A line of three backticks before and after | A block of code |
+| `- item` | A bulleted list |
+| `1. item` | A numbered list |
+| `- [ ] task` or `- [x] done` | A checklist |
+| `> quote` | A quote |
+| `---` | A divider |
+| `[my bank](https://bank.example)` | A link |
+
+Web addresses become links by themselves. Links open in your browser. To tick a checklist item, edit the note and change `[ ]` to `[x]`.
+
+## What stays as typed
+
+Bramble saves your note exactly as you typed it, and **Copy** copies it with its markers.
+
+- A backslash always shows, so a password with `\` in it reads correctly.
+- `*` and `_` inside a word stay as they are, like `snake_case`.
+- To show markers as they are, put the text in backticks.
+- Images aren't loaded: an image shows as a link. HTML shows as text.
+- An app that hasn't updated yet shows the markers as plain text.

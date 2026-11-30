@@ -84,14 +84,17 @@ list, numbered list, checklist, code, link, and a preview toggle at the end. It 
 every notes field. Buttons keep focus in the text so the keyboard stays up on mobile.
 
 - Bold, italic and code wrap the selection, or unwrap it when it is already wrapped. With no
-  selection they insert the pair and put the caret between them. Code on several lines makes a
-  fence.
+  selection they insert the pair and put the caret between them. Italic writes `_`, so it can't
+  be read as half of a bold `**`. Code on several lines makes a fence.
 - Heading and the three list buttons toggle a prefix on every selected line.
-- Link makes `[selection](url)` and selects `url` to type over.
+- Link makes `[selection](url)` and selects `url` to type over; with nothing selected the caret
+  goes between the brackets.
 - Enter on a list item starts the next one (numbered items count up, checklist items start
   unticked); Enter on an empty item ends the list.
 - Ctrl/Cmd+B and Ctrl/Cmd+I bold and italicise.
 - Preview swaps the text for the rendered note in the same box.
+- Edits go through `document.execCommand("insertText")`, so each one is a single native undo
+  step. Where that is missing the value is set directly and undo loses the step.
 
 ## Later
 
