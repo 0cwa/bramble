@@ -77,12 +77,12 @@ describe("EntryDetailRoute breach check", () => {
 
 	it("says a check is running until it answers", async () => {
 		let answer: (r: Response) => void = () => {};
-		vi.stubGlobal(
-			"fetch",
-			vi.fn(() => new Promise<Response>((resolve) => (answer = resolve))),
-		);
+		const fetch = vi.fn(() => new Promise<Response>((resolve) => (answer = resolve)));
+		vi.stubGlobal("fetch", fetch);
 		render(<EntryDetailRoute />);
 		await waitFor(() => expect(h.report?.breachCheck).toBe("checking"));
+		// The request goes out after the password is hashed; answering before then answers nothing.
+		await waitFor(() => expect(fetch).toHaveBeenCalled());
 		await act(async () => answer(new Response(LEAKED)));
 		await waitFor(() => expect(h.report?.breachCheck).toBeUndefined());
 	});
