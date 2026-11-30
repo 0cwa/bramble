@@ -55,6 +55,8 @@ pub use passkey::{
 // Nothing references it yet: the binding layers land with the attachment feature and will be
 // handle-based, so file bytes never cross the IPC or FFI boundary. See docs/file-attachments.md.
 pub mod files;
+#[cfg(feature = "scrub")]
+pub mod scrub;
 // Ed25519 device-key signing for authenticated sync-roster mutations (Item A). Pure + sync,
 // compiled into both layers (all devices sign). See docs/p2p-sync-revocation-hardening.md.
 pub mod roster_sig;

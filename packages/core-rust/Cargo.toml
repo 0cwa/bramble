@@ -36,7 +36,10 @@ wasm = [
 # cargo dependency and calls the functions directly, so it wants the sync modules with
 # neither binding layer's attributes. Carries snow/k256 for handshake + nostr; `ffi`
 # builds on it rather than duplicating the list. See docs/desktop-port.md.
-native = ["dep:snow", "dep:k256"]
+native = ["dep:snow", "dep:k256", "scrub"]
+# Metadata scrubbing for attachments (docs/attachment-metadata-scrubbing.md). Native only, plus the
+# extension's separate scrub-only wasm: the main wasm build leaves it out.
+scrub = []
 # Native FFI binding layer: uniffi -> Swift + Kotlin for the iOS autofill credential
 # provider and Lockdown-Mode-safe (JIT-free) main-app crypto. Inherits snow/k256 from
 # `native` so sync handshake + nostr run natively on device (no WASM under Lockdown Mode).
