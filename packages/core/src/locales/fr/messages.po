@@ -837,6 +837,7 @@ msgid "Attached {0}"
 msgstr "Pièces jointes : {0}"
 
 #: packages/core/src/app/entry-modes/attachments.tsx
+#: packages/core/src/app/screens/Settings/components/AttachmentsSection.tsx
 #: packages/core/src/hooks/useVault.tsx
 msgid "Attachments"
 msgstr "Pièces jointes"
@@ -3038,6 +3039,26 @@ msgstr "Mot de passe maître mis à jour."
 msgid "Matching tags"
 msgstr "Étiquettes correspondantes"
 
+#: packages/core/src/app/entry-modes/attachments.tsx
+msgid "Metadata kept: couldn't read the file."
+msgstr ""
+
+#: packages/core/src/app/entry-modes/attachments.tsx
+msgid "Metadata kept: the file is encrypted."
+msgstr ""
+
+#: packages/core/src/app/entry-modes/attachments.tsx
+msgid "Metadata kept: the file is signed."
+msgstr ""
+
+#: packages/core/src/app/entry-modes/attachments.tsx
+msgid "Metadata kept: this file type isn't supported yet."
+msgstr ""
+
+#: packages/core/src/app/screens/Settings/components/MiscSection.tsx
+msgid "Misc"
+msgstr ""
+
 #: packages/core/src/app/screens/Settings/components/AppearanceSection.tsx
 msgid "Mode"
 msgstr "Mode"
@@ -3909,6 +3930,10 @@ msgstr "Supprimer l'URL"
 msgid "Removed tag {removed}. {0} tags."
 msgstr "Tag supprimé : {removed}. {0} tags."
 
+#: packages/core/src/app/screens/Settings/components/AttachmentsSection.tsx
+msgid "Removes location, device and author details from files you attach."
+msgstr ""
+
 #: packages/core/src/app/bulk-actions/tags.tsx
 #: packages/core/src/app/entry-modes/attachments.tsx
 #: packages/core/src/app/screens/Settings/components/BackupSection.tsx
@@ -4196,6 +4221,10 @@ msgstr "Faire défiler vers la gauche"
 #: packages/core/src/app/components/ui/scroll-edges.tsx
 msgid "Scroll right"
 msgstr "Faire défiler vers la droite"
+
+#: packages/core/src/app/screens/Settings/components/AttachmentsSection.tsx
+msgid "Scrub metadata"
+msgstr ""
 
 #: packages/core/src/app/screens/Import/ImportShell.tsx
 msgid "Search #{importedTag} to find them."
@@ -5211,6 +5240,10 @@ msgstr "Activer l'offre d'enregistrement des identifiants"
 #: packages/core/src/app/screens/Settings/components/BiometricSection.tsx
 msgid "Toggle passcode fallback"
 msgstr "Activer/désactiver le recours au code d’accès"
+
+#: packages/core/src/app/screens/Settings/components/AttachmentsSection.tsx
+msgid "Toggle scrub metadata"
+msgstr ""
 
 #: packages/core/src/app/screens/Settings/components/SshAgentSection.tsx
 msgid "Toggle SSH agent"

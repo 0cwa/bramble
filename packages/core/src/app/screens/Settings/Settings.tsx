@@ -15,12 +15,14 @@ import { cn } from "../../components/ui/utils";
 import { AboutSection } from "./components/AboutSection";
 import { AliasSection } from "./components/AliasSection";
 import { AppearanceSection } from "./components/AppearanceSection";
+import { AttachmentsSection } from "./components/AttachmentsSection";
 import { BackupSection } from "./components/BackupSection";
 import { BrowserPairingSection } from "./components/BrowserPairingSection";
 import { DataSection } from "./components/DataSection";
 import { DeleteVaultSection } from "./components/DeleteVaultSection";
 import { DesktopLinkSection } from "./components/DesktopLinkSection";
 import { GeneralSection } from "./components/GeneralSection";
+import { MiscSection } from "./components/MiscSection";
 import { RotateSecretSection } from "./components/RotateSecretSection";
 import { SecuritySection } from "./components/SecuritySection";
 import { SshAgentSection } from "./components/SshAgentSection";
@@ -93,6 +95,9 @@ export function Settings() {
 				{tab === "security" && (
 					<>
 						<SecuritySection />
+						{/* Both render themselves away where they would be empty. */}
+						<AttachmentsSection />
+						<MiscSection />
 						{/* Last, like Delete vault in General: destructive, occasionally necessary. */}
 						<RotateSecretSection />
 					</>

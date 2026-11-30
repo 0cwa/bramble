@@ -749,6 +749,7 @@ msgid "Attached {0}"
 msgstr "첨부된 {0}"
 
 #: packages/core/src/app/entry-modes/attachments.tsx
+#: packages/core/src/app/screens/Settings/components/AttachmentsSection.tsx
 #: packages/core/src/hooks/useVault.tsx
 msgid "Attachments"
 msgstr "첨부 파일"
@@ -2809,6 +2810,26 @@ msgstr "마스터 비밀번호가 변경되었습니다."
 msgid "Matching tags"
 msgstr "일치하는 태그"
 
+#: packages/core/src/app/entry-modes/attachments.tsx
+msgid "Metadata kept: couldn't read the file."
+msgstr ""
+
+#: packages/core/src/app/entry-modes/attachments.tsx
+msgid "Metadata kept: the file is encrypted."
+msgstr ""
+
+#: packages/core/src/app/entry-modes/attachments.tsx
+msgid "Metadata kept: the file is signed."
+msgstr ""
+
+#: packages/core/src/app/entry-modes/attachments.tsx
+msgid "Metadata kept: this file type isn't supported yet."
+msgstr ""
+
+#: packages/core/src/app/screens/Settings/components/MiscSection.tsx
+msgid "Misc"
+msgstr ""
+
 #: packages/core/src/app/screens/Settings/components/AppearanceSection.tsx
 msgid "Mode"
 msgstr "모드"
@@ -3612,6 +3633,10 @@ msgstr "URL 제거"
 msgid "Removed tag {removed}. {0} tags."
 msgstr "{removed} 태그를 제거했습니다. {0}개 태그."
 
+#: packages/core/src/app/screens/Settings/components/AttachmentsSection.tsx
+msgid "Removes location, device and author details from files you attach."
+msgstr ""
+
 #: packages/core/src/app/bulk-actions/tags.tsx
 #: packages/core/src/app/entry-modes/attachments.tsx
 #: packages/core/src/app/screens/Settings/components/BackupSection.tsx
@@ -3891,6 +3916,10 @@ msgstr "왼쪽으로 스크롤"
 #: packages/core/src/app/components/ui/scroll-edges.tsx
 msgid "Scroll right"
 msgstr "오른쪽으로 스크롤"
+
+#: packages/core/src/app/screens/Settings/components/AttachmentsSection.tsx
+msgid "Scrub metadata"
+msgstr ""
 
 #: packages/core/src/app/screens/Import/ImportShell.tsx
 msgid "Search #{importedTag} to find them."
@@ -4809,6 +4838,10 @@ msgstr "로그인 저장 제안 켜기/끄기"
 #: packages/core/src/app/screens/Settings/components/BiometricSection.tsx
 msgid "Toggle passcode fallback"
 msgstr "기기 암호로 대체 켜기/끄기"
+
+#: packages/core/src/app/screens/Settings/components/AttachmentsSection.tsx
+msgid "Toggle scrub metadata"
+msgstr ""
 
 #: packages/core/src/app/screens/Settings/components/SshAgentSection.tsx
 msgid "Toggle SSH agent"

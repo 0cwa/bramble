@@ -1,7 +1,7 @@
 /** @vitest-environment happy-dom */
 import { i18n } from "@lingui/core";
 import { I18nProvider } from "@lingui/react";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { type Platform, PlatformProvider } from "../../../../context/PlatformContext";
 import type { Target } from "../../../../flags";
@@ -174,5 +174,31 @@ describe("GeneralSection AutoFill suggestions on the Mac", () => {
 		await vi.waitFor(() => expect(calls).toEqual(["update:autofillQuickType=true", "refresh"]));
 		expect(screen.getByText("AutoFill suggestions")).toBeTruthy();
 		expect(screen.queryByText("Keyboard suggestions")).toBeNull();
+	});
+});
+
+describe("GeneralSection after Block screenshots moved to Security", () => {
+	it("no longer holds Block screenshots", async () => {
+		const screenCapture = {
+			available: vi.fn(async () => true),
+			setBlocked: vi.fn(async () => {}),
+			pause: vi.fn(async (ms: number) => Date.now() + ms),
+			pausedUntil: vi.fn(async () => 0),
+		};
+		const platform = {
+			target: "android",
+			autofill: {},
+			shell: { screenCapture },
+		} as unknown as Platform;
+		render(
+			<I18nProvider i18n={i18n}>
+				<PlatformProvider platform={platform}>
+					<GeneralSection />
+				</PlatformProvider>
+			</I18nProvider>,
+		);
+		await act(async () => {});
+		expect(screenCapture.available).toHaveBeenCalledTimes(0);
+		expect(screen.queryByText("Block screenshots")).toBeNull();
 	});
 });

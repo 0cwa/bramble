@@ -20,9 +20,11 @@ export function useListAttach(): ((entryId: string) => void) | undefined {
 		async (input: AttachInput) => {
 			const busy = toast.show({ message: t`Encrypting…`, variant: "info", durationMs: 0 });
 			try {
-				await attach.attach(input);
+				const outcome = await attach.attach(input);
 				toast.dismiss(busy);
 				toast.show({ message: t`Attached ${input.name}`, variant: "success" });
+				const notice = attach.describeScrub(outcome);
+				if (notice) toast.show({ message: notice, variant: "info" });
 			} catch (err) {
 				toast.dismiss(busy);
 				toast.show({ message: attach.describeError(err), variant: "error" });

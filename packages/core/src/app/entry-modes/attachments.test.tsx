@@ -1,7 +1,7 @@
 /** @vitest-environment happy-dom */
 import { i18n } from "@lingui/core";
 import { I18nProvider } from "@lingui/react";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { type Platform, PlatformProvider } from "../../context/PlatformContext";
 import { type SyncedSettingsAccess, SyncedSettingsContext } from "../../hooks/synced-settings";
@@ -20,6 +20,13 @@ const h = vi.hoisted(() => ({
 	asked: [] as string[][],
 	canSaveFiles: false,
 	saved: [] as string[],
+	scrubPref: true,
+	attached: [] as unknown[],
+	outcome: null as string | null,
+}));
+
+vi.mock("../../hooks/usePrefs", () => ({
+	usePrefs: () => ({ prefs: { scrubFileMetadata: h.scrubPref }, loaded: true, update: vi.fn() }),
 }));
 
 vi.mock("../../hooks/useVault", async (importOriginal) => ({
@@ -47,7 +54,10 @@ const actions = {
 		return true;
 	},
 	detachFile: async () => {},
-	attachFile: async () => {},
+	attachFile: async (input: unknown) => {
+		h.attached.push(input);
+		return h.outcome;
+	},
 	pickFile: async () => null,
 };
 
@@ -97,6 +107,9 @@ beforeEach(() => {
 	h.asked = [];
 	h.canSaveFiles = false;
 	h.saved = [];
+	h.scrubPref = true;
+	h.attached = [];
+	h.outcome = null;
 });
 
 // #217: Android's share sheet has no reliable "save to device", so it gets a Save of its own.
@@ -221,5 +234,57 @@ describe("Firefox, which adds files only once linked to the desktop app", () => 
 		h.files = [];
 		mount("firefox", true);
 		expect(await screen.findByText("Attach a file")).toBeTruthy();
+	});
+});
+
+describe("scrubbing metadata on attach", () => {
+	const pick = async () => {
+		const input = (await waitFor(() => {
+			const found = document.querySelector('input[type="file"]');
+			if (!found) throw new Error("no file input yet");
+			return found;
+		})) as HTMLInputElement;
+		const file = new File(["x"], "photo.jpg", { type: "image/jpeg" });
+		Object.defineProperty(input, "files", { value: [file], configurable: true });
+		fireEvent.change(input);
+	};
+
+	it("attach sends the pref", async () => {
+		for (const pref of [false, true]) {
+			h.scrubPref = pref;
+			h.attached = [];
+			mount();
+			await pick();
+			await waitFor(() => expect(h.attached).toHaveLength(1));
+			expect(h.attached[0]).toMatchObject({ scrub: pref, name: "photo.jpg" });
+			cleanup();
+		}
+	});
+
+	it("kept outcomes show their line under the button", async () => {
+		const lines: Record<string, string | null> = {
+			"kept-signed": "Metadata kept: the file is signed.",
+			"kept-encrypted": "Metadata kept: the file is encrypted.",
+			"kept-unreadable": "Metadata kept: couldn't read the file.",
+			"kept-unsupported": "Metadata kept: this file type isn't supported yet.",
+			scrubbed: null,
+			clean: null,
+			"not-applicable": null,
+		};
+		for (const [outcome, line] of Object.entries(lines)) {
+			h.outcome = outcome;
+			h.attached = [];
+			mount();
+			await pick();
+			await waitFor(() => expect(h.attached).toHaveLength(1));
+			if (line) {
+				const shown = await screen.findByText(line);
+				expect(shown.className).not.toContain("destructive");
+			} else {
+				await waitFor(() => expect(screen.getByText("Attach a file")).toBeTruthy());
+				expect(screen.queryByText(/Metadata kept/)).toBeNull();
+			}
+			cleanup();
+		}
 	});
 });

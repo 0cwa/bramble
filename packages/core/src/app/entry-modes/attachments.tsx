@@ -11,6 +11,7 @@ import {
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { MAX_ATTACHMENT_BYTES } from "../../backup/archive";
 import { useCan, usePlatform } from "../../context/PlatformContext";
+import { usePrefs } from "../../hooks/usePrefs";
 import { useVaultActions, useVaultState } from "../../hooks/useVault";
 import type { FileRecord } from "../../sync";
 import type { FileTransferStatus } from "../../sync/transport/blob-sync";
@@ -19,6 +20,7 @@ import {
 	AttachmentEntryGoneError,
 	AttachmentTooLargeError,
 	plaintextSize,
+	type ScrubOutcome,
 } from "../../vault/file-mutations";
 import { Button } from "../components/ui/button";
 import { InlineConfirm } from "../components/ui/inline-confirm";
@@ -286,6 +288,7 @@ export function useAttach() {
 	const { shell } = usePlatform();
 	const { attachFile, pickFile } = useVaultActions();
 	const { canPickFiles, canAttachFiles } = useVaultState();
+	const scrub = usePrefs().prefs.scrubFileMetadata;
 	const canAdd = useCanAddFiles();
 	const { canPopOut, popOut } = usePopOut();
 	// Only the attached popup: the detached window it opens is a real window.
@@ -298,6 +301,29 @@ export function useAttach() {
 				: err instanceof AttachmentEntryGoneError
 					? t`This entry was deleted on another device, so the file wasn't attached.`
 					: (err as Error).message,
+		[t],
+	);
+	// Every attach a user makes follows the vault's Scrub metadata setting.
+	const attach = useCallback(
+		(input: AttachInput) => attachFile({ ...input, scrub }),
+		[attachFile, scrub],
+	);
+	/** The line to show when metadata had to stay, or null. */
+	const describeScrub = useCallback(
+		(outcome: ScrubOutcome | null): string | null => {
+			switch (outcome) {
+				case "kept-signed":
+					return t`Metadata kept: the file is signed.`;
+				case "kept-encrypted":
+					return t`Metadata kept: the file is encrypted.`;
+				case "kept-unreadable":
+					return t`Metadata kept: couldn't read the file.`;
+				case "kept-unsupported":
+					return t`Metadata kept: this file type isn't supported yet.`;
+				default:
+					return null;
+			}
+		},
 		[t],
 	);
 	// Keeps the vault unlocked while the OS picker backgrounds the app. Without this an
@@ -320,8 +346,9 @@ export function useAttach() {
 			canPickFiles,
 			pick,
 			notifyPickerOpening,
-			attach: attachFile,
+			attach,
 			describeError,
+			describeScrub,
 		}),
 		[
 			canAttachFiles,
@@ -331,8 +358,9 @@ export function useAttach() {
 			canPickFiles,
 			pick,
 			notifyPickerOpening,
-			attachFile,
+			attach,
 			describeError,
+			describeScrub,
 		],
 	);
 }
@@ -356,15 +384,18 @@ function AttachButton({ entryId }: { entryId: string }) {
 		notifyPickerOpening,
 		attach: attachFile,
 		describeError,
+		describeScrub,
 	} = useAttach();
 	const [busy, setBusy] = useState(false);
 	const [error, setError] = useState<string | null>(null);
+	const [notice, setNotice] = useState<string | null>(null);
 
 	const attach = async (input: AttachInput) => {
 		setBusy(true);
 		setError(null);
+		setNotice(null);
 		try {
-			await attachFile(input);
+			setNotice(describeScrub(await attachFile(input)));
 		} catch (err) {
 			setError(describeError(err));
 		} finally {
@@ -436,6 +467,7 @@ function AttachButton({ entryId }: { entryId: string }) {
 				</label>
 			)}
 			{error && <p className="text-xs text-destructive mt-1">{error}</p>}
+			{notice && <p className="text-xs text-muted-foreground mt-1">{notice}</p>}
 		</div>
 	);
 }
