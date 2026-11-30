@@ -28,11 +28,14 @@ mobile="$here/clients/mobile"
 out="$mobile/native-build"
 lib_name="vault_crypto"            # cdylib/staticlib stem (libvault_crypto.*)
 ffi="--no-default-features --features ffi"
+# The apps that attach files also scrub their metadata (docs/attachment-metadata-scrubbing.md). The
+# AutoFill extensions' slim glue stays on plain `ffi`, so their binaries leave the scrubber out.
+ffi_android="--no-default-features --features ffi,scrub"
 # iOS additionally builds the native WebRTC data channel (its WKWebView on capacitor://
 # has no RTCPeerConnection). Android's WebView has WebRTC, so its build stays lean and
 # pays no webrtc-rs size. So: Swift bindings + the iOS staticlib carry `webrtc`; Kotlin
 # bindings + the Android .so do not. See docs/p2p-sync.md.
-ffi_ios="--no-default-features --features ffi,webrtc"
+ffi_ios="--no-default-features --features ffi,webrtc,scrub"
 # Where the built artifacts are installed into the committed native projects
 # (gitignored generated paths the Xcode/Gradle projects reference directly).
 ios_ffi="$mobile/ios/App/VaultCryptoFFI"
@@ -69,7 +72,7 @@ gen_bindings() {
   # webrtc/ICE/DTLS/SCTP/rustls stack from the appex binary, even though it links the same
   # fat xcframework. Halves webrtc's footprint in the ipa. See docs/p2p-sync.md.
   gen_lang swift "$ffi" "$out/swift-autofill"
-  gen_lang kotlin "$ffi"
+  gen_lang kotlin "$ffi_android"
   echo "==> bindings written to $out/{swift,swift-autofill,kotlin}"
 }
 
@@ -149,7 +152,7 @@ build_android() {
   ( cd "$crate" && cargo ndk \
       -t arm64-v8a -t armeabi-v7a -t x86_64 -t x86 \
       -o "$out/android/jniLibs" \
-      build --locked --release $ffi --lib )
+      build --locked --release $ffi_android --lib )
   # Install into the committed Android project: jniLibs (AGP auto-bundles) + the
   # uniffi Kotlin glue into its package source dir.
   mkdir -p "$and_jni" "$and_kt"

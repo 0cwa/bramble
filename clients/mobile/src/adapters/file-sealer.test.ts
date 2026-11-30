@@ -88,6 +88,7 @@ describe("createMobileFileSealer", () => {
 				},
 				resealFileMeta: async () => ({ iv: "i", ciphertext: "c" }),
 				openFileMeta: async () => ({ value: "{}" }),
+				scrubFile: async () => ({ outcome: "clean" as const }),
 			},
 		});
 
@@ -118,6 +119,7 @@ describe("createMobileFileSealer", () => {
 				},
 				resealFileMeta: async () => ({ iv: "i", ciphertext: "c" }),
 				openFileMeta: async () => ({ value: "{}" }),
+				scrubFile: async () => ({ outcome: "clean" as const }),
 			},
 		});
 
@@ -145,6 +147,7 @@ describe("createMobileFileSealer", () => {
 				},
 				resealFileMeta: async () => ({ iv: "i", ciphertext: "c" }),
 				openFileMeta: async () => ({ value: "{}" }),
+				scrubFile: async () => ({ outcome: "clean" as const }),
 			},
 		});
 		const source = { kind: "blob" as const, blob: new Blob(["passport bytes"]) };
@@ -167,6 +170,7 @@ describe("createMobileFileSealer", () => {
 				sealFile: async () => sealed,
 				resealFileMeta: async () => ({ iv: "i", ciphertext: "c" }),
 				openFileMeta: async () => ({ value: "{}" }),
+				scrubFile: async () => ({ outcome: "clean" as const }),
 			},
 		});
 		await expect(
@@ -187,6 +191,7 @@ describe("createMobileFileSealer", () => {
 					return { iv: "newIv", ciphertext: "newBlob" };
 				},
 				openFileMeta: async () => ({ value: "{}" }),
+				scrubFile: async () => ({ outcome: "clean" as const }),
 			},
 		});
 
@@ -206,6 +211,7 @@ describe("createMobileFileSealer", () => {
 					sealFile: async () => sealed,
 					resealFileMeta: async () => ({ iv: "i", ciphertext: "c" }),
 					openFileMeta: async () => ({ value }),
+					scrubFile: async () => ({ outcome: "clean" as const }),
 				},
 			});
 
@@ -232,5 +238,67 @@ describe("sweepSealSpools", () => {
 
 	it("is a no-op when there is nothing to sweep", async () => {
 		await expect(sweepSealSpools()).resolves.toBeUndefined();
+	});
+
+	describe("scrubbing", () => {
+		type ScrubReply = "scrubbed" | "clean";
+		function scrubbing(reply: ScrubReply, opts: { failSeal?: boolean } = {}) {
+			const { blobs } = fakeBlobs();
+			const seen = { scrubbed: [] as { srcPath: string; dstPath: string }[], sealedFrom: "" };
+			const sealer = createMobileFileSealer({
+				blobs,
+				native: {
+					scrubFile: async (o) => {
+						seen.scrubbed.push(o);
+						// The native side writes the clean copy only when it removed something.
+						if (reply === "scrubbed") fs.set(`CACHE:${o.dstPath.slice("/cache/".length)}`, []);
+						return { outcome: reply };
+					},
+					sealFile: async ({ srcPath }) => {
+						seen.sealedFrom = srcPath;
+						if (opts.failSeal) throw new Error("disk full");
+						return sealed;
+					},
+					resealFileMeta: async () => ({ iv: "i", ciphertext: "c" }),
+					openFileMeta: async () => ({ value: "{}" }),
+				},
+			});
+			return { sealer, seen };
+		}
+		const photo = { kind: "blob" as const, blob: new Blob(["jpeg bytes"]) };
+		const meta = { name: "photo.jpg", mime: "image/jpeg" };
+
+		it("scrubs the spool and seals the clean copy", async () => {
+			const { sealer, seen } = scrubbing("scrubbed");
+			const out = await sealer.seal(photo, meta, { scrub: true });
+			expect(seen.scrubbed).toHaveLength(1);
+			expect(seen.scrubbed[0]?.srcPath).toMatch(/^\/cache\/seal\/[0-9a-f-]+$/);
+			expect(seen.scrubbed[0]?.dstPath).toBe(`${seen.scrubbed[0]?.srcPath}.clean`);
+			expect(seen.sealedFrom).toBe(seen.scrubbed[0]?.dstPath);
+			expect(out).toEqual({ file: sealed, scrub: "scrubbed" });
+			expect([...fs.keys()]).toEqual([]);
+		});
+
+		it("seals the spool when nothing was removed", async () => {
+			const { sealer, seen } = scrubbing("clean");
+			const out = await sealer.seal(photo, meta, { scrub: true });
+			expect(seen.sealedFrom).toBe(seen.scrubbed[0]?.srcPath);
+			expect(out.scrub).toBe("clean");
+			expect([...fs.keys()]).toEqual([]);
+		});
+
+		it("drops both copies when sealing throws", async () => {
+			const { sealer } = scrubbing("scrubbed", { failSeal: true });
+			await expect(sealer.seal(photo, meta, { scrub: true })).rejects.toThrow("disk full");
+			expect([...fs.keys()]).toEqual([]);
+		});
+
+		it("never scrubs unless asked", async () => {
+			const { sealer, seen } = scrubbing("scrubbed");
+			const out = await sealer.seal(photo, meta);
+			await sealer.seal({ kind: "path", path: "/sdcard/import.pdf" }, meta);
+			expect(seen.scrubbed).toEqual([]);
+			expect(out.scrub).toBeNull();
+		});
 	});
 });

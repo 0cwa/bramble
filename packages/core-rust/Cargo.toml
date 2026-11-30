@@ -36,9 +36,11 @@ wasm = [
 # cargo dependency and calls the functions directly, so it wants the sync modules with
 # neither binding layer's attributes. Carries snow/k256 for handshake + nostr; `ffi`
 # builds on it rather than duplicating the list. See docs/desktop-port.md.
-native = ["dep:snow", "dep:k256", "scrub"]
-# Metadata scrubbing for attachments (docs/attachment-metadata-scrubbing.md). Native only, plus the
-# extension's separate scrub-only wasm: the main wasm build leaves it out.
+native = ["dep:snow", "dep:k256"]
+# Metadata scrubbing for attachments (docs/attachment-metadata-scrubbing.md). Turned on by the apps
+# that attach files: the desktop, the iOS and Android apps (scripts/build-crypto-ffi.sh), and the
+# extension's scrub-only wasm. Not by the main wasm build, nor the slim glue the AutoFill extensions
+# link, so the linker can drop it from both.
 scrub = ["dep:crc32fast", "dep:lopdf"]
 # The extension's scrub-only WASM (pnpm wasm:build:scrub): the scrubber and nothing else, built
 # with --no-default-features so it carries none of the vault crypto. lopdf's wasm_js picks

@@ -67,6 +67,7 @@ public class NativeCryptoPlugin: CAPPlugin, CAPBridgedPlugin {
 		CAPPluginMethod(name: "pairingPakeFinish", returnType: CAPPluginReturnPromise),
 		CAPPluginMethod(name: "pairingPakeVerify", returnType: CAPPluginReturnPromise),
 		CAPPluginMethod(name: "sealFile", returnType: CAPPluginReturnPromise),
+		CAPPluginMethod(name: "scrubFile", returnType: CAPPluginReturnPromise),
 		CAPPluginMethod(name: "resealFileMeta", returnType: CAPPluginReturnPromise),
 		CAPPluginMethod(name: "openFileMeta", returnType: CAPPluginReturnPromise),
 		CAPPluginMethod(name: "openFileToPath", returnType: CAPPluginReturnPromise),
@@ -647,6 +648,13 @@ public class NativeCryptoPlugin: CAPPlugin, CAPBridgedPlugin {
 				"metaIv": b.metaIv,
 			])
 		} catch { fail(call, error) }
+	}
+
+	// Strips a picked file's metadata into dstPath, written only when something was removed. Paths
+	// in, one word out. See docs/attachment-metadata-scrubbing.md.
+	@objc func scrubFile(_ call: CAPPluginCall) {
+		guard let src = str(call, "srcPath"), let dst = str(call, "dstPath") else { return }
+		call.resolve(["outcome": App.scrubFile(srcPath: src, dstPath: dst)])
 	}
 
 	@objc func resealFileMeta(_ call: CAPPluginCall) {

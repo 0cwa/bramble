@@ -721,6 +721,17 @@ class NativeCryptoPlugin : Plugin() {
         }
     }
 
+    // Strips a picked file's metadata into dstPath, written only when something was removed. Paths
+    // in, one word out. See docs/attachment-metadata-scrubbing.md.
+    @PluginMethod
+    fun scrubFile(call: PluginCall) {
+        val src = str(call, "srcPath") ?: return
+        val dst = str(call, "dstPath") ?: return
+        call.runCrypto {
+            call.resolve(JSObject().put("outcome", uniffi.vault_crypto.scrubFile(src, dst)))
+        }
+    }
+
     @PluginMethod
     fun openFileMeta(call: PluginCall) {
         val wrappedFek = str(call, "wrappedFekB64") ?: return

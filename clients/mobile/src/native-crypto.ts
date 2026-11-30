@@ -17,6 +17,7 @@ import type {
 	WrappedFileKey,
 } from "@core/adapters/crypto";
 import { bytesToBase64 } from "@core/util/bytes";
+import type { ScrubOutcome } from "@core/vault/file-mutations";
 import type { PortableVaultBlob, VaultCrypto } from "@core/wasm";
 import { pathFromUri } from "./adapters/paths";
 
@@ -57,6 +58,8 @@ interface SealedFileBlobJs {
 interface NativeCryptoPlugin {
 	// File attachments: PATHS cross this bridge, never file bytes. See docs/file-attachments.md.
 	sealFile(o: { srcPath: string; dstPath: string; metaJson: string }): Promise<SealedFileBlobJs>;
+	// Writes dstPath only when it removed something. See docs/attachment-metadata-scrubbing.md.
+	scrubFile(o: { srcPath: string; dstPath: string }): Promise<{ outcome: ScrubOutcome }>;
 	resealFileMeta(o: {
 		wrappedFekB64: string;
 		fekIvB64: string;
@@ -409,6 +412,7 @@ const nativeModule: VaultCrypto = {
 /** The file-attachment subset of the plugin, for the FileSealer. Paths cross here, not bytes. */
 export const nativeFileCrypto = {
 	sealFile: (o: { srcPath: string; dstPath: string; metaJson: string }) => Native.sealFile(o),
+	scrubFile: (o: { srcPath: string; dstPath: string }) => Native.scrubFile(o),
 	resealFileMeta: (o: { wrappedFekB64: string; fekIvB64: string; metaJson: string }) =>
 		Native.resealFileMeta(o),
 	openFileMeta: (o: {

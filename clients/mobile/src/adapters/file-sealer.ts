@@ -26,6 +26,7 @@ import {
 	type SealResult,
 } from "@core/index";
 import { type NativeFileCrypto, nativeFileCrypto } from "../native-crypto";
+import { pathFromUri } from "./paths";
 import { dropSpooled, spoolToCache } from "./spool";
 
 /** Spooled originals, one file per seal, in the cache dir. */
@@ -37,7 +38,7 @@ const LEGACY_SPOOL_PREFIX = ".spool-";
 export interface MobileFileSealerDeps {
 	blobs: BlobStore;
 	/** Injected so tests can drive the seam without a device. */
-	native?: Pick<NativeFileCrypto, "sealFile" | "resealFileMeta" | "openFileMeta">;
+	native?: Pick<NativeFileCrypto, "sealFile" | "scrubFile" | "resealFileMeta" | "openFileMeta">;
 }
 
 /**
@@ -87,23 +88,39 @@ export function createMobileFileSealer({
 		return sealed;
 	}
 
+	/** Seal from `srcPath`, scrubbing first when asked into `<spool>.clean` beside the spool. */
+	async function sealPicked(
+		srcPath: string,
+		spool: string,
+		meta: FileMeta,
+		scrub: boolean | undefined,
+	): Promise<SealResult> {
+		if (!scrub) return { file: await sealFromPath(srcPath, meta), scrub: null };
+		const { uri } = await Filesystem.getUri({ path: `${spool}.clean`, directory: Directory.Cache });
+		const cleanPath = pathFromUri(uri);
+		const { outcome } = await native.scrubFile({ srcPath, dstPath: cleanPath });
+		const from = outcome === "scrubbed" ? cleanPath : srcPath;
+		return { file: await sealFromPath(from, meta), scrub: outcome };
+	}
+
 	return {
-		async seal(source: FileSource, meta): Promise<SealResult> {
-			if (source.kind === "blob") {
-				const name = `${SPOOL_DIR}/${globalThis.crypto.randomUUID()}`;
-				try {
-					const { path } = await spoolToCache(name, fileSource(source.blob));
-					return { file: await sealFromPath(path, meta), scrub: null };
-				} finally {
-					// The spooled original is PLAINTEXT on disk, so it goes as soon as the seal
-					// returns or spooling fails. Hence `finally`, not the happy path.
-					await dropSpooled(name);
-				}
-			}
-			if (source.kind !== "path") {
+		async seal(source: FileSource, meta, opts): Promise<SealResult> {
+			if (source.kind !== "blob" && source.kind !== "path") {
 				throw new Error(`mobile seals from a path or a blob, got ${source.kind}`);
 			}
-			return { file: await sealFromPath(source.path, meta), scrub: null };
+			const spool = `${SPOOL_DIR}/${globalThis.crypto.randomUUID()}`;
+			try {
+				const srcPath =
+					source.kind === "blob"
+						? (await spoolToCache(spool, fileSource(source.blob))).path
+						: source.path;
+				return await sealPicked(srcPath, spool, meta, opts?.scrub);
+			} finally {
+				// The spooled original and its scrubbed copy are PLAINTEXT on disk, so they go as soon
+				// as the seal returns or anything before it fails. Hence `finally`, not the happy path.
+				await dropSpooled(spool);
+				await dropSpooled(`${spool}.clean`);
+			}
 		},
 
 		async resealMeta(record: FileRecord, meta) {
