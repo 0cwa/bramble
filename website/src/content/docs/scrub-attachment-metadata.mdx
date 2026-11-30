@@ -1,0 +1,68 @@
+---
+title: Remove location and other details from files
+description: Bramble strips where a photo was taken, which phone took it and who wrote a document from the files you attach.
+section: privacy
+kind: guide
+order: 4
+keywords:
+  - metadata
+  - scrub
+  - Scrub metadata
+  - EXIF
+  - GPS
+  - location
+  - geotag
+  - photo location
+  - camera
+  - serial number
+  - author
+  - document properties
+  - personal information
+  - Content Credentials
+  - C2PA
+  - HDR
+  - motion photo
+  - Metadata kept
+  - "Metadata kept: the file is signed."
+  - "Metadata kept: the file is encrypted."
+  - "Metadata kept: couldn't read the file."
+  - "Metadata kept: this file type isn't supported yet."
+updatedDate: 2026-11-30
+since: "46bc5d6d"
+---
+
+Photos and documents carry details you can't see: where and when a photo was taken, which phone took it, and who wrote a document and with which app. When you attach a file, Bramble removes these details before it encrypts the file. They never reach your vault, and they don't go with the file when you share it later.
+
+## Turn it on or off
+
+**Scrub metadata** is on from the start. To change it, open **Settings → Security** and use **Scrub metadata** under **Attachments**. The setting belongs to the vault, so it changes on every device that uses the vault.
+
+It applies to files you attach from then on. Files already in your vault stay as they are. So do files that arrive another way: an import, a backup you restore, or a file moved from another vault.
+
+In Firefox, the setting appears once Firefox is [linked to the desktop app](/docs/link-desktop-app), since that's when Firefox can attach files.
+
+## What Bramble removes
+
+- **Photos** (JPEG, PNG, WebP, GIF, HEIC, AVIF): the location, date and time, the phone or camera and its serial numbers, editing software, captions and keywords, and the small preview a camera stores, which can show a photo before you cropped it. Content Credentials, the signed record some cameras add, go too.
+- **Videos and audio** (MP4, MOV, M4A): the location, dates, the device, and tags such as artist.
+- **PDFs:** the author, title, subject, keywords, the app that made it, dates, earlier saved versions of the file, and the details inside photos in the PDF.
+- **Word, Excel, PowerPoint and OpenDocument files:** the author, who saved it last, company, manager, template, editing time, dates, and the details inside pictures in the document.
+
+## What Bramble keeps
+
+- The picture or document itself, unchanged.
+- Which way up a photo goes, and its colors.
+- Everything that's part of a document: its text, comments and the names on them, tracked changes and form entries. Bramble doesn't change what a document says.
+
+Two things go on purpose, because each carries details of its own: a photo's HDR layer, so it shows at standard brightness, and a motion photo's video, so it becomes a still photo.
+
+## When details stay
+
+Bramble attaches the file unchanged and says so under **Attach a file**, or in a message when you attach from the list:
+
+- **Metadata kept: the file is signed.** Any change to a signed PDF or Office document would break its signature.
+- **Metadata kept: the file is encrypted.** An encrypted PDF keeps its details encrypted with it.
+- **Metadata kept: couldn't read the file.** The file may be damaged, or built in a way Bramble can't change safely.
+- **Metadata kept: this file type isn't supported yet.** TIFF and camera RAW photos, MP3, older .doc and .xls files, and SVG.
+
+Other files, such as text, keys and certificates, don't carry details like these, so Bramble attaches them without a word.
