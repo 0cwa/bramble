@@ -973,7 +973,7 @@ msgstr "Bloquear capturas de pantalla"
 
 #: packages/core/src/app/components/ui/notes-field.tsx
 msgid "Bold"
-msgstr ""
+msgstr "Negrita"
 
 #: packages/core/src/app/components/SasDisplay.tsx
 msgid "Book"
@@ -1113,7 +1113,7 @@ msgstr "Bucket"
 
 #: packages/core/src/app/components/ui/notes-field.tsx
 msgid "Bulleted list"
-msgstr ""
+msgstr "Lista con viñetas"
 
 #: packages/core/src/app/components/SasDisplay.tsx
 msgid "Butterfly"
@@ -1271,7 +1271,7 @@ msgstr "Buscando…"
 
 #: packages/core/src/app/components/ui/notes-field.tsx
 msgid "Checklist"
-msgstr ""
+msgstr "Lista de verificación"
 
 #: packages/core/src/app/screens/Restore/RestoreShell.tsx
 msgid "Choose a .bramble file"
@@ -1361,7 +1361,7 @@ msgstr "Copias de seguridad en la nube"
 
 #: packages/core/src/app/components/ui/notes-field.tsx
 msgid "Code"
-msgstr ""
+msgstr "Código"
 
 #: packages/core/src/app/screens/Settings/components/DesktopLinkSection.tsx
 #: packages/core/src/app/screens/VaultSetup/components/DesktopLinkCard.tsx
@@ -2334,7 +2334,7 @@ msgstr "Carpeta"
 
 #: packages/core/src/app/components/ui/notes-field.tsx
 msgid "Formatting"
-msgstr ""
+msgstr "Formato"
 
 #: packages/core/src/app/screens/Settings/components/BackupSection.tsx
 msgid "Frequency"
@@ -2437,7 +2437,7 @@ msgstr "¿Tiene un código de emparejamiento de otro dispositivo? Agregue una b�
 
 #: packages/core/src/app/components/ui/notes-field.tsx
 msgid "Heading"
-msgstr ""
+msgstr "Encabezado"
 
 #: packages/core/src/app/components/SasDisplay.tsx
 msgid "Headphones"
@@ -2674,7 +2674,7 @@ msgstr "está en un formato cifrado antiguo"
 
 #: packages/core/src/app/components/ui/notes-field.tsx
 msgid "Italic"
-msgstr ""
+msgstr "Cursiva"
 
 #: packages/core/src/app/screens/Import/ImportShell.tsx
 msgid "item"
@@ -3041,23 +3041,23 @@ msgstr "Etiquetas coincidentes"
 
 #: packages/core/src/app/entry-modes/attachments.tsx
 msgid "Metadata kept: couldn't read the file."
-msgstr ""
+msgstr "Metadatos conservados: no se pudo leer el archivo."
 
 #: packages/core/src/app/entry-modes/attachments.tsx
 msgid "Metadata kept: the file is encrypted."
-msgstr ""
+msgstr "Metadatos conservados: el archivo está cifrado."
 
 #: packages/core/src/app/entry-modes/attachments.tsx
 msgid "Metadata kept: the file is signed."
-msgstr ""
+msgstr "Metadatos conservados: el archivo está firmado."
 
 #: packages/core/src/app/entry-modes/attachments.tsx
 msgid "Metadata kept: this file type isn't supported yet."
-msgstr ""
+msgstr "Metadatos conservados: este tipo de archivo todavía no es compatible."
 
 #: packages/core/src/app/screens/Settings/components/MiscSection.tsx
 msgid "Misc"
-msgstr ""
+msgstr "Varios"
 
 #: packages/core/src/app/screens/Settings/components/AppearanceSection.tsx
 msgid "Mode"
@@ -3314,7 +3314,7 @@ msgstr "No se vinculó nada."
 
 #: packages/core/src/app/components/ui/notes-field.tsx
 msgid "Numbered list"
-msgstr ""
+msgstr "Lista numerada"
 
 #: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
 #~ msgid "Numbers match, approve"
@@ -3745,7 +3745,7 @@ msgstr "Pulsar el nuevo atajo"
 
 #: packages/core/src/app/components/ui/notes-field.tsx
 msgid "Preview"
-msgstr ""
+msgstr "Vista previa"
 
 #: packages/core/src/app/entry-modes/ssh-key.tsx
 msgid "private key"
@@ -3932,7 +3932,7 @@ msgstr "Etiqueta {removed} eliminada. {0} etiquetas."
 
 #: packages/core/src/app/screens/Settings/components/AttachmentsSection.tsx
 msgid "Removes location, device and author details from files you attach."
-msgstr ""
+msgstr "Elimina los datos de ubicación, dispositivo y autor de los archivos que se adjuntan."
 
 #: packages/core/src/app/bulk-actions/tags.tsx
 #: packages/core/src/app/entry-modes/attachments.tsx
@@ -4224,7 +4224,7 @@ msgstr "Desplazar hacia la derecha"
 
 #: packages/core/src/app/screens/Settings/components/AttachmentsSection.tsx
 msgid "Scrub metadata"
-msgstr ""
+msgstr "Limpiar metadatos"
 
 #: packages/core/src/app/screens/Import/ImportShell.tsx
 msgid "Search #{importedTag} to find them."
@@ -5243,7 +5243,7 @@ msgstr "Alternar código de acceso de respaldo"
 
 #: packages/core/src/app/screens/Settings/components/AttachmentsSection.tsx
 msgid "Toggle scrub metadata"
-msgstr ""
+msgstr "Alternar limpieza de metadatos"
 
 #: packages/core/src/app/screens/Settings/components/SshAgentSection.tsx
 msgid "Toggle SSH agent"

@@ -881,7 +881,7 @@ msgstr "스크린샷 차단"
 
 #: packages/core/src/app/components/ui/notes-field.tsx
 msgid "Bold"
-msgstr ""
+msgstr "굵게"
 
 #: packages/core/src/app/components/SasDisplay.tsx
 msgid "Book"
@@ -1013,7 +1013,7 @@ msgstr "버킷"
 
 #: packages/core/src/app/components/ui/notes-field.tsx
 msgid "Bulleted list"
-msgstr ""
+msgstr "글머리 기호 목록"
 
 #: packages/core/src/app/components/SasDisplay.tsx
 msgid "Butterfly"
@@ -1167,7 +1167,7 @@ msgstr "확인 중…"
 
 #: packages/core/src/app/components/ui/notes-field.tsx
 msgid "Checklist"
-msgstr ""
+msgstr "체크리스트"
 
 #: packages/core/src/app/screens/Restore/RestoreShell.tsx
 msgid "Choose a .bramble file"
@@ -1253,7 +1253,7 @@ msgstr "클라우드 백업"
 
 #: packages/core/src/app/components/ui/notes-field.tsx
 msgid "Code"
-msgstr ""
+msgstr "코드"
 
 #: packages/core/src/app/screens/Settings/components/DesktopLinkSection.tsx
 #: packages/core/src/app/screens/VaultSetup/components/DesktopLinkCard.tsx
@@ -2170,7 +2170,7 @@ msgstr "폴더"
 
 #: packages/core/src/app/components/ui/notes-field.tsx
 msgid "Formatting"
-msgstr ""
+msgstr "서식"
 
 #: packages/core/src/app/screens/Settings/components/BackupSection.tsx
 msgid "Frequency"
@@ -2269,7 +2269,7 @@ msgstr "다른 기기에서 받은 페어링 코드가 있습니까? 보관함�
 
 #: packages/core/src/app/components/ui/notes-field.tsx
 msgid "Heading"
-msgstr ""
+msgstr "제목"
 
 #: packages/core/src/app/components/SasDisplay.tsx
 msgid "Headphones"
@@ -2485,7 +2485,7 @@ msgstr "오래된 암호화 형식입니다."
 
 #: packages/core/src/app/components/ui/notes-field.tsx
 msgid "Italic"
-msgstr ""
+msgstr "기울임꼴"
 
 #: packages/core/src/app/screens/Import/ImportShell.tsx
 msgid "item"
@@ -2812,23 +2812,23 @@ msgstr "일치하는 태그"
 
 #: packages/core/src/app/entry-modes/attachments.tsx
 msgid "Metadata kept: couldn't read the file."
-msgstr ""
+msgstr "메타데이터 유지됨: 파일을 읽을 수 없었습니다."
 
 #: packages/core/src/app/entry-modes/attachments.tsx
 msgid "Metadata kept: the file is encrypted."
-msgstr ""
+msgstr "메타데이터 유지됨: 파일이 암호화되어 있습니다."
 
 #: packages/core/src/app/entry-modes/attachments.tsx
 msgid "Metadata kept: the file is signed."
-msgstr ""
+msgstr "메타데이터 유지됨: 파일이 서명되어 있습니다."
 
 #: packages/core/src/app/entry-modes/attachments.tsx
 msgid "Metadata kept: this file type isn't supported yet."
-msgstr ""
+msgstr "메타데이터 유지됨: 이 파일 형식은 아직 지원되지 않습니다."
 
 #: packages/core/src/app/screens/Settings/components/MiscSection.tsx
 msgid "Misc"
-msgstr ""
+msgstr "기타"
 
 #: packages/core/src/app/screens/Settings/components/AppearanceSection.tsx
 msgid "Mode"
@@ -3061,7 +3061,7 @@ msgstr "연결된 항목이 없습니다."
 
 #: packages/core/src/app/components/ui/notes-field.tsx
 msgid "Numbered list"
-msgstr ""
+msgstr "번호 매기기 목록"
 
 #: packages/core/src/app/components/SasDisplay.tsx
 msgid "Octopus"
@@ -3460,7 +3460,7 @@ msgstr "새 단축키 입력"
 
 #: packages/core/src/app/components/ui/notes-field.tsx
 msgid "Preview"
-msgstr ""
+msgstr "미리보기"
 
 #: packages/core/src/app/entry-modes/ssh-key.tsx
 msgid "private key"
@@ -3635,7 +3635,7 @@ msgstr "{removed} 태그를 제거했습니다. {0}개 태그."
 
 #: packages/core/src/app/screens/Settings/components/AttachmentsSection.tsx
 msgid "Removes location, device and author details from files you attach."
-msgstr ""
+msgstr "첨부하는 파일에서 위치, 기기 및 작성자 정보를 제거합니다."
 
 #: packages/core/src/app/bulk-actions/tags.tsx
 #: packages/core/src/app/entry-modes/attachments.tsx
@@ -3919,7 +3919,7 @@ msgstr "오른쪽으로 스크롤"
 
 #: packages/core/src/app/screens/Settings/components/AttachmentsSection.tsx
 msgid "Scrub metadata"
-msgstr ""
+msgstr "메타데이터 제거"
 
 #: packages/core/src/app/screens/Import/ImportShell.tsx
 msgid "Search #{importedTag} to find them."
@@ -4841,7 +4841,7 @@ msgstr "기기 암호로 대체 켜기/끄기"
 
 #: packages/core/src/app/screens/Settings/components/AttachmentsSection.tsx
 msgid "Toggle scrub metadata"
-msgstr ""
+msgstr "메타데이터 제거 전환"
 
 #: packages/core/src/app/screens/Settings/components/SshAgentSection.tsx
 msgid "Toggle SSH agent"

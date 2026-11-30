@@ -973,7 +973,7 @@ msgstr "স্ক্রিনশট ব্লক করুন"
 
 #: packages/core/src/app/components/ui/notes-field.tsx
 msgid "Bold"
-msgstr ""
+msgstr "বোল্ড"
 
 #: packages/core/src/app/components/SasDisplay.tsx
 msgid "Book"
@@ -1109,7 +1109,7 @@ msgstr "বাকেট"
 
 #: packages/core/src/app/components/ui/notes-field.tsx
 msgid "Bulleted list"
-msgstr ""
+msgstr "বুলেটেড তালিকা"
 
 #: packages/core/src/app/components/SasDisplay.tsx
 msgid "Butterfly"
@@ -1267,7 +1267,7 @@ msgstr "চেক করা হচ্ছে…"
 
 #: packages/core/src/app/components/ui/notes-field.tsx
 msgid "Checklist"
-msgstr ""
+msgstr "চেকলিস্ট"
 
 #: packages/core/src/app/screens/Restore/RestoreShell.tsx
 msgid "Choose a .bramble file"
@@ -1357,7 +1357,7 @@ msgstr "ক্লাউড ব্যাকআপ"
 
 #: packages/core/src/app/components/ui/notes-field.tsx
 msgid "Code"
-msgstr ""
+msgstr "কোড"
 
 #: packages/core/src/app/screens/Settings/components/DesktopLinkSection.tsx
 #: packages/core/src/app/screens/VaultSetup/components/DesktopLinkCard.tsx
@@ -2334,7 +2334,7 @@ msgstr "ফোল্ডার"
 
 #: packages/core/src/app/components/ui/notes-field.tsx
 msgid "Formatting"
-msgstr ""
+msgstr "ফরম্যাটিং"
 
 #: packages/core/src/app/screens/Settings/components/BackupSection.tsx
 msgid "Frequency"
@@ -2437,7 +2437,7 @@ msgstr "অন্য ডিভাইস থেকে যুক্ত করা�
 
 #: packages/core/src/app/components/ui/notes-field.tsx
 msgid "Heading"
-msgstr ""
+msgstr "শিরোনাম"
 
 #: packages/core/src/app/components/SasDisplay.tsx
 msgid "Headphones"
@@ -2674,7 +2674,7 @@ msgstr "এটি পুরোনো এনক্রিপ্টেড ফর্
 
 #: packages/core/src/app/components/ui/notes-field.tsx
 msgid "Italic"
-msgstr ""
+msgstr "ইটালিক"
 
 #: packages/core/src/app/screens/Import/ImportShell.tsx
 msgid "item"
@@ -3037,23 +3037,23 @@ msgstr "মিলে যাওয়া ট্যাগ"
 
 #: packages/core/src/app/entry-modes/attachments.tsx
 msgid "Metadata kept: couldn't read the file."
-msgstr ""
+msgstr "মেটাডেটা রাখা হয়েছে: ফাইলটি পড়া যায়নি।"
 
 #: packages/core/src/app/entry-modes/attachments.tsx
 msgid "Metadata kept: the file is encrypted."
-msgstr ""
+msgstr "মেটাডেটা রাখা হয়েছে: ফাইলটি এনক্রিপ্ট করা।"
 
 #: packages/core/src/app/entry-modes/attachments.tsx
 msgid "Metadata kept: the file is signed."
-msgstr ""
+msgstr "মেটাডেটা রাখা হয়েছে: ফাইলটি স্বাক্ষরিত।"
 
 #: packages/core/src/app/entry-modes/attachments.tsx
 msgid "Metadata kept: this file type isn't supported yet."
-msgstr ""
+msgstr "মেটাডেটা রাখা হয়েছে: এই ফাইল ধরনটি এখনও সমর্থিত নয়।"
 
 #: packages/core/src/app/screens/Settings/components/MiscSection.tsx
 msgid "Misc"
-msgstr ""
+msgstr "বিবিধ"
 
 #: packages/core/src/app/screens/Settings/components/AppearanceSection.tsx
 msgid "Mode"
@@ -3314,7 +3314,7 @@ msgstr "কিছুই লিংক হয়নি।"
 
 #: packages/core/src/app/components/ui/notes-field.tsx
 msgid "Numbered list"
-msgstr ""
+msgstr "সংখ্যাযুক্ত তালিকা"
 
 #: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
 #~ msgid "Numbers match, approve"
@@ -3745,7 +3745,7 @@ msgstr "নতুন শর্টকাটটি চাপুন"
 
 #: packages/core/src/app/components/ui/notes-field.tsx
 msgid "Preview"
-msgstr ""
+msgstr "প্রিভিউ"
 
 #: packages/core/src/app/entry-modes/ssh-key.tsx
 msgid "private key"
@@ -3932,7 +3932,7 @@ msgstr "{removed} ট্যাগ সরানো হয়েছে। {0}ট�
 
 #: packages/core/src/app/screens/Settings/components/AttachmentsSection.tsx
 msgid "Removes location, device and author details from files you attach."
-msgstr ""
+msgstr "সংযুক্ত করা ফাইল থেকে অবস্থান, ডিভাইস এবং লেখকের বিবরণ মুছে ফেলে।"
 
 #: packages/core/src/app/bulk-actions/tags.tsx
 #: packages/core/src/app/entry-modes/attachments.tsx
@@ -4216,7 +4216,7 @@ msgstr "ডানে স্ক্রল করুন"
 
 #: packages/core/src/app/screens/Settings/components/AttachmentsSection.tsx
 msgid "Scrub metadata"
-msgstr ""
+msgstr "মেটাডেটা মুছে ফেলুন"
 
 #: packages/core/src/app/screens/Import/ImportShell.tsx
 msgid "Search #{importedTag} to find them."
@@ -5239,7 +5239,7 @@ msgstr "বিকল্প হিসেবে পাসকোড চালু �
 
 #: packages/core/src/app/screens/Settings/components/AttachmentsSection.tsx
 msgid "Toggle scrub metadata"
-msgstr ""
+msgstr "মেটাডেটা মুছে ফেলা টগল করুন"
 
 #: packages/core/src/app/screens/Settings/components/SshAgentSection.tsx
 msgid "Toggle SSH agent"
