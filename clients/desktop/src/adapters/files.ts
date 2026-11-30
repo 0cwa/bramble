@@ -19,6 +19,7 @@ import {
 	type FileSealer,
 	type PickedAttachment,
 	type SealedFile,
+	type SealResult,
 	type VaultFiles,
 } from "@core/index";
 import { askBlobStatus } from "@core/sync/blob-status";
@@ -65,7 +66,7 @@ function createDesktopBlobBackend(vaultId: string): BlobBackend {
 
 function createDesktopSealer(vaultId: string): FileSealer {
 	return {
-		async seal(source, meta): Promise<SealedFile> {
+		async seal(source, meta, opts): Promise<SealResult> {
 			const token = globalThis.crypto.randomUUID();
 			const metaJson = encodeFileMeta(meta);
 			// An import's files, read from the export here, so their bytes are in the webview
@@ -73,14 +74,21 @@ function createDesktopSealer(vaultId: string): FileSealer {
 			if (source.kind === "blob" || source.kind === "bytes") {
 				const bytes =
 					source.kind === "blob" ? new Uint8Array(await source.blob.arrayBuffer()) : source.bytes;
-				return invoke<SealedFile>("files_seal_bytes", bytes, {
+				const file = await invoke<SealedFile>("files_seal_bytes", bytes, {
 					headers: { "x-bramble-request": base64Json({ vaultId, token, metaJson }) },
 				});
+				return { file, scrub: null };
 			}
 			// Desktop picks through the native dialog, which yields a path, so a picked file's
 			// bytes never cross into the webview.
 			if (source.kind !== "path") throw new Error(`desktop seals from a path, got ${source.kind}`);
-			return invoke<SealedFile>("files_seal", { vaultId, token, srcPath: source.path, metaJson });
+			return invoke<SealResult>("files_seal", {
+				vaultId,
+				token,
+				srcPath: source.path,
+				metaJson,
+				scrub: opts?.scrub ?? false,
+			});
 		},
 		async resealMeta(record, meta) {
 			const out = await invoke<{ iv: string; ciphertext: string }>("files_reseal_meta", {

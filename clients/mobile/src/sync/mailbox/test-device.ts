@@ -50,13 +50,16 @@ function storingSealer(blobs: BlobStore): FileSealer {
 			const hash = await sha256Hex(source.bytes);
 			await blobs.put(hash, source.bytes);
 			return {
-				hash,
-				size: source.bytes.length,
-				wrappedFek: "wf",
-				fekIv: "fi",
-				noncePrefix: "np",
-				metaBlob: `mb-${hash.slice(0, 8)}`,
-				metaIv: "mi",
+				file: {
+					hash,
+					size: source.bytes.length,
+					wrappedFek: "wf",
+					fekIv: "fi",
+					noncePrefix: "np",
+					metaBlob: `mb-${hash.slice(0, 8)}`,
+					metaIv: "mi",
+				},
+				scrub: null,
 			};
 		},
 		resealMeta: async () => ({ metaBlob: "mb2", metaIv: "mi2" }),
@@ -211,12 +214,14 @@ export async function addLogin(d: TestDevice, name: string): Promise<string> {
 
 /** Attach `bytes` to an entry; the blob's hash. */
 export async function attachFile(d: TestDevice, entryId: string, bytes: Uint8Array) {
-	await d.vault.files.attach(await d.entries(), {
-		source: { kind: "bytes", bytes },
-		name: "scan.pdf",
-		mime: "application/pdf",
-		entryId,
-	});
+	(
+		await d.vault.files.attach(await d.entries(), {
+			source: { kind: "bytes", bytes },
+			name: "scan.pdf",
+			mime: "application/pdf",
+			entryId,
+		})
+	).entries;
 	return sha256Hex(bytes);
 }
 

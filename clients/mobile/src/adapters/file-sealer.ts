@@ -23,6 +23,7 @@ import {
 	type FileSealer,
 	type FileSource,
 	type SealedFile,
+	type SealResult,
 } from "@core/index";
 import { type NativeFileCrypto, nativeFileCrypto } from "../native-crypto";
 import { dropSpooled, spoolToCache } from "./spool";
@@ -87,12 +88,12 @@ export function createMobileFileSealer({
 	}
 
 	return {
-		async seal(source: FileSource, meta): Promise<SealedFile> {
+		async seal(source: FileSource, meta): Promise<SealResult> {
 			if (source.kind === "blob") {
 				const name = `${SPOOL_DIR}/${globalThis.crypto.randomUUID()}`;
 				try {
 					const { path } = await spoolToCache(name, fileSource(source.blob));
-					return await sealFromPath(path, meta);
+					return { file: await sealFromPath(path, meta), scrub: null };
 				} finally {
 					// The spooled original is PLAINTEXT on disk, so it goes as soon as the seal
 					// returns or spooling fails. Hence `finally`, not the happy path.
@@ -102,7 +103,7 @@ export function createMobileFileSealer({
 			if (source.kind !== "path") {
 				throw new Error(`mobile seals from a path or a blob, got ${source.kind}`);
 			}
-			return sealFromPath(source.path, meta);
+			return { file: await sealFromPath(source.path, meta), scrub: null };
 		},
 
 		async resealMeta(record: FileRecord, meta) {

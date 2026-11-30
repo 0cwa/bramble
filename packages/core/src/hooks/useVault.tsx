@@ -278,6 +278,7 @@ import {
 	type AttachInput,
 	createFileMutations,
 	type FileMeta,
+	type ScrubOutcome,
 	sealAttachment,
 } from "../vault/file-mutations";
 import { publishToPlatform } from "../vault/publish-index";
@@ -439,7 +440,8 @@ export interface VaultActions {
 	 * Attach a file to an entry, or to none for a standalone Files item. Rejects where the
 	 * platform has no file adapter, so check `canAttachFiles` first.
 	 */
-	attachFile(input: AttachInput): Promise<void>;
+	/** Attach a file; resolves to what scrubbing its metadata came to, when that was asked. */
+	attachFile(input: AttachInput): Promise<ScrubOutcome | null>;
 	/** Tombstone an attachment. Its blob stays until a sweep collects it. */
 	detachFile(fileId: string): Promise<void>;
 	/** Rename an attachment. Reseals metadata only; no bytes move. */
@@ -1655,8 +1657,11 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 		return fileMutations;
 	}, [fileMutations]);
 	const attachFile = useCallback(
-		async (input: AttachInput) =>
-			commitEntries(await requireFiles().attach(snapshotEntries(), input)),
+		async (input: AttachInput) => {
+			const { entries, scrub } = await requireFiles().attach(snapshotEntries(), input);
+			commitEntries(entries);
+			return scrub;
+		},
 		[requireFiles, snapshotEntries, commitEntries],
 	);
 	const detachFile = useCallback(
@@ -1732,7 +1737,7 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 				const sealed =
 					a.source.kind === "sealed"
 						? await storeSealedAttachment(vaultFiles.blobs, a.source)
-						: await sealAttachment(vaultFiles.sealer, { ...a, source: a.source });
+						: (await sealAttachment(vaultFiles.sealer, { ...a, source: a.source })).file;
 				files.push(
 					"item" in a.onto
 						? { sealed, item: items.indexOf(a.onto.item) }

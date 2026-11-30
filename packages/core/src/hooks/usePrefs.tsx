@@ -103,6 +103,9 @@ const PREF_SUPPORT_ASK_ENABLED = "pref.supportAskEnabled";
 // Android, iOS and desktop: keep Bramble out of screenshots, recording and screen-reading
 // assistants. Read natively at launch; see docs/screen-capture-blocking.md.
 export const PREF_SCREEN_CAPTURE_BLOCKED = "pref.screenCaptureBlocked";
+// Strip location, device and author details from files as they are attached. Synced: it describes
+// the vault. See docs/attachment-metadata-scrubbing.md.
+export const PREF_SCRUB_FILE_METADATA = "pref.scrubFileMetadata";
 
 export const DEFAULT_AUTOLOCK_MINUTES = 15;
 // Off by default: the breach check is the app's only network egress (k-anonymous
@@ -132,6 +135,8 @@ const DEFAULT_DEFAULT_MANAGER_PROMPT_DISMISSED = false;
 const DEFAULT_UPDATE_CHECK = true;
 // On: a password manager is rarely the app anyone needs a screenshot of.
 const DEFAULT_SCREEN_CAPTURE_BLOCKED = true;
+// On: what a vault's attachments are rarely needs where they were taken.
+const DEFAULT_SCRUB_FILE_METADATA = true;
 
 /** Resolved user preferences with their defaults. */
 export interface Prefs {
@@ -187,6 +192,8 @@ export interface Prefs {
 	supportAskEnabled: boolean;
 	// Keep this app out of screenshots and screen-reading assistants.
 	screenCaptureBlocked: boolean;
+	// Strip identifying metadata from files as they are attached.
+	scrubFileMetadata: boolean;
 }
 
 /** Each pref's storage key. A map rather than a ternary chain: the type makes it exhaustive, so
@@ -221,6 +228,7 @@ const META_KEYS: Record<keyof Prefs, string> = {
 	supportAsk: PREF_SUPPORT_ASK,
 	supportAskEnabled: PREF_SUPPORT_ASK_ENABLED,
 	screenCaptureBlocked: PREF_SCREEN_CAPTURE_BLOCKED,
+	scrubFileMetadata: PREF_SCRUB_FILE_METADATA,
 };
 
 /**
@@ -287,6 +295,8 @@ const PREF_SCOPE: Record<keyof Prefs, PrefScope> = {
 	supportAskEnabled: "device",
 	// Device: native code reads it at launch, before any vault is open.
 	screenCaptureBlocked: "device",
+	// Synced: it describes the vault, and attaching only happens behind an unlock.
+	scrubFileMetadata: "synced",
 };
 
 const VAULT_SCOPED = (Object.keys(PREF_SCOPE) as (keyof Prefs)[]).filter(
@@ -364,6 +374,7 @@ const DEFAULT_PREFS: Prefs = {
 	supportAsk: {},
 	supportAskEnabled: true,
 	screenCaptureBlocked: DEFAULT_SCREEN_CAPTURE_BLOCKED,
+	scrubFileMetadata: DEFAULT_SCRUB_FILE_METADATA,
 };
 
 export interface UsePrefs {

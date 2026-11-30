@@ -27,13 +27,16 @@ function sealer(): FileSealer {
 	let seq = 0;
 	return {
 		seal: async () => ({
-			hash: (++seq).toString(16).padStart(64, "0"),
-			size: 32,
-			wrappedFek: "wf",
-			fekIv: "fi",
-			noncePrefix: "np",
-			metaBlob: "mb",
-			metaIv: "mi",
+			file: {
+				hash: (++seq).toString(16).padStart(64, "0"),
+				size: 32,
+				wrappedFek: "wf",
+				fekIv: "fi",
+				noncePrefix: "np",
+				metaBlob: "mb",
+				metaIv: "mi",
+			},
+			scrub: null,
 		}),
 		resealMeta: async () => ({ metaBlob: "mb2", metaIv: "mi2" }),
 		describe: async () => ({ name: "f", mime: "application/pdf", plaintextSize: 16 }),
@@ -94,12 +97,14 @@ async function step(d: Device, other: Device, rand: () => number, k: number): Pr
 			pick(["x", "y", null]),
 		);
 	else if (op === 4)
-		await d.files.attach(current, {
-			source: { kind: "bytes", bytes: new Uint8Array([k & 255]) },
-			name: "f",
-			mime: "application/pdf",
-			entryId: id,
-		});
+		(
+			await d.files.attach(current, {
+				source: { kind: "bytes", bytes: new Uint8Array([k & 255]) },
+				name: "f",
+				mime: "application/pdf",
+				entryId: id,
+			})
+		).entries;
 	else if (op === 5) {
 		const file = pick(liveFiles(await d.mutations.readEntriesPayload()));
 		if (file) await d.files.detach(current, file.id);

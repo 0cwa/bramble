@@ -96,7 +96,7 @@ describe("createMobileFileSealer", () => {
 			{ name: "passport.pdf", mime: "application/pdf" },
 		);
 
-		expect(out).toEqual(sealed);
+		expect(out).toEqual({ file: sealed, scrub: null });
 		// Sealed into the reservation, adopted under the hash: the address cannot be known
 		// before the last chunk is written, so the order here is the whole mechanism.
 		const token = calls[0]?.slice("reserve:".length) as string;

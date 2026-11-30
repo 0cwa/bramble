@@ -10,6 +10,7 @@ import {
 	type FileSealer,
 	type FileSource,
 	plaintextSize,
+	type ScrubOutcome,
 	sealAttachment,
 } from "./file-mutations";
 
@@ -20,23 +21,29 @@ const bytes = (s: string): FileSource => ({ kind: "bytes", bytes: te.encode(s) }
 
 /** Deterministic stand-in for the platform sealer: hashes by content so distinct files get
  * distinct addresses, and keeps metadata in a lookup rather than really encrypting it. */
-function fakeSealer() {
+function fakeSealer(outcome: ScrubOutcome | null = null) {
 	const meta = new Map<string, { name: string; mime: string; plaintextSize: number }>();
+	const asked: ({ scrub?: boolean } | undefined)[] = [];
 	let seq = 0;
 	const hashFor = (n: number) => n.toString(16).padStart(64, "0");
-	const sealer: FileSealer = {
-		seal: async (source, m) => {
+	const sealer: FileSealer & { asked: typeof asked } = {
+		asked,
+		seal: async (source, m, opts) => {
+			asked.push(opts);
 			const hash = hashFor(++seq);
 			const size = source.kind === "bytes" ? source.bytes.length + 16 : 16;
 			meta.set(hash, { ...m, plaintextSize: size - 16 });
 			return {
-				hash,
-				size,
-				wrappedFek: `wf-${seq}`,
-				fekIv: `fi-${seq}`,
-				noncePrefix: `np-${seq}`,
-				metaBlob: `mb-${seq}`,
-				metaIv: `mi-${seq}`,
+				file: {
+					hash,
+					size,
+					wrappedFek: `wf-${seq}`,
+					fekIv: `fi-${seq}`,
+					noncePrefix: `np-${seq}`,
+					metaBlob: `mb-${seq}`,
+					metaIv: `mi-${seq}`,
+				},
+				scrub: opts?.scrub ? outcome : null,
 			};
 		},
 		resealMeta: async (record, m) => {
@@ -53,14 +60,15 @@ function fakeSealer() {
 	return sealer;
 }
 
-function harness(now: () => number = () => 1000) {
+function harness(now: () => number = () => 1000, outcome: ScrubOutcome | null = null) {
 	const { mutations: entries, clock, writes } = entryHarness(now);
+	const sealer = fakeSealer(outcome);
 	const files = createFileMutations({
-		sealer: fakeSealer(),
+		sealer,
 		persist: entries.persist,
 		clock: async () => clock,
 	});
-	return { entries, files, writes };
+	return { entries, files, writes, sealer };
 }
 
 /** What actually reached the disk, so nothing here can pass on in-memory state alone. */
@@ -73,6 +81,58 @@ async function onDisk(h: ReturnType<typeof harness>) {
 		shown: liveFiles(payload),
 	};
 }
+
+describe("createFileMutations: scrubbing", () => {
+	it("attach passes scrub to the sealer and returns its outcome", async () => {
+		const h = harness(undefined, "kept-signed");
+		const { scrub } = await h.files.attach(empty(), {
+			source: bytes("contract"),
+			name: "contract.pdf",
+			mime: "application/pdf",
+			scrub: true,
+		});
+		expect(h.sealer.asked).toEqual([{ scrub: true }]);
+		expect(scrub).toBe("kept-signed");
+	});
+
+	it("the outcome never reaches the record", async () => {
+		const h = harness(undefined, "scrubbed");
+		const { entries } = await h.files.attach(empty(), {
+			source: bytes("photo"),
+			name: "photo.jpg",
+			mime: "image/jpeg",
+			scrub: true,
+		});
+		const [record] = entries.manifest?.files ?? [];
+		expect(Object.keys(record ?? {}).sort()).toEqual(
+			[
+				"fekIv",
+				"hash",
+				"hlc",
+				"id",
+				"metaBlob",
+				"metaIv",
+				"noncePrefix",
+				"size",
+				"wrappedFek",
+			].sort(),
+		);
+		expect((await onDisk(h)).files[0]).not.toHaveProperty("scrub");
+	});
+
+	// Imports reach the sealer only through sealAttachment, with no scrub field to set.
+	it("sealAttachment without scrub never asks the sealer to scrub", async () => {
+		const sealer = fakeSealer("scrubbed");
+		const result = await sealAttachment(sealer, {
+			source: bytes("a"),
+			name: "a.txt",
+			mime: "text/plain",
+		});
+		await sealAttachment(sealer, { source: bytes("b"), name: "b.txt", mime: "text/plain" });
+		expect(sealer.asked.every((o) => !o?.scrub)).toBe(true);
+		expect(result.scrub).toBeNull();
+	});
+});
 
 describe("createFileMutations: attach", () => {
 	// A sync can take the entry while its page is open; a file attached to it would show nowhere.
@@ -95,12 +155,14 @@ describe("createFileMutations: attach", () => {
 		const h = harness();
 		const withEntry = await h.entries.add(empty(), login("airline"));
 		const entryId = withEntry.entries[0]?.id as string;
-		const next = await h.files.attach(withEntry, {
-			source: bytes("passport"),
-			name: "passport.pdf",
-			mime: "application/pdf",
-			entryId,
-		});
+		const next = (
+			await h.files.attach(withEntry, {
+				source: bytes("passport"),
+				name: "passport.pdf",
+				mime: "application/pdf",
+				entryId,
+			})
+		).entries;
 
 		const record = next.manifest?.files?.[0];
 		expect(record?.entryId).toBe(entryId);
@@ -112,11 +174,13 @@ describe("createFileMutations: attach", () => {
 
 	it("omits entryId for a standalone Files item", async () => {
 		const h = harness();
-		const next = await h.files.attach(empty(), {
-			source: bytes("deed"),
-			name: "house-deed.pdf",
-			mime: "application/pdf",
-		});
+		const next = (
+			await h.files.attach(empty(), {
+				source: bytes("deed"),
+				name: "house-deed.pdf",
+				mime: "application/pdf",
+			})
+		).entries;
 		expect(next.manifest?.files?.[0]).not.toHaveProperty("entryId");
 	});
 
@@ -124,11 +188,13 @@ describe("createFileMutations: attach", () => {
 		const h = harness();
 		const start = await h.entries.add(empty(), login("a"));
 		const withSetting = await h.entries.setSetting(start, "pref.theme", "dark");
-		const next = await h.files.attach(withSetting, {
-			source: bytes("x"),
-			name: "x.txt",
-			mime: "text/plain",
-		});
+		const next = (
+			await h.files.attach(withSetting, {
+				source: bytes("x"),
+				name: "x.txt",
+				mime: "text/plain",
+			})
+		).entries;
 		const payload = await h.entries.readEntriesPayload();
 		expect(payload.entries).toHaveLength(1);
 		expect(payload.settings?.["pref.theme"]?.value).toBe("dark");
@@ -139,7 +205,8 @@ describe("createFileMutations: attach", () => {
 		const h = harness();
 		let state = empty();
 		for (const name of ["a.pdf", "b.pdf", "c.pdf"]) {
-			state = await h.files.attach(state, { source: bytes(name), name, mime: "application/pdf" });
+			state = (await h.files.attach(state, { source: bytes(name), name, mime: "application/pdf" }))
+				.entries;
 		}
 		expect((await onDisk(h)).files).toHaveLength(3);
 		// Distinct content gets distinct addresses: no dedup, by design.
@@ -168,11 +235,13 @@ describe("createFileMutations: attach", () => {
 describe("createFileMutations: detach and rename", () => {
 	it("detach drops the record and keeps a stamped tombstone", async () => {
 		const h = harness();
-		const attached = await h.files.attach(empty(), {
-			source: bytes("x"),
-			name: "x.pdf",
-			mime: "application/pdf",
-		});
+		const attached = (
+			await h.files.attach(empty(), {
+				source: bytes("x"),
+				name: "x.pdf",
+				mime: "application/pdf",
+			})
+		).entries;
 		const fileId = attached.manifest?.files?.[0]?.id as string;
 		const next = await h.files.detach(attached, fileId);
 
@@ -185,11 +254,13 @@ describe("createFileMutations: detach and rename", () => {
 
 	it("detaching an unknown id does not rewrite the vault", async () => {
 		const h = harness();
-		const attached = await h.files.attach(empty(), {
-			source: bytes("x"),
-			name: "x.pdf",
-			mime: "application/pdf",
-		});
+		const attached = (
+			await h.files.attach(empty(), {
+				source: bytes("x"),
+				name: "x.pdf",
+				mime: "application/pdf",
+			})
+		).entries;
 		const before = h.writes();
 		expect(await h.files.detach(attached, "nope")).toBe(attached);
 		expect(h.writes()).toBe(before);
@@ -197,11 +268,13 @@ describe("createFileMutations: detach and rename", () => {
 
 	it("rename reseals the metadata and restamps, without moving bytes", async () => {
 		const h = harness(() => 2000);
-		const attached = await h.files.attach(empty(), {
-			source: bytes("x"),
-			name: "old.pdf",
-			mime: "application/pdf",
-		});
+		const attached = (
+			await h.files.attach(empty(), {
+				source: bytes("x"),
+				name: "old.pdf",
+				mime: "application/pdf",
+			})
+		).entries;
 		const before = attached.manifest?.files?.[0];
 		const next = await h.files.rename(attached, before?.id as string, "new.pdf");
 		const after = next.manifest?.files?.[0];
@@ -215,11 +288,13 @@ describe("createFileMutations: detach and rename", () => {
 	// A no-op rename must not rewrite: every write re-encrypts every entry in the vault.
 	it("renaming to the same name does not rewrite the vault", async () => {
 		const h = harness();
-		const attached = await h.files.attach(empty(), {
-			source: bytes("x"),
-			name: "same.pdf",
-			mime: "application/pdf",
-		});
+		const attached = (
+			await h.files.attach(empty(), {
+				source: bytes("x"),
+				name: "same.pdf",
+				mime: "application/pdf",
+			})
+		).entries;
 		const before = h.writes();
 		const result = await h.files.rename(
 			attached,
@@ -232,11 +307,13 @@ describe("createFileMutations: detach and rename", () => {
 
 	it("renaming an unknown id is a no-op", async () => {
 		const h = harness();
-		const state = await h.files.attach(empty(), {
-			source: bytes("x"),
-			name: "x.pdf",
-			mime: "application/pdf",
-		});
+		const state = (
+			await h.files.attach(empty(), {
+				source: bytes("x"),
+				name: "x.pdf",
+				mime: "application/pdf",
+			})
+		).entries;
 		expect(await h.files.rename(state, "nope", "y.pdf")).toBe(state);
 	});
 });
@@ -248,23 +325,29 @@ describe("deleting an entry takes its attachments", () => {
 		state = await h.entries.add(state, login("bank"));
 		const [airline, bank] = state.entries.map((e) => e.id) as [string, string];
 
-		state = await h.files.attach(state, {
-			source: bytes("boarding"),
-			name: "boarding.pdf",
-			mime: "application/pdf",
-			entryId: airline,
-		});
-		state = await h.files.attach(state, {
-			source: bytes("statement"),
-			name: "statement.pdf",
-			mime: "application/pdf",
-			entryId: bank,
-		});
-		state = await h.files.attach(state, {
-			source: bytes("deed"),
-			name: "deed.pdf",
-			mime: "application/pdf",
-		});
+		state = (
+			await h.files.attach(state, {
+				source: bytes("boarding"),
+				name: "boarding.pdf",
+				mime: "application/pdf",
+				entryId: airline,
+			})
+		).entries;
+		state = (
+			await h.files.attach(state, {
+				source: bytes("statement"),
+				name: "statement.pdf",
+				mime: "application/pdf",
+				entryId: bank,
+			})
+		).entries;
+		state = (
+			await h.files.attach(state, {
+				source: bytes("deed"),
+				name: "deed.pdf",
+				mime: "application/pdf",
+			})
+		).entries;
 		const doomedFile = state.manifest?.files?.find((f) => f.entryId === airline)?.id;
 
 		const after = await h.entries.remove(state, airline);
@@ -280,11 +363,13 @@ describe("deleting an entry takes its attachments", () => {
 	it("leaves the manifest alone when the deleted entry had no attachments", async () => {
 		const h = harness();
 		let state = await h.entries.add(empty(), login("a"));
-		state = await h.files.attach(state, {
-			source: bytes("deed"),
-			name: "deed.pdf",
-			mime: "application/pdf",
-		});
+		state = (
+			await h.files.attach(state, {
+				source: bytes("deed"),
+				name: "deed.pdf",
+				mime: "application/pdf",
+			})
+		).entries;
 		const manifestBefore = state.manifest;
 		const after = await h.entries.remove(state, state.entries[0]?.id as string);
 		expect(after.manifest).toEqual(manifestBefore);
@@ -325,11 +410,13 @@ describe("createFileMutations: the attachment size limit", () => {
 		const { MAX_ATTACHMENT_BYTES } = await import("../backup/archive");
 		const h = harness();
 		const edge = { size: MAX_ATTACHMENT_BYTES } as Blob;
-		const next = await h.files.attach(empty(), {
-			source: { kind: "blob", blob: edge },
-			name: "edge.bin",
-			mime: "application/octet-stream",
-		});
+		const next = (
+			await h.files.attach(empty(), {
+				source: { kind: "blob", blob: edge },
+				name: "edge.bin",
+				mime: "application/octet-stream",
+			})
+		).entries;
 		expect(next.manifest?.files).toHaveLength(1);
 	});
 });
@@ -372,16 +459,20 @@ describe("importing entries with their files", () => {
 		const start = await h.entries.add(empty(), login("already here"));
 		const existingId = start.entries[0]?.id as string;
 		const sealer = fakeSealer();
-		const forNew = await sealAttachment(sealer, {
-			source: bytes("scan"),
-			name: "scan.pdf",
-			mime: "x/y",
-		});
-		const forOld = await sealAttachment(sealer, {
-			source: bytes("note"),
-			name: "note.txt",
-			mime: "x/y",
-		});
+		const forNew = (
+			await sealAttachment(sealer, {
+				source: bytes("scan"),
+				name: "scan.pdf",
+				mime: "x/y",
+			})
+		).file;
+		const forOld = (
+			await sealAttachment(sealer, {
+				source: bytes("note"),
+				name: "note.txt",
+				mime: "x/y",
+			})
+		).file;
 		const writes = h.writes();
 
 		const next = await h.entries.importMany(
@@ -401,7 +492,7 @@ describe("importing entries with their files", () => {
 
 	it("refuses a batch with a file that has nowhere to go, and writes nothing", async () => {
 		const h = harness();
-		const sealed = await sealAttachment(fakeSealer(), {
+		const { file: sealed } = await sealAttachment(fakeSealer(), {
 			source: bytes("x"),
 			name: "x.pdf",
 			mime: "x/y",

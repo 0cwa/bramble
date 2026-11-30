@@ -176,4 +176,31 @@ describe("usePrefs routing by scope", () => {
 		});
 		expect(PLATFORM.storage.setMeta).toHaveBeenCalled();
 	});
+
+	// On by default, the most private choice, and turned off for the vault wherever it is set.
+	it("scrubFileMetadata defaults on and follows a synced false", async () => {
+		function ScrubHarness() {
+			const { prefs } = usePrefs();
+			return <p>{`scrub:${String(prefs.scrubFileMetadata)}`}</p>;
+		}
+		const at = (value: unknown) => ({
+			"pref.scrubFileMetadata": { hlc: { wall: 1, counter: 0, node: "n" }, value },
+		});
+		for (const [settings, shown] of [
+			[undefined, "scrub:true"],
+			[at(false), "scrub:false"],
+			[at("no"), "scrub:true"],
+		] as const) {
+			const wrapper = ({ children }: { children: ReactNode }) => (
+				<SyncedSettingsContext.Provider
+					value={{ settings, ready: true, set: vi.fn(async () => {}) }}
+				>
+					<PrefsProvider>{children}</PrefsProvider>
+				</SyncedSettingsContext.Provider>
+			);
+			render(<ScrubHarness />, { wrapper });
+			expect(await screen.findByText(shown)).toBeTruthy();
+			cleanup();
+		}
+	});
 });

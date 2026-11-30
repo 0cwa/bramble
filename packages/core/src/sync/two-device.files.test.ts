@@ -23,13 +23,16 @@ function placeholderSealer(): FileSealer {
 	let seq = 0;
 	return {
 		seal: async () => ({
-			hash: (++seq).toString(16).padStart(64, "0"),
-			size: 32,
-			wrappedFek: "wf",
-			fekIv: "fi",
-			noncePrefix: "np",
-			metaBlob: "mb",
-			metaIv: "mi",
+			file: {
+				hash: (++seq).toString(16).padStart(64, "0"),
+				size: 32,
+				wrappedFek: "wf",
+				fekIv: "fi",
+				noncePrefix: "np",
+				metaBlob: "mb",
+				metaIv: "mi",
+			},
+			scrub: null,
 		}),
 		resealMeta: async () => ({ metaBlob: "mb2", metaIv: "mi2" }),
 		describe: async () => ({ name: "f", mime: "application/pdf", plaintextSize: 16 }),
@@ -81,12 +84,14 @@ async function both(a: Device, b: Device): Promise<void> {
 }
 
 const attach = async (d: Device, entryId: string) => {
-	const next = await d.files.attach(await load(d), {
-		source: { kind: "bytes", bytes: new Uint8Array([1]) },
-		name: "scan.pdf",
-		mime: "application/pdf",
-		entryId,
-	});
+	const next = (
+		await d.files.attach(await load(d), {
+			source: { kind: "bytes", bytes: new Uint8Array([1]) },
+			name: "scan.pdf",
+			mime: "application/pdf",
+			entryId,
+		})
+	).entries;
 	return next.manifest?.files?.at(-1)?.hash as string;
 };
 

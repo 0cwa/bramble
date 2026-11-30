@@ -83,14 +83,35 @@ export interface SealedFile {
 	metaIv: string;
 }
 
+/** What scrubbing a file's metadata came to. See docs/attachment-metadata-scrubbing.md. */
+export type ScrubOutcome =
+	| "scrubbed"
+	| "clean"
+	| "not-applicable"
+	| "kept-signed"
+	| "kept-encrypted"
+	| "kept-unreadable"
+	| "kept-unsupported";
+
+/** A seal's result: the record fields, and, only when scrubbing was asked for, what it came to.
+ * Apart, because the record fields are written into the vault as they are. */
+export interface SealResult {
+	file: SealedFile;
+	scrub: ScrubOutcome | null;
+}
+
 /**
  * The platform seam. Everything that touches raw file bytes lives behind it, so an attachment
  * is never marshalled across an IPC or FFI boundary just to be encrypted: the seal happens
  * where the bytes already are, and only these few hundred bytes of manifest come back.
  */
 export interface FileSealer {
-	/** Seal a picked file into the blob store and return its manifest fields. */
-	seal(source: FileSource, meta: { name: string; mime: string }): Promise<SealedFile>;
+	/** Seal a picked file into the blob store, scrubbing its metadata first when asked. */
+	seal(
+		source: FileSource,
+		meta: { name: string; mime: string },
+		opts?: { scrub?: boolean },
+	): Promise<SealResult>;
 	/** Reseal the metadata only, for a rename: same blob, same FEK, same hash. */
 	resealMeta(
 		record: FileRecord,
@@ -113,10 +134,15 @@ export interface AttachInput {
 	mime: string;
 	/** The entry this belongs to, or absent for a standalone Files item. */
 	entryId?: string;
+	/** Strip the file's metadata before sealing it. Only a user's attach sets this. */
+	scrub?: boolean;
 }
 
 export interface FileMutations {
-	attach(current: VaultEntries, input: AttachInput): Promise<VaultEntries>;
+	attach(
+		current: VaultEntries,
+		input: AttachInput,
+	): Promise<{ entries: VaultEntries; scrub: ScrubOutcome | null }>;
 	/** Tombstone an attachment. The blob stays until a sweep collects it. */
 	detach(current: VaultEntries, fileId: string): Promise<VaultEntries>;
 	/** Rename: reseal the metadata and restamp. No bytes move, and the hash is unchanged. */
@@ -228,13 +254,13 @@ export function cascadeFilesForEntries(
 export async function sealAttachment(
 	sealer: FileSealer,
 	input: Omit<AttachInput, "entryId">,
-): Promise<SealedFile> {
+): Promise<SealResult> {
 	const name = validateName(input.name);
 	const size = sourceSize(input.source);
 	if (size !== undefined && size > MAX_ATTACHMENT_BYTES) {
 		throw new AttachmentTooLargeError(MAX_ATTACHMENT_BYTES);
 	}
-	return sealer.seal(input.source, { name, mime: input.mime });
+	return sealer.seal(input.source, { name, mime: input.mime }, { scrub: input.scrub });
 }
 
 /** `current`'s manifest with records for these sealed files added, each stamped by `stamp`. */
@@ -244,11 +270,18 @@ export function withSealedFiles(
 	stamp: () => Hlc,
 ): FileManifest | undefined {
 	const m = manifestOf(current);
+	// Named field by field: anything else a sealer returns must not be written into the vault.
 	const records: FileRecord[] = added.map(({ sealed, entryId }) => ({
 		id: globalThis.crypto.randomUUID(),
 		hlc: stamp(),
 		...(entryId ? { entryId } : {}),
-		...sealed,
+		hash: sealed.hash,
+		size: sealed.size,
+		wrappedFek: sealed.wrappedFek,
+		fekIv: sealed.fekIv,
+		noncePrefix: sealed.noncePrefix,
+		metaBlob: sealed.metaBlob,
+		metaIv: sealed.metaIv,
 	}));
 	return toManifest({ ...m, files: [...m.files, ...records] });
 }
@@ -262,12 +295,12 @@ export function createFileMutations({ sealer, persist, clock }: FileMutationsDep
 				throw new AttachmentEntryGoneError();
 			}
 			// Seal first: a failed seal must not leave a half-written manifest.
-			const sealed = await sealAttachment(sealer, input);
+			const { file: sealed, scrub } = await sealAttachment(sealer, input);
 			const c = await clock();
 			const manifest = withSealedFiles(current, [{ sealed, entryId: input.entryId }], () =>
 				c.send(),
 			);
-			return persist({ ...current, manifest });
+			return { entries: await persist({ ...current, manifest }), scrub };
 		},
 
 		async detach(current, fileId) {

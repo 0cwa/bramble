@@ -59,7 +59,7 @@ describe("desktop pick and seal", () => {
 	});
 
 	it("seals by path, and refuses a staged source", async () => {
-		h.replies.files_seal = { hash: HASH };
+		h.replies.files_seal = { file: { hash: HASH }, scrub: null };
 		const { sealer } = desktopFiles.forVault(VAULT);
 		await sealer.seal(
 			{ kind: "path", path: "/tmp/a.pdf" },
@@ -73,6 +73,35 @@ describe("desktop pick and seal", () => {
 		await expect(
 			sealer.seal({ kind: "staged", key: "k" }, { name: "a", mime: "b" }),
 		).rejects.toThrow(/seals from a path/);
+	});
+
+	it("passes scrub to files_seal and returns its outcome", async () => {
+		h.replies.files_seal = { file: { hash: HASH }, scrub: "scrubbed" };
+		const { sealer } = desktopFiles.forVault(VAULT);
+		const out = await sealer.seal(
+			{ kind: "path", path: "/tmp/photo.jpg" },
+			{ name: "photo.jpg", mime: "image/jpeg" },
+			{ scrub: true },
+		);
+		expect((call("files_seal").args as Record<string, unknown>).scrub).toBe(true);
+		expect(out).toEqual({ file: { hash: HASH }, scrub: "scrubbed" });
+	});
+
+	it("never asks to scrub unless told, and bytes from an import are never scrubbed", async () => {
+		h.replies.files_seal = { file: { hash: HASH }, scrub: null };
+		h.replies.files_seal_bytes = { hash: HASH };
+		const { sealer } = desktopFiles.forVault(VAULT);
+		await sealer.seal(
+			{ kind: "path", path: "/tmp/a.pdf" },
+			{ name: "a.pdf", mime: "application/pdf" },
+		);
+		expect((call("files_seal").args as Record<string, unknown>).scrub).toBe(false);
+		const out = await sealer.seal(
+			{ kind: "bytes", bytes: new Uint8Array([1]) },
+			{ name: "b", mime: "c" },
+			{ scrub: true },
+		);
+		expect(out).toEqual({ file: { hash: HASH }, scrub: null });
 	});
 
 	// An import's files were read from the export in this webview, so their bytes are here
