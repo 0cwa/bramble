@@ -1,5 +1,14 @@
-// When the unlock screen may present the biometric gate on its own (issue #43), kept off the
-// component so the rules are unit-testable. See docs/auth-and-unlock.md.
+// When the unlock screen may present the biometric gate on its own (issue #43), and what it shows
+// when the gate fails, kept off the component so the rules are unit-testable. See
+// docs/auth-and-unlock.md.
+
+import {
+	isBiometricCancel,
+	isBiometricInterrupted,
+	isBiometricInvalidated,
+	isBiometricLockout,
+} from "../../../adapters/biometric";
+import { StaleBiometricCacheError } from "../../../vault/biometric-unlock";
 
 export interface AutoPromptState {
 	/** The user opted in (prefs.biometricAutoPrompt). Off by default. */
@@ -50,4 +59,29 @@ export function platformKeyAutoOffered(state: {
 		!state.mustHandOff &&
 		!state.deviceGateOffered
 	);
+}
+
+/** What a failed biometric unlock puts on screen: one of the two sentences the screen words
+ * itself, the error's own message, nothing, or another try. */
+export type BiometricFailure = "invalidated" | "lockout" | "message" | "quiet" | "retry";
+
+export function biometricFailure(error: unknown, auto: boolean): BiometricFailure {
+	// The gate itself is gone (the enrolled set changed under it), so the button is gone with
+	// it: say so even when nobody asked, like a stale cache.
+	if (isBiometricInvalidated(error)) return "invalidated";
+	// ...WithBiometrics has no passcode route out of a lockout, so name the way out.
+	if (isBiometricLockout(error)) return auto ? "quiet" : "lockout";
+	// An answer, not a fault: the sheet dismissed, or its "Use Password…" pressed, with the
+	// password form right there.
+	if (isBiometricCancel(error)) return "quiet";
+	if (!auto || error instanceof StaleBiometricCacheError) return "message";
+	// Nothing the user asked for should leave an error on screen; they still have the button,
+	// which reports properly. A gate that never opened is worth asking again: iOS pulls the
+	// prompt for a beat after the app returns to the foreground.
+	//
+	// ONLY that one code. This used to retry on anything that was not a cancel, which meant a
+	// broken gate was asked four times in a row: on Android a cache that cannot be decrypted
+	// still passes the fingerprint check, so each attempt put the prompt up, took a touch, and
+	// failed the same way.
+	return isBiometricInterrupted(error) ? "retry" : "quiet";
 }

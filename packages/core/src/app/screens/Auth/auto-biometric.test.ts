@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
+import { StaleBiometricCacheError } from "../../../vault/biometric-unlock";
 import {
 	type AutoPromptState,
+	biometricFailure,
 	platformKeyAutoOffered,
 	shouldAutoPromptBiometric,
 } from "./auto-biometric";
@@ -92,5 +94,37 @@ describe("platformKeyAutoOffered", () => {
 	it("leaves the field to the device gate where there is one, and needs a usable key", () => {
 		expect(offered({ deviceGateOffered: true })).toBe(false);
 		expect(offered({ keyAvailable: false })).toBe(false);
+	});
+});
+
+describe("biometricFailure", () => {
+	const coded = (code: string) =>
+		Object.assign(new Error(`Authentication failed (${code})`), { code });
+
+	// Dismissing the sheet, or a Mac's "Use Password…", printed "Authentication failed (-2)" on the
+	// desktop, and the plugin's raw "Cancelled" on a phone.
+	it("puts nothing on screen for a cancel, asked for or not", () => {
+		expect(biometricFailure(coded("cancelled"), false)).toBe("quiet");
+		expect(biometricFailure(coded("cancelled"), true)).toBe("quiet");
+	});
+
+	it("says why the gate went, even unasked", () => {
+		expect(biometricFailure(coded("invalidated"), false)).toBe("invalidated");
+		expect(biometricFailure(coded("invalidated"), true)).toBe("invalidated");
+	});
+
+	it("names the way out of a lockout only when the user pressed the button", () => {
+		expect(biometricFailure(coded("lockout"), false)).toBe("lockout");
+		expect(biometricFailure(coded("lockout"), true)).toBe("quiet");
+	});
+
+	it("asks again only for a prompt the OS pulled before anyone answered", () => {
+		expect(biometricFailure(coded("interrupted"), true)).toBe("retry");
+		expect(biometricFailure(coded("failed"), true)).toBe("quiet");
+	});
+
+	it("shows anything else the user asked for, and a stale cache always", () => {
+		expect(biometricFailure(coded("failed"), false)).toBe("message");
+		expect(biometricFailure(new StaleBiometricCacheError("out of date"), true)).toBe("message");
 	});
 });
