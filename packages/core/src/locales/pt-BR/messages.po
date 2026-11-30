@@ -970,6 +970,10 @@ msgstr "Bloquear agora"
 msgid "Block screenshots"
 msgstr "Bloquear capturas de tela"
 
+#: packages/core/src/app/components/ui/notes-field.tsx
+msgid "Bold"
+msgstr ""
+
 #: packages/core/src/app/components/SasDisplay.tsx
 msgid "Book"
 msgstr "Livro"
@@ -1105,6 +1109,10 @@ msgstr "Extensão do navegador"
 #: packages/core/src/app/screens/Settings/components/BackupSection.tsx
 msgid "Bucket"
 msgstr "Bucket"
+
+#: packages/core/src/app/components/ui/notes-field.tsx
+msgid "Bulleted list"
+msgstr ""
 
 #: packages/core/src/app/components/SasDisplay.tsx
 msgid "Butterfly"
@@ -1260,6 +1268,10 @@ msgstr "Verificado quanto a violações agora mesmo"
 msgid "Checking…"
 msgstr "Verificando…"
 
+#: packages/core/src/app/components/ui/notes-field.tsx
+msgid "Checklist"
+msgstr ""
+
 #: packages/core/src/app/screens/Restore/RestoreShell.tsx
 msgid "Choose a .bramble file"
 msgstr "Escolha um arquivo .bramble"
@@ -1345,6 +1357,10 @@ msgstr "Nuvem"
 #: packages/core/src/app/screens/Settings/components/BackupSection.tsx
 msgid "Cloud backups"
 msgstr "Backups na nuvem"
+
+#: packages/core/src/app/components/ui/notes-field.tsx
+msgid "Code"
+msgstr ""
 
 #: packages/core/src/app/screens/Settings/components/DesktopLinkSection.tsx
 #: packages/core/src/app/screens/VaultSetup/components/DesktopLinkCard.tsx
@@ -2315,6 +2331,10 @@ msgstr "Flor"
 msgid "Folder"
 msgstr "Pasta"
 
+#: packages/core/src/app/components/ui/notes-field.tsx
+msgid "Formatting"
+msgstr ""
+
 #: packages/core/src/app/screens/Settings/components/BackupSection.tsx
 msgid "Frequency"
 msgstr "Frequência"
@@ -2413,6 +2433,10 @@ msgstr "Chapéu"
 #: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
 msgid "Have a pairing code from another device? Add a vault and choose \"Join a device\" to sync its vault onto this one. Once enrolled, devices sync automatically in the background while unlocked, no button or window needed."
 msgstr "Tem um código de pareamento de outro dispositivo? Adicione um cofre e escolha \""
+
+#: packages/core/src/app/components/ui/notes-field.tsx
+msgid "Heading"
+msgstr ""
 
 #: packages/core/src/app/components/SasDisplay.tsx
 msgid "Headphones"
@@ -2647,6 +2671,10 @@ msgstr "Ela contém uma chave de acesso que a versão exibida não contém."
 msgid "it's in an old encrypted format"
 msgstr "está em um formato criptografado antigo"
 
+#: packages/core/src/app/components/ui/notes-field.tsx
+msgid "Italic"
+msgstr ""
+
 #: packages/core/src/app/screens/Import/ImportShell.tsx
 msgid "item"
 msgstr "Item"
@@ -2855,6 +2883,7 @@ msgstr "Luz"
 msgid "Light bulb"
 msgstr "Lâmpada"
 
+#: packages/core/src/app/components/ui/notes-field.tsx
 #: packages/core/src/app/screens/Settings/components/DesktopLinkSection.tsx
 #: packages/core/src/app/screens/VaultSetup/components/DesktopLinkBanner.tsx
 #: packages/core/src/app/screens/VaultSetup/components/DesktopLinkCard.tsx
@@ -3261,6 +3290,10 @@ msgstr "Nada utilizável foi fornecido. Abra a página de 2FA do site e adicione
 #: packages/core/src/app/hooks/useDesktopLink.tsx
 msgid "Nothing was linked."
 msgstr "Nada foi vinculado."
+
+#: packages/core/src/app/components/ui/notes-field.tsx
+msgid "Numbered list"
+msgstr ""
 
 #: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
 #~ msgid "Numbers match, approve"
@@ -3688,6 +3721,10 @@ msgstr "Pressionar teclas…"
 #: packages/core/src/app/screens/Settings/components/QuickAccessShortcutRow.tsx
 msgid "Press the new shortcut"
 msgstr "Pressionar o novo atalho"
+
+#: packages/core/src/app/components/ui/notes-field.tsx
+msgid "Preview"
+msgstr ""
 
 #: packages/core/src/app/entry-modes/ssh-key.tsx
 msgid "private key"

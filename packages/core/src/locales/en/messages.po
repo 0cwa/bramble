@@ -974,6 +974,10 @@ msgstr "Block now"
 msgid "Block screenshots"
 msgstr "Block screenshots"
 
+#: packages/core/src/app/components/ui/notes-field.tsx
+msgid "Bold"
+msgstr "Bold"
+
 #: packages/core/src/app/components/SasDisplay.tsx
 msgid "Book"
 msgstr "Book"
@@ -1113,6 +1117,10 @@ msgstr "Browser extension"
 #: packages/core/src/app/screens/Settings/components/BackupSection.tsx
 msgid "Bucket"
 msgstr "Bucket"
+
+#: packages/core/src/app/components/ui/notes-field.tsx
+msgid "Bulleted list"
+msgstr "Bulleted list"
 
 #: packages/core/src/app/components/SasDisplay.tsx
 msgid "Butterfly"
@@ -1268,6 +1276,10 @@ msgstr "Checked for breaches just now"
 msgid "Checking…"
 msgstr "Checking…"
 
+#: packages/core/src/app/components/ui/notes-field.tsx
+msgid "Checklist"
+msgstr "Checklist"
+
 #: packages/core/src/app/screens/Restore/RestoreShell.tsx
 msgid "Choose a .bramble file"
 msgstr "Choose a .bramble file"
@@ -1353,6 +1365,10 @@ msgstr "Cloud"
 #: packages/core/src/app/screens/Settings/components/BackupSection.tsx
 msgid "Cloud backups"
 msgstr "Cloud backups"
+
+#: packages/core/src/app/components/ui/notes-field.tsx
+msgid "Code"
+msgstr "Code"
 
 #: packages/core/src/app/screens/Settings/components/DesktopLinkSection.tsx
 #: packages/core/src/app/screens/VaultSetup/components/DesktopLinkCard.tsx
@@ -2327,6 +2343,10 @@ msgstr "Flower"
 msgid "Folder"
 msgstr "Folder"
 
+#: packages/core/src/app/components/ui/notes-field.tsx
+msgid "Formatting"
+msgstr "Formatting"
+
 #: packages/core/src/app/screens/Settings/components/BackupSection.tsx
 msgid "Frequency"
 msgstr "Frequency"
@@ -2425,6 +2445,10 @@ msgstr "Hat"
 #: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
 msgid "Have a pairing code from another device? Add a vault and choose \"Join a device\" to sync its vault onto this one. Once enrolled, devices sync automatically in the background while unlocked, no button or window needed."
 msgstr "Have a pairing code from another device? Add a vault and choose \"Join a device\" to sync its vault onto this one. Once enrolled, devices sync automatically in the background while unlocked, no button or window needed."
+
+#: packages/core/src/app/components/ui/notes-field.tsx
+msgid "Heading"
+msgstr "Heading"
 
 #: packages/core/src/app/components/SasDisplay.tsx
 msgid "Headphones"
@@ -2659,6 +2683,10 @@ msgstr "It holds a passkey the version shown doesn't."
 msgid "it's in an old encrypted format"
 msgstr "it's in an old encrypted format"
 
+#: packages/core/src/app/components/ui/notes-field.tsx
+msgid "Italic"
+msgstr "Italic"
+
 #: packages/core/src/app/screens/Import/ImportShell.tsx
 msgid "item"
 msgstr "item"
@@ -2867,6 +2895,7 @@ msgstr "Light"
 msgid "Light bulb"
 msgstr "Light bulb"
 
+#: packages/core/src/app/components/ui/notes-field.tsx
 #: packages/core/src/app/screens/Settings/components/DesktopLinkSection.tsx
 #: packages/core/src/app/screens/VaultSetup/components/DesktopLinkBanner.tsx
 #: packages/core/src/app/screens/VaultSetup/components/DesktopLinkCard.tsx
@@ -3277,6 +3306,10 @@ msgstr "Nothing usable was handed over. Open the site's 2FA page and add the cod
 #: packages/core/src/app/hooks/useDesktopLink.tsx
 msgid "Nothing was linked."
 msgstr "Nothing was linked."
+
+#: packages/core/src/app/components/ui/notes-field.tsx
+msgid "Numbered list"
+msgstr "Numbered list"
 
 #: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
 #~ msgid "Numbers match, approve"
@@ -3704,6 +3737,10 @@ msgstr "Press keys…"
 #: packages/core/src/app/screens/Settings/components/QuickAccessShortcutRow.tsx
 msgid "Press the new shortcut"
 msgstr "Press the new shortcut"
+
+#: packages/core/src/app/components/ui/notes-field.tsx
+msgid "Preview"
+msgstr "Preview"
 
 #: packages/core/src/app/entry-modes/ssh-key.tsx
 msgid "private key"

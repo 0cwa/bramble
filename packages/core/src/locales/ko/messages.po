@@ -878,6 +878,10 @@ msgstr "지금 차단"
 msgid "Block screenshots"
 msgstr "스크린샷 차단"
 
+#: packages/core/src/app/components/ui/notes-field.tsx
+msgid "Bold"
+msgstr ""
+
 #: packages/core/src/app/components/SasDisplay.tsx
 msgid "Book"
 msgstr "책"
@@ -1005,6 +1009,10 @@ msgstr "브라우저 확장 프로그램"
 #: packages/core/src/app/screens/Settings/components/BackupSection.tsx
 msgid "Bucket"
 msgstr "버킷"
+
+#: packages/core/src/app/components/ui/notes-field.tsx
+msgid "Bulleted list"
+msgstr ""
 
 #: packages/core/src/app/components/SasDisplay.tsx
 msgid "Butterfly"
@@ -1156,6 +1164,10 @@ msgstr "방금 유출 검사 완료"
 msgid "Checking…"
 msgstr "확인 중…"
 
+#: packages/core/src/app/components/ui/notes-field.tsx
+msgid "Checklist"
+msgstr ""
+
 #: packages/core/src/app/screens/Restore/RestoreShell.tsx
 msgid "Choose a .bramble file"
 msgstr ".bramble 파일 선택"
@@ -1237,6 +1249,10 @@ msgstr "클라우드"
 #: packages/core/src/app/screens/Settings/components/BackupSection.tsx
 msgid "Cloud backups"
 msgstr "클라우드 백업"
+
+#: packages/core/src/app/components/ui/notes-field.tsx
+msgid "Code"
+msgstr ""
 
 #: packages/core/src/app/screens/Settings/components/DesktopLinkSection.tsx
 #: packages/core/src/app/screens/VaultSetup/components/DesktopLinkCard.tsx
@@ -2151,6 +2167,10 @@ msgstr "꽃"
 msgid "Folder"
 msgstr "폴더"
 
+#: packages/core/src/app/components/ui/notes-field.tsx
+msgid "Formatting"
+msgstr ""
+
 #: packages/core/src/app/screens/Settings/components/BackupSection.tsx
 msgid "Frequency"
 msgstr "빈도"
@@ -2245,6 +2265,10 @@ msgstr "모자"
 #: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
 msgid "Have a pairing code from another device? Add a vault and choose \"Join a device\" to sync its vault onto this one. Once enrolled, devices sync automatically in the background while unlocked, no button or window needed."
 msgstr "다른 기기에서 받은 페어링 코드가 있습니까? 보관함을 추가하고 '기기 연결'을 선택하여 그 보관함을 이 기기로 동기화하십시오. 등록 후에는 잠금 해제된 상태에서 백그라운드로 자동 동기화되며 버튼이나 창이 필요하지 않습니다."
+
+#: packages/core/src/app/components/ui/notes-field.tsx
+msgid "Heading"
+msgstr ""
 
 #: packages/core/src/app/components/SasDisplay.tsx
 msgid "Headphones"
@@ -2458,6 +2482,10 @@ msgstr "표시된 버전에는 없는 패스키를 하나 보유하고 있습니
 msgid "it's in an old encrypted format"
 msgstr "오래된 암호화 형식입니다."
 
+#: packages/core/src/app/components/ui/notes-field.tsx
+msgid "Italic"
+msgstr ""
+
 #: packages/core/src/app/screens/Import/ImportShell.tsx
 msgid "item"
 msgstr "항목"
@@ -2646,6 +2674,7 @@ msgstr "라이트"
 msgid "Light bulb"
 msgstr "전구"
 
+#: packages/core/src/app/components/ui/notes-field.tsx
 #: packages/core/src/app/screens/Settings/components/DesktopLinkSection.tsx
 #: packages/core/src/app/screens/VaultSetup/components/DesktopLinkBanner.tsx
 #: packages/core/src/app/screens/VaultSetup/components/DesktopLinkCard.tsx
@@ -3008,6 +3037,10 @@ msgstr "사용 가능한 정보가 전달되지 않았습니다. 대신 해당 �
 #: packages/core/src/app/hooks/useDesktopLink.tsx
 msgid "Nothing was linked."
 msgstr "연결된 항목이 없습니다."
+
+#: packages/core/src/app/components/ui/notes-field.tsx
+msgid "Numbered list"
+msgstr ""
 
 #: packages/core/src/app/components/SasDisplay.tsx
 msgid "Octopus"
@@ -3403,6 +3436,10 @@ msgstr "키 입력…"
 #: packages/core/src/app/screens/Settings/components/QuickAccessShortcutRow.tsx
 msgid "Press the new shortcut"
 msgstr "새 단축키 입력"
+
+#: packages/core/src/app/components/ui/notes-field.tsx
+msgid "Preview"
+msgstr ""
 
 #: packages/core/src/app/entry-modes/ssh-key.tsx
 msgid "private key"

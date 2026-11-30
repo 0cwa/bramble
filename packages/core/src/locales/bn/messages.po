@@ -970,6 +970,10 @@ msgstr "এখনই ব্লক করুন"
 msgid "Block screenshots"
 msgstr "স্ক্রিনশট ব্লক করুন"
 
+#: packages/core/src/app/components/ui/notes-field.tsx
+msgid "Bold"
+msgstr ""
+
 #: packages/core/src/app/components/SasDisplay.tsx
 msgid "Book"
 msgstr "বই"
@@ -1101,6 +1105,10 @@ msgstr "ব্রাউজার এক্সটেনশন"
 #: packages/core/src/app/screens/Settings/components/BackupSection.tsx
 msgid "Bucket"
 msgstr "বাকেট"
+
+#: packages/core/src/app/components/ui/notes-field.tsx
+msgid "Bulleted list"
+msgstr ""
 
 #: packages/core/src/app/components/SasDisplay.tsx
 msgid "Butterfly"
@@ -1256,6 +1264,10 @@ msgstr "এইমাত্র ব্রিচ পরীক্ষা করা �
 msgid "Checking…"
 msgstr "চেক করা হচ্ছে…"
 
+#: packages/core/src/app/components/ui/notes-field.tsx
+msgid "Checklist"
+msgstr ""
+
 #: packages/core/src/app/screens/Restore/RestoreShell.tsx
 msgid "Choose a .bramble file"
 msgstr "একটি .bramble ফাইল বেছে নিন"
@@ -1341,6 +1353,10 @@ msgstr "মেঘ"
 #: packages/core/src/app/screens/Settings/components/BackupSection.tsx
 msgid "Cloud backups"
 msgstr "ক্লাউড ব্যাকআপ"
+
+#: packages/core/src/app/components/ui/notes-field.tsx
+msgid "Code"
+msgstr ""
 
 #: packages/core/src/app/screens/Settings/components/DesktopLinkSection.tsx
 #: packages/core/src/app/screens/VaultSetup/components/DesktopLinkCard.tsx
@@ -2315,6 +2331,10 @@ msgstr "ফুল"
 msgid "Folder"
 msgstr "ফোল্ডার"
 
+#: packages/core/src/app/components/ui/notes-field.tsx
+msgid "Formatting"
+msgstr ""
+
 #: packages/core/src/app/screens/Settings/components/BackupSection.tsx
 msgid "Frequency"
 msgstr "কত ঘন ঘন"
@@ -2413,6 +2433,10 @@ msgstr "টুপি"
 #: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
 msgid "Have a pairing code from another device? Add a vault and choose \"Join a device\" to sync its vault onto this one. Once enrolled, devices sync automatically in the background while unlocked, no button or window needed."
 msgstr "অন্য ডিভাইস থেকে যুক্ত করার কোড পেয়েছেন? একটি ভল্ট যোগ করুন এবং \"ডিভাইসে যুক্ত হোন\" বেছে নিন, তাহলে ওই ডিভাইসের ভল্ট এই ডিভাইসে সিঙ্ক হবে। একবার যুক্ত হলে, আনলক থাকা অবস্থায় ডিভাইসগুলো ব্যাকগ্রাউন্ডে নিজে থেকেই সিঙ্ক হয়, কোনো বাটন বা উইন্ডো লাগে না।"
+
+#: packages/core/src/app/components/ui/notes-field.tsx
+msgid "Heading"
+msgstr ""
 
 #: packages/core/src/app/components/SasDisplay.tsx
 msgid "Headphones"
@@ -2647,6 +2671,10 @@ msgstr "এতে একটি পাসকি আছে যা দেখান�
 msgid "it's in an old encrypted format"
 msgstr "এটি পুরোনো এনক্রিপ্টেড ফর্ম্যাটে আছে"
 
+#: packages/core/src/app/components/ui/notes-field.tsx
+msgid "Italic"
+msgstr ""
+
 #: packages/core/src/app/screens/Import/ImportShell.tsx
 msgid "item"
 msgstr "আইটেম"
@@ -2855,6 +2883,7 @@ msgstr "লাইট"
 msgid "Light bulb"
 msgstr "বাল্ব"
 
+#: packages/core/src/app/components/ui/notes-field.tsx
 #: packages/core/src/app/screens/Settings/components/DesktopLinkSection.tsx
 #: packages/core/src/app/screens/VaultSetup/components/DesktopLinkBanner.tsx
 #: packages/core/src/app/screens/VaultSetup/components/DesktopLinkCard.tsx
@@ -3261,6 +3290,10 @@ msgstr "ব্যবহার করার মতো কিছু পাওয�
 #: packages/core/src/app/hooks/useDesktopLink.tsx
 msgid "Nothing was linked."
 msgstr "কিছুই লিংক হয়নি।"
+
+#: packages/core/src/app/components/ui/notes-field.tsx
+msgid "Numbered list"
+msgstr ""
 
 #: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
 #~ msgid "Numbers match, approve"
@@ -3688,6 +3721,10 @@ msgstr "কী চাপুন…"
 #: packages/core/src/app/screens/Settings/components/QuickAccessShortcutRow.tsx
 msgid "Press the new shortcut"
 msgstr "নতুন শর্টকাটটি চাপুন"
+
+#: packages/core/src/app/components/ui/notes-field.tsx
+msgid "Preview"
+msgstr ""
 
 #: packages/core/src/app/entry-modes/ssh-key.tsx
 msgid "private key"
