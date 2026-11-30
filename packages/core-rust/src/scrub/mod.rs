@@ -16,6 +16,7 @@ mod exif;
 mod gif;
 mod isobmff;
 mod jpeg;
+mod pdf;
 mod png;
 mod webp;
 mod zip;
@@ -258,7 +259,7 @@ fn plan_format(format: Format, src: &[u8]) -> Result<Planned, KeptReason> {
         Format::Gif => gif::plan(src),
         Format::Isobmff => isobmff::plan(src),
         Format::Zip => zip::plan(src),
-        Format::Pdf => Ok(Planned::Clean),
+        Format::Pdf => pdf::plan(src),
         Format::KnownUnsupported => Err(KeptReason::Unsupported),
         Format::Other => Ok(Planned::NotApplicable),
     }
@@ -268,6 +269,7 @@ fn plan_format(format: Format, src: &[u8]) -> Result<Planned, KeptReason> {
 fn verify_format(format: Format, src: &[u8], out: &[u8]) -> bool {
     match format {
         Format::Zip => zip::verify(src, out),
+        Format::Pdf => pdf::verify(src, out),
         _ => true,
     }
 }

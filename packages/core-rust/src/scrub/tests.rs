@@ -130,28 +130,31 @@ fn as_str_matches_bindings() {
 #[test]
 fn no_panic_sweep() {
     let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/scrub");
-    let mut seed: u64 = 0x5eed;
     for entry in std::fs::read_dir(dir).unwrap() {
         let path = entry.unwrap().path();
-        if path.extension().is_some_and(|e| e == "sh") {
-            continue;
+        if path.extension().is_some_and(|e| e != "sh") {
+            sweep(&std::fs::read(&path).unwrap());
         }
-        let bytes = std::fs::read(&path).unwrap();
-        for len in 0..bytes.len().min(4096) {
-            plan(&bytes[..len]);
-        }
-        for _ in 0..2000 {
-            seed = seed
-                .wrapping_mul(6364136223846793005)
-                .wrapping_add(1442695040888963407);
-            let mut flipped = bytes.clone();
-            if flipped.is_empty() {
-                break;
-            }
-            let bit = (seed >> 33) as usize % (flipped.len() * 8);
-            flipped[bit / 8] ^= 1 << (bit % 8);
-            plan(&flipped);
-        }
+    }
+}
+
+/// Plan every truncation of `bytes` up to 4 KiB and 2000 seeded single-bit flips of it.
+pub(crate) fn sweep(bytes: &[u8]) {
+    let mut seed: u64 = 0x5eed;
+    for len in 0..bytes.len().min(4096) {
+        plan(&bytes[..len]);
+    }
+    if bytes.is_empty() {
+        return;
+    }
+    for _ in 0..2000 {
+        seed = seed
+            .wrapping_mul(6364136223846793005)
+            .wrapping_add(1442695040888963407);
+        let mut flipped = bytes.to_vec();
+        let bit = (seed >> 33) as usize % (flipped.len() * 8);
+        flipped[bit / 8] ^= 1 << (bit % 8);
+        plan(&flipped);
     }
 }
 

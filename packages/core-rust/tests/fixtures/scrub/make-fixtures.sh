@@ -58,3 +58,6 @@ for ext in docx odt; do
 	textutil -convert "$ext" "$tmp/in.txt" -output "doc.$ext" -author "Fixture Author" \
 		-company "Fixture Co" -creationtime 2026-01-02T03:04:05Z
 done
+
+# A PDF the way a scanner app makes one: the photo, EXIF and all, inside.
+sips -s format pdf photo-gps.jpg --out scan.pdf >/dev/null
