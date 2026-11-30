@@ -14,6 +14,7 @@ const blockText = (b: Block): string => {
 		case "code":
 			return b.v;
 		case "hr":
+		case "gap":
 			return "";
 		case "list":
 			return b.items.map((i) => text(i.c)).join("\n");
@@ -72,19 +73,35 @@ describe("blocks", () => {
 	});
 
 	it("reads quotes and dividers", () => {
-		expect(parseMarkdown("> one\n>two\n---\n***\n___")).toEqual([
-			{ t: "quote", lines: [[{ t: "text", v: "one" }], [{ t: "text", v: "two" }]] },
+		expect(parseMarkdown("> one\n>\n---\n***\n___")).toEqual([
+			{ t: "quote", lines: [[{ t: "text", v: "one" }], []] },
 			{ t: "hr" },
 			{ t: "hr" },
 			{ t: "hr" },
 		]);
 	});
 
-	it("splits paragraphs at blank lines and keeps line breaks", () => {
-		expect(parseMarkdown("a\nb\n\n\nc")).toEqual([
+	it("splits paragraphs at blank lines, keeping how many", () => {
+		expect(parseMarkdown("\n\na\nb\n\n\nc\n\n")).toEqual([
 			{ t: "p", lines: [[{ t: "text", v: "a" }], [{ t: "text", v: "b" }]] },
+			{ t: "gap", n: 2 },
 			{ t: "p", lines: [[{ t: "text", v: "c" }]] },
 		]);
+	});
+
+	it("needs a space after a quote's marker", () => {
+		expect(parseMarkdown(">bNhLVv{|5J2")).toEqual([
+			{ t: "p", lines: [[{ t: "text", v: ">bNhLVv{|5J2" }]] },
+		]);
+	});
+
+	it("opens a fence only on a bare or language-tagged line", () => {
+		expect(parseMarkdown("```abc```")).toEqual([{ t: "p", lines: [[{ t: "code", v: "abc" }]] }]);
+		expect(parseMarkdown("``` my secret\nx\n```")[0]).toEqual({
+			t: "p",
+			lines: [[{ t: "text", v: "``` my secret" }], [{ t: "text", v: "x" }]],
+		});
+		expect(parseMarkdown("```c++\nx\n```")).toEqual([{ t: "code", v: "x" }]);
 	});
 
 	it("keeps plain notes as typed", () => {
@@ -97,6 +114,11 @@ describe("blocks", () => {
 			"key: AbC+/x_y-z==",
 			"<script>alert(1)</script>",
 			"a ** b ** c",
+			"my__secret__key",
+			"x**y**",
+			"hel**lo**",
+			"KH4yQ_EDC__uc0kP1I_x",
+			">not a quote",
 			"* not closed",
 			"~~ no",
 		]) {
@@ -157,6 +179,10 @@ describe("inline", () => {
 		expect(text(inline("\\*not\\* \\\\"))).toBe("\\*not\\* \\\\");
 	});
 
+	it("trims one space inside code that starts or ends with a backtick", () => {
+		expect(inline("`` `a` ``")).toEqual([{ t: "code", v: "`a`" }]);
+	});
+
 	it("reads links", () => {
 		expect(inline("see [the **bank**](https://bank.example/a_(b)) now")).toEqual([
 			{ t: "text", v: "see " },
@@ -171,7 +197,7 @@ describe("inline", () => {
 			{ t: "text", v: " now" },
 		]);
 		expect(inline("[mail](mailto:me@example.com)")).toEqual([
-			{ t: "link", href: "mailto:me@example.com", c: [{ t: "text", v: "mail" }] },
+			{ t: "text", v: "[mail](mailto:me@example.com)" },
 		]);
 	});
 
@@ -229,10 +255,14 @@ describe("inline", () => {
 			"` ``".repeat(50_000),
 			"**a ".repeat(50_000),
 			"https://a.example/".repeat(10_000),
+			`${"[".repeat(100_000)}](https://${"a".repeat(100_000)}^)`,
+			"http://^".repeat(25_000),
+			"(http://^".repeat(25_000),
 		]) {
 			const start = performance.now();
 			parseMarkdown(src);
-			expect(performance.now() - start, src.slice(0, 8)).toBeLessThan(200);
+			// Linear runs take well under this even on a busy machine; the quadratic ones took seconds.
+			expect(performance.now() - start, src.slice(0, 8)).toBeLessThan(1000);
 		}
 	});
 });

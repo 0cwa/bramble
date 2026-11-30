@@ -14,7 +14,7 @@ describe("Markdown", () => {
 					'<img src=x onerror="alert(1)">',
 					"<iframe src=https://evil.example></iframe>",
 					"![pixel](https://t.example/p.png)",
-					"[a](javascript:alert(1)) [b](data:text/html,hi)",
+					"[a](javascript:alert(1)) [b](data:text/html,hi) [c](mailto:me@example.com)",
 					"[ok](https://ok.example)",
 				].join("\n")}
 			/>,
@@ -44,6 +44,27 @@ describe("Markdown", () => {
 		expect(container.querySelector("pre")?.textContent).toBe("raw *x*");
 		expect(container.querySelector("blockquote")?.textContent).toBe("quoted");
 		expect(container.querySelector("hr")).toBeTruthy();
+	});
+
+	it("names each checkbox by its item", () => {
+		render(<Markdown source={"- [x] Reboot the router"} />);
+		expect(screen.getByRole("checkbox", { name: "Reboot the router" })).toBeTruthy();
+	});
+
+	it("keeps runs of spaces in list items and headings", () => {
+		const { container } = render(<Markdown source={"# A  B\n- Code:  1234  5678"} />);
+		for (const el of [
+			container.querySelector("h3"),
+			container.querySelector("li > span:last-child"),
+		]) {
+			expect(el?.className).toContain("whitespace-pre-wrap");
+		}
+	});
+
+	it("keeps a plain note's blank lines", () => {
+		const { container } = render(<Markdown source={"a\n\n\nb"} />);
+		const gap = container.querySelector("p + div") as HTMLElement;
+		expect(gap.style.height).toBe("2.5rem");
 	});
 
 	it("shows checklist state and numbers as written", () => {

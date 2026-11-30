@@ -49,9 +49,36 @@ describe("formatEdit wraps", () => {
 		expect(run("x [a\nb] y", "code")).toBe("```\n[x a\nb y]\n```");
 	});
 
+	it("bolds a whole word when the selection or caret is inside it", () => {
+		expect(run("hel[lo]", "bold")).toBe("**[hello]**");
+		expect(run("he|llo", "italic")).toBe("_[hello]_");
+		expect(run("hello|", "bold")).toBe("hello**|**");
+	});
+
+	it("steps out of a marker it just closed", () => {
+		expect(run("**bold|**", "bold")).toBe("**bold**|");
+		expect(run("say _it|_ now", "italic")).toBe("say _it_| now");
+	});
+
+	it("wraps each line of a selection over several", () => {
+		expect(run("[a\n\nb]", "bold")).toBe("[**a**\n\n**b**]");
+		expect(run("[**a**\n**b**]", "bold")).toBe("[a\nb]");
+	});
+
+	it("codes text with a backtick in a longer run", () => {
+		expect(run("[a`b]", "code")).toBe("``[a`b]``");
+		expect(run("[`a`]", "code")).toBe("`` [`a`] ``");
+	});
+
+	it("ignores a selection's closing line break", () => {
+		expect(run("[a\n]b", "bullet")).toBe("- [a]\nb");
+		expect(run("[a\n]b", "code")).toBe("`[a]`\nb");
+	});
+
 	it("links the selection and selects the address", () => {
 		expect(run("see [bank] now", "link")).toBe("see [bank]([url]) now");
 		expect(run("see |", "link")).toBe("see [|](url)");
+		expect(run("[x\ny]", "link")).toBe("x\ny[|](url)");
 	});
 });
 

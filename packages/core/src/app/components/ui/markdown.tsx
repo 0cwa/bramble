@@ -1,5 +1,5 @@
 import { Square, SquareCheck } from "lucide-react";
-import { Fragment, type ReactNode, useMemo } from "react";
+import { Fragment, type ReactNode, useId, useMemo } from "react";
 import { type Block, type Inline, type ListItem, parseMarkdown } from "../../../util/markdown";
 import { cn } from "./utils";
 
@@ -48,7 +48,7 @@ const lines = (rows: Inline[][]) =>
 const HEADING = ["h3", "h4", "h5"] as const;
 const HEADING_CLASS = ["text-base font-semibold", "text-sm font-semibold", "text-sm font-medium"];
 
-function marker(item: ListItem) {
+function marker(item: ListItem, textId: string) {
 	if (item.checked !== undefined) {
 		const Icon = item.checked ? SquareCheck : Square;
 		return (
@@ -56,6 +56,7 @@ function marker(item: ListItem) {
 				role="checkbox"
 				aria-checked={item.checked}
 				aria-readonly
+				aria-labelledby={textId}
 				className="flex h-5 items-center"
 			>
 				<Icon className={cn("size-4", item.checked ? "text-primary" : "text-muted-foreground")} />
@@ -72,14 +73,14 @@ function marker(item: ListItem) {
 	);
 }
 
-function block(b: Block): ReactNode {
+function block(b: Block, id: string): ReactNode {
 	switch (b.t) {
 		case "p":
 			return <p className="whitespace-pre-wrap">{lines(b.lines)}</p>;
 		case "h": {
 			const level = Math.min(b.level, 3) - 1;
 			const Tag = HEADING[level] as (typeof HEADING)[number];
-			return <Tag className={HEADING_CLASS[level]}>{inline(b.c)}</Tag>;
+			return <Tag className={cn("whitespace-pre-wrap", HEADING_CLASS[level])}>{inline(b.c)}</Tag>;
 		}
 		case "quote":
 			return (
@@ -92,14 +93,18 @@ function block(b: Block): ReactNode {
 				<pre className="overflow-x-auto rounded-md bg-muted px-3 py-2 font-mono text-xs">{b.v}</pre>
 			);
 		case "hr":
-			return <hr className="border-border" />;
+			return <hr className="my-2 border-border" />;
+		case "gap":
+			return <div aria-hidden style={{ height: `${b.n * 1.25}rem` }} />;
 		case "list":
 			return (
 				<ul className="space-y-1">
-					{each(b.items, (item) => (
+					{each(b.items, (item, k) => (
 						<li className="flex gap-2" style={{ paddingLeft: `${item.indent * 1.25}rem` }}>
-							{marker(item)}
-							<span className="min-w-0 flex-1">{inline(item.c)}</span>
+							{marker(item, `${id}-${k}`)}
+							<span id={`${id}-${k}`} className="min-w-0 flex-1 whitespace-pre-wrap">
+								{inline(item.c)}
+							</span>
 						</li>
 					))}
 				</ul>
@@ -110,9 +115,10 @@ function block(b: Block): ReactNode {
 /** A note's markdown as React elements: never HTML, never an image. See docs/notes-markdown.md. */
 export function Markdown({ source, className }: { source: string; className?: string }) {
 	const blocks = useMemo(() => parseMarkdown(source), [source]);
+	const id = useId();
 	return (
-		<div data-selectable className={cn("space-y-2 text-sm [overflow-wrap:anywhere]", className)}>
-			{each(blocks, block)}
+		<div data-selectable className={cn("text-sm [overflow-wrap:anywhere]", className)}>
+			{each(blocks, (b, i) => block(b, `${id}${i}`))}
 		</div>
 	);
 }

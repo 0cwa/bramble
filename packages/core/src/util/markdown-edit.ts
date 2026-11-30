@@ -11,7 +11,7 @@ export type Format = "heading" | "bold" | "italic" | "bullet" | "number" | "task
 type LineFormat = "heading" | "bullet" | "number" | "task";
 
 // Italic is `_` so it can't be read as one half of a bold `**`.
-const WRAP = { bold: "**", italic: "_", code: "`" } as const;
+const WRAP = { bold: "**", italic: "_" } as const;
 
 const PREFIX: Record<LineFormat, RegExp> = {
 	heading: /^#{1,6} /,
@@ -28,20 +28,59 @@ const lineEnd = (v: string, i: number) => {
 	return n === -1 ? v.length : n;
 };
 
-function wrap(value: string, s: number, e: number, mark: string): Edit {
+const isWord = (ch: string | undefined) => ch !== undefined && /[\p{L}\p{N}]/u.test(ch);
+
+/** Bold and italic markers inside a word don't format, so a selection or caret in one takes the word. */
+function toWord(value: string, s: number, e: number): [number, number] {
+	while (isWord(value[s - 1]) && isWord(value[s])) s--;
+	while (isWord(value[e - 1]) && isWord(value[e])) e++;
+	return [s, e];
+}
+
+function wrap(value: string, s: number, e: number, mark: string, pad = ""): Edit {
+	const open = mark + pad;
+	const close = pad + mark;
+	const m = open.length;
 	const sel = value.slice(s, e);
-	const m = mark.length;
-	if (s >= m && value.slice(s - m, s) === mark && value.slice(e, e + m) === mark) {
+	if (s >= m && value.slice(s - m, s) === open && value.slice(e, e + m) === close) {
 		return { start: s - m, end: e + m, text: sel, selStart: s - m, selEnd: e - m };
 	}
-	if (sel.length >= 2 * m && sel.startsWith(mark) && sel.endsWith(mark)) {
+	// The caret right before a closing marker (pressed again after typing): step past it.
+	if (
+		s === e &&
+		/\S/.test(value[s - 1] ?? " ") &&
+		value.startsWith(close, s) &&
+		!isWord(value[s + m])
+	) {
+		return { start: s, end: s, text: "", selStart: s + m, selEnd: s + m };
+	}
+	if (sel.length >= 2 * m && sel.startsWith(open) && sel.endsWith(close)) {
 		return { start: s, end: e, text: sel.slice(m, -m), selStart: s, selEnd: e - 2 * m };
 	}
 	const core = sel.trim();
 	const lead = core ? sel.indexOf(core) : sel.length;
 	const from = s + lead + m;
-	const text = sel.slice(0, lead) + mark + core + mark + sel.slice(lead + core.length);
+	const text = sel.slice(0, lead) + open + core + close + sel.slice(lead + core.length);
 	return { start: s, end: e, text, selStart: from, selEnd: from + core.length };
+}
+
+/** Formatting can't span lines, so each line of a longer selection gets its own pair. */
+function wrapLines(value: string, s: number, e: number, mark: string): Edit {
+	const m = mark.length;
+	const parts = value.slice(s, e).split("\n");
+	const on = (c: string) => c.length >= 2 * m && c.startsWith(mark) && c.endsWith(mark);
+	const filled = parts.map((p) => p.trim()).filter(Boolean);
+	const off = filled.length > 0 && filled.every(on);
+	const text = parts
+		.map((p) => {
+			const core = p.trim();
+			if (!core) return p;
+			const lead = p.indexOf(core);
+			const inner = off ? core.slice(m, -m) : mark + core + mark;
+			return p.slice(0, lead) + inner + p.slice(lead + core.length);
+		})
+		.join("\n");
+	return { start: s, end: e, text, selStart: s, selEnd: s + text.length };
 }
 
 function fence(value: string, s: number, e: number): Edit {
@@ -58,7 +97,10 @@ function fence(value: string, s: number, e: number): Edit {
 
 function link(value: string, s: number, e: number): Edit {
 	const sel = value.slice(s, e);
-	if (!sel) return { start: s, end: e, text: "[](url)", selStart: s + 1, selEnd: s + 1 };
+	// Link text can't hold `]` or a line break; leave the selection and add an empty link after it.
+	if (!sel || /[\]\n]/.test(sel)) {
+		return { start: e, end: e, text: "[](url)", selStart: e + 1, selEnd: e + 1 };
+	}
 	const at = s + sel.length + 3;
 	return { start: s, end: e, text: `[${sel}](url)`, selStart: at, selEnd: at + 3 };
 }
@@ -92,11 +134,19 @@ function prefix(value: string, s: number, e: number, format: LineFormat): Edit {
 	return { start: ls, end: le, text, selStart, selEnd: Math.max(selStart, e + delta) };
 }
 
-export function formatEdit(value: string, s: number, e: number, format: Format): Edit {
+export function formatEdit(value: string, s: number, end: number, format: Format): Edit {
+	// A selection that ends at a line start (Shift+Down, triple-click) doesn't take in that line.
+	const e = end > s && value[end - 1] === "\n" ? end - 1 : end;
+	const sel = value.slice(s, e);
 	if (format === "link") return link(value, s, e);
-	if (format === "code" && value.slice(s, e).includes("\n")) return fence(value, s, e);
-	if (format === "bold" || format === "italic" || format === "code") {
-		return wrap(value, s, e, WRAP[format]);
+	if (format === "code") {
+		if (sel.includes("\n")) return fence(value, s, e);
+		const longest = (sel.match(/`+/g) ?? []).reduce((n, run) => Math.max(n, run.length), 0);
+		return wrap(value, s, e, "`".repeat(longest + 1), /^`|`$/.test(sel) ? " " : "");
+	}
+	if (format === "bold" || format === "italic") {
+		if (sel.includes("\n")) return wrapLines(value, s, e, WRAP[format]);
+		return wrap(value, ...toWord(value, s, e), WRAP[format]);
 	}
 	return prefix(value, s, e, format);
 }

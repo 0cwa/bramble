@@ -66,6 +66,8 @@ describe("NotesField", () => {
 		textarea.setSelectionRange(6, 6);
 		fireEvent.keyDown(textarea, { key: "Enter", shiftKey: true });
 		fireEvent.keyDown(textarea, { key: "Enter", isComposing: true });
+		// WebKit ends composition before the Enter that confirms it, and reports keyCode 229.
+		fireEvent.keyDown(textarea, { key: "Enter", keyCode: 229 });
 		expect(form.getValues("notes")).toBe("- milk");
 	});
 
@@ -87,6 +89,20 @@ describe("NotesField", () => {
 		fireEvent.click(preview);
 		expect(screen.queryByRole("heading")).toBeNull();
 		expect(textarea.classList.contains("hidden")).toBe(false);
+	});
+
+	it("is one tab stop, with arrow keys between tools", () => {
+		renderNotes();
+		const buttons = screen.getAllByRole("button");
+		expect(buttons.filter((b) => b.tabIndex === 0)).toEqual([buttons[0]]);
+		buttons[0]?.focus();
+		fireEvent.keyDown(buttons[0] as HTMLElement, { key: "ArrowRight" });
+		expect(document.activeElement).toBe(buttons[1]);
+		fireEvent.keyDown(buttons[1] as HTMLElement, { key: "End" });
+		expect(document.activeElement).toBe(buttons[8]);
+		fireEvent.keyDown(buttons[8] as HTMLElement, { key: "ArrowRight" });
+		expect(document.activeElement).toBe(buttons[0]);
+		expect(buttons[0]?.tabIndex).toBe(0);
 	});
 
 	it("keeps focus in the text", () => {

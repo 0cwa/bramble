@@ -44,6 +44,7 @@ export const NotesField = forwardRef<HTMLTextAreaElement, TextAreaProps>(functio
 	const inner = useRef<HTMLTextAreaElement>(null);
 	useImperativeHandle(ref, () => inner.current as HTMLTextAreaElement, []);
 	const [preview, setPreview] = useState<string | null>(null);
+	const [active, setActive] = useState(0);
 
 	const format = (f: Format) => {
 		const el = inner.current;
@@ -53,7 +54,8 @@ export const NotesField = forwardRef<HTMLTextAreaElement, TextAreaProps>(functio
 	const keyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
 		onKeyDown?.(e);
 		const el = e.currentTarget;
-		if (e.defaultPrevented || e.nativeEvent.isComposing || e.altKey) return;
+		// WebKit ends composition before the Enter that confirms it, which then reports keyCode 229.
+		if (e.defaultPrevented || e.nativeEvent.isComposing || e.keyCode === 229 || e.altKey) return;
 		const mod = e.metaKey || e.ctrlKey;
 		const key = e.key.toLowerCase();
 		if (mod && !e.shiftKey && (key === "b" || key === "i")) {
@@ -79,6 +81,18 @@ export const NotesField = forwardRef<HTMLTextAreaElement, TextAreaProps>(functio
 		["link", Link, t`Link`],
 	];
 	const tool = "p-1.5 rounded-md text-muted-foreground";
+	// One tab stop for the toolbar; arrow keys, Home and End move between its buttons.
+	const stop = preview !== null ? tools.length : active;
+	const toolbarKey = (e: KeyboardEvent<HTMLDivElement>) => {
+		const buttons = [
+			...e.currentTarget.querySelectorAll<HTMLButtonElement>("button:not([disabled])"),
+		];
+		const at = buttons.indexOf(document.activeElement as HTMLButtonElement);
+		const to: Record<string, number> = { ArrowRight: at + 1, ArrowLeft: at - 1, Home: 0, End: -1 };
+		if (at === -1 || !(e.key in to)) return;
+		e.preventDefault();
+		buttons.at((to[e.key] as number) % buttons.length)?.focus();
+	};
 
 	const footer = (
 		<>
@@ -94,8 +108,9 @@ export const NotesField = forwardRef<HTMLTextAreaElement, TextAreaProps>(functio
 				aria-label={t`Formatting`}
 				className="flex items-center gap-0.5 border-t border-input-border px-1.5 py-1"
 				onMouseDown={(e) => e.preventDefault()}
+				onKeyDown={toolbarKey}
 			>
-				{tools.map(([f, Icon, label]) => (
+				{tools.map(([f, Icon, label], i) => (
 					<Button
 						key={f}
 						variant="ghost"
@@ -104,6 +119,8 @@ export const NotesField = forwardRef<HTMLTextAreaElement, TextAreaProps>(functio
 						aria-label={label}
 						title={label}
 						disabled={preview !== null}
+						tabIndex={i === stop ? 0 : -1}
+						onFocus={() => setActive(i)}
 						onClick={() => format(f)}
 					>
 						<Icon className="size-4" />
@@ -116,6 +133,8 @@ export const NotesField = forwardRef<HTMLTextAreaElement, TextAreaProps>(functio
 					aria-label={t`Preview`}
 					title={t`Preview`}
 					aria-pressed={preview !== null}
+					tabIndex={stop === tools.length ? 0 : -1}
+					onFocus={() => setActive(tools.length)}
 					onClick={() => setPreview((p) => (p === null ? (inner.current?.value ?? "") : null))}
 				>
 					<Eye className="size-4" />
