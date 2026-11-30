@@ -14,6 +14,11 @@ keywords:
   - Touch ID
   - fingerprint
   - Windows Hello
+  - Apple Watch
+  - unlock with Apple Watch
+  - Touch ID or Apple Watch
+  - Mac mini
+  - no Touch ID keyboard
   - passcode
   - security key
   - YubiKey
@@ -53,7 +58,7 @@ Every vault has a master password, and it unlocks your vault on any device. Each
 | --- | --- | --- | --- |
 | Master password | Yes | Yes | Yes |
 | Face ID, Touch ID or fingerprint | No | Yes | No |
-| Touch ID or Windows Hello | Mac, Windows | No | Mac |
+| Touch ID or Windows Hello | Mac, Windows | No | Mac<Since commit="aa09fc41" on="desktop">, also with an Apple Watch</Since> |
 | Security key | Chromium browsers | No | No |
 | <Since commit="c579d420">Emergency code</Since><Until commit="c579d420">Recovery code</Until> | Yes | Yes | Yes |
 
@@ -93,9 +98,13 @@ Turn on **Unlock on open** to get the prompt as soon as Bramble opens.
 ### In the desktop app
 
 1. Unlock with your master password.
-2. Open **Settings → Security** and turn on **Touch ID**.
+2. Open **Settings → Security** and turn on **Touch ID**<Since commit="aa09fc41" on="desktop">. On a Mac without Touch ID it's called **Apple Watch**, and **Touch ID or Apple Watch** where both can unlock it</Since>.
 
 It works on that computer only.
+
+<Since commit="aa09fc41" on="desktop">
+To use your Apple Watch, turn it on in your Mac's System Settings first, under **Apple Watch**. See Apple's [Unlock your Mac and approve requests with Apple Watch](https://support.apple.com/guide/mac-help/unlock-your-mac-with-apple-watch-mchl4f800a42/mac). When Bramble asks, double-click the side button on your watch. Set up Touch ID before this update and your watch isn't asked? Turn **Touch ID** off and on again.
+</Since>
 
 - **Allow passcode fallback** lets your Mac's login password unlock your vault too. It's off by default.
 - Linux has no secure equivalent, so the desktop app on Linux unlocks with your master password.
