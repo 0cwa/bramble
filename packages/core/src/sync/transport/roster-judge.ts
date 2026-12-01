@@ -128,9 +128,10 @@ function recordsFor(
 	const keyOf = (r: AdmissionRecord) => (r.kind === "admit" ? r.key : r.from);
 	const rank = (r: AdmissionRecord) =>
 		(trusted.has(keyOf(r)) ? 2 : 0) + (heldKeys.has(keyOf(r)) ? 1 : 0);
+	const size = (r: AdmissionRecord) => (r.kind === "admit" ? r.devices.length : 0);
 	return records
 		.filter((r) => named(entry, [r]))
-		.sort((a, b) => rank(b) - rank(a))
+		.sort((a, b) => rank(b) - rank(a) || size(a) - size(b))
 		.slice(0, WAITING_RECORDS);
 }
 
@@ -211,12 +212,54 @@ export async function judgeRosterEnvelope(
 	};
 }
 
+/** What an introduction may carry, far tighter than a member's roster since anyone holding the group
+ * key can introduce itself: ids and stamps as every build mints them, keys shaped like keys, the name
+ * a device gives itself, and a few small records naming it. */
+const INTRO_ID = /^[A-Za-z0-9_-]{1,64}$/;
+const INTRO_KEY = /^[A-Za-z0-9+/=_-]{1,64}$/;
+const INTRO_LABEL_CHARS = 64;
+const INTRO_SIG_CHARS = 512;
+const INTRO_RECORD_DEVICES = 16;
+const INTRO_RECORD_CHARS = 4 * 1024;
+
+/** The entry an introduction may be kept with, or null. The legacy admission goes: nothing signed it. */
+function introducible(entry: RosterEntry): RosterEntry | null {
+	const { admission: _unsigned, ...own } = entry;
+	const keys = [own.publicKey, own.sigKey, own.admissionKey].filter((k) => k !== undefined);
+	const ok =
+		INTRO_ID.test(own.id) &&
+		INTRO_ID.test(own.hlc.node) &&
+		own.label.length <= INTRO_LABEL_CHARS &&
+		own.sigKey !== undefined &&
+		own.sig !== undefined &&
+		own.sig.length <= INTRO_SIG_CHARS &&
+		keys.every((k) => INTRO_KEY.test(k));
+	return ok ? own : null;
+}
+
+/** A record small enough to keep with an introduction. */
+function smallRecord(record: AdmissionRecord): boolean {
+	return (
+		record.kind === "admit" &&
+		INTRO_KEY.test(record.key) &&
+		record.sig.length <= INTRO_SIG_CHARS &&
+		record.devices.length <= INTRO_RECORD_DEVICES &&
+		record.devices.every(
+			(d) =>
+				INTRO_ID.test(d.id) &&
+				INTRO_KEY.test(d.publicKey) &&
+				(d.sigKey === undefined || INTRO_KEY.test(d.sigKey)),
+		) &&
+		JSON.stringify(record).length <= INTRO_RECORD_CHARS
+	);
+}
+
 /**
  * Judge a peer this device's roster doesn't hold by the roster it sent: its own entry, signed by it,
  * and the records naming that entry. Nothing else there counts, so it can't remove a device or vouch
  * for another, and nothing is merged: it waits until the user lets it in. Null when its entry
- * doesn't check out, or is one this device removed. See docs/p2p-sync-revocation-hardening.md, "A
- * device the roster doesn't hold".
+ * doesn't check out, is one this device removed, or no record names it, so it could never be let in.
+ * See docs/p2p-sync-revocation-hardening.md, "A device the roster doesn't hold".
  */
 export async function judgeIntroduction(
 	opts: JudgeOptions,
@@ -233,7 +276,7 @@ export async function judgeIntroduction(
 		return null;
 	}
 	const own = remote.devices.filter((d) => d.publicKey === peerPub);
-	const entry = own.length === 1 ? own[0] : undefined;
+	const entry = own.length === 1 && own[0] ? introducible(own[0]) : null;
 	if (!entry?.sigKey || !entry.sig || isFutureStamp(entry.hlc, now)) return null;
 	const local = await currentRoster(opts);
 	if (
@@ -244,11 +287,13 @@ export async function judgeIntroduction(
 	)
 		return null;
 	const held = local.records ?? [];
-	const naming = (remote.records ?? []).filter((r) => named(entry, [r]));
+	const naming = (remote.records ?? []).filter((r) => named(entry, [r]) && smallRecord(r));
 	const records = [...held, ...(await validRecords(opts.wasm, rosterVerify, naming, held))];
 	const state = (await opts.fetchAdmission?.()) ?? null;
 	const trusted = trustedKeys(state?.key ?? null, records);
-	return { entry, records: recordsFor(entry, records, held, trusted), at: now, introduced: true };
+	const kept = recordsFor(entry, records.filter(smallRecord), held, trusted);
+	if (kept.length === 0) return null;
+	return { entry, records: kept, at: now, introduced: true };
 }
 
 /** `judgeRosterEnvelope`, just the roster to merge: what a host checks a roster with. */
