@@ -268,6 +268,10 @@ msgstr "{importedFiles, plural, one {# Anhang hinzugefügt} other {# Anhänge hi
 msgid "{label} is waiting to sync with this device"
 msgstr "{label} wartet auf die Synchronisierung mit diesem Gerät"
 
+#: packages/core/src/app/components/VaultSwitcher.tsx
+msgid "{label}, switch vault"
+msgstr ""
+
 #: packages/core/src/app/bulk-actions/archive.tsx
 msgid "{moving, plural, one {Archive # entry?} other {Archive # entries?}}"
 msgstr "{moving, plural, one {# Eintrag archivieren?} other {# Einträge archivieren?}}"
@@ -510,6 +514,7 @@ msgstr "Neues Login erstellen"
 msgid "Add a tag"
 msgstr "Einen Tag hinzufügen"
 
+#: packages/core/src/app/components/VaultSwitcher.tsx
 #: packages/core/src/app/screens/VaultSetup/components/SetupHeader.tsx
 msgid "Add a vault"
 msgstr "Tresor hinzufügen"
@@ -958,6 +963,10 @@ msgstr "Bevor Sie fortfahren, ändern sich drei Dinge, und keiner davon kann rü
 #: packages/core/src/app/components/SasDisplay.tsx
 msgid "Bell"
 msgstr "Glocke"
+
+#: packages/core/src/app/components/VaultColorPicker.tsx
+msgid "Berry"
+msgstr ""
 
 #: packages/core/src/app/components/SasDisplay.tsx
 msgid "Bicycle"
@@ -2521,6 +2530,10 @@ msgstr "Enthält {passkeys} Passkeys"
 msgid "Holds a passkey"
 msgstr "Enthält einen Passkey"
 
+#: packages/core/src/app/components/VaultColorPicker.tsx
+msgid "Honey"
+msgstr ""
+
 #: packages/core/src/app/components/SasDisplay.tsx
 msgid "Horse"
 msgstr "Pferd"
@@ -2860,6 +2873,10 @@ msgstr "Später"
 #: packages/core/src/app/screens/Settings/components/BackupSection.tsx
 msgid "Latest only"
 msgstr "Nur die neueste"
+
+#: packages/core/src/app/components/VaultColorPicker.tsx
+msgid "Leaf"
+msgstr ""
 
 #: packages/core/src/app/components/ReviewNudgeCard.tsx
 #: packages/core/src/app/screens/Settings/components/AboutSection.tsx
@@ -4078,6 +4095,10 @@ msgstr "Rakete"
 msgid "Rooster"
 msgstr "Hahn"
 
+#: packages/core/src/app/components/VaultColorPicker.tsx
+msgid "Rose"
+msgstr ""
+
 #: packages/core/src/app/screens/Settings/components/RotateSecretSection.tsx
 msgid "Rotate secret"
 msgstr "Geheimnis rotieren"
@@ -4105,6 +4126,10 @@ msgstr "Die Rotation ist fehlgeschlagen und nichts wurde geändert. Entsperren S
 #: packages/core/src/app/screens/Settings/components/GeneralSection.tsx
 msgid "Runs quietly in the menu bar so scheduled backups happen without you opening the app."
 msgstr "Läuft unauffällig in der Menüleiste, damit geplante Backups erfolgen, ohne dass Sie die App öffnen."
+
+#: packages/core/src/app/components/VaultColorPicker.tsx
+msgid "Rust"
+msgstr ""
 
 #. placeholder {0}: filtered.length
 #: packages/core/src/app/screens/VaultHome/VaultHome.tsx
@@ -4504,6 +4529,14 @@ msgstr "Stummschaltete Websites"
 #~ msgid "Skip your password on this device with {name}."
 #~ msgstr "Überspringen Sie Ihr Passwort auf diesem Gerät mit {name}."
 
+#: packages/core/src/app/components/VaultColorPicker.tsx
+msgid "Sky"
+msgstr ""
+
+#: packages/core/src/app/components/VaultColorPicker.tsx
+msgid "Slate"
+msgstr ""
+
 #: packages/core/src/app/components/SasDisplay.tsx
 msgid "Smiley"
 msgstr "Smiley"
@@ -4725,6 +4758,10 @@ msgstr "Tappen Sie Ihren Schlüssel..."
 #: packages/core/src/app/screens/Settings/components/RotateSecretSection.tsx
 msgid "Tap-to-unlock keys are removed from this vault and have to be added again. Your master password keeps working."
 msgstr "Schlüssel für „Zum Entsperren tippen“ werden aus diesem Tresor entfernt und müssen erneut hinzugefügt werden. Ihr Master-Passwort funktioniert weiterhin."
+
+#: packages/core/src/app/components/VaultColorPicker.tsx
+msgid "Teal"
+msgstr ""
 
 #: packages/core/src/app/components/SasDisplay.tsx
 msgid "Telephone"
@@ -5731,6 +5768,10 @@ msgstr "Wert"
 #: packages/core/src/app/screens/Restore/RestoreShell.tsx
 msgid "Vault added"
 msgstr "Tresor hinzugefügt"
+
+#: packages/core/src/app/components/VaultColorPicker.tsx
+msgid "Vault color"
+msgstr ""
 
 #: packages/core/src/app/screens/Restore/RestoreShell.tsx
 #: packages/core/src/app/screens/Settings/components/GeneralSection.tsx

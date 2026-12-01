@@ -395,6 +395,9 @@ export interface VaultActions {
 	 * caught up through React state yet (restore's first vault). Omit it to unlock the active one. */
 	unlock(password: string, vaultId?: string): Promise<void>;
 	lock(): Promise<void>;
+	/** Lock the open vault and select another, landing on its unlock screen. Never opens the other
+	 * first: one vault's key at a time. See docs/multiple-vaults.md "Switching from the header". */
+	switchVault(id: string): Promise<void>;
 	/** Creates a new vault (parallel to any existing ones) and returns its initial plaintext recovery code (shown once). */
 	createVault(password: string, label?: string): Promise<string>;
 	/**
@@ -1285,6 +1288,16 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 		closeOpenVault();
 		setLockedByUser(true);
 	}, [crypto, autofill, closeOpenVault]);
+
+	const switchVault = useCallback(
+		async (id: string) => {
+			await lock();
+			// One render with both: the vault left never shows unmarked, and the one picked may prompt.
+			setLockedByUser(false);
+			selectVault(id);
+		},
+		[lock, selectVault],
+	);
 
 	/** Run a get() assertion over the given slots, returning the PRF secret. */
 	// Slot wrapping lives in vault/build-vault (shared with device enrollment); these
@@ -2688,6 +2701,7 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 		() => ({
 			unlock,
 			lock,
+			switchVault,
 			createVault,
 			deleteVault,
 			deleteLockedVault,
@@ -2749,6 +2763,7 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 		[
 			unlock,
 			lock,
+			switchVault,
 			createVault,
 			deleteVault,
 			deleteLockedVault,

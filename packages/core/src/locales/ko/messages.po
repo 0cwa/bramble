@@ -221,6 +221,10 @@ msgstr "{importedFiles, plural, one {첨부 파일 #개 추가됨} other {첨부
 msgid "{label} is waiting to sync with this device"
 msgstr "{label}이(가) 이 기기와 동기화되기를 기다리고 있습니다."
 
+#: packages/core/src/app/components/VaultSwitcher.tsx
+msgid "{label}, switch vault"
+msgstr ""
+
 #: packages/core/src/app/bulk-actions/archive.tsx
 msgid "{moving, plural, one {Archive # entry?} other {Archive # entries?}}"
 msgstr "{moving, plural, one {항목 #개 보관?} other {항목 #개 보관?}}"
@@ -431,6 +435,7 @@ msgstr "새 로그인 추가"
 msgid "Add a tag"
 msgstr "태그 추가"
 
+#: packages/core/src/app/components/VaultSwitcher.tsx
 #: packages/core/src/app/screens/VaultSetup/components/SetupHeader.tsx
 msgid "Add a vault"
 msgstr "저장소 추가"
@@ -866,6 +871,10 @@ msgstr "계속하기 전에 세 가지가 변경되며 어느 것도 되돌릴 �
 #: packages/core/src/app/components/SasDisplay.tsx
 msgid "Bell"
 msgstr "종"
+
+#: packages/core/src/app/components/VaultColorPicker.tsx
+msgid "Berry"
+msgstr ""
 
 #: packages/core/src/app/components/SasDisplay.tsx
 msgid "Bicycle"
@@ -2353,6 +2362,10 @@ msgstr "패스키 {passkeys}개 보유"
 msgid "Holds a passkey"
 msgstr "패스키 1개 보유"
 
+#: packages/core/src/app/components/VaultColorPicker.tsx
+msgid "Honey"
+msgstr ""
+
 #: packages/core/src/app/components/SasDisplay.tsx
 msgid "Horse"
 msgstr "말"
@@ -2655,6 +2668,10 @@ msgstr "나중에"
 #: packages/core/src/app/screens/Settings/components/BackupSection.tsx
 msgid "Latest only"
 msgstr "최신 항목만"
+
+#: packages/core/src/app/components/VaultColorPicker.tsx
+msgid "Leaf"
+msgstr ""
 
 #: packages/core/src/app/components/ReviewNudgeCard.tsx
 #: packages/core/src/app/screens/Settings/components/AboutSection.tsx
@@ -3777,6 +3794,10 @@ msgstr "로켓"
 msgid "Rooster"
 msgstr "수탉"
 
+#: packages/core/src/app/components/VaultColorPicker.tsx
+msgid "Rose"
+msgstr ""
+
 #: packages/core/src/app/screens/Settings/components/RotateSecretSection.tsx
 msgid "Rotate secret"
 msgstr "비밀 키 교체"
@@ -3800,6 +3821,10 @@ msgstr "키 교체에 실패했으며 변경된 내용이 없습니다. 잠금�
 #: packages/core/src/app/screens/Settings/components/GeneralSection.tsx
 msgid "Runs quietly in the menu bar so scheduled backups happen without you opening the app."
 msgstr "메뉴 막대에서 조용히 실행되어 앱을 열지 않아도 예약 백업이 진행됩니다."
+
+#: packages/core/src/app/components/VaultColorPicker.tsx
+msgid "Rust"
+msgstr ""
 
 #. placeholder {0}: filtered.length
 #: packages/core/src/app/screens/VaultHome/VaultHome.tsx
@@ -4179,6 +4204,14 @@ msgstr "로그인하면 Bramble이 자체 {name} 폴더에 암호화된 백업�
 msgid "Sites you've muted"
 msgstr "음소거한 사이트"
 
+#: packages/core/src/app/components/VaultColorPicker.tsx
+msgid "Sky"
+msgstr ""
+
+#: packages/core/src/app/components/VaultColorPicker.tsx
+msgid "Slate"
+msgstr ""
+
 #: packages/core/src/app/components/SasDisplay.tsx
 msgid "Smiley"
 msgstr "스마일리"
@@ -4396,6 +4429,10 @@ msgstr "키를 탭하십시오…"
 #: packages/core/src/app/screens/Settings/components/RotateSecretSection.tsx
 msgid "Tap-to-unlock keys are removed from this vault and have to be added again. Your master password keeps working."
 msgstr "탭하여 잠금 해제 키는 이 보관함에서 제거되며 다시 추가해야 합니다. 마스터 비밀번호는 계속 사용할 수 있습니다."
+
+#: packages/core/src/app/components/VaultColorPicker.tsx
+msgid "Teal"
+msgstr ""
 
 #: packages/core/src/app/components/SasDisplay.tsx
 msgid "Telephone"
@@ -5297,6 +5334,10 @@ msgstr "값"
 #: packages/core/src/app/screens/Restore/RestoreShell.tsx
 msgid "Vault added"
 msgstr "보관함 추가됨"
+
+#: packages/core/src/app/components/VaultColorPicker.tsx
+msgid "Vault color"
+msgstr ""
 
 #: packages/core/src/app/screens/Restore/RestoreShell.tsx
 #: packages/core/src/app/screens/Settings/components/GeneralSection.tsx

@@ -268,6 +268,10 @@ msgstr "{importedFiles, plural, one {#টি সংযুক্তি যোগ 
 msgid "{label} is waiting to sync with this device"
 msgstr "{label} এই ডিভাইসের সাথে সিঙ্ক হওয়ার জন্য অপেক্ষা করছে"
 
+#: packages/core/src/app/components/VaultSwitcher.tsx
+msgid "{label}, switch vault"
+msgstr ""
+
 #: packages/core/src/app/bulk-actions/archive.tsx
 msgid "{moving, plural, one {Archive # entry?} other {Archive # entries?}}"
 msgstr "{moving, plural, one {#টি এন্ট্রি আর্কাইভ করবেন?} other {#টি এন্ট্রি আর্কাইভ করবেন?}}"
@@ -510,6 +514,7 @@ msgstr "নতুন লগইন যোগ করুন"
 msgid "Add a tag"
 msgstr "ট্যাগ যোগ করুন"
 
+#: packages/core/src/app/components/VaultSwitcher.tsx
 #: packages/core/src/app/screens/VaultSetup/components/SetupHeader.tsx
 msgid "Add a vault"
 msgstr "ভল্ট যোগ করুন"
@@ -958,6 +963,10 @@ msgstr "চালিয়ে যাওয়ার আগে জেনে ন�
 #: packages/core/src/app/components/SasDisplay.tsx
 msgid "Bell"
 msgstr "ঘণ্টা"
+
+#: packages/core/src/app/components/VaultColorPicker.tsx
+msgid "Berry"
+msgstr ""
 
 #: packages/core/src/app/components/SasDisplay.tsx
 msgid "Bicycle"
@@ -2521,6 +2530,10 @@ msgstr "{passkeys}টি পাসকি আছে"
 msgid "Holds a passkey"
 msgstr "একটি পাসকি আছে"
 
+#: packages/core/src/app/components/VaultColorPicker.tsx
+msgid "Honey"
+msgstr ""
+
 #: packages/core/src/app/components/SasDisplay.tsx
 msgid "Horse"
 msgstr "ঘোড়া"
@@ -2860,6 +2873,10 @@ msgstr "পরে"
 #: packages/core/src/app/screens/Settings/components/BackupSection.tsx
 msgid "Latest only"
 msgstr "শুধু সর্বশেষটি"
+
+#: packages/core/src/app/components/VaultColorPicker.tsx
+msgid "Leaf"
+msgstr ""
 
 #: packages/core/src/app/components/ReviewNudgeCard.tsx
 #: packages/core/src/app/screens/Settings/components/AboutSection.tsx
@@ -4078,6 +4095,10 @@ msgstr "রকেট"
 msgid "Rooster"
 msgstr "মোরগ"
 
+#: packages/core/src/app/components/VaultColorPicker.tsx
+msgid "Rose"
+msgstr ""
+
 #: packages/core/src/app/screens/Settings/components/RotateSecretSection.tsx
 msgid "Rotate secret"
 msgstr "সিক্রেট বদলান"
@@ -4105,6 +4126,10 @@ msgstr "কি বদলানো যায়নি এবং কোনো প�
 #: packages/core/src/app/screens/Settings/components/GeneralSection.tsx
 msgid "Runs quietly in the menu bar so scheduled backups happen without you opening the app."
 msgstr "মেনু বারে নীরবে চলে, তাই অ্যাপ না খুললেও নির্ধারিত সময়ে ব্যাকআপ হয়।"
+
+#: packages/core/src/app/components/VaultColorPicker.tsx
+msgid "Rust"
+msgstr ""
 
 #. placeholder {0}: filtered.length
 #: packages/core/src/app/screens/VaultHome/VaultHome.tsx
@@ -4496,6 +4521,14 @@ msgstr "যেসব সাইট আপনি মিউট করেছেন"
 #~ msgid "Skip your password on this device with {name}."
 #~ msgstr "Skip your password on this device with {name}."
 
+#: packages/core/src/app/components/VaultColorPicker.tsx
+msgid "Sky"
+msgstr ""
+
+#: packages/core/src/app/components/VaultColorPicker.tsx
+msgid "Slate"
+msgstr ""
+
 #: packages/core/src/app/components/SasDisplay.tsx
 msgid "Smiley"
 msgstr "হাসিমুখ"
@@ -4717,6 +4750,10 @@ msgstr "আপনার কি-তে ট্যাপ করুন…"
 #: packages/core/src/app/screens/Settings/components/RotateSecretSection.tsx
 msgid "Tap-to-unlock keys are removed from this vault and have to be added again. Your master password keeps working."
 msgstr "ট্যাপ করে আনলক করার কি-গুলো এই ভল্ট থেকে সরিয়ে দেওয়া হবে, সেগুলো আবার যোগ করতে হবে। আপনার মাস্টার পাসওয়ার্ড আগের মতোই কাজ করবে।"
+
+#: packages/core/src/app/components/VaultColorPicker.tsx
+msgid "Teal"
+msgstr ""
 
 #: packages/core/src/app/components/SasDisplay.tsx
 msgid "Telephone"
@@ -5719,6 +5756,10 @@ msgstr "মান"
 #: packages/core/src/app/screens/Restore/RestoreShell.tsx
 msgid "Vault added"
 msgstr "ভল্ট যোগ হয়েছে"
+
+#: packages/core/src/app/components/VaultColorPicker.tsx
+msgid "Vault color"
+msgstr ""
 
 #: packages/core/src/app/screens/Restore/RestoreShell.tsx
 #: packages/core/src/app/screens/Settings/components/GeneralSection.tsx

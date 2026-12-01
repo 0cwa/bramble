@@ -1,4 +1,4 @@
-import { ChevronDown } from "lucide-react";
+import { Check, ChevronDown } from "lucide-react";
 import { createContext, type ReactNode, useContext, useEffect, useRef, useState } from "react";
 import { Button, type ButtonProps } from "./button";
 import { cn } from "./utils";
@@ -95,6 +95,8 @@ interface DropdownMenuItemProps {
 	icon?: ReactNode;
 	destructive?: boolean;
 	disabled?: boolean;
+	/** The item for what is already chosen: ticked, and announced as current. */
+	current?: boolean;
 	onSelect: () => void;
 	children: ReactNode;
 }
@@ -104,6 +106,7 @@ export function DropdownMenuItem({
 	icon,
 	destructive,
 	disabled,
+	current,
 	onSelect,
 	children,
 }: DropdownMenuItemProps) {
@@ -113,6 +116,7 @@ export function DropdownMenuItem({
 			type="button"
 			role="menuitem"
 			disabled={disabled}
+			aria-current={current || undefined}
 			onClick={() => {
 				menu?.close();
 				onSelect();
@@ -124,6 +128,7 @@ export function DropdownMenuItem({
 		>
 			{icon}
 			{children}
+			{current && <Check className="ml-auto w-3.5 h-3.5 text-primary" aria-hidden="true" />}
 		</button>
 	);
 }

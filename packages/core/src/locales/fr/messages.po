@@ -268,6 +268,10 @@ msgstr "{importedFiles, plural, one {# pièce jointe ajoutée} other {# pièces 
 msgid "{label} is waiting to sync with this device"
 msgstr "{label} est en attente de synchronisation avec cet appareil"
 
+#: packages/core/src/app/components/VaultSwitcher.tsx
+msgid "{label}, switch vault"
+msgstr ""
+
 #: packages/core/src/app/bulk-actions/archive.tsx
 msgid "{moving, plural, one {Archive # entry?} other {Archive # entries?}}"
 msgstr "{moving, plural, one {Archiver # entrée ?} other {Archiver # entrées ?}}"
@@ -510,6 +514,7 @@ msgstr "Ajouter une nouvelle connexion"
 msgid "Add a tag"
 msgstr "Ajouter une étiquette"
 
+#: packages/core/src/app/components/VaultSwitcher.tsx
 #: packages/core/src/app/screens/VaultSetup/components/SetupHeader.tsx
 msgid "Add a vault"
 msgstr "Ajouter un coffre"
@@ -958,6 +963,10 @@ msgstr "Avant de continuer, trois choses changent et aucune ne peut être annul�
 #: packages/core/src/app/components/SasDisplay.tsx
 msgid "Bell"
 msgstr "Cloche"
+
+#: packages/core/src/app/components/VaultColorPicker.tsx
+msgid "Berry"
+msgstr ""
 
 #: packages/core/src/app/components/SasDisplay.tsx
 msgid "Bicycle"
@@ -2521,6 +2530,10 @@ msgstr "Contient {passkeys} clés d’accès"
 msgid "Holds a passkey"
 msgstr "Contient une clé d’accès"
 
+#: packages/core/src/app/components/VaultColorPicker.tsx
+msgid "Honey"
+msgstr ""
+
 #: packages/core/src/app/components/SasDisplay.tsx
 msgid "Horse"
 msgstr "Cheval"
@@ -2860,6 +2873,10 @@ msgstr "Plus tard"
 #: packages/core/src/app/screens/Settings/components/BackupSection.tsx
 msgid "Latest only"
 msgstr "La plus récente uniquement"
+
+#: packages/core/src/app/components/VaultColorPicker.tsx
+msgid "Leaf"
+msgstr ""
 
 #: packages/core/src/app/components/ReviewNudgeCard.tsx
 #: packages/core/src/app/screens/Settings/components/AboutSection.tsx
@@ -4078,6 +4095,10 @@ msgstr "Fusée"
 msgid "Rooster"
 msgstr "Coq"
 
+#: packages/core/src/app/components/VaultColorPicker.tsx
+msgid "Rose"
+msgstr ""
+
 #: packages/core/src/app/screens/Settings/components/RotateSecretSection.tsx
 msgid "Rotate secret"
 msgstr "Renouveler le secret"
@@ -4105,6 +4126,10 @@ msgstr "La rotation a échoué et rien n’a été modifié. Déverrouillez le c
 #: packages/core/src/app/screens/Settings/components/GeneralSection.tsx
 msgid "Runs quietly in the menu bar so scheduled backups happen without you opening the app."
 msgstr "S’exécute discrètement dans la barre des menus afin que les sauvegardes planifiées aient lieu sans que vous ayez à ouvrir l’application."
+
+#: packages/core/src/app/components/VaultColorPicker.tsx
+msgid "Rust"
+msgstr ""
 
 #. placeholder {0}: filtered.length
 #: packages/core/src/app/screens/VaultHome/VaultHome.tsx
@@ -4504,6 +4529,14 @@ msgstr "Sites mis en sourdine"
 #~ msgid "Skip your password on this device with {name}."
 #~ msgstr "Ignorer le mot de passe sur cet appareil avec {name}."
 
+#: packages/core/src/app/components/VaultColorPicker.tsx
+msgid "Sky"
+msgstr ""
+
+#: packages/core/src/app/components/VaultColorPicker.tsx
+msgid "Slate"
+msgstr ""
+
 #: packages/core/src/app/components/SasDisplay.tsx
 msgid "Smiley"
 msgstr "Smiley"
@@ -4725,6 +4758,10 @@ msgstr "Tapotez votre clé..."
 #: packages/core/src/app/screens/Settings/components/RotateSecretSection.tsx
 msgid "Tap-to-unlock keys are removed from this vault and have to be added again. Your master password keeps working."
 msgstr "Les clés de déverrouillage par toucher sont supprimées de ce coffre et doivent être ajoutées à nouveau. Votre mot de passe principal continue de fonctionner."
+
+#: packages/core/src/app/components/VaultColorPicker.tsx
+msgid "Teal"
+msgstr ""
 
 #: packages/core/src/app/components/SasDisplay.tsx
 msgid "Telephone"
@@ -5731,6 +5768,10 @@ msgstr "Valeur"
 #: packages/core/src/app/screens/Restore/RestoreShell.tsx
 msgid "Vault added"
 msgstr "Coffre ajouté"
+
+#: packages/core/src/app/components/VaultColorPicker.tsx
+msgid "Vault color"
+msgstr ""
 
 #: packages/core/src/app/screens/Restore/RestoreShell.tsx
 #: packages/core/src/app/screens/Settings/components/GeneralSection.tsx

@@ -1,0 +1,75 @@
+/** @vitest-environment happy-dom */
+import { i18n } from "@lingui/core";
+import { I18nProvider } from "@lingui/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
+import { type Platform, PlatformProvider } from "../../context/PlatformContext";
+import { VaultSwitcher } from "./VaultSwitcher";
+
+const h = vi.hoisted(() => ({
+	switchVault: vi.fn(async (_id: string) => {}),
+	openSetup: vi.fn(async () => {}),
+}));
+
+vi.mock("../../hooks/useVaultRegistry", () => ({
+	useVaultRegistry: () => ({
+		activeId: "v1",
+		vaults: [
+			{ id: "v1", label: "Personal", createdAt: 1, number: 1, color: "sky" },
+			{ id: "v2", label: "", createdAt: 2, number: 2 },
+		],
+	}),
+}));
+vi.mock("../../hooks/useVault", () => ({
+	useVaultActions: () => ({ switchVault: h.switchVault }),
+}));
+
+beforeAll(() => {
+	i18n.load("en", {});
+	i18n.activate("en");
+});
+beforeEach(() => {
+	h.switchVault.mockClear();
+	h.openSetup.mockClear();
+});
+afterEach(cleanup);
+
+function mount() {
+	render(
+		<I18nProvider i18n={i18n}>
+			<PlatformProvider platform={{ shell: { openSetup: h.openSetup } } as unknown as Platform}>
+				<VaultSwitcher />
+			</PlatformProvider>
+		</I18nProvider>,
+	);
+	fireEvent.click(screen.getByTestId("active-vault-label"));
+}
+
+it("shows the open vault's name, and lists every vault with that one marked", () => {
+	mount();
+	expect(screen.getByTestId("active-vault-label").textContent).toBe("Personal");
+	const items = screen.getAllByRole("menuitem").map((i) => i.textContent);
+	expect(items).toEqual(["Personal", "Vault 2", "Add a vault"]);
+	expect(screen.getByRole("menuitem", { name: /Personal/ }).getAttribute("aria-current")).toBe(
+		"true",
+	);
+});
+
+it("switches to the vault picked", () => {
+	mount();
+	fireEvent.click(screen.getByRole("menuitem", { name: /Vault 2/ }));
+	expect(h.switchVault).toHaveBeenCalledWith("v2");
+});
+
+it("does nothing for the vault already open", () => {
+	mount();
+	fireEvent.click(screen.getByRole("menuitem", { name: /Personal/ }));
+	expect(h.switchVault).not.toHaveBeenCalled();
+});
+
+it("opens the setup flow to add a vault", () => {
+	mount();
+	fireEvent.click(screen.getByRole("menuitem", { name: /Add a vault/ }));
+	expect(h.openSetup).toHaveBeenCalled();
+	expect(h.switchVault).not.toHaveBeenCalled();
+});
