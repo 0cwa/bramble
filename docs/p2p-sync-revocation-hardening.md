@@ -532,9 +532,11 @@ was removed, who today stays out even knowing the password. So:
 removed id, an id a member holds under another key, an entry carrying a member's key, a stamp in the
 future, and a signature that fails. Only a member's roster brings a removed key back.
 
-**Bounds,** because anyone holding the group key can knock: each key is heard once a session and at
-most eight in ten minutes, its envelope may span 512 frames and must arrive within 60 seconds, only
-the records naming it are checked, and it keeps four, those under trusted keys first. On the waiting
+**Bounds,** because anyone holding the group key can knock: at most eight are heard in ten minutes,
+and a key is heard again ten minutes after a hearing that kept nothing (one that failed on the way
+gets another chance in a session that runs for days) and six hours after one that kept it waiting.
+Its envelope may span 512 frames and must arrive within two minutes, only the records naming it are
+checked, and it keeps four, those under trusted keys first. On the waiting
 list it never replaces what a member's roster said about that id, it can't push out a device a member
 named, and it isn't listed with the mailbox, which lets in a listed sender by its own records.
 

@@ -235,20 +235,61 @@ describe("who a device hears out", () => {
 		expect(y.log).toContain("⚠ I2u3ertS not in roster, ignoring");
 	});
 
-	it("each stranger once a session: it dials again and is refused before any handshake", async () => {
-		const first = peerPipe();
-		const again = peerPipe();
-		await run(y, [
-			{ ...first.a, remotePubkey: a.pub },
-			{ ...again.a, remotePubkey: a.pub },
-		]);
-		await run(a, [
-			{ ...first.b, remotePubkey: y.pub },
-			{ ...again.b, remotePubkey: y.pub },
-		]);
-		await vi.advanceTimersByTimeAsync(3 * TICK);
-		expect(y.log.filter((l) => l.includes("waiting to be let in"))).toHaveLength(1);
-		expect(y.log).toContain("⚠ I2u3ertS not in roster, ignoring");
+	/** Both sessions, and a way to connect them again later, as the mesh does on the next announce. */
+	async function dialing(host = wasm()) {
+		const dial: Record<string, (peer: PeerSession) => void> = {};
+		const source = (pub: string) => ({
+			peerSource: (async ({ onPeer }) => {
+				dial[pub] = onPeer;
+				return { stop() {} };
+			}) satisfies RosterSyncOptions["peerSource"],
+		});
+		await run(y, [], host, source(y.pub));
+		await run(a, [], wasm(), source(a.pub));
+		const shakes = [
+			vi.spyOn(host, "handshake_start_initiator"),
+			vi.spyOn(host, "handshake_start_responder"),
+		];
+		return {
+			connect: async () => {
+				const { a: endY, b: endA } = peerPipe();
+				dial[y.pub]?.({ ...endY, remotePubkey: a.pub });
+				dial[a.pub]?.({ ...endA, remotePubkey: y.pub });
+				await vi.advanceTimersByTimeAsync(TICK);
+			},
+			handshakes: () => shakes.reduce((n, s) => n + s.mock.calls.length, 0),
+		};
+	}
+	const waits = () => y.log.filter((l) => l.endsWith("waiting to be let in")).length;
+
+	it("one it kept waiting isn't heard again for six hours, then is", async () => {
+		const peers = await dialing();
+		await peers.connect();
+		expect(waits()).toBe(1);
+		const shaken = peers.handshakes();
+		await vi.advanceTimersByTimeAsync(3_600_000);
+		await peers.connect();
+		expect(peers.handshakes()).toBe(shaken);
+		expect(y.log.at(-1)).toBe("⚠ I2u3ertS not in roster, ignoring");
+		await vi.advanceTimersByTimeAsync(5 * 3_600_000);
+		await peers.connect();
+		expect(waits()).toBe(2);
+	});
+
+	it("one whose hearing kept nothing is heard again ten minutes later", async () => {
+		const { sig: _unsigned, ...unsigned } = A;
+		a.roster = { ...a.roster, devices: [unsigned, Y] };
+		const peers = await dialing();
+		await peers.connect();
+		expect(waits()).toBe(0);
+		const shaken = peers.handshakes();
+		await vi.advanceTimersByTimeAsync(5 * 60_000);
+		await peers.connect();
+		expect(peers.handshakes()).toBe(shaken);
+		a.roster = { ...a.roster, devices: [A, Y] };
+		await vi.advanceTimersByTimeAsync(5 * 60_000);
+		await peers.connect();
+		expect(waits()).toBe(1);
 	});
 
 	it("at most eight strangers in ten minutes", async () => {

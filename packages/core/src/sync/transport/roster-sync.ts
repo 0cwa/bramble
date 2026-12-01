@@ -73,8 +73,12 @@ const FULL_RESEND_MS = 10 * 60_000;
  * can be one, and each costs a handshake and a whole envelope. */
 const HEARINGS = 8;
 const HEARING_WINDOW_MS = 10 * 60_000;
+/** When one is heard again: soon after a hearing that kept nothing, which may have failed on the
+ * way, and hours after one that kept it waiting, for records it has gained since. */
+const HEARING_RETRY_MS = 10 * 60_000;
+const HEARD_AGAIN_MS = 6 * 3_600_000;
 /** How long such a peer has to send its envelope: a large vault takes a while over TURN. */
-const HEARING_MS = 60_000;
+const HEARING_MS = 120_000;
 /** The most Noise frames that envelope may span: 16 MiB. */
 const HEARING_FRAMES = 512;
 
@@ -393,26 +397,41 @@ type Reapable = Pick<AuthedPeer, "lastSeen" | "close">;
 // treat one silent for several ticks as gone.
 const STALE_MS = 5 * REBROADCAST_MS;
 
-/** Which peers outside the roster a session hears: each key once, a few in any ten minutes, never one
- * on a key the group removed, and none on a host that couldn't keep it waiting or check it. */
-function hearings(opts: RosterSyncOptions): (peerPub: string, roster: RosterPayload) => boolean {
-	if (!opts.pushWaiting || !opts.wasm.roster_verify) return () => false;
-	const heard = new Set<string>();
+interface Hearings {
+	/** Whether to hear this peer outside the roster now, never one on a key the group removed. */
+	mayHear(peerPub: string, roster: RosterPayload): boolean;
+	/** How its hearing went. */
+	heard(peerPub: string, kept: boolean): void;
+}
+
+/** Which peers outside the roster a session hears, and when again: a few in any ten minutes, and none
+ * on a host that couldn't keep one waiting or check it. */
+function hearings(opts: RosterSyncOptions): Hearings {
+	if (!opts.pushWaiting || !opts.wasm.roster_verify) {
+		return { mayHear: () => false, heard: () => {} };
+	}
+	const next = new Map<string, number>();
 	const recent: number[] = [];
-	return (peerPub, roster) => {
-		const now = Date.now();
-		while (recent.length > 0 && now - (recent[0] as number) >= HEARING_WINDOW_MS) recent.shift();
-		if (heard.has(peerPub) || recent.length >= HEARINGS) return false;
-		if (roster.revokedKeys?.includes(peerPub)) return false;
-		heard.add(peerPub);
-		recent.push(now);
-		return true;
+	return {
+		mayHear(peerPub, roster) {
+			const now = Date.now();
+			while (recent.length > 0 && now - (recent[0] as number) >= HEARING_WINDOW_MS) recent.shift();
+			if ((next.get(peerPub) ?? 0) > now || recent.length >= HEARINGS) return false;
+			if (roster.revokedKeys?.includes(peerPub)) return false;
+			for (const [key, at] of next) if (at <= now) next.delete(key);
+			next.set(peerPub, now + HEARING_RETRY_MS);
+			recent.push(now);
+			return true;
+		},
+		heard(peerPub, kept) {
+			if (kept) next.set(peerPub, Date.now() + HEARD_AGAIN_MS);
+		},
 	};
 }
 
 export async function startRosterSync(opts: RosterSyncOptions): Promise<MeshSession> {
 	const peers = new Map<string, AuthedPeer>();
-	const hearUnknown = hearings(opts);
+	const strangers = hearings(opts);
 	let timer: ReturnType<typeof setInterval> | undefined;
 	const session = await startMeshSession({
 		relayUrl: opts.relayUrl,
@@ -423,7 +442,7 @@ export async function startRosterSync(opts: RosterSyncOptions): Promise<MeshSess
 		report: opts.report,
 		epochRooms: true, // rotate the (long-lived, high-traffic) sync room per epoch
 		peerSource: opts.peerSource,
-		onPeer: (peer) => syncPeer(opts, peer, peers, hearUnknown),
+		onPeer: (peer) => syncPeer(opts, peer, peers, strangers),
 		onStop: () => {
 			if (timer) clearInterval(timer);
 			for (const peer of peers.values()) peer.close();
@@ -513,6 +532,7 @@ async function hear(
 	opts: RosterSyncOptions,
 	peer: PeerSession,
 	{ peerPub, sessionId }: AuthenticatedPeer,
+	strangers: Hearings,
 ): Promise<void> {
 	const recv = () => peer.channel.recv();
 	const firstRoster = async () => {
@@ -537,6 +557,7 @@ async function hear(
 	} finally {
 		peer.close();
 	}
+	strangers.heard(peerPub, waits);
 	const short = peerPub.slice(0, 8);
 	opts.report(
 		waits ? `⚠ ${short} not in roster, waiting to be let in` : `⚠ ${short} not in roster, ignoring`,
@@ -547,16 +568,19 @@ async function syncPeer(
 	opts: RosterSyncOptions,
 	peer: PeerSession,
 	peers: Map<string, AuthedPeer>,
-	hearUnknown: (peerPub: string, roster: RosterPayload) => boolean,
+	strangers: Hearings,
 ): Promise<void> {
 	const { channel } = peer;
 	const { wasm } = opts;
 	const authed = await authenticatePeer(
-		{ ...(opts.peerSource ? { ...opts, skipPeer: undefined } : opts), hearUnknown },
+		{
+			...(opts.peerSource ? { ...opts, skipPeer: undefined } : opts),
+			hearUnknown: strangers.mayHear,
+		},
 		peer,
 	);
 	if (!authed) return;
-	if (!authed.member) return hear(opts, peer, authed);
+	if (!authed.member) return hear(opts, peer, authed, strangers);
 	const { peerPub } = authed;
 	opts.onAuthenticated?.(peerPub, peer.remotePubkey);
 	const sess = { sessionId: authed.sessionId };
