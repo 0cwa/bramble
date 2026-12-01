@@ -106,6 +106,7 @@ export function SyncConnectSection() {
 		inviteDevice,
 		removeDevice,
 		removeWaitingDevice,
+		letInWaitingDevice,
 		verifyMasterPassword,
 		confirmSyncPassword,
 	} = useVaultActions();
@@ -401,8 +402,11 @@ export function SyncConnectSection() {
 	// "Add device" entry point: confirm the master password first (it admission-signs the joiner).
 	// The same prompt derives this device's admission key when it has none yet.
 	const [gateFor, setGateFor] = useState<"invite" | "confirm">("invite");
-	const openGate = (purpose: "invite" | "confirm") => {
+	// A device to let in once the password is typed: one that introduced itself, on a device with no key.
+	const [letInAfter, setLetInAfter] = useState<string | null>(null);
+	const openGate = (purpose: "invite" | "confirm", letIn: string | null = null) => {
 		setGateFor(purpose);
+		setLetInAfter(letIn);
 		setGatePassword("");
 		setGateError(null);
 		setPwGateOpen(true);
@@ -426,10 +430,26 @@ export function SyncConnectSection() {
 			const password = gatePassword;
 			setPwGateOpen(false);
 			setGatePassword("");
-			if (gateFor === "confirm") await refreshGroup();
-			else await addDevice(password);
+			if (gateFor === "invite") {
+				await addDevice(password);
+				return;
+			}
+			if (letInAfter !== null) await letInWaitingDevice(letInAfter);
+			await refreshGroup();
 		} finally {
 			setGateBusy(false);
+		}
+	};
+	const letIn = async (id: string) => {
+		if (admission === null) {
+			openGate("confirm", id);
+			return;
+		}
+		try {
+			await letInWaitingDevice(id);
+			await refreshGroup();
+		} catch (e) {
+			note(`error: ${(e as Error).message}`);
 		}
 	};
 	const remove = async (d: RosterEntry) => {
@@ -583,23 +603,43 @@ export function SyncConnectSection() {
 						{(group ? liveWaiting(waiting, group.roster) : []).map((w) => {
 							const label = waitingName(nameOf(w.entry)) || t`A device`;
 							const reason = waitingReason(w, admission?.key ?? null, records);
+							// One that introduced itself waits for the user, not just for a key: see
+							// docs/p2p-sync-revocation-hardening.md, "A device the roster doesn't hold".
+							const askUser = w.introduced && (reason === "ready" || reason === "no_key");
 							return (
 								<div key={w.entry.id} className="-mt-2 text-xs">
 									<div className="flex items-center justify-between gap-2">
 										<p>{t`${label} is waiting to sync with this device`}</p>
-										<Button
-											variant="secondary"
-											size="sm"
-											aria-label={t`Remove ${label || "device"}`}
-											onClick={() =>
-												void removeWaitingDevice(w.entry.id).catch((e: Error) =>
-													note(`error: ${e.message}`),
-												)
-											}
-										>
-											<Trans>Remove</Trans>
-										</Button>
+										<div className="flex shrink-0 gap-2">
+											{askUser && (
+												<Button
+													variant="secondary"
+													size="sm"
+													aria-label={t`Let ${label || "device"} in`}
+													onClick={() => void letIn(w.entry.id)}
+												>
+													<Trans>Let in</Trans>
+												</Button>
+											)}
+											<Button
+												variant="secondary"
+												size="sm"
+												aria-label={t`Remove ${label || "device"}`}
+												onClick={() =>
+													void removeWaitingDevice(w.entry.id).catch((e: Error) =>
+														note(`error: ${e.message}`),
+													)
+												}
+											>
+												<Trans>Remove</Trans>
+											</Button>
+										</div>
 									</div>
+									{askUser && (
+										<p className="text-muted-foreground">
+											<Trans>Let it in if it's yours.</Trans>
+										</p>
+									)}
 									{reason === "other_password" && (
 										<p className="text-muted-foreground">
 											<Trans>

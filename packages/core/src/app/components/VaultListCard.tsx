@@ -52,6 +52,7 @@ export function VaultListCard({ cards }: { cards: VaultListCards }) {
 				notice={{
 					...waitingDevice,
 					onEnterPassword: closing(waitingDevice.onEnterPassword),
+					onLetIn: waitingDevice.onLetIn && closing(waitingDevice.onLetIn),
 					onClose: closing(waitingDevice.onClose),
 				}}
 			/>

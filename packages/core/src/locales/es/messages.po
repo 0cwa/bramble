@@ -2954,9 +2954,23 @@ msgstr "Se omitió {0} en {1}: no es un nombre de host."
 msgid "Length"
 msgstr "Longitud"
 
+#. placeholder {0}: label || "device"
+#: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
+msgid "Let {0} in"
+msgstr "Permitir acceso a {0}"
+
 #: packages/core/src/app/components/SshAgentRequests.tsx
 msgid "Let {server} use your SSH keys?"
 msgstr "¿Desea permitir que {server} use sus claves SSH?"
+
+#: packages/core/src/app/components/WaitingDeviceCard.tsx
+#: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
+msgid "Let in"
+msgstr "Permitir acceso"
+
+#: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
+msgid "Let it in if it's yours."
+msgstr "Deje que entre si es suyo."
 
 #: packages/core/src/app/screens/Settings/components/AppearanceSection.tsx
 msgid "Light"

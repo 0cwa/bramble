@@ -22,6 +22,7 @@ const h = vi.hoisted(() => ({
 	removeMeta: vi.fn(async () => {}),
 	confirmSyncPassword: vi.fn(async (_p: string) => false),
 	removeWaitingDevice: vi.fn(async (_id: string) => {}),
+	letInWaitingDevice: vi.fn(async (_id: string) => true),
 }));
 vi.mock("../../../../hooks/useVault", () => ({
 	useVault: () => ({ hasPasswordSlot: h.hasPasswordSlot }),
@@ -31,6 +32,7 @@ vi.mock("../../../../hooks/useVault", () => ({
 		verifyMasterPassword: h.verifyMasterPassword,
 		confirmSyncPassword: h.confirmSyncPassword,
 		removeWaitingDevice: h.removeWaitingDevice,
+		letInWaitingDevice: h.letInWaitingDevice,
 	}),
 }));
 vi.mock("@tanstack/react-router", () => ({ useNavigate: () => h.navigate }));
@@ -51,6 +53,8 @@ afterEach(() => {
 	h.navigate.mockClear();
 	h.setMeta.mockClear();
 	h.removeMeta.mockClear();
+	h.letInWaitingDevice.mockClear();
+	h.confirmSyncPassword.mockClear();
 });
 
 beforeAll(() => {
@@ -591,5 +595,41 @@ describe("what each device needs", () => {
 		mount({ group: group(), meta: { "sync.waiting": [{ entry: phone, records: [], at: 1 }] } });
 		await screen.findByText("Laptop");
 		expect(screen.queryByText("Phone is waiting to sync with this device")).toBeNull();
+	});
+
+	const introduced = (key: string) => [
+		{ entry: tablet, records: [admit(key, tablet)], at: Date.now(), introduced: true },
+	];
+
+	it("lets in a device that introduced itself, with a tap, once this device has a key", async () => {
+		mount({ group: group(), meta: { ...keyed, "sync.waiting": introduced("K") } });
+		await screen.findByText("Let it in if it's yours.");
+		fireEvent.click(screen.getByRole("button", { name: "Let Tablet in" }));
+		await waitFor(() => expect(h.letInWaitingDevice).toHaveBeenCalledWith(tablet.id));
+		expect(h.confirmSyncPassword).not.toHaveBeenCalled();
+	});
+
+	it("asks for the master password first on a device with no key", async () => {
+		h.confirmSyncPassword.mockResolvedValueOnce(true);
+		mount({ group: group(), meta: { "sync.waiting": introduced("K") } });
+		fireEvent.click(await screen.findByRole("button", { name: "Let Tablet in" }));
+		expect(h.letInWaitingDevice).not.toHaveBeenCalled();
+		fireEvent.change(screen.getByLabelText("Master password"), { target: { value: "master" } });
+		fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+		await waitFor(() => expect(h.letInWaitingDevice).toHaveBeenCalledWith(tablet.id));
+		expect(h.confirmSyncPassword).toHaveBeenCalledWith("master");
+	});
+
+	it("offers no let-in for a device another one's roster named, or one on another password", async () => {
+		const named = [{ entry: tablet, records: [admit("K", tablet)], at: Date.now() }];
+		mount({ group: group(), meta: { ...keyed, "sync.waiting": named } });
+		await screen.findByText("Tablet is waiting to sync with this device");
+		expect(screen.queryByRole("button", { name: "Let Tablet in" })).toBeNull();
+		cleanup();
+		mount({ group: group(), meta: { ...keyed, "sync.waiting": introduced("J") } });
+		await screen.findByText(
+			"Added from a device using a different master password. Make the passwords match.",
+		);
+		expect(screen.queryByRole("button", { name: "Let Tablet in" })).toBeNull();
 	});
 });

@@ -111,6 +111,36 @@ describe("a device waiting to sync", () => {
 		expect(screen.queryByRole("button")).toBeNull();
 	});
 
+	it("lets in a device that introduced itself, and goes away", () => {
+		const onLetIn = vi.fn();
+		const onEnterPassword = vi.fn();
+		const none = {
+			appUpdate: null,
+			whatsNew: null,
+			mailboxExpiry: null,
+			supportAsk: null,
+			reviewNudge: null,
+			defaultManager: null,
+		};
+		render(
+			<I18nProvider i18n={i18n}>
+				<CardSlotProvider>
+					<VaultListCard
+						cards={{
+							...none,
+							waitingDevice: { label: "Pixel", onLetIn, onEnterPassword, onClose: () => {} },
+						}}
+					/>
+				</CardSlotProvider>
+			</I18nProvider>,
+		);
+		expect(screen.queryByRole("button", { name: "Enter master password" })).toBeNull();
+		fireEvent.click(screen.getByRole("button", { name: "Let in" }));
+		expect(onLetIn).toHaveBeenCalledOnce();
+		expect(onEnterPassword).not.toHaveBeenCalled();
+		expect(waiting()).toBeNull();
+	});
+
 	it("an app update is shown ahead of a waiting device, which is shown ahead of what's new", () => {
 		mount(["appUpdate", "waitingDevice"]);
 		expect(waiting()).toBeNull();

@@ -4,15 +4,21 @@ import { useVaultRegistry } from "../../hooks/useVaultRegistry";
 import { admissionStore, cardDevice, type WaitingDevice } from "../../sync/admission-store";
 import type { RosterPayload } from "../../sync/roster";
 
+/** The waiting device the card names, and whether the card lets it in rather than asking for the
+ * master password. */
+export interface CardWaiting {
+	device: WaitingDevice;
+	letIn: boolean;
+}
+
 /**
- * The device the vault list's card names: the newest still waiting for this device to check, and
- * only while this device has no admission key. Read again whenever the roster, the key or the
- * waiting list changes. See docs/p2p-sync-revocation-hardening.md, "Group admission key".
+ * The device the vault list's card names (see cardDevice). Read again whenever the roster, the key
+ * or the waiting list changes. See docs/p2p-sync-revocation-hardening.md, "Group admission key".
  */
-export function useWaitingDevice(): WaitingDevice | null {
+export function useWaitingDevice(): CardWaiting | null {
 	const { storage, shell } = usePlatform();
 	const { syncKey } = useVaultRegistry();
-	const [newest, setNewest] = useState<WaitingDevice | null>(null);
+	const [newest, setNewest] = useState<CardWaiting | null>(null);
 	useEffect(() => {
 		let live = true;
 		const read = () => {
@@ -23,7 +29,8 @@ export function useWaitingDevice(): WaitingDevice | null {
 				storage.getMeta<{ roster: RosterPayload }>(syncKey("sync.group")),
 			])
 				.then(([list, state, group]) => {
-					if (live) setNewest(group ? cardDevice(list, group.roster, state) : null);
+					const device = group ? cardDevice(list, group.roster, state) : null;
+					if (live) setNewest(device && { device, letIn: state !== null });
 				})
 				.catch(() => {});
 		};

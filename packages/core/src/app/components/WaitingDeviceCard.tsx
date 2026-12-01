@@ -6,10 +6,13 @@ export interface WaitingDeviceNotice {
 	/** The waiting device's name, as the joiner gave it. */
 	label: string;
 	onEnterPassword(): void;
+	/** Set for a device that introduced itself and that this one can check: the user lets it in. */
+	onLetIn?(): void;
 	onClose(): void;
 }
 
-/** A device this one can't check until its master password is typed. Styled like UpdateCard. */
+/** A device this one can't check until its master password is typed, or one that introduced itself
+ * for the user to let in. Styled like UpdateCard. */
 export function WaitingDeviceCard({ notice }: { notice: WaitingDeviceNotice }) {
 	const { t } = useLingui();
 	const label = notice.label;
@@ -28,9 +31,15 @@ export function WaitingDeviceCard({ notice }: { notice: WaitingDeviceNotice }) {
 				<ShieldCheck className="w-4 h-4 shrink-0 text-primary" />
 				{t`${label} is waiting to sync with this device`}
 			</p>
-			<Button variant="primary" size="sm" onClick={notice.onEnterPassword}>
-				<Trans>Enter master password</Trans>
-			</Button>
+			{notice.onLetIn ? (
+				<Button variant="primary" size="sm" onClick={notice.onLetIn}>
+					<Trans>Let in</Trans>
+				</Button>
+			) : (
+				<Button variant="primary" size="sm" onClick={notice.onEnterPassword}>
+					<Trans>Enter master password</Trans>
+				</Button>
+			)}
 		</div>
 	);
 }

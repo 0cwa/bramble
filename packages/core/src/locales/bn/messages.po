@@ -2954,9 +2954,23 @@ msgstr "{0} বাদ দেওয়া হয়েছে {1}-এ: হোস�
 msgid "Length"
 msgstr "দৈর্ঘ্য"
 
+#. placeholder {0}: label || "device"
+#: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
+msgid "Let {0} in"
+msgstr "{0} কে প্রবেশ করতে দিন"
+
 #: packages/core/src/app/components/SshAgentRequests.tsx
 msgid "Let {server} use your SSH keys?"
 msgstr "{server}-কে আপনার SSH কীগুলো ব্যবহার করতে দেবেন?"
+
+#: packages/core/src/app/components/WaitingDeviceCard.tsx
+#: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
+msgid "Let in"
+msgstr "প্রবেশ করতে দিন"
+
+#: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
+msgid "Let it in if it's yours."
+msgstr "এটি আপনার হলে প্রবেশ করতে দিন।"
 
 #: packages/core/src/app/screens/Settings/components/AppearanceSection.tsx
 msgid "Light"
