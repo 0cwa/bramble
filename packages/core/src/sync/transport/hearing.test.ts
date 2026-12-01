@@ -99,7 +99,7 @@ function device(pub: string, roster: RosterPayload, key: string | null): Device 
 const sessions: MeshSession[] = [];
 async function run(
 	d: Device,
-	where: Pick<RosterSyncOptions, "peerSource" | "join">,
+	where: Partial<RosterSyncOptions>,
 	host: RosterSyncWasm = wasm(),
 ): Promise<MeshSession> {
 	const session = await startRosterSync({
@@ -134,6 +134,16 @@ async function onRelay(d: Device, host?: RosterSyncWasm): Promise<MeshSession> {
 	const relay = fakeRelay();
 	relays.set(d.pub, relay);
 	return run(d, { join: relay.join }, host);
+}
+/** A device's session over a fresh relay, with some options of its own. */
+async function runWith(
+	d: Device,
+	host: RosterSyncWasm,
+	extra: Partial<RosterSyncOptions>,
+): Promise<MeshSession> {
+	const relay = fakeRelay();
+	relays.set(d.pub, relay);
+	return run(d, { join: relay.join, ...extra }, host);
 }
 function connect(x: Device, y: Device): { x: PeerSession; y: PeerSession } {
 	const { a, b } = peerPipe();
@@ -392,18 +402,17 @@ describe("hearings over time", () => {
 			push("open");
 			await vi.advanceTimersByTimeAsync(130_000);
 		};
-		await attempt(); // fails two minutes in, at 120 s: next at 720 s
+		await attempt(); // fails 10 s in, when its first frame is due: next at 610 s
 		expect(shakes).toHaveBeenCalledTimes(1);
-		await vi.advanceTimersByTimeAsync(9 * 60_000);
-		await attempt(); // at 670 s: too soon
+		await vi.advanceTimersByTimeAsync(470_000);
+		await attempt(); // at 600 s: too soon
 		expect(shakes).toHaveBeenCalledTimes(1);
-		await attempt(); // at 800 s: heard, fails at 920 s, and now waits twenty minutes, to 2120 s
+		await attempt(); // at 730 s: heard, fails at 740 s, and now waits twenty minutes, to 1940 s
 		expect(shakes).toHaveBeenCalledTimes(2);
-		await vi.advanceTimersByTimeAsync(15 * 60_000);
-		await attempt(); // at 1830 s: too soon
+		await vi.advanceTimersByTimeAsync(1_040_000);
+		await attempt(); // at 1900 s: too soon
 		expect(shakes).toHaveBeenCalledTimes(2);
-		await vi.advanceTimersByTimeAsync(3 * 60_000);
-		await attempt(); // at 2140 s
+		await attempt(); // at 2030 s
 		expect(shakes).toHaveBeenCalledTimes(3);
 	});
 
@@ -444,20 +453,20 @@ describe("what a hearing costs", () => {
 		});
 		for (const s of strangers) await onRelay(s);
 		const [slow, ...rest] = strangers as [Device, ...Device[]];
-		// The first is slow: its envelope is a minute behind its handshake.
-		const slowEnds = peerPipeHeldAfter(2, 60_000);
+		// The first is slow: its envelope is seven seconds behind its handshake.
+		const slowEnds = peerPipeHeldAfter(2, 7_000);
 		relays.get(y.pub)?.dial({ ...slowEnds.a, remotePubkey: slow.pub });
 		relays.get(slow.pub)?.dial({ ...slowEnds.b, remotePubkey: y.pub });
 		await vi.advanceTimersByTimeAsync(TICK);
 		expect(handshakes()).toBe(1);
-		// The rest knock while it is heard: turned away before any handshake, to come back later.
+		// The rest knock while it is heard: turned away before any handshake, in line for later.
 		for (const s of rest) connect(y, s);
-		await vi.advanceTimersByTimeAsync(TICK);
+		await vi.advanceTimersByTimeAsync(2_000);
 		expect(handshakes()).toBe(1);
 		expect(await y.store.waiting()).toEqual([]);
-		await vi.advanceTimersByTimeAsync(60_000);
+		await vi.advanceTimersByTimeAsync(TICK);
 		expect(await waitingIds(y)).toEqual(["s0"]);
-		// They come back at each announce, every 30 s, and one is heard each time.
+		// They come back at each announce, every 30 s, and the first in line is heard each time.
 		for (let round = 0; round < 9; round++) {
 			const kept = new Set(await waitingIds(y));
 			for (const s of rest) if (!kept.has(s.roster.devices[0]?.id ?? "")) connect(y, s);
@@ -623,6 +632,185 @@ describe("a full waiting list", () => {
 		connect(y, a);
 		await vi.advanceTimersByTimeAsync(TICK);
 		expect(await waitingIds(y)).toContain(A.id);
+	});
+});
+
+describe("someone holding only the group key", () => {
+	/** A knock under a key never seen: a handshake, then nothing. Returns the key. */
+	let knocks = 0;
+	function knock(y: Device, first?: string): string {
+		const { channel, push } = makeChannel(() => {});
+		const key = `Evil${String(knocks++).padStart(4, "0")}`;
+		relays.get(y.pub)?.dial({ remotePubkey: key, initiator: false, channel, close() {} });
+		push(key);
+		push("open");
+		if (first !== undefined) push(first);
+		return key;
+	}
+	const ignored = (d: Device, key: string) => d.log.includes(`⚠ ${key} not in roster, ignoring`);
+
+	it("can't keep a device from being heard by going silent, back under a new key each time", async () => {
+		const { y, a } = pair();
+		await onRelay(y);
+		await onRelay(a);
+		const start = Date.now();
+		// The re-review's attack: one knock at a time, the next the moment a hearing ends.
+		let current = knock(y);
+		for (let s = 1; s <= 600 && !(await waitingIds(y)).includes(A.id); s++) {
+			if (ignored(y, current)) current = knock(y);
+			if (s % 30 === 7) connect(y, a);
+			await vi.advanceTimersByTimeAsync(1000);
+		}
+		expect(await waitingIds(y)).toEqual([A.id]);
+		expect(Date.now() - start).toBeLessThan(2 * 60_000);
+	});
+
+	it("can't use up the hearings with junk that is refused at once", async () => {
+		const { y, a } = pair();
+		await onRelay(y);
+		await onRelay(a);
+		for (let i = 0; i < 24; i++) {
+			knock(y, "[");
+			await vi.advanceTimersByTimeAsync(50);
+		}
+		connect(y, a);
+		await vi.advanceTimersByTimeAsync(TICK);
+		expect(await waitingIds(y)).toEqual([A.id]);
+	});
+
+	it("can't hold a hearing by sending slowly", async () => {
+		const { y, a } = pair();
+		await onRelay(y);
+		await onRelay(a);
+		// The first frame of a vault an older version sends first, then a little every few seconds.
+		const { channel, push } = makeChannel(() => {});
+		relays.get(y.pub)?.dial({ remotePubkey: "SlowDrip", initiator: false, channel, close() {} });
+		push("SlowDrip");
+		push("open");
+		const piece = "e".repeat(32_000);
+		push(JSON.stringify({ i: 0, n: 1000, c: `{"entries":"${piece}` }));
+		for (let i = 1; i < 6; i++) {
+			await vi.advanceTimersByTimeAsync(5_000);
+			push(JSON.stringify({ i, n: 1000, c: piece }));
+		}
+		expect(ignored(y, "SlowDrip")).toBe(true);
+		connect(y, a);
+		await vi.advanceTimersByTimeAsync(TICK);
+		expect(await waitingIds(y)).toEqual([A.id]);
+	});
+});
+
+describe("a device with no record of its own", () => {
+	it("is heard again in half an hour, for the record its master password signs", async () => {
+		const y = device("yWkabXxI", { devices: [Y], revoked: [], records: [admit(K, Y)] }, K);
+		// Biometric unlock since it updated: its master password never typed, so no record names it.
+		const a = device("I2u3ertS", { devices: [A, Y], revoked: [] }, K);
+		await onRelay(y);
+		await onRelay(a);
+		connect(y, a);
+		await vi.advanceTimersByTimeAsync(TICK);
+		const [bare] = await y.store.waiting();
+		expect(bare?.records).toEqual([]);
+		// Its user types the password there, which signs one.
+		a.roster = { ...a.roster, records: [admit(K, A)] };
+		await vi.advanceTimersByTimeAsync(20 * 60_000);
+		connect(y, a);
+		await vi.advanceTimersByTimeAsync(TICK);
+		expect((await y.store.waiting())[0]?.records).toEqual([]);
+		await vi.advanceTimersByTimeAsync(11 * 60_000);
+		connect(y, a);
+		await vi.advanceTimersByTimeAsync(TICK);
+		expect((await y.store.waiting())[0]?.records).toEqual([admit(K, A)]);
+	});
+
+	it("doesn't use up the hearings", async () => {
+		const y = device("yWkabXxI", { devices: [Y], revoked: [], records: [admit(K, Y)] }, K);
+		await onRelay(y);
+		for (let n = 0; n < 12; n++) {
+			const e = entry(`b${n}`, `BareDev${n}`);
+			const bare = device(`BareDev${n}`, { devices: [e, Y], revoked: [] }, null);
+			await onRelay(bare);
+			connect(y, bare);
+			await vi.advanceTimersByTimeAsync(TICK);
+		}
+		const a = device("I2u3ertS", { devices: [A, Y], revoked: [], records: [admit(K, A)] }, K);
+		await onRelay(a);
+		connect(y, a);
+		await vi.advanceTimersByTimeAsync(TICK);
+		expect(await waitingIds(y)).toContain(A.id);
+	});
+});
+
+describe("when a device is heard again", () => {
+	it("is remembered by the vault, not the session", async () => {
+		const y = device("yWkabXxI", { devices: [Y], revoked: [], records: [admit(K, Y)] }, K);
+		// Its own entry is unsigned: refused, for a day.
+		const { sig: _unsigned, ...unsigned } = A;
+		const a = device("I2u3ertS", { devices: [unsigned, Y], revoked: [] }, K);
+		const stored = new Map<string, unknown>();
+		const hearingLog = {
+			load: async () => stored.get("log"),
+			save: async (log: unknown) => {
+				stored.set("log", structuredClone(log));
+			},
+		};
+		const yHost = wasm();
+		const shakes = vi.spyOn(yHost, "handshake_start_responder");
+		const first = await runWith(y, yHost, { hearingLog });
+		await onRelay(a);
+		connect(y, a);
+		await vi.advanceTimersByTimeAsync(TICK);
+		expect(shakes).toHaveBeenCalledTimes(1);
+		// A lock and unlock, or Sync now: a new session, within the day.
+		await vi.advanceTimersByTimeAsync(5 * 60_000);
+		first.stop();
+		const before = a.envelopesSent;
+		await runWith(y, yHost, { hearingLog });
+		connect(y, a);
+		await vi.advanceTimersByTimeAsync(TICK);
+		expect(shakes).toHaveBeenCalledTimes(1);
+		expect(a.envelopesSent).toBe(before);
+	});
+
+	it("is remembered for 256 devices at most", async () => {
+		const saved: unknown[] = [];
+		const policy = hearings({
+			log: { load: async () => undefined, save: async (l) => void saved.push(l) },
+		});
+		const roster = { devices: [Y], revoked: [] };
+		for (let n = 0; n < 300; n++)
+			policy.heard(`Key${String(n).padStart(5, "0")}`, "refused", roster);
+		await vi.advanceTimersByTimeAsync(0);
+		const last = saved.at(-1) as { after: unknown[] };
+		expect(last.after).toHaveLength(256);
+	});
+});
+
+describe("a hearing that hangs", () => {
+	it("gives the turn back when keeping its device never answers", async () => {
+		const y = device("yWkabXxI", { devices: [Y], revoked: [], records: [admit(K, Y)] }, K);
+		const { a } = pair();
+		const B = entry("bbb", "BStrangr");
+		const b = device("BStrangr", { devices: [B, Y], revoked: [], records: [admit(K, B)] }, K);
+		let pushes = 0;
+		// The first keep never comes back, as when the group lock's holder awaits a hung native call.
+		await runWith(y, wasm(), {
+			pushWaiting: (json) => {
+				pushes++;
+				if (pushes === 1) return new Promise(() => {});
+				return y.store.addWaiting(WaitingListSchema.parse(JSON.parse(json)));
+			},
+		});
+		await onRelay(a);
+		await onRelay(b);
+		connect(y, a);
+		await vi.advanceTimersByTimeAsync(TICK);
+		expect(pushes).toBe(1);
+		for (let i = 0; i < 4; i++) {
+			connect(y, b);
+			await vi.advanceTimersByTimeAsync(30_000);
+		}
+		expect(await waitingIds(y)).toEqual([B.id]);
 	});
 });
 

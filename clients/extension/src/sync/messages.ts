@@ -89,6 +89,8 @@ export const ApplyRosterMsgSchema = z.object({ vaultId: z.string(), rosterJson: 
 export const PushWaitingMsgSchema = z.object({ vaultId: z.string(), waitingJson: z.string() });
 /** offscreen -> background: whether the user declined the device with this key, in this vault. */
 export const IsDeclinedMsgSchema = z.object({ vaultId: z.string(), publicKey: z.string() });
+/** offscreen -> background: when each device a vault heard out may be heard again, to keep. */
+export const SaveHearingsMsgSchema = z.object({ vaultId: z.string(), log: z.unknown() });
 /** background -> offscreen: which of them were kept (WaitingResult). */
 export const WaitingResultSchema = z.object({
 	kept: z.array(z.string()),

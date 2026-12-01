@@ -558,6 +558,7 @@ async function startRoster(): Promise<void> {
 			return kept;
 		},
 		isDeclined: (publicKey) => admission.isDeclined(publicKey),
+		hearingLog: admission.hearingLog,
 		fetchLocalPayload: async () => encodeEntriesPayload(await blobStore.readEntriesPayload()),
 		pushRemotePayload: async (json) => {
 			// Queue behind any merge already running: applyRemotePayload is a read-modify-write of

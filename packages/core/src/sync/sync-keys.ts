@@ -1,7 +1,7 @@
 import { parseRegistry, VAULT_REGISTRY_KEY } from "../vault/vault-registry";
 import type { RosterPayload } from "./roster";
 
-// Per-vault sync metadata keys. Eight of the ten `sync.*` keys belong to one vault's sync
+// Per-vault sync metadata keys. Nine of the eleven `sync.*` keys belong to one vault's sync
 // identity (its group + this device's roster membership); `sync.relay` / `sync.iceUrl` are
 // device-global endpoints and are NOT namespaced. Every vault's sync value is stored under a
 // key namespaced by its id (`<base>:<vaultId>`). See docs/multiple-vaults.md.
@@ -16,6 +16,7 @@ export const PER_VAULT_SYNC_KEYS = [
 	"sync.admission",
 	"sync.waiting",
 	"sync.introduced",
+	"sync.hearings",
 ] as const;
 
 /**

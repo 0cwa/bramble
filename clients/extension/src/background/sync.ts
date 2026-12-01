@@ -41,6 +41,7 @@ import {
 	PushWaitingMsgSchema,
 	RosterSignEntryMsgSchema,
 	type RosterSyncMsg,
+	SaveHearingsMsgSchema,
 	type SyncEventMsg,
 	SyncVaultMsgSchema,
 } from "../sync/messages";
@@ -625,6 +626,12 @@ export async function sessionPushWaiting(
 export const syncIsDeclined = (vaultId: string, publicKey: string): Promise<boolean> =>
 	vaultAdmission(vaultId).isDeclined(publicKey);
 
+/** When each device this vault heard out may be heard again, and keeping that. */
+export const syncLoadHearings = (vaultId: string): Promise<unknown> =>
+	vaultAdmission(vaultId).hearingLog.load();
+export const syncSaveHearings = (vaultId: string, log: unknown): Promise<void> =>
+	vaultAdmission(vaultId).hearingLog.save(log);
+
 /** A peer's roster arrived: merge revocations/additions, persist, and nudge the popup. */
 export async function syncApplyRoster(vaultId: string, rosterJson: string): Promise<void> {
 	const ctx = await pinnedCtx(vaultId);
@@ -697,6 +704,21 @@ on(
 		return { ok: true, data: await syncIsDeclined(vaultId, publicKey) };
 	}),
 );
+on(
+	"SYNC_LOAD_HEARINGS",
+	extensionOnly(async (message) => ({
+		ok: true,
+		data: await syncLoadHearings(SyncVaultMsgSchema.parse(message.payload).vaultId),
+	})),
+);
+on(
+	"SYNC_SAVE_HEARINGS",
+	extensionOnly(async (message) => {
+		const { vaultId, log } = SaveHearingsMsgSchema.parse(message.payload);
+		await syncSaveHearings(vaultId, log);
+		return { ok: true };
+	}),
+);
 
 // The vault copy from the desktop app, which can arrive before any sync session exists.
 setEnrollFrameSink((frame) => {
@@ -715,6 +737,8 @@ setInProcessSyncBridge({
 	fetchAdmission: (vaultId) => vaultAdmission(vaultId).state(),
 	pushWaiting: sessionPushWaiting,
 	isDeclined: syncIsDeclined,
+	loadHearings: syncLoadHearings,
+	saveHearings: syncSaveHearings,
 	blobArrived,
 	linkSend: sendSyncFrame,
 	linkBlobSend: sendBlobFrame,

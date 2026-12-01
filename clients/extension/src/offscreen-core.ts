@@ -129,6 +129,9 @@ export interface SyncBridge {
 	pushWaiting?: (vaultId: string, waitingJson: string) => Promise<WaitingResult | undefined>;
 	/** Whether the user declined, in the vault, the device with this key. */
 	isDeclined?: (vaultId: string, publicKey: string) => Promise<boolean>;
+	/** When each device the vault heard out may be heard again, and keeping that. */
+	loadHearings?: (vaultId: string) => Promise<unknown>;
+	saveHearings?: (vaultId: string, log: unknown) => Promise<void>;
 	/** An attachment arrived from a peer: a backup that was waiting for it can run now. */
 	blobArrived?: () => void;
 	/** Frames to the desktop app over the native link, which the background owns. Bridged rather
@@ -268,6 +271,10 @@ async function startSyncSessions(opts: RosterSyncMsg, bridge: SyncBridge): Promi
 			(await bridge.isDeclined?.(opts.vaultId, publicKey)) ?? false,
 		pushWaiting: (json: string) =>
 			bridge.pushWaiting?.(opts.vaultId, json) ?? Promise.resolve(undefined),
+		hearingLog: {
+			load: () => bridge.loadHearings?.(opts.vaultId) ?? Promise.resolve(undefined),
+			save: (log: unknown) => bridge.saveHearings?.(opts.vaultId, log) ?? Promise.resolve(),
+		},
 	};
 	// The desktop app on this machine syncs over the link only, never the relay.
 	let desktopKey = await Promise.race([

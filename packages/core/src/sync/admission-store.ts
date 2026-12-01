@@ -12,6 +12,7 @@ import {
 	AdmissionStateSchema,
 	admits,
 	admittedDevice,
+	HEARINGS_KEY,
 	INTRODUCED_KEY,
 	keepRecords,
 	named,
@@ -387,6 +388,11 @@ export function admissionStore(
 		/** Whether the user declined the device with this key. */
 		async isDeclined(publicKey: string): Promise<boolean> {
 			return (await declinedKeys()).has(publicKey);
+		},
+		/** When each device this vault heard out may be heard again, kept across sessions. */
+		hearingLog: {
+			load: () => storage.getMeta<unknown>(key(HEARINGS_KEY)),
+			save: (log: unknown) => storage.setMeta(key(HEARINGS_KEY), log),
 		},
 	};
 }

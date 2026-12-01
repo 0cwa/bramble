@@ -12,7 +12,7 @@ import type { AdmissionState } from "../admission";
 import type { WaitingResult } from "../admission-store";
 import { outgoingPayload } from "../entries-payload";
 import type { Channel } from "./channel";
-import { type Hearings, hear, hearings } from "./hearing";
+import { type HearingLog, type Hearings, hear, hearings } from "./hearing";
 import type { PeerSession } from "./mesh";
 import type { NostrWasm } from "./nostr-signer";
 import {
@@ -78,6 +78,8 @@ export interface RosterSyncOptions {
 	pushWaiting?: (json: string) => Promise<WaitingResult | undefined>;
 	/** Whether the user declined the device with this key: it isn't heard out again. */
 	isDeclined?: (publicKey: string) => Promise<boolean>;
+	/** Where the vault keeps when each device it heard out may be heard again. */
+	hearingLog?: HearingLog;
 	/** Take peers from here rather than the relay mesh: a local link. See PeerSource. */
 	peerSource?: PeerSource;
 	/** The relay mesh joiner; overridden in tests. */
@@ -173,7 +175,7 @@ interface Hearing {
 function hearingFor(opts: RosterSyncOptions): Hearing | null {
 	if (opts.peerSource || !opts.pushWaiting || !opts.wasm.roster_verify) return null;
 	return {
-		policy: hearings(opts.isDeclined),
+		policy: hearings({ isDeclined: opts.isDeclined, log: opts.hearingLog }),
 		pushWaiting: opts.pushWaiting,
 		strangers: new Set(),
 		stopped: false,

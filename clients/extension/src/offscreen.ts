@@ -62,6 +62,13 @@ const chromeBridge: SyncBridge = {
 		});
 		return r?.ok === true && r.data === true;
 	},
+	loadHearings: async (vaultId) => {
+		const r = await api.runtime.sendMessage({ type: "SYNC_LOAD_HEARINGS", payload: { vaultId } });
+		return r?.ok === true ? r.data : undefined;
+	},
+	saveHearings: async (vaultId, log) => {
+		await api.runtime.sendMessage({ type: "SYNC_SAVE_HEARINGS", payload: { vaultId, log } });
+	},
 	blobArrived: () => {
 		void api.runtime.sendMessage({ type: "BLOB_ARRIVED" }).catch(() => {});
 	},

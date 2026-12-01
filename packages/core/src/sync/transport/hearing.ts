@@ -4,24 +4,36 @@
 // holding the group key can knock, so every step is bounded. See
 // docs/p2p-sync-revocation-hardening.md, "A device the roster doesn't hold".
 
+import { z } from "zod";
 import { withTimeout } from "../../util/with-timeout";
 import type { RosterPayload } from "..";
 import type { WaitingResult } from "../admission-store";
+import { eachValid, RosterKeySchema } from "../roster-limits";
 import { currentRoster, type HearingGate, type Stranger } from "./peer-auth";
 import { type JudgeOptions, judgeIntroduction } from "./roster-judge";
 import { parseFrame } from "./secure-channel";
 
-/** How many are heard in ten minutes, and how many at once. */
+/** How many devices hearings keep waiting in ten minutes. Refusals and failures don't count, so junk
+ * can't use them up, nor do devices with no record, which take two places on the list at most. */
 const HEARINGS = 8;
 const HEARING_WINDOW_MS = 10 * 60_000;
-/** When one is heard again: hours after it was kept waiting, for records it gains later; a day after
- * a refusal, or as soon as this device's roster changes, which may change the answer; and ten
+/** When one is heard again: hours after it was kept waiting, for records it gains later; half an
+ * hour after it was kept with none, for the one its master password signs once typed there; a day
+ * after a refusal, or as soon as this device's roster changes, which may change the answer; and ten
  * minutes after a hearing that failed on the way, doubling each time, up to six hours. */
 const KEPT_AGAIN_MS = 6 * 3_600_000;
+const UNVOUCHED_AGAIN_MS = 30 * 60_000;
 const REFUSED_AGAIN_MS = 24 * 3_600_000;
 const FAILED_AGAIN_MS = 10 * 60_000;
-/** How long a peer has to get its roster across, a released build's whole vault in front of it. */
+/** How long a stranger has after its handshake to send its first frame, and how fast it must send
+ * after that, in characters a millisecond (16 KiB a second): every version sends at once, and a
+ * released one, its whole vault first, far faster. Two minutes at most whatever it sends. */
+const FIRST_FRAME_MS = 10_000;
+const MIN_CHARS_PER_MS = 16;
 const HEARING_MS = 120_000;
+/** How long judging the roster it sent, and keeping its device, may take. */
+const JUDGE_MS = 30_000;
+const KEEP_MS = 30_000;
 /** The most of that first message read, a frame at a time: a released build sends its vault first. */
 export const HEARING_CHARS = 16 * 1024 * 1024;
 /** The longest roster kept from it; no group's comes near. */
@@ -34,12 +46,39 @@ const FRAMES = 1024;
  * been quiet this long (it gives up on a silent peer after 20 s), or a minute has passed. */
 const QUIET_MS = 20_000;
 const DRAIN_MS = 60_000;
+/** A turn that never got past its handshake is given up after this, and any turn after this, so
+ * one stuck anywhere can't stop the hearings. */
+const HANDSHAKE_TURN_MS = 30_000;
+const TURN_MS = HANDSHAKE_TURN_MS + HEARING_MS + JUDGE_MS + KEEP_MS;
+/** Devices that knock while another is heard wait in line, eight at most, and are heard next in the
+ * order they came, while they keep coming back: a released build knocks every 30 s. */
+const LINE = 8;
+const LINE_LIVE_MS = 45_000;
+/** How many devices' next hearings a vault remembers. */
+const REMEMBERED = 256;
 
-export type HearingOutcome = "kept" | "refused" | "failed" | "full";
+export type HearingOutcome = "kept" | "unvouched" | "refused" | "failed" | "full";
+
+/** When one device may be heard again, as a vault remembers it: `roster` is the fingerprint of the
+ * roster a refusal was judged against. */
+const WaitSchema = z.object({
+	key: RosterKeySchema,
+	until: z.number(),
+	failures: z.number().int().min(0).max(64),
+	roster: z.number().optional(),
+});
+type Wait = z.infer<typeof WaitSchema>;
+const HearingLogSchema = z.object({ v: z.literal(1), after: eachValid(WaitSchema) });
+
+/** Where a vault keeps when each device may be heard again, so a new session doesn't forget it. */
+export interface HearingLog {
+	load(): Promise<unknown>;
+	save(log: unknown): Promise<void>;
+}
 
 export interface Hearings extends HearingGate {
-	/** After the handshake: spend one of the window's hearings on the stranger whose turn it is. Null
-	 * when none is left, or the session stopped. Run the returned function when done. */
+	/** After the handshake: start the hearing of the stranger whose turn it is. Null when it isn't its
+	 * turn any more, or the session stopped. Run the returned function when done. */
 	begin(peerPub: string): (() => void) | null;
 	/** How it went, and the roster it was judged against. */
 	heard(peerPub: string, outcome: HearingOutcome, roster: RosterPayload): void;
@@ -55,50 +94,72 @@ function fingerprint(roster: RosterPayload): number {
 	return h >>> 0;
 }
 
-/** A turn that never got past its handshake is given up after this. */
-const HANDSHAKE_TURN_MS = 30_000;
-
 /** Who a session hears out, and when: one at a time, from the handshake to the end of its hearing,
- * the others turned away until they come back. `isDeclined` is the user's own word, asked before
- * any handshake. */
-export function hearings(isDeclined?: (publicKey: string) => Promise<boolean>): Hearings {
+ * the ones that knock meanwhile in line behind it. `isDeclined` is the user's own word, asked before
+ * any handshake; `log` keeps when each may be heard again across sessions. */
+export function hearings(
+	opts: { isDeclined?: (publicKey: string) => Promise<boolean>; log?: HearingLog } = {},
+): Hearings {
+	const { isDeclined, log } = opts;
 	const recent: number[] = [];
-	const after = new Map<string, { until: number; failures: number; roster?: number }>();
+	const after = new Map<string, Omit<Wait, "key">>();
+	const line: { key: string; seen: number }[] = [];
 	let turn: { peerPub: string; at: number; heard: boolean } | null = null;
 	let stopped = false;
+	const loaded = (async () => {
+		const parsed = HearingLogSchema.safeParse(await log?.load().catch(() => undefined));
+		if (!parsed.success) return;
+		for (const { key, ...wait } of parsed.data.after) if (!after.has(key)) after.set(key, wait);
+	})();
+	let saving: Promise<void> = Promise.resolve();
+	const save = () => {
+		if (!log) return;
+		const kept = [...after]
+			.sort(([, x], [, y]) => y.until - x.until)
+			.slice(0, REMEMBERED)
+			.map(([key, wait]) => ({ key, ...wait }));
+		saving = saving.then(() => log.save({ v: 1, after: kept }).catch(() => {}));
+	};
 	const window = (now: number) => {
 		while (recent.length > 0 && now - (recent[0] as number) >= HEARING_WINDOW_MS) recent.shift();
 		return recent.length < HEARINGS;
 	};
 	const free = (now: number) => {
-		if (turn && !turn.heard && now - turn.at > HANDSHAKE_TURN_MS) turn = null;
+		if (turn && now - turn.at > (turn.heard ? TURN_MS : HANDSHAKE_TURN_MS)) turn = null;
+		while (line.length > 0 && now - (line[0] as { seen: number }).seen > LINE_LIVE_MS) line.shift();
 		return turn === null;
+	};
+	const waits = (peerPub: string, roster: RosterPayload, now: number) => {
+		const was = after.get(peerPub);
+		const changed = was?.roster !== undefined && was.roster !== fingerprint(roster);
+		return was !== undefined && was.until > now && !changed;
 	};
 	return {
 		async mayHear(peerPub, roster) {
-			const now = Date.now();
-			if (stopped || !free(now) || !window(now) || roster.revokedKeys?.includes(peerPub))
+			await loaded;
+			if (stopped || roster.revokedKeys?.includes(peerPub) || waits(peerPub, roster, Date.now()))
 				return false;
-			const was = after.get(peerPub);
-			const changed = was?.roster !== undefined && was.roster !== fingerprint(roster);
-			if (was && was.until > now && !changed) return false;
 			if (await isDeclined?.(peerPub).catch(() => false)) return false;
-			if (stopped || !free(Date.now())) return false;
-			turn = { peerPub, at: Date.now(), heard: false };
-			return true;
+			const now = Date.now();
+			if (stopped || !window(now)) return false;
+			// Busy, or kept for the one first in line: wait in line, while there's room.
+			const head = free(now) ? line[0] : undefined;
+			if (turn === null && (head === undefined || head.key === peerPub)) {
+				if (head) line.shift();
+				turn = { peerPub, at: now, heard: false };
+				return true;
+			}
+			const queued = line.find((q) => q.key === peerPub);
+			if (queued) queued.seen = now;
+			else if (line.length < LINE) line.push({ key: peerPub, seen: now });
+			return false;
 		},
 		abandon(peerPub) {
 			if (turn?.peerPub === peerPub && !turn.heard) turn = null;
 		},
 		begin(peerPub) {
-			const now = Date.now();
 			if (stopped || turn?.peerPub !== peerPub || turn.heard) return null;
-			if (!window(now)) {
-				turn = null;
-				return null;
-			}
-			recent.push(now);
-			const mine = { ...turn, heard: true };
+			const mine = { peerPub, at: Date.now(), heard: true };
 			turn = mine;
 			return () => {
 				if (turn === mine) turn = null;
@@ -106,11 +167,17 @@ export function hearings(isDeclined?: (publicKey: string) => Promise<boolean>): 
 		},
 		heard(peerPub, outcome, roster) {
 			const now = Date.now();
+			if (outcome === "kept" || outcome === "full") recent.push(now);
 			// Forgotten only long after its wait ran out: failures in a row count up until then.
 			for (const [key, was] of after) if (was.until + KEPT_AGAIN_MS <= now) after.delete(key);
 			const failures =
-				outcome === "failed" || outcome === "full" ? (after.get(peerPub)?.failures ?? 0) + 1 : 0;
+				outcome === "failed" || outcome === "full"
+					? Math.min((after.get(peerPub)?.failures ?? 0) + 1, 64)
+					: 0;
+			after.delete(peerPub);
 			if (outcome === "kept") after.set(peerPub, { until: now + KEPT_AGAIN_MS, failures });
+			else if (outcome === "unvouched")
+				after.set(peerPub, { until: now + UNVOUCHED_AGAIN_MS, failures });
 			else if (outcome === "refused")
 				after.set(peerPub, {
 					until: now + REFUSED_AGAIN_MS,
@@ -122,10 +189,14 @@ export function hearings(isDeclined?: (publicKey: string) => Promise<boolean>): 
 					until: now + Math.min(FAILED_AGAIN_MS * 2 ** (failures - 1), KEPT_AGAIN_MS),
 					failures,
 				});
+			// The oldest waits go first, past what a vault remembers.
+			while (after.size > REMEMBERED) after.delete(after.keys().next().value as string);
+			save();
 		},
 		stop() {
 			stopped = true;
 			turn = null;
+			line.length = 0;
 		},
 	};
 }
@@ -262,24 +333,53 @@ export class EnvelopeScanner {
 	}
 }
 
+const SLOW = Symbol("slow");
+
+/** Its next frame, or SLOW when it hasn't come by `by` (a time); null once it's closed. */
+async function recvBy(
+	s: Pick<Stranger, "recv">,
+	by: number | undefined,
+): Promise<string | null | typeof SLOW> {
+	if (by === undefined) return s.recv();
+	const left = by - Date.now();
+	if (left <= 0) return SLOW;
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	const slow = new Promise<typeof SLOW>((resolve) => {
+		timer = setTimeout(() => resolve(SLOW), left);
+	});
+	try {
+		return await Promise.race([s.recv(), slow]);
+	} finally {
+		clearTimeout(timer);
+	}
+}
+
 /**
  * The roster in a stranger's first message, read a frame at a time and no more of it than needed:
  * "refused" when it isn't a sync envelope or is too large, "failed" when the stranger went before its
- * roster was across. Decryption errors throw.
+ * roster was across, or was too slow: `by` gives, for the characters it has sent so far, when its
+ * next frame must have come. Decryption errors throw.
  */
 export async function readIntroduction(
 	s: Pick<Stranger, "recv" | "decrypt">,
+	by?: (sent: number) => number,
 ): Promise<string | "refused" | "failed"> {
 	const scan = new EnvelopeScanner(ROSTER_CHARS);
 	let read = 0;
+	let sent = 0;
+	const next = async () => {
+		const raw = await recvBy(s, by?.(sent));
+		if (typeof raw === "string") sent += raw.length;
+		return raw;
+	};
 	const take = async (ciphertext: string) => {
 		const plain = await s.decrypt(ciphertext);
 		read += plain.length;
 		return read > HEARING_CHARS ? "bad" : scan.feed(plain);
 	};
 	const roster = () => scan.roster() ?? "refused";
-	const first = await s.recv();
-	if (first === null) return "failed";
+	const first = await next();
+	if (first === null || first === SLOW) return "failed";
 	if (first.length > FRAME_CHARS) return "refused";
 	const head = parseFrame(first);
 	if (!head) return (await take(first)) === "found" ? roster() : "refused";
@@ -287,12 +387,12 @@ export async function readIntroduction(
 	for (let i = 0; i < head.n; i++) {
 		let frame = head;
 		if (i > 0) {
-			const raw = await s.recv();
-			if (raw === null) return "failed";
+			const raw = await next();
+			if (raw === null || raw === SLOW) return "failed";
 			if (raw.length > FRAME_CHARS) return "refused";
-			const next = parseFrame(raw);
-			if (!next || next.i !== i) return "failed";
-			frame = next;
+			const parsed = parseFrame(raw);
+			if (!parsed || parsed.i !== i) return "failed";
+			frame = parsed;
 		}
 		const r = await take(frame.c);
 		if (r === "found") return roster();
@@ -329,7 +429,8 @@ async function drain(s: Stranger, stopped: () => boolean): Promise<void> {
 }
 
 /** Hear out one stranger, as the policy allows: judge the roster it sends, keep it waiting if it
- * checks out, and send it nothing. */
+ * checks out, and send it nothing. Every step has a deadline, so no stranger and no hung call can
+ * hold the turn. */
 export async function hear(opts: HearOptions, s: Stranger, policy: Hearings): Promise<void> {
 	const short = s.peerPub.slice(0, 8);
 	const turn = policy.begin(s.peerPub);
@@ -340,18 +441,31 @@ export async function hear(opts: HearOptions, s: Stranger, policy: Hearings): Pr
 		return;
 	}
 	let outcome: HearingOutcome = "failed";
+	const start = Date.now();
+	const by = (sent: number) =>
+		Math.min(start + FIRST_FRAME_MS + sent / MIN_CHARS_PER_MS, start + HEARING_MS);
 	try {
-		const roster = await withTimeout(readIntroduction(s), HEARING_MS, "introduction");
+		const roster = await withTimeout(readIntroduction(s, by), HEARING_MS, "introduction");
 		if (roster === "refused" || roster === "failed") outcome = roster;
 		else {
-			const device = await judgeIntroduction(opts, roster, s.peerPub);
+			const device = await withTimeout(
+				judgeIntroduction(opts, roster, s.peerPub),
+				JUDGE_MS,
+				"judging",
+			);
 			if (!device) outcome = "refused";
 			else if (!opts.stopped()) {
-				const result = await opts.pushWaiting(JSON.stringify([device]));
+				const result = await withTimeout(
+					opts.pushWaiting(JSON.stringify([device])),
+					KEEP_MS,
+					"keeping",
+				);
 				const id = device.entry.id;
 				outcome =
 					!result || result.kept.includes(id)
-						? "kept"
+						? device.records.length === 0
+							? "unvouched"
+							: "kept"
 						: result.full.includes(id)
 							? "full"
 							: "refused";
@@ -361,7 +475,7 @@ export async function hear(opts: HearOptions, s: Stranger, policy: Hearings): Pr
 		outcome = "failed";
 	} finally {
 		turn();
-		await s.forget();
+		void s.forget();
 	}
 	if (opts.stopped()) {
 		s.close();
@@ -371,7 +485,9 @@ export async function hear(opts: HearOptions, s: Stranger, policy: Hearings): Pr
 	opts.report(
 		outcome === "kept"
 			? `⚠ ${short} not in roster, waiting to be let in`
-			: `⚠ ${short} not in roster, ignoring`,
+			: outcome === "unvouched"
+				? `⚠ ${short} not in roster, and no record names it`
+				: `⚠ ${short} not in roster, ignoring`,
 	);
 	await drain(s, opts.stopped);
 }
