@@ -588,7 +588,7 @@ describe("devices waiting to be checked", () => {
 	it("removing a waiting device forgets it, and no roster brings it back", async () => {
 		const v = await withWaiting("adm-other");
 		await waitFor(() => expect(v.meta.get("sync.admission:v1")).toBeDefined());
-		await act(() => v.actions().removeWaitingDevice(tablet.id));
+		await act(() => v.actions().removeWaitingDevice({ entry: tablet, introduced: false }));
 		expect(v.meta.get("sync.waiting:v1")).toEqual([]);
 		const { roster } = v.meta.get("sync.group:v1") as { roster: RosterPayload };
 		expect(roster.revoked.map((t) => t.id)).toContain(tablet.id);
@@ -636,7 +636,7 @@ describe("devices waiting to be checked", () => {
 		const v = await withIntroduced("adm-master");
 		let ok = false;
 		await act(async () => {
-			ok = await v.actions().letInWaitingDevice(tablet.id);
+			ok = await v.actions().letInWaitingDevice(tablet);
 		});
 		expect(ok).toBe(true);
 		expect(rosterIds(v.meta)).toEqual(["device-1", "device-2", "device-3"]);
@@ -649,7 +649,7 @@ describe("devices waiting to be checked", () => {
 		// evict that device from every member, on the word of the one device that didn't know it.
 		const v = await withIntroduced("adm-master");
 		const before = v.meta.get("sync.group:v1");
-		await act(() => v.actions().removeWaitingDevice(tablet.id));
+		await act(() => v.actions().removeWaitingDevice({ entry: tablet, introduced: true }));
 		expect(v.meta.get("sync.group:v1")).toEqual(before);
 		expect(v.meta.get("sync.introduced:v1")).toMatchObject({
 			devices: [],
@@ -661,7 +661,8 @@ describe("devices waiting to be checked", () => {
 		const v = await withWaiting("adm-other");
 		await waitFor(() => expect(records(v.meta)).toHaveLength(1));
 		const before = v.meta.get("sync.group:v1");
-		await act(() => v.actions().removeWaitingDevice("x".repeat(2 * 1024 * 1024)));
+		const stranger = { ...tablet, id: "x".repeat(2 * 1024 * 1024) };
+		await act(() => v.actions().removeWaitingDevice({ entry: stranger, introduced: false }));
 		expect(v.meta.get("sync.group:v1")).toEqual(before);
 	});
 
@@ -673,7 +674,7 @@ describe("devices waiting to be checked", () => {
 		});
 		let letIn: Promise<boolean> | undefined;
 		act(() => {
-			letIn = v.actions().letInWaitingDevice(tablet.id);
+			letIn = v.actions().letInWaitingDevice(tablet);
 		});
 		await waitFor(() => expect(v.holdGroupWrite.value).toBeNull());
 		// The host merges a member's roster that removed the tablet, while Let in is writing.
@@ -696,11 +697,42 @@ describe("devices waiting to be checked", () => {
 		expect(activeDevices(roster).map((d) => d.id)).not.toContain(tablet.id);
 	});
 
+	it("lets in only the device the user saw: another under that id is refused", async () => {
+		const v = await withIntroduced("adm-master");
+		let ok = true;
+		await act(async () => {
+			ok = await v.actions().letInWaitingDevice({ ...tablet, publicKey: "pk-other" });
+		});
+		expect(ok).toBe(false);
+		expect(rosterIds(v.meta)).toEqual(["device-1", "device-2"]);
+	});
+
+	it("removes only the device the user saw, as the kind it was shown as", async () => {
+		const v = await withIntroduced("adm-master");
+		const before = { group: v.meta.get("sync.group:v1"), waiting: v.meta.get("sync.waiting:v1") };
+		let done = true;
+		// Shown as one a member's roster named: Remove would have written a removal to every device.
+		await act(async () => {
+			done = await v.actions().removeWaitingDevice({ entry: tablet, introduced: false });
+		});
+		expect(done).toBe(false);
+		await act(async () => {
+			done = await v.actions().removeWaitingDevice({
+				entry: { ...tablet, publicKey: "pk-other" },
+				introduced: true,
+			});
+		});
+		expect(done).toBe(false);
+		expect(v.meta.get("sync.group:v1")).toEqual(before.group);
+		expect(v.meta.get("sync.waiting:v1")).toEqual(before.waiting);
+		expect(v.meta.get("sync.introduced:v1")).toBeUndefined();
+	});
+
 	it("letting in one no record this device trusts names changes nothing", async () => {
 		const v = await withIntroduced("adm-other");
 		let ok = true;
 		await act(async () => {
-			ok = await v.actions().letInWaitingDevice(tablet.id);
+			ok = await v.actions().letInWaitingDevice(tablet);
 		});
 		expect(ok).toBe(false);
 		expect(rosterIds(v.meta)).toEqual(["device-1", "device-2"]);

@@ -83,7 +83,7 @@ msgstr "{0, plural, one {Not backed up: # attachment isn't on this device yet. B
 msgid "{0, plural, one {This backup has # attachment, which Bramble can't store on this device yet. Keep the backup file, which still has it.} other {This backup has # attachments, which Bramble can't store on this device yet. Keep the backup file, which still has them.}}"
 msgstr "{0, plural, one {This backup has # attachment, which Bramble can't store on this device yet. Keep the backup file, which still has it.} other {This backup has # attachments, which Bramble can't store on this device yet. Keep the backup file, which still has them.}}"
 
-#. placeholder {0}: shortKey(publicKey)
+#. placeholder {0}: fingerprint(publicKey)
 #. placeholder {1}: formatDate(addedAt)
 #: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
 msgid "{0} · added {1}"
@@ -618,8 +618,8 @@ msgid "Added {added}"
 msgstr "Added {added}"
 
 #: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
-msgid "Added by an older version of Bramble. Update that device, then enter your master password on it."
-msgstr "Added by an older version of Bramble. Update that device, then enter your master password on it."
+#~ msgid "Added by an older version of Bramble. Update that device, then enter your master password on it."
+#~ msgstr "Added by an older version of Bramble. Update that device, then enter your master password on it."
 
 #: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
 msgid "Added from a device using a different master password. Make the passwords match."
@@ -1738,6 +1738,10 @@ msgstr "Couldn't read that transfer."
 #: packages/core/src/app/screens/Restore/RestoreShell.tsx
 msgid "Couldn't read this file."
 msgstr "Couldn't read this file."
+
+#: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
+msgid "Couldn't remove it. It changed: look again."
+msgstr "Couldn't remove it. It changed: look again."
 
 #: packages/core/src/app/screens/Restore/RestoreShell.tsx
 msgid "Couldn't restore this backup."
@@ -3561,6 +3565,10 @@ msgstr "Open an encrypted .bramble backup and make it the vault on this device."
 #: packages/core/src/app/entry-modes/attachments.tsx
 msgid "Open attachment"
 msgstr "Open attachment"
+
+#: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
+msgid "Open Bramble on that device and enter your master password there."
+msgstr "Open Bramble on that device and enter your master password there."
 
 #: packages/core/src/app/screens/Settings/components/DesktopLinkSection.tsx
 #~ msgid "Open Bramble on this computer, go to Settings and choose Connect a browser, then enter the code it shows."

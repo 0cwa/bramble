@@ -73,7 +73,7 @@ msgstr "{0, plural, one {백업되지 않음: 첨부 파일 #개가 아직 이 �
 msgid "{0, plural, one {This backup has # attachment, which Bramble can't store on this device yet. Keep the backup file, which still has it.} other {This backup has # attachments, which Bramble can't store on this device yet. Keep the backup file, which still has them.}}"
 msgstr "{0, plural, one {이 백업에는 Bramble이 아직 이 기기에 저장할 수 없는 첨부 파일 #개가 있습니다. 해당 파일이 계속 들어 있는 백업 파일을 보관하세요.} other {이 백업에는 Bramble이 아직 이 기기에 저장할 수 없는 첨부 파일 #개가 있습니다. 해당 파일이 계속 들어 있는 백업 파일을 보관하세요.}}"
 
-#. placeholder {0}: shortKey(publicKey)
+#. placeholder {0}: fingerprint(publicKey)
 #. placeholder {1}: formatDate(addedAt)
 #: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
 msgid "{0} · added {1}"
@@ -535,8 +535,8 @@ msgid "Added {added}"
 msgstr "{added} 추가됨"
 
 #: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
-msgid "Added by an older version of Bramble. Update that device, then enter your master password on it."
-msgstr "이전 버전의 Bramble에서 추가되었습니다. 해당 기기를 업데이트한 다음 그 기기에서 마스터 비밀번호를 입력하십시오."
+#~ msgid "Added by an older version of Bramble. Update that device, then enter your master password on it."
+#~ msgstr "이전 버전의 Bramble에서 추가되었습니다. 해당 기기를 업데이트한 다음 그 기기에서 마스터 비밀번호를 입력하십시오."
 
 #: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
 msgid "Added from a device using a different master password. Make the passwords match."
@@ -1614,6 +1614,10 @@ msgstr "해당 전송을 읽을 수 없습니다."
 #: packages/core/src/app/screens/Restore/RestoreShell.tsx
 msgid "Couldn't read this file."
 msgstr "이 파일을 읽을 수 없습니다."
+
+#: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
+msgid "Couldn't remove it. It changed: look again."
+msgstr "제거하지 못했습니다. 변경되었으니 다시 확인하세요."
 
 #: packages/core/src/app/screens/Restore/RestoreShell.tsx
 msgid "Couldn't restore this backup."
@@ -3280,6 +3284,10 @@ msgstr "암호화된 .bramble 백업을 열어 이 기기의 보관함으로 만
 #: packages/core/src/app/entry-modes/attachments.tsx
 msgid "Open attachment"
 msgstr "첨부파일 열기"
+
+#: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
+msgid "Open Bramble on that device and enter your master password there."
+msgstr "해당 기기에서 Bramble을 열고 거기서 마스터 비밀번호를 입력하세요."
 
 #: packages/core/src/app/screens/Settings/components/DesktopLinkSection.tsx
 msgid "Open Bramble on this computer, go to Settings and choose Connect a browser, then press Link here. Both screens will show the same symbols."

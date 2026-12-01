@@ -118,6 +118,12 @@ export function waitingName(raw: string): string {
 	return clean.length > NAME_CHARS ? `${clean.slice(0, NAME_CHARS - 1).trimEnd()}…` : clean;
 }
 
+/** A waiting device's name as shown: what a member's roster called it, and nothing for a device that
+ * only introduced itself, whose word about itself is no proof. */
+export function shownName(w: WaitingDevice): string {
+	return w.introduced ? "" : waitingName(w.entry.label);
+}
+
 /** The waiting devices' signing keys a mailbox may list: canonical ones only, as the roster's, and
  * none that only introduced itself, which would otherwise get in through the mailbox unasked. */
 export function waitingSigKeys(list: WaitingDevice[]): string[] {
@@ -160,7 +166,7 @@ export function unproven(
 }
 
 /** Whether two entries are one device: the id and keys a record names. */
-const sameDevice = (a: RosterEntry, b: RosterEntry) =>
+export const sameDevice = (a: RosterEntry, b: RosterEntry) =>
 	JSON.stringify(admittedDevice(a)) === JSON.stringify(admittedDevice(b));
 
 /**

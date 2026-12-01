@@ -11,7 +11,7 @@ import { usePlatform } from "../../context/PlatformContext";
 import { usePrefs } from "../../hooks/usePrefs";
 import { isLogin, useVault } from "../../hooks/useVault";
 import { useVaultRegistry } from "../../hooks/useVaultRegistry";
-import { waitingName } from "../../sync/admission-store";
+import { shownName } from "../../sync/admission-store";
 import { passwordGroups } from "../../vault/password-reuse";
 import { allTags } from "../../vault/tags";
 import { useToast } from "../components/ui/toast";
@@ -268,7 +268,7 @@ export function VaultHomeRoute() {
 									...("self" in waitingDevice
 										? { self: true, label: "", keyed: false }
 										: {
-												label: waitingName(waitingDevice.device.entry.label) || t`A device`,
+												label: shownName(waitingDevice.device) || t`A device`,
 												keyed: waitingDevice.keyed,
 											}),
 									// Let in happens in Settings, beside its key and the date it was added.

@@ -38,7 +38,7 @@ import { TextField } from "../../../components/ui/text-field";
 import { useDeviceNames } from "../../../hooks/useDeviceNames";
 import { MailboxCheckIn, MailboxSection, useMailboxCheckIns } from "./MailboxSection";
 import { Row, Section } from "./primitives";
-import { deviceNamer, fullStamp, shortKey, shortStamp } from "./sync-log";
+import { deviceNamer, fingerprint, fullStamp, shortStamp } from "./sync-log";
 
 const inputClass =
 	"w-full px-3 py-1.5 text-xs font-mono rounded-lg border border-input-border bg-transparent focus:outline-none focus:border-primary";
@@ -56,11 +56,11 @@ interface LogLine {
 const logLine = (text: string): LogLine => ({ at: Date.now(), text });
 
 /** A device's key, and when it was added when that's a date. */
-function KeyAndDate({ publicKey, addedAt }: { publicKey: string; addedAt: number }) {
-	if (!formatDate(addedAt)) return shortKey(publicKey);
+function KeyAndDate({ publicKey, addedAt }: { publicKey: string; addedAt?: number }) {
+	if (addedAt === undefined || !formatDate(addedAt)) return fingerprint(publicKey);
 	return (
 		<Trans>
-			{shortKey(publicKey)} · added {formatDate(addedAt)}
+			{fingerprint(publicKey)} · added {formatDate(addedAt)}
 		</Trans>
 	);
 }
@@ -412,10 +412,11 @@ export function SyncConnectSection() {
 	// The same prompt derives this device's admission key when it has none yet.
 	const [gateFor, setGateFor] = useState<"invite" | "confirm">("invite");
 	// A device to let in once the password is typed: one that introduced itself, on a device with no key.
-	const [letInAfter, setLetInAfter] = useState<string | null>(null);
-	/** The waiting device a Let in last failed for. */
+	const [letInAfter, setLetInAfter] = useState<RosterEntry | null>(null);
+	/** The waiting device a Let in last failed for, and one a Remove was refused for. */
 	const [letInFailed, setLetInFailed] = useState<string | null>(null);
-	const openGate = (purpose: "invite" | "confirm", letIn: string | null = null) => {
+	const [removeRefused, setRemoveRefused] = useState<string | null>(null);
+	const openGate = (purpose: "invite" | "confirm", letIn: RosterEntry | null = null) => {
 		setGateFor(purpose);
 		setLetInAfter(letIn);
 		setGatePassword("");
@@ -457,14 +458,27 @@ export function SyncConnectSection() {
 		if (letInAfter !== null) await letInNow(letInAfter);
 		await refreshGroup().catch(() => {});
 	};
-	/** Let a waiting device in, and say so when that didn't happen. */
-	const letInNow = async (id: string) => {
+	/** Let in the waiting device the user saw, and say so when that didn't happen: one that changed
+	 * since is refused. */
+	const letInNow = async (seen: RosterEntry) => {
 		setLetInFailed(null);
-		const done = await letInWaitingDevice(id).catch(() => false);
-		if (!done) setLetInFailed(id);
+		const done = await letInWaitingDevice(seen).catch(() => false);
+		if (!done) setLetInFailed(seen.id);
 		await refreshGroup().catch(() => {});
 	};
-	const letIn = (id: string) => (admission === null ? openGate("confirm", id) : letInNow(id));
+	const letIn = (seen: RosterEntry) =>
+		admission === null ? openGate("confirm", seen) : letInNow(seen);
+	/** Turn away the waiting device the user saw: refused, and said so, when it changed since. */
+	const removeWaiting = async (w: WaitingDevice) => {
+		setRemoveRefused(null);
+		try {
+			const done = await removeWaitingDevice({ entry: w.entry, introduced: w.introduced === true });
+			if (!done) setRemoveRefused(w.entry.id);
+		} catch (e) {
+			note(`error: ${(e as Error).message}`);
+		}
+		await refreshGroup().catch(() => {});
+	};
 	const remove = async (d: RosterEntry) => {
 		setRemovingId(null);
 		try {
@@ -617,7 +631,10 @@ export function SyncConnectSection() {
 							</p>
 						)}
 						{(group ? liveWaiting(waiting, group.roster) : []).map((w) => {
-							const label = waitingName(nameOf(w.entry)) || t`A device`;
+							// What a device says of itself isn't shown: only what a member's roster said.
+							const label = w.introduced
+								? t`A device`
+								: waitingName(nameOf(w.entry)) || t`A device`;
 							const reason = waitingReason(w, admission?.key ?? null, records);
 							// Nothing it sent is shown but its key, and nothing here lets it in: its own
 							// master password, typed there, signs what lets it in.
@@ -625,7 +642,9 @@ export function SyncConnectSection() {
 								return (
 									<div key={w.entry.id} className="-mt-2 text-xs">
 										<p>{t`A device is trying to sync with this one.`}</p>
-										<p className="text-muted-foreground font-mono">{shortKey(w.entry.publicKey)}</p>
+										<p className="text-muted-foreground font-mono">
+											{fingerprint(w.entry.publicKey)}
+										</p>
 										<p className="text-muted-foreground">
 											<Trans>
 												Open Bramble on your other devices and enter your master password there.
@@ -646,7 +665,10 @@ export function SyncConnectSection() {
 										<div className="min-w-0">
 											<p>{t`${label} is waiting to sync with this device`}</p>
 											<p className="text-muted-foreground font-mono">
-												<KeyAndDate publicKey={w.entry.publicKey} addedAt={w.entry.addedAt} />
+												<KeyAndDate
+													publicKey={w.entry.publicKey}
+													addedAt={w.introduced ? undefined : w.entry.addedAt}
+												/>
 											</p>
 										</div>
 										<div className="flex shrink-0 gap-2">
@@ -655,7 +677,7 @@ export function SyncConnectSection() {
 													variant="secondary"
 													size="sm"
 													aria-label={t`Let ${label || "device"} in`}
-													onClick={() => void letIn(w.entry.id)}
+													onClick={() => void letIn(w.entry)}
 												>
 													<Trans>Let in</Trans>
 												</Button>
@@ -664,11 +686,7 @@ export function SyncConnectSection() {
 												variant="secondary"
 												size="sm"
 												aria-label={t`Remove ${label || "device"}`}
-												onClick={() =>
-													void removeWaitingDevice(w.entry.id).catch((e: Error) =>
-														note(`error: ${e.message}`),
-													)
-												}
+												onClick={() => void removeWaiting(w)}
 											>
 												<Trans>Remove</Trans>
 											</Button>
@@ -684,6 +702,11 @@ export function SyncConnectSection() {
 											<Trans>Couldn't let it in.</Trans>
 										</p>
 									)}
+									{removeRefused === w.entry.id && (
+										<p className="text-destructive">
+											<Trans>Couldn't remove it. It changed: look again.</Trans>
+										</p>
+									)}
 									{reason === "other_password" && (
 										<p className="text-muted-foreground">
 											<Trans>
@@ -695,8 +718,7 @@ export function SyncConnectSection() {
 									{reason === "no_record" && (
 										<p className="text-muted-foreground">
 											<Trans>
-												Added by an older version of Bramble. Update that device, then enter your
-												master password on it.
+												Open Bramble on that device and enter your master password there.
 											</Trans>
 										</p>
 									)}

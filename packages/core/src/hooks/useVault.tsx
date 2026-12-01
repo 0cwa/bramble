@@ -245,6 +245,7 @@ import {
 	liveFiles,
 	makeClock,
 	mergeEntriesPayload,
+	type RosterEntry,
 	type SyncedSettings,
 	shownFiles,
 } from "../sync";
@@ -599,12 +600,13 @@ export interface VaultActions {
 	): Promise<string>;
 	/** Revoke a device from the sync group (roster tombstone); propagates over ongoing sync. */
 	removeDevice(deviceId: string): Promise<void>;
-	/** Turn away a device waiting to be checked: forget it, and tombstone it so no roster brings it
-	 * back. */
-	removeWaitingDevice(deviceId: string): Promise<void>;
-	/** Let in a device that introduced itself, once this device has a key and a record under it names
-	 * that device. Whether it came in. */
-	letInWaitingDevice(deviceId: string): Promise<boolean>;
+	/** Turn away the waiting device the user saw: forget it, and tombstone it so no roster brings it
+	 * back, or decline one that only introduced itself here alone. False, and nothing done, when
+	 * that id no longer waits with those keys and as that kind. */
+	removeWaitingDevice(seen: { entry: RosterEntry; introduced: boolean }): Promise<boolean>;
+	/** Let in the waiting device the user saw, once this device has a key and a record under it names
+	 * that device, and only while that id still waits with those keys. Whether it came in. */
+	letInWaitingDevice(seen: RosterEntry): Promise<boolean>;
 }
 
 /** The full vault API: reactive state plus actions. */
@@ -2380,7 +2382,7 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 		);
 	};
 	const letInWaitingDevice = useCallback(
-		(deviceId: string) => oneGroupWriteAtATime(() => letInChosen(deviceId)),
+		(seen: RosterEntry) => oneGroupWriteAtATime(() => letInChosen(seen)),
 		[oneGroupWriteAtATime, letInChosen],
 	);
 	const removeDevice = useCallback(
@@ -2388,7 +2390,8 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 		[oneGroupWriteAtATime, removeDeviceNow],
 	);
 	const removeWaitingDevice = useCallback(
-		(deviceId: string) => oneGroupWriteAtATime(() => removeWaitingNow(deviceId)),
+		(seen: { entry: RosterEntry; introduced: boolean }) =>
+			oneGroupWriteAtATime(() => removeWaitingNow(seen)),
 		[oneGroupWriteAtATime, removeWaitingNow],
 	);
 	const confirmSyncPassword = useCallback(

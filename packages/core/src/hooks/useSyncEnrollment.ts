@@ -35,7 +35,11 @@ import {
 	normalizePassword,
 	trustedKeys,
 } from "../sync/admission";
-import { admissionStore, admitWaiting } from "../sync/admission-store";
+import {
+	admissionStore,
+	admitWaiting,
+	sameDevice as sameWaitingDevice,
+} from "../sync/admission-store";
 import { RosterIdSchema } from "../sync/roster-limits";
 import { type InviteAdmission, joinerRoster } from "../sync/transport/enroll-judge";
 import { base64ToBytes, bytesToBase64 } from "../util/bytes";
@@ -241,13 +245,19 @@ export function useSyncEnrollment(deps: SyncEnrollmentDeps): SyncEnrollment {
 	}, [shell, storage, syncKey, ensureClock]);
 
 	/** Let in each waiting device a record under a key this device trusts names, now that it has one:
-	 * those a member's roster brought, and of those that introduced themselves only the `chosen` ones.
-	 * The ids let in. */
+	 * those a member's roster brought, and the one the user chose, only while it is still the device
+	 * they saw, id and keys alike. The ids let in. */
 	const letInWaiting = useCallback(
-		async (state: AdmissionState, chosen?: ReadonlySet<string>): Promise<string[]> => {
+		async (state: AdmissionState, seen?: RosterEntry): Promise<string[]> => {
 			const store = admissionStore(storage, syncKey);
 			const waiting = await store.waiting();
 			if (waiting.length === 0) return [];
+			const chosen = new Set<string>();
+			if (seen) {
+				const now = waiting.find((w) => w.entry.id === seen.id);
+				if (!now || !sameWaitingDevice(now.entry, seen)) return [];
+				chosen.add(seen.id);
+			}
 			const group = await storage.getMeta<{ groupKey: string; roster: RosterPayload }>(
 				syncKey("sync.group"),
 			);
@@ -265,13 +275,14 @@ export function useSyncEnrollment(deps: SyncEnrollmentDeps): SyncEnrollment {
 		[shell, storage, syncKey],
 	);
 
-	/** Let in a device that introduced itself, as the user asked: only once this device has a key and
-	 * a record under it names that device. Whether it came in. */
+	/** Let in the waiting device the user saw, as they asked: only once this device has a key and a
+	 * record under it names that device, and only while that id still waits with those keys. Whether
+	 * it came in. */
 	const letInWaitingDevice = useCallback(
-		async (deviceId: string): Promise<boolean> => {
+		async (seen: RosterEntry): Promise<boolean> => {
 			const state = await admissionStore(storage, syncKey).state();
 			if (!state) return false;
-			return (await letInWaiting(state, new Set([deviceId]))).includes(deviceId);
+			return (await letInWaiting(state, seen)).includes(seen.id);
 		},
 		[storage, syncKey, letInWaiting],
 	);
@@ -687,15 +698,26 @@ export function useSyncEnrollment(deps: SyncEnrollmentDeps): SyncEnrollment {
 		[shell, storage, syncKey, ensureClock],
 	);
 
+	/** Turn away the waiting device the user saw: refused (false) unless that id still waits with the
+	 * same keys, and as the same kind, so a device that changed since is never what is removed. */
 	const removeWaitingDevice = useCallback(
-		async (deviceId: string): Promise<void> => {
+		async (seen: { entry: RosterEntry; introduced: boolean }): Promise<boolean> => {
+			const deviceId = seen.entry.id;
 			const store = admissionStore(storage, syncKey);
 			const list = await store.waiting();
 			const waiting = list.find((w) => w.entry.id === deviceId);
-			if (!waiting) return;
+			if (
+				!waiting ||
+				!sameWaitingDevice(waiting.entry, seen.entry) ||
+				(waiting.introduced === true) !== seen.introduced
+			)
+				return false;
 			// One that only introduced itself is declined here alone. The devices a hearing turns up are
 			// mostly the user's own, and a removal in the roster would evict that device everywhere.
-			if (waiting.introduced) return store.decline(deviceId);
+			if (waiting.introduced) {
+				await store.decline(deviceId);
+				return true;
+			}
 			const group = await storage.getMeta<{ groupKey: string; roster: RosterPayload }>(
 				syncKey("sync.group"),
 			);
@@ -725,6 +747,7 @@ export function useSyncEnrollment(deps: SyncEnrollmentDeps): SyncEnrollment {
 			}
 			await store.setWaiting(list.filter((w) => w !== waiting));
 			await shell.syncRosterChanged?.().catch(() => {});
+			return true;
 		},
 		[shell, storage, syncKey, ensureClock],
 	);

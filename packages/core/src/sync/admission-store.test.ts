@@ -5,6 +5,7 @@ import {
 	cardDevice,
 	liveWaiting,
 	mergeWaiting,
+	shownName,
 	unproven,
 	type WaitingDevice,
 	waitingName,
@@ -338,6 +339,14 @@ describe("a device the others can't tell was added", () => {
 		expect(unproven(group(), { slotId: "s", key: "K", previous: [] }, "pk-me")).toBe(false);
 		// Not in its own roster: Settings says so, and a password wouldn't help.
 		expect(unproven(group(), null, "pk-gone")).toBe(false);
+	});
+});
+
+describe("a waiting device's name", () => {
+	it("is what a member's roster called it, never what a device says of itself", () => {
+		const named = { ...waiting("p", 1), entry: { ...entry("p"), label: "Pixel 9" } };
+		expect(shownName(named)).toBe("Pixel 9");
+		expect(shownName({ ...named, introduced: true })).toBe("");
 	});
 });
 
