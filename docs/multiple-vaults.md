@@ -307,31 +307,43 @@ steps, across two unlocks:
    (`collectCarry`, see [desktop-link-onboarding.md](desktop-link-onboarding.md)), with its
    attachments staged. For a move, the ids and stamps of what is moving are sealed under the source
    vault's key (`transfer.out:<sourceId>`). Then `switchVault(target)`.
-2. **In the target vault**, once it is unlocked and loaded. The carry is placed with the combine's
+2. **In the target vault**, once it is unlocked and loaded, and once its own landed moves out are
+   done (step 3 runs first for every vault that opens). The carry is placed with the combine's
    dedup (`placeCarry`) and written in one `importEntries`. An exact copy already there is folded in,
    not added twice. Look-alikes are added too: the user picked these entries, so nothing is held
    back to ask about. Then the target is read back from disk, and every carried entry must be there
    by content (`entryContentKey`). Only then is the move recorded as landed
-   (`transfer.landed:<sourceId>`, the move's random id only). The toast says "Moved 4 to Family".
+   (`transfer.landed:<sourceId>`, the move's random id only). The toast says "Moved to Family".
 3. **The next time the source vault is open on this device,** once it has loaded, the landed moves
-   are applied: each entry is deleted if its stamp is still the one sealed in step 1.
-   One edited since (here or by sync) stays where it is. A move that never landed (cancelled,
-   failed, the popup closed) is dropped, and nothing leaves the source.
+   are applied: each entry is deleted if its stamp is still the one sealed in step 1 and it has no
+   conflicting version. One edited since (here or by sync) stays where it is. A move that never
+   landed (cancelled, failed, the popup closed) is dropped, and nothing leaves the source. A list
+   that won't decrypt is kept for the next open, and the vault takes no carry until it has been
+   read.
+
+Step 3 before step 2 is what makes moving an entry straight back safe. Without it, the copy coming
+back would fold into the original still waiting to be deleted, and go with it.
 
 What this guarantees: nothing is removed from a vault until a copy of it has been read back from
 the other vault's file. A move that can't finish becomes a copy, never a loss.
 
 - **Conflicts.** An entry with an unresolved sync conflict can be copied (its shown version) but not
   moved, since the move's delete would take the other versions with it. The dialog says to resolve
-  it first.
-- **Attachments, passkeys, TOTP and old passwords** travel with the entry (`ownVault: true`). If an
+  it first. A conflict that syncs in after the move started is caught in step 3: the shown version
+  keeps its stamp, so the stamp alone wouldn't notice.
+- **Attachments, passkeys, TOTP and old passwords** travel with the entry (`ownVault: true`).
+  Carrying an attachment needs `VaultFiles.stage`, which only the browser extension has. Elsewhere
+  the dialog won't move an entry that has one, and a copy says its attachments stay. If an
   attachment can't be staged, or a matched entry's tags don't all fit, the move becomes a copy and
-  the toast says they're still in the source.
+  the toast says so.
 - **The carry lives in memory** between steps 1 and 2 (`VaultTransferProvider`, above the router),
   like the combine's. Closing the extension popup in between loses it, which leaves both vaults as
-  they were.
+  they were. "Open in window" is hidden on the unlock screen while a move waits on it, for the same
+  reason. The Firefox security-key unlock, which hands off to a window of its own, still loses it.
 - **Step 3 only happens on this device.** Other devices syncing the source vault see the moved
   entries until this device opens it again and syncs the deletes.
+- **Deleting a vault, or rotating its key,** drops its own `transfer.out`: those entries stay where
+  they are.
 - **Where you end up.** In the target vault. Going back means unlocking the source.
 
 ## Restore destination
