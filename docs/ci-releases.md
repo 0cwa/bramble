@@ -279,16 +279,16 @@ without a cache. A publish pushes `<version>` and `latest` and tags the commit
 `<version>-mailbox` or `<version>-relay`. Each server versions on its own, and the version must be
 above that server's last tag.
 
-## The hosted mailbox
+## Hosted services
 
-The hosted mailbox is a Cloudflare Worker, deployed only by `mailbox-deploy.yml`: from `main`, after
-CI passes, behind the `mailbox-deploy` environment's tap, with the commit as the version's tag and
-the bundle's provenance attested. `mailbox-watch.yml` checks every hour that what Cloudflare serves
-is still the build of a commit on `main`, and that nothing else changed it
-([hosted-mailbox-transparency.md](hosted-mailbox-transparency.md)).
+The hosted mailbox and signalling relay are Cloudflare Workers, deployed only by
+`service-deploy.yml`: from `main`, after CI passes, behind the `service-deploy` environment's tap,
+with the commit as the version's tag and the bundle's provenance attested. `service-watch.yml`
+checks every hour that what Cloudflare serves is still the build of a commit on `main`, and that
+nothing else changed it ([hosted-service-transparency.md](hosted-service-transparency.md)).
 
 ```sh
-gh workflow run mailbox-deploy.yml                    # -f dry_run=true builds and stops
+gh workflow run service-deploy.yml -f service=mailbox     # or relay; -f dry_run=true builds and stops
 ```
 
 ## What this never buys

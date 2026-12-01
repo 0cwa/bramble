@@ -1,12 +1,14 @@
-// Checks that the hosted mailbox is a build of this repository's main branch, set up as its
+// Checks that a hosted service is a build of this repository's main branch, set up as its
 // wrangler.jsonc says, and that nothing else on Cloudflare sees its requests.
-// docs/hosted-mailbox-transparency.md.
+// docs/hosted-service-transparency.md.
 //
-//   node scripts/mailbox-watch.ts                   every check (CLOUDFLARE_API_TOKEN, read-only)
-//   node scripts/mailbox-watch.ts --build <dir>     build this checkout's Worker into <dir>
-//   node scripts/mailbox-watch.ts --deployed <dir>  after a deploy: Cloudflare serves <dir>'s build
-//   node scripts/mailbox-watch.ts --token-id        the token's id; exit 0 if it's the deploy token
+//   node scripts/service-watch.ts <service>                  every check (read-only token)
+//   node scripts/service-watch.ts <service> --build <dir>    build this checkout's Worker into <dir>
+//   node scripts/service-watch.ts <service> --deployed <dir> after a deploy: it serves <dir>'s build
+//   node scripts/service-watch.ts <service> --describe       its project, package and D1, as outputs
+//   node scripts/service-watch.ts --token-id                 the token's id; 0 if the deploy token
 //
+// <service> is mailbox or relay. CLOUDFLARE_API_TOKEN holds the token.
 // Exits 1 on any finding. The report names no person, address or account id.
 
 import { execFileSync } from "node:child_process";
@@ -26,14 +28,37 @@ import { isDeepStrictEqual } from "node:util";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const REPO = process.env.GITHUB_REPOSITORY ?? "bramble-sh/bramble";
-const PROJECT = "services/mailbox";
-const PACKAGE = "bramble-mailbox-server";
-const SCRIPT = "bramble-mailbox";
 const ZONE = "bramble.sh";
-const DEPLOY_WORKFLOW = "mailbox-deploy.yml";
+const DEPLOY_WORKFLOW = "service-deploy.yml";
 const API = "https://api.cloudflare.com/client/v4";
 
-/** The account-owned API token mailbox-deploy.yml deploys with. Any other change is reported. */
+export interface Service {
+	script: string;
+	project: string;
+	package: string;
+	/** Its public address, a custom domain on this Worker alone. */
+	host: string;
+	/** Secret names wrangler.jsonc can't require: self-hosters deploy the same file without them. */
+	secrets?: string[];
+}
+
+export const SERVICES: Record<string, Service> = {
+	mailbox: {
+		script: "bramble-mailbox",
+		project: "services/mailbox",
+		package: "bramble-mailbox-server",
+		host: "mailbox.bramble.sh",
+	},
+	relay: {
+		script: "bramble-relay",
+		project: "services/nostr-relay/cf-worker",
+		package: "@vault/signaling-relay",
+		host: "relay.bramble.sh",
+		secrets: ["CF_ACCOUNT_ID", "TURN_ANALYTICS_TOKEN", "TURN_KEY_API_TOKEN", "TURN_KEY_TOKEN_ID"],
+	},
+};
+
+/** The account-owned API token service-deploy.yml deploys with. Any other change is reported. */
 export const DEPLOY_TOKEN_ID = "";
 /** Runs are hourly; each looks back a day and an hour, so a skipped run misses nothing. */
 const AUDIT_HOURS = 25;
@@ -50,6 +75,8 @@ export interface WranglerConfig {
 	d1_databases?: { binding: string; database_name?: string; database_id: string }[];
 	r2_buckets?: { binding: string; bucket_name: string; jurisdiction?: string }[];
 	ratelimits?: { name: string; namespace_id: string; simple: unknown }[];
+	durable_objects?: { bindings: { name: string; class_name: string; script_name?: string }[] };
+	migrations?: { tag: string }[];
 	triggers?: { crons?: string[] };
 	secrets?: { required?: string[] };
 	vars?: Record<string, string>;
@@ -73,6 +100,8 @@ const KNOWN_KEYS = new Set([
 	"d1_databases",
 	"r2_buckets",
 	"ratelimits",
+	"durable_objects",
+	"migrations",
 	"triggers",
 	"secrets",
 	"vars",
@@ -120,7 +149,7 @@ export function parseJsonc(text: string): unknown {
 
 export type Binding = { name: string; type: string; [key: string]: unknown };
 
-export function expectedBindings(c: WranglerConfig): Binding[] {
+export function expectedBindings(c: WranglerConfig, service: Service): Binding[] {
 	return [
 		...(c.d1_databases ?? []).map((d) => ({ name: d.binding, type: "d1", id: d.database_id })),
 		...(c.r2_buckets ?? []).map((r) => ({
@@ -135,8 +164,17 @@ export function expectedBindings(c: WranglerConfig): Binding[] {
 			namespace_id: r.namespace_id,
 			simple: r.simple,
 		})),
+		...(c.durable_objects?.bindings ?? []).map((d) => ({
+			name: d.name,
+			type: "durable_object_namespace",
+			class_name: d.class_name,
+			...(d.script_name ? { script_name: d.script_name } : {}),
+		})),
 		...Object.entries(c.vars ?? {}).map(([name, text]) => ({ name, type: "plain_text", text })),
-		...(c.secrets?.required ?? []).map((name) => ({ name, type: "secret_text" })),
+		...[...(c.secrets?.required ?? []), ...(service.secrets ?? [])].map((name) => ({
+			name,
+			type: "secret_text",
+		})),
 	];
 }
 
@@ -150,6 +188,13 @@ export function liveBinding(b: Binding): Binding {
 			return { name, type, bucket_name: b.bucket_name, jurisdiction: b.jurisdiction ?? "" };
 		case "ratelimit":
 			return { name, type, namespace_id: b.namespace_id, simple: b.simple };
+		case "durable_object_namespace":
+			return {
+				name,
+				type,
+				class_name: b.class_name,
+				...(b.script_name ? { script_name: b.script_name } : {}),
+			};
 		case "plain_text":
 			return { name, type, text: b.text };
 		case "secret_text":
@@ -180,7 +225,7 @@ export function routeCovers(pattern: string, host: string): boolean {
 }
 
 export interface Live {
-	runtime: { compatibility_date?: string; compatibility_flags?: string[] };
+	runtime: { compatibility_date?: string; compatibility_flags?: string[]; migration_tag?: string };
 	bindings: Binding[];
 	settings: {
 		logpush?: boolean;
@@ -199,7 +244,7 @@ export interface Live {
 }
 
 /** The Worker's settings and address against wrangler.jsonc, and against what the doc promises. */
-export function configFindings(c: WranglerConfig, live: Live): Line[] {
+export function configFindings(c: WranglerConfig, live: Live, service: Service): Line[] {
 	const lines: Line[] = [];
 	const group = (problems: string[], ok: string) => {
 		if (problems.length) for (const p of problems) lines.push({ ok: false, text: p });
@@ -209,14 +254,21 @@ export function configFindings(c: WranglerConfig, live: Live): Line[] {
 	const unknown = Object.keys(c).filter((k) => !KNOWN_KEYS.has(k));
 	const settings = [
 		...unknown.map((k) => `wrangler.jsonc sets ${k}, which this check doesn't compare`),
-		...(c.name === SCRIPT ? [] : [`wrangler.jsonc names the Worker ${c.name}, not ${SCRIPT}`]),
+		...(c.name === service.script
+			? []
+			: [`wrangler.jsonc names the Worker ${c.name}, not ${service.script}`]),
 		...(live.runtime.compatibility_date === c.compatibility_date
 			? []
 			: [`compatibility date is ${live.runtime.compatibility_date}, not ${c.compatibility_date}`]),
 		...(isDeepStrictEqual(live.runtime.compatibility_flags ?? [], c.compatibility_flags ?? [])
 			? []
 			: ["compatibility flags differ from wrangler.jsonc"]),
-		...bindingDifferences(expectedBindings(c), live.bindings),
+		...bindingDifferences(expectedBindings(c, service), live.bindings),
+		...(live.runtime.migration_tag === c.migrations?.at(-1)?.tag
+			? []
+			: [
+					`Durable Object migration is ${live.runtime.migration_tag}, not ${c.migrations?.at(-1)?.tag}`,
+				]),
 		...(isDeepStrictEqual([...live.crons].sort(), [...(c.triggers?.crons ?? [])].sort())
 			? []
 			: [`cron is ${live.crons.join(", ") || "none"}, not ${c.triggers?.crons?.join(", ")}`]),
@@ -242,13 +294,20 @@ export function configFindings(c: WranglerConfig, live: Live): Line[] {
 		"Nothing reads its requests: no Tail Worker, no Logpush, no invocation logs or traces",
 	);
 
-	const hosts = (c.routes ?? []).filter((r) => r.custom_domain).map((r) => r.pattern);
+	const hosts = [
+		...new Set([
+			service.host,
+			...(c.routes ?? []).filter((r) => r.custom_domain).map((r) => r.pattern),
+		]),
+	];
+	// Wrangler's own default: workers.dev stays on only for a Worker without routes.
+	const workersDev = c.workers_dev ?? !c.routes?.length;
 	const address: string[] = [];
 	for (const host of hosts) {
 		const on = live.domains.filter((d) => d.hostname === host);
 		if (
 			on.length !== 1 ||
-			on[0]?.service !== SCRIPT ||
+			on[0]?.service !== service.script ||
 			on[0]?.environment !== "production" ||
 			on[0]?.enabled === false
 		)
@@ -258,13 +317,17 @@ export function configFindings(c: WranglerConfig, live: Live): Line[] {
 				address.push(`route ${r.pattern} covers ${host}${r.script ? ` (to ${r.script})` : ""}`);
 	}
 	for (const d of live.domains)
-		if (d.service === SCRIPT && !hosts.includes(d.hostname))
+		if (d.service === service.script && !hosts.includes(d.hostname))
 			address.push(`this Worker also answers at ${d.hostname}`);
-	if (live.subdomain.enabled !== (c.workers_dev === true))
+	if (live.subdomain.enabled !== workersDev)
 		address.push("its workers.dev address is not as wrangler.jsonc sets it");
 	if (live.subdomain.previews_enabled !== (c.preview_urls === true))
 		address.push("preview URLs are not as wrangler.jsonc sets them");
-	group(address, `Address: ${hosts.join(", ")} reaches this Worker and nothing else, by no route`);
+	const where = [...hosts, ...(workersDev ? ["its workers.dev address"] : [])];
+	group(
+		address,
+		`Address: ${where.join(" and ")} ${where.length > 1 ? "reach" : "reaches"} this Worker and nothing else, by no route`,
+	);
 
 	return lines;
 }
@@ -327,10 +390,13 @@ export interface AuditEntry {
 	resource?: unknown;
 }
 
-/** Matches any name of the mailbox's own resources, but not the sandbox's. */
-export function watchedPattern(c: WranglerConfig): RegExp {
+/** Matches any name of the service's own resources (`ids`: its Durable Object namespaces), but not
+ * the mailbox sandbox's. */
+export function watchedPattern(c: WranglerConfig, service: Service, ids: string[] = []): RegExp {
 	const names = [
-		c.name ?? SCRIPT,
+		service.script,
+		service.host,
+		...ids,
 		...(c.d1_databases ?? []).flatMap((d) => [d.database_id, d.database_name ?? ""]),
 		...(c.r2_buckets ?? []).map((r) => r.bucket_name),
 		...(c.routes ?? []).map((r) => r.pattern),
@@ -339,7 +405,8 @@ export function watchedPattern(c: WranglerConfig): RegExp {
 	return new RegExp(`(?<![\\w.-])(${alt})(?![\\w-])`);
 }
 
-const DATA_READ = /\/d1\/database\/[^/]+\/(query|raw|export)|\/r2\/buckets\/[^/]+\/objects|\/tails/;
+const DATA_READ =
+	/\/d1\/database\/[^/]+\/(query|raw|export)|\/r2\/buckets\/[^/]+\/objects|\/durable_objects\/namespaces\/[^/]+\/objects|\/tails/;
 
 function who(a: AuditEntry["actor"]): string {
 	const token = a.token_name ? ` "${a.token_name}"` : "";
@@ -438,7 +505,7 @@ async function onMain(sha: string): Promise<boolean> {
 	}
 }
 
-/** When each recent mailbox-deploy.yml run was running, padded by a minute each side. A run can
+/** When each recent service-deploy.yml run was running, padded by a minute each side. A run can
  * wait days for its approval, so this looks back further than the audit window. */
 async function deployRuns(since: Date): Promise<{ from: number; to: number }[]> {
 	const day = new Date(since.getTime() - 30 * 86_400_000).toISOString().slice(0, 10);
@@ -474,16 +541,16 @@ function run(cmd: string, args: string[], cwd: string): string {
 }
 
 /** The Worker of the checkout at `root`, built as `wrangler deploy` builds it, into `outDir`. */
-export function build(root: string, outDir: string): void {
+export function build(root: string, outDir: string, service: Service): void {
 	run(
 		"pnpm",
 		["exec", "wrangler", "deploy", "--dry-run", "--env=", "--outdir", outDir],
-		join(root, PROJECT),
+		join(root, service.project),
 	);
 }
 
-/** `sha`'s tree in `dir`/src with the mailbox's dependencies installed from its lockfile. */
-export function checkout(sha: string, dir: string): string {
+/** `sha`'s tree in `dir`/src with the service's dependencies installed from its lockfile. */
+export function checkout(sha: string, dir: string, service: Service): string {
 	try {
 		run("git", ["cat-file", "-e", `${sha}^{commit}`], ROOT);
 	} catch {
@@ -497,7 +564,7 @@ export function checkout(sha: string, dir: string): string {
 	mkdirSync(src);
 	run("git", ["archive", "--format=tar", "-o", join(dir, "src.tar"), sha], ROOT);
 	run("tar", ["-xf", join(dir, "src.tar"), "-C", src], dir);
-	run("pnpm", ["install", "--frozen-lockfile", "--filter", `${PACKAGE}...`], src);
+	run("pnpm", ["install", "--frozen-lockfile", "--filter", `${service.package}...`], src);
 	return src;
 }
 
@@ -527,7 +594,7 @@ interface Version {
 
 const short = (s: string) => s.slice(0, 8);
 
-async function watch(mode: { deployed?: string }): Promise<Line[]> {
+async function watch(service: Service, mode: { deployed?: string }): Promise<Line[]> {
 	const token = process.env.CLOUDFLARE_API_TOKEN;
 	if (!token) throw new Error("CLOUDFLARE_API_TOKEN is not set");
 	const cf = cloudflare(token);
@@ -561,12 +628,12 @@ async function watch(mode: { deployed?: string }): Promise<Line[]> {
 	const zone = zoneInfo?.id;
 	if (!zone) throw new Error(`the token can't see ${ZONE}`);
 	hidden.set(zone, "<zone>");
-	const script = `/accounts/${account}/workers/scripts/${SCRIPT}`;
+	const script = `/accounts/${account}/workers/scripts/${service.script}`;
 
 	const deployments = (await api<{ deployments: Deployment[] }>(`${script}/deployments`)).result
 		.deployments;
 	const current = deployments.sort((a, b) => b.created_on.localeCompare(a.created_on))[0];
-	if (!current) throw new Error(`${SCRIPT} has no deployment`);
+	if (!current) throw new Error(`${service.script} has no deployment`);
 	const [first, ...more] = current.versions;
 	if (!first || more.length || first.percentage !== 100)
 		fail(`the deployment splits requests between ${current.versions.length} versions`);
@@ -587,19 +654,17 @@ async function watch(mode: { deployed?: string }): Promise<Line[]> {
 	else
 		ok(`Live: version ${short(version.id)}, all requests, since ${deployedAt}, from commit ${sha}`);
 
-	const work = mkdtempSync(join(tmpdir(), "mailbox-watch-"));
+	const work = mkdtempSync(join(tmpdir(), "service-watch-"));
 	try {
 		let root = ROOT;
 		let outDir = mode.deployed ? resolve(mode.deployed) : "";
 		if (!mode.deployed && /^[0-9a-f]{40}$/.test(sha)) {
-			root = checkout(sha, work);
+			root = checkout(sha, work, service);
 			outDir = join(work, "out");
-			build(root, outDir);
+			build(root, outDir, service);
 		}
-		const projectDir = join(root, PROJECT);
-		const config = parseJsonc(
-			readFileSync(join(projectDir, "wrangler.jsonc"), "utf8"),
-		) as WranglerConfig;
+		const projectDir = join(root, service.project);
+		const config = readConfig(root, service);
 
 		await attempt("the code", async () => {
 			const res = await cf.get(`${script}/content/v2`);
@@ -630,15 +695,19 @@ async function watch(mode: { deployed?: string }): Promise<Line[]> {
 				api<Live["subdomain"]>(`${script}/subdomain`),
 			]);
 			lines.push(
-				...configFindings(config, {
-					runtime: version.resources.script_runtime,
-					bindings: version.resources.bindings,
-					settings: settings.result,
-					crons: schedules.result.schedules.map((s) => s.cron),
-					domains: domains.result,
-					routes: routes.result,
-					subdomain: subdomain.result,
-				}),
+				...configFindings(
+					config,
+					{
+						runtime: version.resources.script_runtime,
+						bindings: version.resources.bindings,
+						settings: settings.result,
+						crons: schedules.result.schedules.map((s) => s.cron),
+						domains: domains.result,
+						routes: routes.result,
+						subdomain: subdomain.result,
+					},
+					service,
+				),
 			);
 		});
 
@@ -675,7 +744,13 @@ async function watch(mode: { deployed?: string }): Promise<Line[]> {
 			}
 			if (!DEPLOY_TOKEN_ID) fail("DEPLOY_TOKEN_ID is not set, so no change can count as a deploy");
 			const found = auditFindings(entries, {
-				watched: watchedPattern(config),
+				watched: watchedPattern(
+					config,
+					service,
+					version.resources.bindings.flatMap((b) =>
+						typeof b.namespace_id === "string" ? [b.namespace_id] : [],
+					),
+				),
 				zoneId: zone,
 				deployTokenId: DEPLOY_TOKEN_ID,
 				deployRuns: await deployRuns(since),
@@ -691,9 +766,9 @@ async function watch(mode: { deployed?: string }): Promise<Line[]> {
 	return lines;
 }
 
-function report(lines: Line[]): boolean {
+function report(name: string, lines: Line[]): boolean {
 	const text = [
-		`Hosted mailbox, checked ${new Date().toISOString().replace(/\.\d+Z$/, "Z")}`,
+		`Hosted ${name}, checked ${new Date().toISOString().replace(/\.\d+Z$/, "Z")}`,
 		"",
 		...lines.map((l) => `${l.ok ? "ok  " : "FAIL"}  ${l.text}`),
 	].join("\n");
@@ -703,14 +778,11 @@ function report(lines: Line[]): boolean {
 	return lines.every((l) => l.ok);
 }
 
+const readConfig = (root: string, service: Service) =>
+	parseJsonc(readFileSync(join(root, service.project, "wrangler.jsonc"), "utf8")) as WranglerConfig;
+
 async function main(args: string[]): Promise<boolean> {
-	const [flag, dir] = args;
-	if (flag === "--build" && dir) {
-		build(ROOT, resolve(dir));
-		console.log(`index.js sha256 ${sha256(readFileSync(join(resolve(dir), "index.js")))}`);
-		return true;
-	}
-	if (flag === "--token-id") {
+	if (args[0] === "--token-id") {
 		const token = process.env.CLOUDFLARE_API_TOKEN ?? "";
 		const account = process.env.CLOUDFLARE_ACCOUNT_ID;
 		const path = account ? `/accounts/${account}/tokens/verify` : "/user/tokens/verify";
@@ -720,9 +792,24 @@ async function main(args: string[]): Promise<boolean> {
 			console.error(`not DEPLOY_TOKEN_ID (${DEPLOY_TOKEN_ID || "unset"})`);
 		return id === DEPLOY_TOKEN_ID;
 	}
-	if (flag === "--deployed" && dir) return report(await watch({ deployed: dir }));
-	if (flag === undefined) return report(await watch({}));
-	throw new Error("usage: mailbox-watch.ts [--build <dir> | --deployed <dir> | --token-id]");
+	const [name = "", flag, dir] = args;
+	const service = SERVICES[name];
+	if (service && flag === "--build" && dir) {
+		build(ROOT, resolve(dir), service);
+		console.log(`index.js sha256 ${sha256(readFileSync(join(resolve(dir), "index.js")))}`);
+		return true;
+	}
+	if (service && flag === "--describe") {
+		const d1 = readConfig(ROOT, service).d1_databases?.[0]?.database_name ?? "";
+		console.log(`project=${service.project}\npackage=${service.package}\nd1=${d1}`);
+		return true;
+	}
+	if (service && flag === "--deployed" && dir)
+		return report(name, await watch(service, { deployed: dir }));
+	if (service && flag === undefined) return report(name, await watch(service, {}));
+	throw new Error(
+		`usage: service-watch.ts <${Object.keys(SERVICES).join("|")}> [--build <dir> | --deployed <dir> | --describe] | --token-id`,
+	);
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

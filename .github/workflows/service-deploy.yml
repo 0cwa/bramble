@@ -1,26 +1,33 @@
-name: Mailbox deploy
-# Deploys the hosted mailbox (services/mailbox, the Worker at mailbox.bramble.sh) from main. It is
-# the only way the mailbox is deployed, so the hourly check (mailbox-watch.yml) can hold every
-# change to it against this repository (docs/hosted-mailbox-transparency.md):
+name: Service deploy
+# Deploys a hosted service from main: the mailbox (services/mailbox, mailbox.bramble.sh) or the
+# signalling relay (services/nostr-relay/cf-worker, relay.bramble.sh). It is the only way either is
+# deployed, so the hourly check (service-watch.yml) can hold every change to them against this
+# repository (docs/hosted-service-transparency.md):
 #
 # - CI has to have passed on the commit (release-tested.yml);
 # - the Worker is built, and the bundle's provenance attested, so its digest is on record in
 #   GitHub's attestations and Sigstore's public log;
-# - D1 migrations are applied, and the Worker deployed with the commit as its version's tag;
+# - the mailbox's D1 migrations are applied, and the Worker deployed with the commit as its
+#   version's tag;
 # - what Cloudflare then serves is checked against the attested bundle.
 #
-# MAILBOX_DEPLOY_TOKEN is an account-owned token (Workers Scripts Edit and D1 Edit on the account,
-# Workers Routes Edit on bramble.sh) held in the mailbox-deploy environment, behind its one
-# approval tap. Its id is DEPLOY_TOKEN_ID in scripts/mailbox-watch.ts, and the deploy refuses any
+# SERVICE_DEPLOY_TOKEN is an account-owned token (Workers Scripts Edit and D1 Edit on the account,
+# Workers Routes Edit on bramble.sh) held in the service-deploy environment, behind its one
+# approval tap. Its id is DEPLOY_TOKEN_ID in scripts/service-watch.ts, and the deploy refuses any
 # other token.
 #
-#   gh workflow run mailbox-deploy.yml
+#   gh workflow run service-deploy.yml -f service=mailbox     # or service=relay
 #
 # `dry_run` builds and stops before the approval.
 
 on:
   workflow_dispatch:
     inputs:
+      service:
+        description: "Which service"
+        required: true
+        type: choice
+        options: [mailbox, relay]
       dry_run:
         description: "Build, but deploy nothing"
         required: false
@@ -30,7 +37,7 @@ on:
 permissions: {}
 
 concurrency:
-  group: mailbox-deploy
+  group: service-deploy-${{ inputs.service }}
   cancel-in-progress: false
 
 jobs:
@@ -48,11 +55,15 @@ jobs:
     permissions:
       contents: read
     timeout-minutes: 15
+    outputs:
+      project: ${{ steps.which.outputs.project }}
+      package: ${{ steps.which.outputs.package }}
+      d1: ${{ steps.which.outputs.d1 }}
     steps:
       - name: Only from main
         run: |
           if [ "$GITHUB_REF" != refs/heads/main ]; then
-            echo "::error::the mailbox deploys from main only, not $GITHUB_REF"
+            echo "::error::services deploy from main only, not $GITHUB_REF"
             exit 1
           fi
 
@@ -70,20 +81,30 @@ jobs:
           # No dependency cache in a release build: a cache entry is state any run can write.
           package-manager-cache: false
 
+      - name: Pick the service
+        id: which
+        env:
+          SERVICE: ${{ inputs.service }}
+        run: node scripts/service-watch.ts "$SERVICE" --describe >> "$GITHUB_OUTPUT"
+
       - name: Install
-        run: pnpm install --frozen-lockfile --filter "bramble-mailbox-server..."
+        env:
+          PACKAGE: ${{ steps.which.outputs.package }}
+        run: pnpm install --frozen-lockfile --filter "$PACKAGE..."
 
       - name: Build
+        env:
+          SERVICE: ${{ inputs.service }}
         run: |
-          node scripts/mailbox-watch.ts --build "$RUNNER_TEMP/bundle" > "$RUNNER_TEMP/built.txt"
-          tee -a "$GITHUB_STEP_SUMMARY" < "$RUNNER_TEMP/built.txt"
+          node scripts/service-watch.ts "$SERVICE" --build "$RUNNER_TEMP/bundle" > "$RUNNER_TEMP/built.txt"
+          { echo "### $SERVICE"; cat "$RUNNER_TEMP/built.txt"; } | tee -a "$GITHUB_STEP_SUMMARY"
 
   deploy:
     name: Deploy
     needs: build
     if: ${{ !inputs.dry_run }}
     runs-on: ubuntu-24.04
-    environment: mailbox-deploy
+    environment: service-deploy
     permissions:
       contents: read
       id-token: write # the provenance attestation's signing identity
@@ -104,17 +125,21 @@ jobs:
           package-manager-cache: false
 
       - name: Install
-        run: pnpm install --frozen-lockfile --filter "bramble-mailbox-server..."
+        env:
+          PACKAGE: ${{ needs.build.outputs.package }}
+        run: pnpm install --frozen-lockfile --filter "$PACKAGE..."
 
       # Any other token's changes would turn the hourly check red.
       - name: The token is the deploy token
         env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.MAILBOX_DEPLOY_TOKEN }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.SERVICE_DEPLOY_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: node scripts/mailbox-watch.ts --token-id
+        run: node scripts/service-watch.ts --token-id
 
       - name: Build
-        run: node scripts/mailbox-watch.ts --build "$RUNNER_TEMP/bundle"
+        env:
+          SERVICE: ${{ inputs.service }}
+        run: node scripts/service-watch.ts "$SERVICE" --build "$RUNNER_TEMP/bundle"
 
       - name: Attest provenance
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
@@ -122,16 +147,18 @@ jobs:
           subject-path: ${{ runner.temp }}/bundle/index.js
 
       - name: Apply D1 migrations
-        working-directory: services/mailbox
+        if: ${{ needs.build.outputs.d1 != '' }}
+        working-directory: ${{ needs.build.outputs.project }}
         env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.MAILBOX_DEPLOY_TOKEN }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.SERVICE_DEPLOY_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: pnpm exec wrangler d1 migrations apply bramble-mailbox --remote --env=""
+          D1: ${{ needs.build.outputs.d1 }}
+        run: pnpm exec wrangler d1 migrations apply "$D1" --remote --env=""
 
       - name: Deploy
-        working-directory: services/mailbox
+        working-directory: ${{ needs.build.outputs.project }}
         env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.MAILBOX_DEPLOY_TOKEN }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.SERVICE_DEPLOY_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: >-
           pnpm exec wrangler deploy --env=""
@@ -140,7 +167,8 @@ jobs:
 
       - name: Cloudflare serves the attested build
         env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.MAILBOX_DEPLOY_TOKEN }}
+          SERVICE: ${{ inputs.service }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.SERVICE_DEPLOY_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           GH_TOKEN: ${{ github.token }}
-        run: node scripts/mailbox-watch.ts --deployed "$RUNNER_TEMP/bundle"
+        run: node scripts/service-watch.ts "$SERVICE" --deployed "$RUNNER_TEMP/bundle"

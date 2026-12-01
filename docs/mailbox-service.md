@@ -455,7 +455,7 @@ and rate limits use a salted hash that rotates, as the ICE guard does
 
 **Checking the hosted service.** These promises rest on the code, so the hosted mailbox deploys
 only through CI, and an hourly public check holds the live Worker to a commit on `main` and reports
-anything else that could see its requests ([hosted-mailbox-transparency.md](hosted-mailbox-transparency.md)).
+anything else that could see its requests ([hosted-service-transparency.md](hosted-service-transparency.md)).
 
 ## The server
 

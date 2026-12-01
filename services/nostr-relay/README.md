@@ -237,6 +237,11 @@ pnpm run dev               # local miniflare at ws://localhost:8787
 Then configure the app with the printed `wss://` URL and its ICE endpoint as
 described above. The Worker and Node relay speak the same wire contract.
 
+Bramble's own hosted relay (`relay.bramble.sh`) deploys only through
+`.github/workflows/service-deploy.yml` (`gh workflow run service-deploy.yml -f
+service=relay`), and an hourly public check holds it to a commit on `main`
+([../../docs/hosted-service-transparency.md](../../docs/hosted-service-transparency.md)).
+
 TURN on the Worker needs four secrets (`pnpm exec wrangler secret put <NAME>`):
 `TURN_KEY_TOKEN_ID` and `TURN_KEY_API_TOKEN` for the Cloudflare TURN key it mints
 from, and `TURN_ANALYTICS_TOKEN` (Account Analytics: Read) and `CF_ACCOUNT_ID`

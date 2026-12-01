@@ -1,4 +1,4 @@
-// node --test scripts/mailbox-watch.test.ts
+// node --test scripts/service-watch.test.ts
 
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -12,10 +12,15 @@ import {
 	type Live,
 	parseJsonc,
 	routeCovers,
+	SERVICES,
+	type Service,
 	uploadedMap,
 	type WranglerConfig,
 	watchedPattern,
-} from "./mailbox-watch.ts";
+} from "./service-watch.ts";
+
+const mailbox = SERVICES.mailbox as Service;
+const relay = SERVICES.relay as Service;
 
 const D1 = "3621c1aa-3235-49e2-9b4b-038e437bd486";
 const ACCOUNT = "0123456789abcdef0123456789abcdef";
@@ -91,7 +96,7 @@ const live = (): Live => ({
 });
 
 const failures = (l: Live, c = config) =>
-	configFindings(c, l)
+	configFindings(c, l, mailbox)
 		.filter((x) => !x.ok)
 		.map((x) => x.text);
 
@@ -123,7 +128,7 @@ describe("parseJsonc", () => {
 describe("configFindings", () => {
 	it("passes the Worker as deployed", () => {
 		assert.deepEqual(failures(live()), []);
-		assert.equal(configFindings(config, live()).length, 3);
+		assert.equal(configFindings(config, live(), mailbox).length, 3);
 	});
 
 	it("names each binding that differs, appears or goes missing", () => {
@@ -188,6 +193,105 @@ describe("configFindings", () => {
 	});
 });
 
+describe("configFindings for the relay", () => {
+	const relayConfig = parseJsonc(
+		readFileSync(
+			new URL("../services/nostr-relay/cf-worker/wrangler.jsonc", import.meta.url),
+			"utf8",
+		),
+	) as WranglerConfig;
+	const vars = Object.entries(relayConfig.vars ?? {}).map(([name, text]) => ({
+		name,
+		type: "plain_text",
+		text,
+	}));
+	/** As the API answered for bramble-relay on 2026-12-01, with preview URLs already off. */
+	const relayLive = (): Live => ({
+		runtime: { compatibility_date: relayConfig.compatibility_date, migration_tag: "v2" },
+		bindings: [
+			...vars,
+			...(relay.secrets ?? []).map((name) => ({ name, type: "secret_text" })),
+			{
+				class_name: "Relay",
+				name: "RELAY",
+				namespace_id: "8944f851",
+				type: "durable_object_namespace",
+			},
+			{
+				class_name: "IceGuard",
+				name: "ICE_GUARD",
+				namespace_id: "3bf7033c",
+				type: "durable_object_namespace",
+			},
+		],
+		settings: {
+			logpush: false,
+			tail_consumers: [],
+			placement: {},
+			observability: {
+				enabled: true,
+				logs: { invocation_logs: false },
+				traces: { enabled: false },
+			},
+		},
+		crons: ["*/10 * * * *"],
+		domains: [
+			{
+				hostname: "relay.bramble.sh",
+				service: "bramble-relay",
+				environment: "production",
+				enabled: true,
+			},
+		],
+		routes: [],
+		subdomain: { enabled: true, previews_enabled: false },
+	});
+	const relayFailures = (l: Live) =>
+		configFindings(relayConfig, l, relay)
+			.filter((x) => !x.ok)
+			.map((x) => x.text);
+
+	it("passes the relay with its dashboard domain, hosted secrets and workers.dev", () => {
+		assert.deepEqual(relayFailures(relayLive()), []);
+	});
+
+	it("fails a private-mode token, a lost secret, a moved class or an older migration", () => {
+		const l = relayLive();
+		l.bindings = l.bindings
+			.filter((b) => b.name !== "TURN_KEY_API_TOKEN")
+			.map((b) => (b.name === "RELAY" ? { ...b, class_name: "Elsewhere" } : b));
+		l.bindings.push({ name: "RELAY_TOKEN", type: "secret_text" });
+		l.runtime.migration_tag = "v1";
+		assert.deepEqual(relayFailures(l), [
+			"binding RELAY differs from wrangler.jsonc",
+			"binding TURN_KEY_API_TOKEN is in wrangler.jsonc but not live",
+			"binding RELAY_TOKEN (secret_text) is live but not in wrangler.jsonc",
+			"Durable Object migration is v1, not v2",
+		]);
+	});
+
+	it("fails preview URLs left on, and workers.dev switched off", () => {
+		const l = relayLive();
+		l.subdomain = { enabled: false, previews_enabled: true };
+		assert.deepEqual(relayFailures(l), [
+			"its workers.dev address is not as wrangler.jsonc sets it",
+			"preview URLs are not as wrangler.jsonc sets them",
+		]);
+	});
+
+	it("watches its Durable Object namespaces and its workers.dev address", () => {
+		const re = watchedPattern(relayConfig, relay, ["8944f8515d004491b89ea478b5c3ed4e"]);
+		assert.ok(
+			re.test(
+				"/accounts/x/workers/durable_objects/namespaces/8944f8515d004491b89ea478b5c3ed4e/objects",
+			),
+		);
+		assert.ok(re.test(`{"hostname":"bramble-relay.example.workers.dev"}`));
+		assert.ok(re.test("/accounts/x/workers/scripts/bramble-relay/secrets"));
+		assert.ok(!re.test("/accounts/x/workers/scripts/bramble-mailbox"));
+	});
+});
+
 describe("routeCovers", () => {
 	it("matches exact and wildcard hosts, on any path", () => {
 		assert.ok(routeCovers("mailbox.bramble.sh/*", "mailbox.bramble.sh"));
@@ -224,7 +328,7 @@ describe("uploadedMap", () => {
 });
 
 describe("watchedPattern", () => {
-	const re = watchedPattern(config);
+	const re = watchedPattern(config, mailbox);
 	it("matches the mailbox's script, database, bucket and address", () => {
 		for (const s of [
 			`/accounts/x/workers/scripts/bramble-mailbox/deployments`,
@@ -267,7 +371,7 @@ describe("auditFindings", () => {
 	};
 	const find = (entries: AuditEntry[]) =>
 		auditFindings(entries, {
-			watched: watchedPattern(config),
+			watched: watchedPattern(config, mailbox),
 			zoneId: ZONE,
 			deployTokenId: DEPLOY,
 			deployRuns: [{ from: at("2026-12-01T09:00:00Z"), to: at("2026-12-01T09:30:00Z") }],
@@ -280,7 +384,7 @@ describe("auditFindings", () => {
 			type: "account",
 			context: "api_token",
 			token_id: DEPLOY,
-			token_name: "mailbox-deploy",
+			token_name: "service-deploy",
 		};
 		assert.deepEqual(
 			find([entry(`${script}/deployments`, { actor: deploy, time: "2026-12-01T09:10:00Z" })]),
