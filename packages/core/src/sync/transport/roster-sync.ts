@@ -295,14 +295,12 @@ export async function judgeRosterEnvelope(
 		require,
 	);
 	const devices = [...current.devices, ...roster.devices];
-	const kept = keepRecords(held, arriving, devices, state);
+	const revokedKeys = [...(current.revokedKeys ?? []), ...(remote.revokedKeys ?? [])];
+	const kept = keepRecords(held, arriving, { devices, revokedKeys }, state);
 	// A device on a revoked key lives only while a kept record names it. One this device keeps no
 	// record for (a re-added device, admitted under a key this device doesn't trust or by an older
 	// version) waits where it can be seen, let in or removed, instead of vanishing at the merge.
-	const revoked: RosterPayload = {
-		...current,
-		revokedKeys: [...(current.revokedKeys ?? []), ...(remote.revokedKeys ?? [])],
-	};
+	const revoked: RosterPayload = { ...current, revokedKeys };
 	const tombstoned = new Set([...current.revoked, ...remote.revoked].map((t) => t.id));
 	const waitingIds = new Set(waiting.map((e) => e.id));
 	const stranded = [...new Map(devices.map((d) => [d.id, d])).values()].filter(

@@ -169,13 +169,14 @@ export function isBehind(
  * The records worth storing and passing on, in one order everywhere. `held` is what this device
  * already stores and counts first, so records arriving later can't push a held one out or grow the
  * set past its caps. With a key: those under a trusted key that name a device in the roster, links
- * from a trusted key or this device's own earlier ones, and up to four links into a trusted key.
- * Without one: records that name only devices in the roster, at most four per device, and four links.
+ * from a trusted key or this device's own earlier ones, up to four links into a trusted key, and a
+ * held record a member on a revoked key stands on. Without one: records that name only devices in
+ * the roster, at most four per device, and four links.
  */
 export function keepRecords(
 	held: AdmissionRecord[],
 	incoming: AdmissionRecord[],
-	devices: RosterEntry[],
+	roster: { devices: RosterEntry[]; revokedKeys?: string[] },
 	state: AdmissionState | null,
 ): AdmissionRecord[] {
 	const once = (records: AdmissionRecord[]) =>
@@ -183,7 +184,7 @@ export function keepRecords(
 	const heldOnes = once(held);
 	const heldIds = new Set(heldOnes.map(recordId));
 	const ordered = [...heldOnes, ...once(incoming).filter((r) => !heldIds.has(recordId(r)))];
-	const inRoster = new Set(devices.map((d) => d.id));
+	const inRoster = new Set(roster.devices.map((d) => d.id));
 	if (state !== null) {
 		const trusted = trustedKeys(state.key, ordered);
 		const own = new Set([state.key, ...state.previous]);
@@ -191,15 +192,26 @@ export function keepRecords(
 		// that older password, a few at most: holding it grants this device nothing, since trust only
 		// walks forward from its own key.
 		let inbound = 0;
-		return ordered
-			.filter((r) => {
-				if (r.kind === "admit") {
-					return trusted.has(r.key) && r.devices.some((d) => inRoster.has(d.id));
-				}
-				if (trusted.has(r.from) || own.has(r.from)) return true;
-				return trusted.has(r.to) && ++inbound <= UNKEYED_KEEP;
-			})
-			.sort(byId);
+		const kept = ordered.filter((r) => {
+			if (r.kind === "admit") {
+				return trusted.has(r.key) && r.devices.some((d) => inRoster.has(d.id));
+			}
+			if (trusted.has(r.from) || own.has(r.from)) return true;
+			return trusted.has(r.to) && ++inbound <= UNKEYED_KEEP;
+		});
+		// A member on a revoked key stands only while a record names it, so a record this device holds
+		// for one stays whatever its key: typing a password here must never drop a member.
+		const revoked = new Set(roster.revokedKeys ?? []);
+		const standing = roster.devices.filter(
+			(d) =>
+				(revoked.has(d.publicKey) || (d.sigKey !== undefined && revoked.has(d.sigKey))) &&
+				!named(d, kept),
+		);
+		const keptIds = new Set(kept.map(recordId));
+		const stood = heldOnes.filter(
+			(r) => !keptIds.has(recordId(r)) && standing.some((d) => named(d, [r])),
+		);
+		return [...kept, ...stood].sort(byId);
 	}
 	const perDevice = new Map<string, number>();
 	let links = 0;

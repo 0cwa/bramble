@@ -169,7 +169,7 @@ export function admitWaiting(
 		revoked: [],
 		records,
 	});
-	const kept = keepRecords(roster.records ?? [], records, merged.devices, state);
+	const kept = keepRecords(roster.records ?? [], records, merged, state);
 	const { records: _all, ...rest } = merged;
 	return {
 		roster: kept.length > 0 ? { ...rest, records: kept } : rest,

@@ -466,7 +466,9 @@ publishes its link only after the new slot is saved, so a failed save publishes 
 
 **Legacy fields.** New builds publish no `admissionKey` and attach no `admission`, and a device removes
 a legacy `admission` from its own entry when it re-stamps it. An entry on a revoked key lives only
-while a kept `admit` record names it.
+while a kept `admit` record names it, so a record a device already holds for such a member is kept
+whatever its key: typing a master password that differs from the one the record was signed under
+(after a recovery-code reset, say) must not drop the desktop app that paired again with its old key.
 
 **Rollout.** One release, on every target, with both flags on. A device on an older build keeps the
 old rules until it updates: it accepts any device a member adds, and an updated device won't add it as

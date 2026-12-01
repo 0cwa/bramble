@@ -7,7 +7,7 @@ import type { AdmissionRecord } from "../sync/admission";
 import { canonicalLink, isBehind, trustedKeys, unionRecords } from "../sync/admission";
 import { type WaitingDevice, waitingReason } from "../sync/admission-store";
 import { encodePairingCode } from "../sync/enrollment";
-import type { RosterEntry, RosterPayload } from "../sync/roster";
+import { activeDevices, type RosterEntry, type RosterPayload } from "../sync/roster";
 import { PER_VAULT_SYNC_KEYS } from "../sync/sync-keys";
 import { mountVault } from "../test/vault-harness";
 import { VAULT_REGISTRY_KEY } from "../vault/vault-registry";
@@ -232,6 +232,36 @@ describe("the group admission key", () => {
 		await waitFor(() =>
 			expect(records(meta).map((r) => r.kind === "admit" && r.key)).toEqual(["adm-master"]),
 		);
+	});
+
+	it("a password unlock keeps a member that only a record under another password keeps", async () => {
+		// The desktop app paired again with the key the group once removed: a record under the
+		// password of the device that let it in is all that keeps it. This device's password is another.
+		const desktop: RosterEntry = { ...peer, id: "device-3" };
+		const elsewhere: AdmissionRecord = {
+			kind: "admit",
+			key: "adm-other",
+			devices: [{ id: desktop.id, publicKey: desktop.publicKey, addedAt: desktop.addedAt }],
+			sig: "s",
+		};
+		const { meta } = await unlocked({
+			groupKey: "Z2s=",
+			roster: {
+				devices: [own, desktop],
+				revoked: [{ id: "device-2", hlc: { wall: 1, counter: 0, node: "device-1" } }],
+				revokedKeys: [desktop.publicKey],
+				records: [elsewhere],
+			},
+		});
+		await waitFor(() => expect(meta.get("sync.admission:v1")).toBeDefined());
+		await waitFor(() =>
+			expect(records(meta).map((r) => r.kind === "admit" && r.key)).toEqual([
+				"adm-master",
+				"adm-other",
+			]),
+		);
+		const roster = (meta.get("sync.group:v1") as { roster: RosterPayload }).roster;
+		expect(activeDevices(roster).map((d) => d.id)).toEqual(["device-1", "device-3"]);
 	});
 
 	it("a device signing its entry for the first time is admitted with its signing key", async () => {

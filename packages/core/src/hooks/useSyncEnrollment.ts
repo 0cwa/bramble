@@ -282,7 +282,7 @@ export function useSyncEnrollment(deps: SyncEnrollmentDeps): SyncEnrollment {
 				syncKey("sync.group"),
 			);
 			if (!fresh) return null;
-			const kept = keepRecords(fresh.roster.records ?? [], records, fresh.roster.devices, state);
+			const kept = keepRecords(fresh.roster.records ?? [], records, fresh.roster, state);
 			const { records: _old, ...roster } = fresh.roster;
 			await storage.setMeta(syncKey("sync.group"), {
 				groupKey: fresh.groupKey,
