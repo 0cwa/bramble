@@ -1,17 +1,20 @@
 name: Server images
-# Publishes the self-hostable servers as Docker images on GitHub's container registry, for amd64
-# and arm64, so self-hosters can pull one rather than build it:
+# Publishes the self-hostable servers as Docker images, for amd64 and arm64, on GitHub's container
+# registry and on Docker Hub, so self-hosters can pull one rather than build it:
 #
-#   ghcr.io/bramble-sh/bramble-mailbox   services/mailbox/Dockerfile (built from the repo root)
-#   ghcr.io/bramble-sh/bramble-relay     services/nostr-relay/node/Dockerfile
+#   ghcr.io/bramble-sh/mailbox, bramblepass/mailbox   services/mailbox/Dockerfile (repo root)
+#   ghcr.io/bramble-sh/relay, bramblepass/relay       services/nostr-relay/node/Dockerfile
 #
-# Each publish pushes `<version>` and `latest`, attests the build's provenance (so anyone can check
-# with `gh attestation verify oci://<image> --repo bramble-sh/bramble` that an image came from this
-# workflow and this repository), and tags the commit `<version>-mailbox` or `<version>-relay`.
+# One push sends the same image to both, so it has one digest. Each publish pushes `<version>` and
+# `latest`, attests the build's provenance (so anyone can check with `gh attestation verify
+# oci://<image> --repo bramble-sh/bramble` that an image came from this workflow and this
+# repository, from either registry), and tags the commit `<version>-mailbox` or `<version>-relay`.
 #
-# No signing key is involved, so the only credential is the job's GITHUB_TOKEN. The push still waits
-# for the one approval tap in the server-images environment, as every release does
-# (docs/ci-releases.md): write access to the repository alone can't put an image in front of users.
+# No signing key is involved. GitHub's registry takes the job's GITHUB_TOKEN; Docker Hub takes
+# DOCKERHUB_TOKEN, a Read & Write access token of the bramblepass account, held in the
+# server-images environment. The push waits for that environment's one approval tap, as every
+# release does (docs/ci-releases.md): write access to the repository alone can't put an image in
+# front of users.
 #
 #   gh workflow run server-images.yml -f image=mailbox -f version=0.1.0
 #
@@ -42,7 +45,8 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  IMAGE: ghcr.io/bramble-sh/bramble-${{ inputs.image }}
+  IMAGE: ghcr.io/bramble-sh/${{ inputs.image }}
+  HUB_IMAGE: docker.io/bramblepass/${{ inputs.image }}
   TAG: ${{ inputs.version }}-${{ inputs.image }}
   PLATFORMS: linux/amd64,linux/arm64
 
@@ -176,6 +180,12 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ github.token }}
 
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: docker.io
+          username: bramblepass
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
       # Built again here rather than carried over: a release build takes no cache, because a cache
       # entry is state any run on this repository can write. Tested again for the same reason, and
       # the push after it reuses this job's own layers.
@@ -205,6 +215,8 @@ jobs:
           tags: |
             ${{ env.IMAGE }}:${{ inputs.version }}
             ${{ env.IMAGE }}:latest
+            ${{ env.HUB_IMAGE }}:${{ inputs.version }}
+            ${{ env.HUB_IMAGE }}:latest
           labels: |
             org.opencontainers.image.source=https://github.com/${{ github.repository }}
             org.opencontainers.image.revision=${{ github.sha }}
@@ -236,5 +248,5 @@ jobs:
             echo "- Platforms: $PLATFORMS"
             echo "- Tag: \`$TAG\`"
             echo
-            echo "\`docker pull $IMAGE:$VERSION\`"
+            echo "\`docker pull $IMAGE:$VERSION\` or \`docker pull $HUB_IMAGE:$VERSION\`"
           } >> "$GITHUB_STEP_SUMMARY"

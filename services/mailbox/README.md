@@ -56,11 +56,12 @@ written out, it finds no file and refuses to start.
 
 ### Docker
 
-Prebuilt images for amd64 and arm64 are on GitHub's container registry. Pin a version, such as
-`:0.1.0`, to choose when you upgrade:
+Prebuilt images for amd64 and arm64 are on GitHub's container registry and, as
+`bramblepass/mailbox`, on Docker Hub: the same image on both. Pin a version, such as `:0.1.0`, to
+choose when you upgrade:
 
 ```sh
-docker run -d -p 7401:7401 -v bramble-mailbox:/data ghcr.io/bramble-sh/bramble-mailbox:latest
+docker run -d -p 7401:7401 -v bramble-mailbox:/data ghcr.io/bramble-sh/mailbox:latest
 ```
 
 To build it yourself instead, build from the repository root, because the server shares the sync
@@ -83,7 +84,7 @@ or the server stops with "Unreadable MAILBOX_TOKEN_FILE (EACCES)":
 ```yaml
 services:
   mailbox:
-    image: ghcr.io/bramble-sh/bramble-mailbox:latest
+    image: ghcr.io/bramble-sh/mailbox:latest
     ports: ["7401:7401"]
     volumes: ["mailbox:/data"]
     environment:
@@ -117,13 +118,14 @@ digest, the commit it was built from and the workflow that built it. Check one w
 CLI, signed in with `gh auth login`:
 
 ```sh
-gh attestation verify oci://ghcr.io/bramble-sh/bramble-mailbox:0.1.0 \
+gh attestation verify oci://ghcr.io/bramble-sh/mailbox:0.1.0 \
   --repo bramble-sh/bramble \
   --signer-workflow bramble-sh/bramble/.github/workflows/server-images.yml
 ```
 
-It fails if the image wasn't built by that workflow in this repository, or was changed after it
-was built. It doesn't vouch for the code itself, and `docker pull` doesn't run it for you.
+It checks the copy on Docker Hub the same way (`oci://docker.io/bramblepass/mailbox:0.1.0`). It
+fails if the image wasn't built by that workflow in this repository, or was changed after it was
+built. It doesn't vouch for the code itself, and `docker pull` doesn't run it for you.
 
 ## Hosted (Cloudflare)
 

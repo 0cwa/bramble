@@ -252,14 +252,21 @@ Setup: environment `release-notes-draft` (no reviewer) holds `DEEPSEEK_API_KEY` 
 
 ## Server images
 
-The self-hostable mailbox server and signalling relay are published as Docker images,
-`ghcr.io/bramble-sh/bramble-mailbox` and `ghcr.io/bramble-sh/bramble-relay`, for amd64 and arm64
-(`server-images.yml`). There's no key: the push uses the job's own token, and each image carries a
-build provenance attestation, so anyone can check where it came from with
-`gh attestation verify oci://ghcr.io/bramble-sh/bramble-mailbox:<version> --repo bramble-sh/bramble`
+The self-hostable mailbox server and signalling relay are published as Docker images for amd64 and
+arm64 (`server-images.yml`): `ghcr.io/bramble-sh/mailbox` and `ghcr.io/bramble-sh/relay` on
+GitHub's registry, and the same images, one push with one digest, as `bramblepass/mailbox` and
+`bramblepass/relay` on Docker Hub, where most people search. There's no signing key: each image
+carries a build provenance attestation, so anyone can check where it came from, pulled from either
+registry, with
+`gh attestation verify oci://ghcr.io/bramble-sh/mailbox:<version> --repo bramble-sh/bramble`
 (the server READMEs give the full command, pinned to this workflow with `--signer-workflow`).
-The push still waits for the tap in the `server-images` environment, so write access alone can't
-put an image in front of self-hosters.
+
+GitHub's registry takes the job's own token. Docker Hub takes `DOCKERHUB_TOKEN`, a Read & Write
+access token of the `bramblepass` account that expires a year after it was made: rotate it by
+generating a new one on Docker Hub and running
+`gh secret set DOCKERHUB_TOKEN --env server-images --repo bramble-sh/bramble`. It lives in the
+`server-images` environment, so the push waits for its tap, and write access alone can't put an
+image in front of self-hosters.
 
 ```sh
 gh workflow run server-images.yml -f image=mailbox -f version=0.1.0             # or image=relay
