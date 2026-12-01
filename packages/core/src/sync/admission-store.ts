@@ -11,7 +11,9 @@ import {
 	type AdmissionState,
 	AdmissionStateSchema,
 	admits,
+	admittedDevice,
 	keepRecords,
+	named,
 	trustedKeys,
 	unionRecords,
 	WAITING_KEY,
@@ -22,6 +24,7 @@ import {
 	carriesRevokedKey,
 	mayEnroll,
 	mergeRemoteRoster,
+	type RosterEntry,
 	RosterEntrySchema,
 	type RosterPayload,
 	sharesKey,
@@ -30,6 +33,8 @@ import { eachValid } from "./roster-limits";
 
 /** How many devices may wait at once: any member can name new ones, and each costs a prompt. */
 const MAX_WAITING = 8;
+/** How many records naming it a waiting device keeps. */
+const WAITING_RECORDS = 4;
 /** How long a device waits before it is forgotten; a roster that still names it brings it back. */
 const WAITING_MS = 30 * 86_400_000;
 /** The longest waiting device name shown. */
@@ -38,7 +43,7 @@ const NAME_CHARS = 32;
 export const WaitingDeviceSchema = z.object({
 	entry: RosterEntrySchema,
 	/** Records naming it, kept to check once this device has a key. */
-	records: z.array(AdmissionRecordSchema).max(4),
+	records: z.array(AdmissionRecordSchema).max(WAITING_RECORDS),
 	at: z.number(),
 	/** It introduced itself, and no member's roster has named it: only the user lets it in. */
 	introduced: z.literal(true).optional(),
@@ -120,15 +125,17 @@ export function cardDevice(
 	state: AdmissionState | null,
 ): WaitingDevice | null {
 	const live = liveWaiting(list, roster).filter(
-		(w) =>
-			state === null ||
-			(w.introduced && waitingReason(w, state.key, roster.records ?? []) === "ready"),
+		(w) => state === null || waitingReason(w, state.key, roster.records ?? []) === "ready",
 	);
 	return live.reduce<WaitingDevice | null>(
 		(newest, w) => (newest && newest.at > w.at ? newest : w),
 		null,
 	);
 }
+
+/** Whether two entries are one device: the id and keys a record names. */
+const sameDevice = (a: RosterEntry, b: RosterEntry) =>
+	JSON.stringify(admittedDevice(a)) === JSON.stringify(admittedDevice(b));
 
 /**
  * One entry per device: kept from when it was first seen, with the entry and records it sent last.
@@ -154,6 +161,15 @@ export function mergeWaiting(
 				at: Math.min(had.at, w.at),
 				...(w.introduced ? { introduced: true as const } : {}),
 			});
+		// A member's roster named it, and it introduced itself as that very device: its records,
+		// checked at its hearing, let the member's word bring it in.
+		else if (sameDevice(had.entry, w.entry)) {
+			const its = w.records.filter((r) => named(had.entry, [r]));
+			byId.set(w.entry.id, {
+				...had,
+				records: unionRecords(had.records, its).slice(0, WAITING_RECORDS),
+			});
+		}
 	}
 	const own = (w: WaitingDevice) => (w.introduced ? 1 : 0);
 	return [...byId.values()]

@@ -169,7 +169,21 @@ describe("a device that introduced itself", () => {
 		const fromMember = waiting("phone", 1);
 		const impostor = { ...introduced("phone", 2), entry: { ...entry("phone"), publicKey: "pk-x" } };
 		expect(mergeWaiting([fromMember], [impostor], T0 + 3)).toEqual([fromMember]);
-		expect(mergeWaiting([fromMember], [introduced("phone", 2)], T0 + 3)).toEqual([fromMember]);
+		const relabelled = { ...introduced("phone", 2), entry: { ...entry("phone"), label: "Mine!" } };
+		expect(mergeWaiting([fromMember], [relabelled], T0 + 3)).toEqual([
+			{ ...fromMember, records: relabelled.records },
+		]);
+	});
+
+	it("lends the member's entry its records when both name one device", () => {
+		const fromMember = waiting("phone", 1);
+		expect(mergeWaiting([fromMember], [introduced("phone", 2)], T0 + 3)).toEqual([
+			{ ...fromMember, records: [recordFor(entry("phone"))] },
+		]);
+		const recorded = { ...fromMember, records: [recordFor(entry("phone"), "J")] };
+		expect(mergeWaiting([recorded], [introduced("phone", 2)], T0 + 3)).toEqual([
+			{ ...recorded, records: [recordFor(entry("phone"), "J"), recordFor(entry("phone"))] },
+		]);
 	});
 
 	it("nor another claim to the same id under another key", () => {
@@ -302,5 +316,53 @@ describe("who comes in", () => {
 		expect(activeDevices(out.roster)).toEqual([]);
 		expect(out.letIn).toEqual([]);
 		expect(out.waiting).toEqual([w]);
+	});
+});
+
+describe("the heal doesn't depend on which device spoke first", () => {
+	// The 2026-12-01 report: the Windows desktop (0.23.0, a build whose roster has no `records`)
+	// comes back and names the Android to the Firefox; the Android introduces itself too.
+	const K = "K";
+	const keyed = { slotId: "s", key: K, previous: [] };
+	const firefox = entry("ywk");
+	const android = entry("i2u");
+	const admitBy = (e: RosterEntry) => ({
+		kind: "admit" as const,
+		key: K,
+		devices: [{ id: e.id, publicKey: e.publicKey, addedAt: e.addedAt }],
+		sig: "s",
+	});
+	const roster = { devices: [firefox, entry("ls9")], revoked: [], records: [admitBy(firefox)] };
+	// judgeRosterEnvelope on the Windows roster: Android is new, and no record came with it.
+	const named: WaitingDevice = { entry: android, records: [], at: T0 };
+	// judgeIntroduction on the Android's own roster: its own record, under the group's key.
+	const itself: WaitingDevice = {
+		...named,
+		records: [admitBy(android)],
+		at: T0 + 1,
+		introduced: true,
+	};
+	const comesIn = (list: WaitingDevice[]) =>
+		admitWaiting(roster, list, keyed).letIn.map((w) => w.entry.id);
+
+	it("introduction first, then the member's roster: Android comes in", () => {
+		expect(comesIn(mergeWaiting([itself], [named], T0 + 2))).toEqual([android.id]);
+	});
+
+	it("introduction first, then the member's roster: the user still has a way to let it in", () => {
+		// Before the next password entry (letInWaiting runs only in ensureGroupAdmission).
+		const list = mergeWaiting([itself], [named], T0 + 2);
+		const w = list[0] as WaitingDevice;
+		const settingsOffersLetIn =
+			w.introduced === true && waitingReason(w, K, roster.records ?? []) === "ready";
+		// The card, on a device with a key, names only introduced devices.
+		const cardOffersLetIn = cardDevice(list, roster, keyed) !== null;
+		expect(settingsOffersLetIn || cardOffersLetIn).toBe(true);
+	});
+
+	it("the member's roster first, then the introduction: Android comes in too", () => {
+		const list = mergeWaiting([named], [itself], T0 + 2);
+		expect(waitingReason(list[0] as WaitingDevice, K, roster.records ?? [])).not.toBe("no_record");
+		expect(comesIn(list)).toEqual([android.id]);
 	});
 });
