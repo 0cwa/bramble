@@ -211,6 +211,38 @@ describe("the group admission key", () => {
 		expect(record?.kind === "admit" && record.devices.map((d) => d.id)).toEqual(["device-1"]);
 	});
 
+	it("deriving and signing hold no lock the sync host waits on", async () => {
+		// Argon2 and the host's signer are slow, and a native call can hang: the sync host's roster
+		// merges and the devices it keeps waiting must not wait on them.
+		let finish = () => {};
+		const { meta } = await unlocked(
+			{
+				groupKey: "Z2s=",
+				roster: { devices: [{ ...own, sigKey: undefined, sig: undefined }, peer], revoked: [] },
+			},
+			(platform) => {
+				const shell = platform.shell as unknown as Record<string, unknown>;
+				shell.signRoster = () =>
+					new Promise<string>((resolve) => {
+						finish = () => resolve("bmV3LXNpZw==");
+					});
+				shell.syncAdmissionPublicKey = () => new Promise<string>(() => {});
+			},
+		);
+		let ran = false;
+		await act(async () => {
+			await withSyncGroupLock(async () => {
+				ran = true;
+			});
+		});
+		expect(ran).toBe(true);
+		finish();
+		await act(async () => {
+			await withSyncGroupLock(async () => {});
+		});
+		expect(meta.get("sync.admission:v1")).toBeUndefined();
+	});
+
 	it("a second unlock under the same slot derives nothing", async () => {
 		const v = await unlocked({ groupKey: "Z2s=", roster: { devices: [own, peer], revoked: [] } });
 		await waitFor(() => expect(records(v.meta)).toHaveLength(1));

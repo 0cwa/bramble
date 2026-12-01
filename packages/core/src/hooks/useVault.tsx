@@ -2372,7 +2372,7 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 	});
 
 	groupPasswordChange.current = async (current, next, slotId) => {
-		const change = await oneGroupWriteAtATime(() => changeGroupPassword(current, next, slotId));
+		const change = await changeGroupPassword(current, next, slotId);
 		return (
 			change && {
 				...change,
@@ -2397,12 +2397,12 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 	const confirmSyncPassword = useCallback(
 		async (password: string): Promise<"wrong" | GroupAdmission> => {
 			if (!(await verifyMasterPassword(password))) return "wrong";
-			return oneGroupWriteAtATime(() => ensureGroupAdmission(password));
+			return ensureGroupAdmission(password);
 		},
-		[verifyMasterPassword, oneGroupWriteAtATime, ensureGroupAdmission],
+		[verifyMasterPassword, ensureGroupAdmission],
 	);
 	afterPasswordEntry.current = (password) => {
-		void oneGroupWriteAtATime(() => ensureGroupAdmission(password)).catch((e) => {
+		void ensureGroupAdmission(password).catch((e) => {
 			console.warn("[vault] deriving the group admission key failed; the next unlock retries:", e);
 		});
 	};
@@ -2420,14 +2420,14 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 		if (isLocked || !activeId) return;
 		if (signedVaultsRef.current.has(activeId)) return;
 		signedVaultsRef.current.add(activeId);
-		void oneGroupWriteAtATime(ensureOwnEntrySigned).catch((e) => {
+		void ensureOwnEntrySigned().catch((e) => {
 			signedVaultsRef.current.delete(activeId);
 			// Deliberately not surfaced: the user did not ask for this and cannot act on it. But a
 			// host that refuses to sign leaves the device reading "Unsigned" in Settings -> Sync
 			// forever, and silence there is undiagnosable from a bug report.
 			console.warn("[vault] roster signature backfill failed; will retry on next unlock:", e);
 		});
-	}, [isLocked, activeId, ensureOwnEntrySigned, oneGroupWriteAtATime]);
+	}, [isLocked, activeId, ensureOwnEntrySigned]);
 
 	// Setup-flow join: create a NEW vault from a pairing code, then run joinGroup in that vault's
 	// context. The join's device identity + blob are active-vault-scoped, so the new vault must be
