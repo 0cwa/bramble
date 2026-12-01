@@ -5,7 +5,7 @@ import { canonicalRosterEntry, encodeRoster, type RosterEntry } from "..";
 import { type AdmissionRecord, admittedDevice, canonicalAdmit } from "../admission";
 import { admissionStore, mergeWaiting, type WaitingDevice } from "../admission-store";
 import type { RosterPayload } from "../roster";
-import { judgeIntroduction, type RosterVerifyWasm } from "./roster-judge";
+import { judgeIntroduction, judgeRosterEnvelope, type RosterVerifyWasm } from "./roster-judge";
 
 const DEC_1 = Date.UTC(2026, 11, 1);
 /** A stand-in for Ed25519: a signature is the key and the message it signs. */
@@ -166,5 +166,52 @@ describe("a device's own records", () => {
 		const [w] = await store.waiting();
 		expect(w?.introduced).toBe(true);
 		expect(w?.records).toEqual([admit("K", X)]);
+	});
+});
+
+describe("a member's roster", () => {
+	const local = { devices: [laptop], revoked: [], records: [admit("K", laptop)] };
+	const judge = (remote: RosterPayload) =>
+		judgeRosterEnvelope(
+			{ roster: local, wasm, fetchAdmission: async () => keyed },
+			JSON.stringify(remote),
+			local,
+			{ signatures: true, admission: true },
+		);
+	const removals = (n: number, from = 0) =>
+		Array.from({ length: n }, (_, i) => ({
+			id: `gone${from + i}`,
+			hlc: { wall: DEC_1 - 1000, counter: 0, node: "laptop" },
+		}));
+
+	it("is merged up to far more devices, removals and records than any group has", async () => {
+		const devices = Array.from({ length: 255 }, (_, i) => entry(`d${i}`, `DEVICE${i}`));
+		const roster = await judge({
+			devices: [laptop, ...devices],
+			revoked: removals(4096),
+			records: [admit("K", laptop), ...devices.map((d) => admit("K", d))],
+		});
+		expect(roster).not.toBeNull();
+	});
+
+	it("is refused whole past those caps, so ours stays as it was", async () => {
+		const devices = Array.from({ length: 256 }, (_, i) => entry(`d${i}`, `DEVICE${i}`));
+		expect(await judge({ devices: [laptop, ...devices], revoked: [] })).toBeNull();
+		expect(await judge({ devices: [laptop], revoked: removals(4097) })).toBeNull();
+		const keys = Array.from({ length: 4097 }, (_, i) => `KEY${i}`);
+		expect(await judge({ devices: [laptop], revoked: [], revokedKeys: keys })).toBeNull();
+		const records = Array.from({ length: 1025 }, (_, i) => admit(`J${i}`, laptop));
+		expect(await judge({ devices: [laptop], revoked: [], records })).toBeNull();
+	});
+
+	it("is refused when it would take ours past them", async () => {
+		const held = { ...local, revoked: removals(4000) };
+		const judged = await judgeRosterEnvelope(
+			{ roster: held, wasm, fetchAdmission: async () => keyed },
+			JSON.stringify({ devices: [laptop], revoked: removals(100, 4000) }),
+			held,
+			{ signatures: true, admission: true },
+		);
+		expect(judged).toBeNull();
 	});
 });

@@ -24,6 +24,7 @@ import {
 import type { WaitingDevice } from "../admission-store";
 import { isFutureStamp } from "../hlc";
 import { activeDevices, carriesRevokedKey, mayEnroll, sharesKey } from "../roster";
+import { ROSTER_DEVICES, ROSTER_RECORDS, ROSTER_REMOVALS } from "../roster-limits";
 import type { Awaitable } from "./handshake";
 import { currentRoster } from "./peer-auth";
 
@@ -135,6 +136,30 @@ function recordsFor(
 		.slice(0, WAITING_RECORDS);
 }
 
+/** Whether merging `remote` into `local` keeps every count within its cap, or at least no further
+ * past it than `local` already is. */
+function withinCaps(local: RosterPayload, remote: RosterPayload): boolean {
+	const grows = (cap: number, held: string[], arriving: string[]) => {
+		const all = new Set(held).size;
+		const merged = new Set([...held, ...arriving]).size;
+		return merged > cap && merged > all;
+	};
+	return !(
+		grows(
+			ROSTER_DEVICES,
+			local.devices.map((d) => d.id),
+			remote.devices.map((d) => d.id),
+		) ||
+		grows(
+			ROSTER_REMOVALS,
+			local.revoked.map((t) => t.id),
+			remote.revoked.map((t) => t.id),
+		) ||
+		grows(ROSTER_REMOVALS, local.revokedKeys ?? [], remote.revokedKeys ?? []) ||
+		grows(ROSTER_RECORDS, (local.records ?? []).map(recordId), (remote.records ?? []).map(recordId))
+	);
+}
+
 /**
  * Judge a gossiped roster before it is merged. Drops entries that fail Ed25519 verification or
  * violate the TOFU id->key binding (Item A), drops records whose signature fails, and gates brand-new
@@ -158,11 +183,13 @@ export async function judgeRosterEnvelope(
 	} catch {
 		return null;
 	}
+	const current = local ?? (await currentRoster(opts));
+	// Past the caps it is refused whole: ours stays as it was, and nothing in it is checked.
+	if (!withinCaps(current, remote)) return null;
 	const rosterVerify = opts.wasm.roster_verify;
 	if (!rosterVerify) {
 		return require.signatures || require.admission ? null : { roster: rosterJson, waiting: [] };
 	}
-	const current = local ?? (await currentRoster(opts));
 	const valid = new Set<RosterEntry>(); // valid self-signature (keyed by object identity)
 	for (const entry of remote.devices) {
 		if (
