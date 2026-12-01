@@ -12,7 +12,7 @@ import { Button } from "../components/ui/button";
 import { CardSlotProvider } from "../hooks/useCardSlot";
 import { usePopOut } from "../hooks/usePopOut";
 import { useRouteBack } from "../hooks/useRouteBack";
-import { useVaultNameSync } from "../hooks/useVaultName";
+import { useVaultIdentitySync } from "../hooks/useVaultName";
 
 /** App chrome (header with back/lock/theme/settings) wrapping the routed Outlet. */
 export function AppLayout() {
@@ -25,7 +25,7 @@ export function AppLayout() {
 	// Show which vault is open next to the brand. Falls back to "Vault N" for an unnamed vault,
 	// matching the picker.
 	const { activeId, vaults } = useVaultRegistry();
-	useVaultNameSync();
+	useVaultIdentitySync();
 	const activeIndex = vaults.findIndex((v) => v.id === activeId);
 	const vaultLabel = activeIndex >= 0 ? displayLabel(vaults[activeIndex]!, activeIndex) : null;
 

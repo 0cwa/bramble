@@ -1,12 +1,15 @@
 import { useCallback, useEffect } from "react";
 import { useSyncedSettings } from "../../hooks/synced-settings";
 import { useVaultRegistry } from "../../hooks/useVaultRegistry";
+import { nextFreeColor, parseVaultColor, type VaultColor } from "../../vault/vault-colors";
 
 /** The synced setting holding the vault's name. */
 export const VAULT_NAME_KEY = "vault.name";
+/** The synced setting holding the vault's colour, cached like the name. */
+export const VAULT_COLOR_KEY = "vault.color";
 
 /**
- * Keep the open vault's name the same on every device in its sync group.
+ * Keep the open vault's name and colour the same on every device in its sync group.
  *
  * The name lives in the vault's encrypted synced settings, so it rides sync, and a device joining
  * the group receives it in the enrollment bundle with everything else. The registry keeps a copy,
@@ -17,11 +20,15 @@ export const VAULT_NAME_KEY = "vault.name";
  * Mounted under an unlocked vault, but the active vault can change there: linking from Settings
  * opens another one under this screen. `ready` is what says the settings in hand are the active
  * vault's. See docs/synced-settings.md.
+ *
+ * The colour is kept the same way, except that a vault with none gets one once this device has a
+ * second vault, so a single-vault install looks as it did (docs/multiple-vaults.md "Vault colours").
  */
-export function useVaultNameSync(): void {
+export function useVaultIdentitySync(): void {
 	const synced = useSyncedSettings();
-	const { activeId, vaults, rename } = useVaultRegistry();
-	const local = vaults.find((v) => v.id === activeId)?.label;
+	const { activeId, vaults, rename, recolor } = useVaultRegistry();
+	const current = vaults.find((v) => v.id === activeId);
+	const local = current?.label;
 	const record = synced.settings?.[VAULT_NAME_KEY];
 	// A cleared or malformed value reads as unnamed ("Vault N"), never as "not synced yet".
 	const remote =
@@ -35,10 +42,36 @@ export function useVaultNameSync(): void {
 		}
 		if (remote !== local) void rename(remote).catch(() => {});
 	}, [synced.ready, synced.set, local, remote, rename]);
+
+	const localColor = parseVaultColor(current?.color);
+	const colorRecord = synced.settings?.[VAULT_COLOR_KEY];
+	// As with the name, a cleared or malformed colour is none, not "never synced".
+	const remoteColor =
+		colorRecord === undefined ? undefined : (parseVaultColor(colorRecord.value) ?? null);
+	const othersColors = vaults
+		.filter((v) => v.id !== activeId)
+		.map((v) => v.color ?? "")
+		.join(",");
+	const several = vaults.length > 1;
+
+	useEffect(() => {
+		if (!synced.ready || local === undefined) return;
+		if (remoteColor === undefined) {
+			if (!several) return;
+			const color = localColor ?? nextFreeColor(othersColors.split(","));
+			void synced
+				.set(VAULT_COLOR_KEY, color)
+				.then(() => recolor(color))
+				.catch(() => {});
+			return;
+		}
+		if ((remoteColor ?? undefined) !== localColor)
+			void recolor(remoteColor ?? undefined).catch(() => {});
+	}, [synced.ready, synced.set, local, localColor, remoteColor, several, othersColors, recolor]);
 }
 
 /**
- * Rename the open vault on every device. The synced name is written first, so useVaultNameSync
+ * Rename the open vault on every device. The synced name is written first, so useVaultIdentitySync
  * never sees the registry run ahead of it and put the old name back.
  */
 export function useRenameVault(): (name: string) => Promise<void> {
@@ -50,5 +83,18 @@ export function useRenameVault(): (name: string) => Promise<void> {
 			await rename(name);
 		},
 		[synced, rename],
+	);
+}
+
+/** Recolour the open vault on every device; synced first, as with a rename. */
+export function useSetVaultColor(): (color: VaultColor) => Promise<void> {
+	const synced = useSyncedSettings();
+	const { recolor } = useVaultRegistry();
+	return useCallback(
+		async (color: VaultColor) => {
+			if (synced.ready) await synced.set(VAULT_COLOR_KEY, color);
+			await recolor(color);
+		},
+		[synced, recolor],
 	);
 }

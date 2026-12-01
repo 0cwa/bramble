@@ -11,12 +11,14 @@ import type { StorageAdapter } from "../adapters/storage";
 import { markFreshInstall } from "../app/whats-new";
 import { usePlatform } from "../context/PlatformContext";
 import { syncKeyFor } from "../sync/sync-keys";
+import type { VaultColor } from "../vault/vault-colors";
 import {
 	addVault,
 	EMPTY_REGISTRY,
 	hideVault,
 	listedVaults,
 	parseRegistry,
+	recolorVault,
 	removeVault,
 	renameVault,
 	VAULT_REGISTRY_KEY,
@@ -50,6 +52,8 @@ export interface VaultRegistryValue {
 	// can never rename or delete another vault.
 	/** Rename the active vault (write-through to storage). */
 	rename: (label: string) => Promise<void>;
+	/** Set or clear the active vault's cached colour. */
+	recolor: (color: VaultColor | undefined) => Promise<void>;
 	// Low-level state cleanup, NOT a delete: forget the active vault's registry record and
 	// deselect it. It does not erase the blob and does not re-authenticate. The only place a
 	// vault is actually deleted is useVault.deleteVault(), which re-auths, erases the blob,
@@ -82,6 +86,7 @@ const DEFAULT: VaultRegistryValue = {
 	clearSelection: () => {},
 	createRecord: async () => "",
 	rename: async () => {},
+	recolor: async () => {},
 	dropActiveRecord: async () => {},
 	refresh: async () => {},
 	hide: async () => {},
@@ -181,6 +186,14 @@ export function VaultRegistryProvider({
 		},
 		[storage, persist, activeId],
 	);
+	const recolor = useCallback(
+		async (color: VaultColor | undefined) => {
+			if (!activeId) return;
+			const current = parseRegistry(await storage.getMeta(VAULT_REGISTRY_KEY));
+			await persist(recolorVault(current, activeId, color));
+		},
+		[storage, persist, activeId],
+	);
 	// State only: forget the active vault's record and deselect it (selecting the only vault left,
 	// as on launch). The blob is erased by
 	// useVault.deleteVault() (after re-auth), which then calls this. Not a standalone delete.
@@ -230,6 +243,7 @@ export function VaultRegistryProvider({
 			clearSelection,
 			createRecord,
 			rename,
+			recolor,
 			dropActiveRecord,
 			refresh,
 			hide,
@@ -245,6 +259,7 @@ export function VaultRegistryProvider({
 			clearSelection,
 			createRecord,
 			rename,
+			recolor,
 			dropActiveRecord,
 			refresh,
 			hide,

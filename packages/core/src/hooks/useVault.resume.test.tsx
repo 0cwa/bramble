@@ -7,7 +7,7 @@ import { i18n } from "@lingui/core";
 import { I18nProvider } from "@lingui/react";
 import { act, cleanup, render, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { useVaultNameSync, VAULT_NAME_KEY } from "../app/hooks/useVaultName";
+import { useVaultIdentitySync, VAULT_NAME_KEY } from "../app/hooks/useVaultName";
 import { type Platform, PlatformProvider } from "../context/PlatformContext";
 import type { EntriesPayload } from "../sync";
 import { fileRecord } from "../test/vault-fixtures";
@@ -212,7 +212,7 @@ function mount(platform: Platform) {
 		seen.actions = useVaultActions();
 		seen.synced = useSyncedSettings();
 		seen.registry = useVaultRegistry();
-		useVaultNameSync();
+		useVaultIdentitySync();
 		return null;
 	}
 	render(
@@ -413,6 +413,19 @@ describe("importing into the open vault", () => {
 	});
 });
 
+/** With two vaults here, the open one is given a colour once loaded: a write to its own file. Wait
+ * for it, then start counting, so what follows counts only writes after the switch. */
+async function seededColour(
+	p: ReturnType<typeof makePlatform>,
+	seen: ReturnType<typeof mount>,
+	id: string,
+) {
+	await waitFor(() => expect(seen.registry?.vaults.find((v) => v.id === id)?.color).toBeDefined());
+	expect(new Set(p.writtenTo)).toEqual(new Set([id]));
+	p.writes.length = 0;
+	p.writtenTo.length = 0;
+}
+
 describe("the open vault changing under an unlocked view", () => {
 	it("refuses to read or write a setting until the new vault has loaded", async () => {
 		const p = makePlatform(
@@ -430,6 +443,7 @@ describe("the open vault changing under an unlocked view", () => {
 		await act(async () => seen.registry?.selectVault("v1"));
 		p.finishLoad();
 		await waitFor(() => expect(seen.synced?.ready).toBe(true));
+		await seededColour(p, seen, "v1");
 
 		p.holdLoad();
 		await act(async () => seen.registry?.selectVault("v2"));
@@ -458,6 +472,7 @@ describe("the open vault changing under an unlocked view", () => {
 		await act(async () => seen.registry?.selectVault("v1"));
 		p.finishLoad();
 		await waitFor(() => expect(seen.synced?.ready).toBe(true));
+		await seededColour(p, seen, "v1");
 
 		p.holdLoad();
 		await act(async () => seen.registry?.selectVault("v2"));
