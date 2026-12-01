@@ -10,6 +10,7 @@
 import { withTimeout } from "../../util/with-timeout";
 import type { RosterPayload } from "..";
 import type { AdmissionState } from "../admission";
+import type { WaitingResult } from "../admission-store";
 import { outgoingPayload } from "../entries-payload";
 import type { Channel } from "./channel";
 import type { PeerSession } from "./mesh";
@@ -80,8 +81,8 @@ export interface RosterSyncOptions {
 	pushRemoteRoster?: (json: string) => Promise<void>;
 	/** This device's group admission state, null when it has no key yet. */
 	fetchAdmission?: () => Promise<AdmissionState | null>;
-	/** New devices this one could not let in yet (JSON `WaitingDevice[]`), to keep. */
-	pushWaiting?: (json: string) => Promise<void>;
+	/** New devices this one could not let in yet (JSON `WaitingDevice[]`), to keep: which it kept. */
+	pushWaiting?: (json: string) => Promise<WaitingResult | void>;
 	/** Take peers from here rather than the relay mesh. See PeerSource. */
 	peerSource?: PeerSource;
 	/** Relay only: a device to leave to the local link. Ignored with a peerSource. */

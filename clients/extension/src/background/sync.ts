@@ -22,7 +22,7 @@ import {
 	SYNC_LAST_SYNCED_KEY,
 	type VaultSyncPort,
 } from "@core/sync";
-import { admissionStore, WaitingListSchema } from "@core/sync/admission-store";
+import { admissionStore, WaitingListSchema, type WaitingResult } from "@core/sync/admission-store";
 import { blobArrived } from "@core/sync/blob-arrivals";
 import { syncKeyFor } from "@core/sync/sync-keys";
 import { withVaultWriteLock } from "@core/vault/write-lock";
@@ -595,12 +595,19 @@ export async function syncLocalRoster(vaultId: string): Promise<string> {
 export const vaultAdmission = (vaultId: string) =>
 	admissionStore(extensionStorage, (k) => syncKeyFor(k, vaultId));
 
-/** New devices a vault's session could not let in yet: keep them, and nudge the popup. */
-export async function syncPushWaiting(vaultId: string, waitingJson: string): Promise<void> {
-	await vaultAdmission(vaultId).addWaiting(WaitingListSchema.parse(JSON.parse(waitingJson)));
+/** New devices a vault's session could not let in yet: keep them, nudge the popup, and say which
+ * were kept. */
+export async function syncPushWaiting(
+	vaultId: string,
+	waitingJson: string,
+): Promise<WaitingResult> {
+	const kept = await vaultAdmission(vaultId).addWaiting(
+		WaitingListSchema.parse(JSON.parse(waitingJson)),
+	);
 	api.runtime
 		.sendMessage({ type: "SYNC_EVENT", payload: { kind: "roster" } satisfies SyncEventMsg })
 		.catch(() => {});
+	return kept;
 }
 
 /** A peer's roster arrived: merge revocations/additions, persist, and nudge the popup. */
@@ -661,8 +668,7 @@ on(
 	"SYNC_PUSH_WAITING",
 	extensionOnly(async (message) => {
 		const { vaultId, waitingJson } = PushWaitingMsgSchema.parse(message.payload);
-		await syncPushWaiting(vaultId, waitingJson);
-		return { ok: true };
+		return { ok: true, data: await syncPushWaiting(vaultId, waitingJson) };
 	}),
 );
 

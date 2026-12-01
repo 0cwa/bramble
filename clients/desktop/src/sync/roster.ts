@@ -316,8 +316,9 @@ async function startRoster(): Promise<void> {
 		},
 		fetchAdmission: () => admission.state(),
 		pushWaiting: async (json) => {
-			await admission.addWaiting(WaitingListSchema.parse(JSON.parse(json)));
+			const kept = await admission.addWaiting(WaitingListSchema.parse(JSON.parse(json)));
 			emit({ kind: "roster" });
+			return kept;
 		},
 		fetchLocalPayload: async () => encodeEntriesPayload(await blobStore.readEntriesPayload()),
 		pushRemotePayload: async (json) => {

@@ -11,7 +11,7 @@ import { AdmissionStateSchema } from "@core/sync/admission";
 import { handleHostMessage, type SyncBridge, setSyncBridge } from "./offscreen-core";
 import { api } from "./platform-api";
 import { isExtensionSender } from "./sender";
-import type { ApplyRemoteMsg } from "./sync/messages";
+import { type ApplyRemoteMsg, WaitingResultSchema } from "./sync/messages";
 
 // Local read + merge + write happen in the background (it has chrome.storage); the
 // offscreen document round-trips to it.
@@ -52,6 +52,8 @@ const chromeBridge: SyncBridge = {
 			payload: { vaultId, waitingJson },
 		});
 		if (!r?.ok) throw new Error(r?.error ?? "keeping waiting devices failed");
+		const kept = WaitingResultSchema.safeParse(r.data);
+		return kept.success ? kept.data : undefined;
 	},
 	blobArrived: () => {
 		void api.runtime.sendMessage({ type: "BLOB_ARRIVED" }).catch(() => {});

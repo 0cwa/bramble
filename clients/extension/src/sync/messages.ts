@@ -87,6 +87,11 @@ export const ApplyRosterMsgSchema = z.object({ vaultId: z.string(), rosterJson: 
 
 /** offscreen -> background (SYNC_PUSH_WAITING): new devices a vault's session could not let in yet. */
 export const PushWaitingMsgSchema = z.object({ vaultId: z.string(), waitingJson: z.string() });
+/** background -> offscreen: which of them were kept (WaitingResult). */
+export const WaitingResultSchema = z.object({
+	kept: z.array(z.string()),
+	full: z.array(z.string()),
+});
 
 /** offscreen -> background: which vault a pinned sync callback is for. */
 export const SyncVaultMsgSchema = z.object({ vaultId: z.string() });

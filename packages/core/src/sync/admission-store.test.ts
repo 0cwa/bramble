@@ -10,7 +10,7 @@ import {
 	waitingReason,
 	waitingSigKeys,
 } from "./admission-store";
-import { activeDevices, type RosterEntry } from "./roster";
+import { activeDevices, type RosterEntry, type RosterPayload } from "./roster";
 
 const entry = (id: string): RosterEntry => ({
 	id,
@@ -99,6 +99,7 @@ describe("the waiting list", () => {
 
 	it("is stored per vault, and a broken stored value reads as empty", async () => {
 		const m = meta();
+		m.values.set("sync.group:v1", { groupKey: "g", roster: { devices: [], revoked: [] } });
 		const store = admissionStore(m, (k) => `${k}:v1`);
 		await store.addWaiting([waiting("phone", 1)]);
 		expect(await store.waiting()).toEqual([waiting("phone", 1)]);
@@ -364,5 +365,106 @@ describe("the heal doesn't depend on which device spoke first", () => {
 		const list = mergeWaiting([named], [itself], T0 + 2);
 		expect(waitingReason(list[0] as WaitingDevice, K, roster.records ?? [])).not.toBe("no_record");
 		expect(comesIn(list)).toEqual([android.id]);
+	});
+});
+
+describe("where waiting devices are kept", () => {
+	const KEYED = { slotId: "s", key: "K", previous: [] };
+	const recordFor = (e: RosterEntry, key = "K") => ({
+		kind: "admit" as const,
+		key,
+		devices: [{ id: e.id, publicKey: e.publicKey, addedAt: e.addedAt }],
+		sig: "s",
+	});
+	const introduced = (id: string, at: number, key = "K"): WaitingDevice => ({
+		...waiting(id, at),
+		records: [recordFor(entry(id), key)],
+		introduced: true,
+	});
+	/** A vault in a group whose roster holds `devices`, with this device's key when `keyed`. */
+	function inGroup(devices: RosterEntry[] = [entry("laptop")], keyed = false) {
+		const m = meta();
+		m.values.set("sync.group:v1", { groupKey: "g", roster: { devices, revoked: [] } });
+		if (keyed) m.values.set("sync.admission:v1", KEYED);
+		return { m, store: admissionStore(m, (k) => `${k}:v1`) };
+	}
+	const roster = (m: ReturnType<typeof meta>) =>
+		(m.values.get("sync.group:v1") as { roster: RosterPayload }).roster;
+
+	it("keeps a device that only introduced itself where older versions never read", async () => {
+		const { m, store } = inGroup();
+		expect(await store.addWaiting([introduced("phone", 1), waiting("tablet", 2)])).toEqual({
+			kept: ["phone", "tablet"],
+			full: [],
+		});
+		// An older version reads sync.waiting, drops what it doesn't know, lets in at the next
+		// password every device a trusted record names and lists them all with the mailbox.
+		expect((m.values.get("sync.waiting:v1") as WaitingDevice[]).map((w) => w.entry.id)).toEqual([
+			"tablet",
+		]);
+		expect((await store.waiting()).map((w) => [w.entry.id, w.introduced])).toEqual([
+			["phone", true],
+			["tablet", undefined],
+		]);
+	});
+
+	it("moves one an earlier build kept on the waiting list there too", async () => {
+		const { m, store } = inGroup();
+		m.values.set("sync.waiting:v1", [introduced("phone", 1)]);
+		expect((await store.waiting()).map((w) => w.entry.id)).toEqual(["phone"]);
+		await store.addWaiting([waiting("tablet", 2)]);
+		expect((m.values.get("sync.waiting:v1") as WaitingDevice[]).map((w) => w.entry.id)).toEqual([
+			"tablet",
+		]);
+		expect((await store.waiting()).map((w) => w.entry.id)).toEqual(["phone", "tablet"]);
+	});
+
+	it("keeps nothing for a vault no longer in a group", async () => {
+		const m = meta();
+		const store = admissionStore(m, (k) => `${k}:v1`);
+		expect(await store.addWaiting([introduced("phone", 1)])).toEqual({ kept: [], full: [] });
+		expect(m.values.has("sync.introduced:v1")).toBe(false);
+	});
+
+	it("makes room by forgetting devices the roster now holds, and says what it couldn't keep", async () => {
+		const old = Array.from({ length: 8 }, (_, n) => entry(`old${n}`));
+		const { store } = inGroup([entry("laptop"), ...old]);
+		await store.setWaiting(old.map((e, n) => ({ ...introduced(e.id, n), entry: e })));
+		expect(await store.addWaiting([introduced("phone", 20)])).toEqual({
+			kept: ["phone"],
+			full: [],
+		});
+		const full = inGroup();
+		await full.store.setWaiting(Array.from({ length: 8 }, (_, n) => introduced(`w${n}`, n)));
+		expect(await full.store.addWaiting([introduced("phone", 20)])).toEqual({
+			kept: [],
+			full: ["phone"],
+		});
+	});
+
+	it("declining one forgets it on this device alone, and doesn't keep it again", async () => {
+		const { m, store } = inGroup();
+		await store.addWaiting([introduced("phone", 1)]);
+		await store.decline("phone");
+		expect(await store.waiting()).toEqual([]);
+		expect(roster(m).revoked).toEqual([]);
+		expect(await store.isDeclined(entry("phone").publicKey)).toBe(true);
+		expect(await store.addWaiting([introduced("phone", 2)])).toEqual({ kept: [], full: [] });
+		// A member's roster naming it is the user's own word elsewhere: that one is kept.
+		expect((await store.addWaiting([waiting("phone", 3)])).kept).toEqual(["phone"]);
+	});
+
+	it("lets in a device a member named as soon as a record this device trusts names it", async () => {
+		const { m, store } = inGroup([entry("laptop")], true);
+		await store.addWaiting([waiting("phone", 1)]);
+		expect(roster(m).devices.map((d) => d.id)).toEqual(["laptop"]);
+		// Its introduction lends the record: it comes in by the member's word, no tap needed.
+		expect((await store.addWaiting([introduced("phone", 2)])).kept).toEqual(["phone"]);
+		expect(
+			roster(m)
+				.devices.map((d) => d.id)
+				.sort(),
+		).toEqual(["laptop", "phone"]);
+		expect(await store.waiting()).toEqual([]);
 	});
 });

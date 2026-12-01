@@ -36,6 +36,7 @@ import {
 	trustedKeys,
 } from "../sync/admission";
 import { admissionStore, admitWaiting } from "../sync/admission-store";
+import { RosterIdSchema } from "../sync/roster-limits";
 import { type InviteAdmission, joinerRoster } from "../sync/transport/enroll-judge";
 import { base64ToBytes, bytesToBase64 } from "../util/bytes";
 import { defaultDeviceLabel } from "../util/device-label";
@@ -676,10 +677,14 @@ export function useSyncEnrollment(deps: SyncEnrollmentDeps): SyncEnrollment {
 			const store = admissionStore(storage, syncKey);
 			const list = await store.waiting();
 			const waiting = list.find((w) => w.entry.id === deviceId);
+			if (!waiting) return;
+			// One that only introduced itself is declined here alone. The devices a hearing turns up are
+			// mostly the user's own, and a removal in the roster would evict that device everywhere.
+			if (waiting.introduced) return store.decline(deviceId);
 			const group = await storage.getMeta<{ groupKey: string; roster: RosterPayload }>(
 				syncKey("sync.group"),
 			);
-			if (group) {
+			if (group && RosterIdSchema.safeParse(deviceId).success) {
 				// Tombstone the id and revoke its keys, so no roster brings it back under either. Never a
 				// key a member holds: a waiting entry could name one.
 				const held = new Set(
@@ -688,9 +693,10 @@ export function useSyncEnrollment(deps: SyncEnrollmentDeps): SyncEnrollment {
 						...(d.sigKey ? [d.sigKey] : []),
 					]),
 				);
-				const keys = waiting
-					? [waiting.entry.publicKey, ...(waiting.entry.sigKey ? [waiting.entry.sigKey] : [])]
-					: [];
+				const keys = [
+					waiting.entry.publicKey,
+					...(waiting.entry.sigKey ? [waiting.entry.sigKey] : []),
+				];
 				const revokedKeys = keys.filter((k) => !held.has(k));
 				const hlc = (await ensureClock()).send();
 				await storage.setMeta(syncKey("sync.group"), {
@@ -702,7 +708,7 @@ export function useSyncEnrollment(deps: SyncEnrollmentDeps): SyncEnrollment {
 					}),
 				});
 			}
-			await store.setWaiting(list.filter((w) => w.entry.id !== deviceId));
+			await store.setWaiting(list.filter((w) => w !== waiting));
 			await shell.syncRosterChanged?.().catch(() => {});
 		},
 		[shell, storage, syncKey, ensureClock],

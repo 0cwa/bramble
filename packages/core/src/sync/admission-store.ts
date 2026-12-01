@@ -12,6 +12,7 @@ import {
 	AdmissionStateSchema,
 	admits,
 	admittedDevice,
+	INTRODUCED_KEY,
 	keepRecords,
 	named,
 	trustedKeys,
@@ -29,8 +30,9 @@ import {
 	type RosterPayload,
 	sharesKey,
 } from "./roster";
-import { eachValid } from "./roster-limits";
+import { eachValid, RosterKeySchema } from "./roster-limits";
 
+const GROUP_KEY = "sync.group";
 /** How many devices may wait at once: any member can name new ones, and each costs a prompt. */
 const MAX_WAITING = 8;
 /** How many records naming it a waiting device keeps. */
@@ -219,31 +221,121 @@ export function admitWaiting(
 	return { roster: next, waiting: waiting.filter((w) => !letIn.includes(w)), letIn };
 }
 
-/** A vault's admission state and waiting list; `key` scopes a flat key to that vault. */
+/** Devices that introduced themselves, and the ones the user declined, by key. Apart from
+ * `sync.waiting` because older versions read that list and would let them in at the next master
+ * password and list them with the mailbox. Local: nothing here is passed on. */
+const IntroducedSchema = z.object({
+	devices: WaitingListSchema,
+	declined: eachValid(z.object({ key: RosterKeySchema, at: z.number() })),
+});
+type Introduced = z.infer<typeof IntroducedSchema>;
+/** How many declined devices are remembered; past it the oldest is forgotten. */
+const MAX_DECLINED = 64;
+
+/** What keeping new waiting devices came to: the ids kept or let in, and those the full list left
+ * out. Anything else was turned away for good: declined, removed, or held by the roster already. */
+export interface WaitingResult {
+	kept: string[];
+	full: string[];
+}
+
+/**
+ * A vault's admission state and waiting list; `key` scopes a flat key to that vault. The list is one
+ * list to its callers, kept in two places: devices a member's roster named in `sync.waiting`, as
+ * released builds keep it, and devices that only introduced themselves in `sync.introduced`. None of
+ * this locks: callers hold the group lock around a read and the write that follows it.
+ */
 export function admissionStore(
 	storage: Pick<StorageAdapter, "getMeta" | "setMeta">,
 	key: (flatKey: string) => string,
 ) {
-	const waiting = async (): Promise<WaitingDevice[]> => {
+	const named = async (): Promise<WaitingDevice[]> => {
 		const parsed = WaitingListSchema.safeParse(await storage.getMeta<unknown>(key(WAITING_KEY)));
 		return parsed.success ? parsed.data : [];
 	};
+	const introduced = async (): Promise<Introduced> => {
+		const raw = await storage.getMeta<unknown>(key(INTRODUCED_KEY));
+		const parsed = IntroducedSchema.safeParse(raw);
+		return parsed.success ? parsed.data : { devices: [], declined: [] };
+	};
+	const waiting = async (): Promise<WaitingDevice[]> =>
+		mergeWaiting(await named(), (await introduced()).devices);
+	const setWaiting = async (list: WaitingDevice[], declined?: Introduced["declined"]) => {
+		await storage.setMeta(
+			key(WAITING_KEY),
+			list.filter((w) => !w.introduced),
+		);
+		await storage.setMeta(key(INTRODUCED_KEY), {
+			devices: list.filter((w) => w.introduced),
+			declined: declined ?? (await introduced()).declined,
+		} satisfies Introduced);
+	};
+	const state = async (): Promise<AdmissionState | null> => {
+		const raw = await storage.getMeta<unknown>(key(ADMISSION_STATE_KEY));
+		const parsed = AdmissionStateSchema.safeParse(raw);
+		return parsed.success ? parsed.data : null;
+	};
+	const declinedKeys = async () => new Set((await introduced()).declined.map((d) => d.key));
 	return {
-		async state(): Promise<AdmissionState | null> {
-			const raw = await storage.getMeta<unknown>(key(ADMISSION_STATE_KEY));
-			const parsed = AdmissionStateSchema.safeParse(raw);
-			return parsed.success ? parsed.data : null;
-		},
-		async setState(state: AdmissionState): Promise<void> {
-			await storage.setMeta(key(ADMISSION_STATE_KEY), state);
+		state,
+		async setState(next: AdmissionState): Promise<void> {
+			await storage.setMeta(key(ADMISSION_STATE_KEY), next);
 		},
 		waiting,
-		async setWaiting(list: WaitingDevice[]): Promise<void> {
-			await storage.setMeta(key(WAITING_KEY), list);
+		setWaiting: (list: WaitingDevice[]) => setWaiting(list),
+		/**
+		 * Keep new waiting devices, as one read and one write. It first forgets the ones the roster now
+		 * holds or removed, so they take no room, and a device a member named comes in at once when a
+		 * record this device trusts names it. Nothing is kept for a vault that has left its group.
+		 */
+		async addWaiting(added: WaitingDevice[]): Promise<WaitingResult> {
+			const group = await storage.getMeta<{ groupKey: string; roster: RosterPayload }>(
+				key(GROUP_KEY),
+			);
+			if (!group?.groupKey || added.length === 0) return { kept: [], full: [] };
+			const declined = await declinedKeys();
+			const fresh = liveWaiting(
+				added.filter((w) => !(w.introduced && declined.has(w.entry.publicKey))),
+				group.roster,
+			);
+			let list = mergeWaiting(liveWaiting(await waiting(), group.roster), fresh);
+			const letIn = new Set<string>();
+			const held = await state();
+			if (held) {
+				const out = admitWaiting(group.roster, list, held);
+				if (out.letIn.length > 0) {
+					await storage.setMeta(key(GROUP_KEY), { ...group, roster: out.roster });
+					for (const w of out.letIn) letIn.add(w.entry.id);
+					list = out.waiting;
+				}
+			}
+			await setWaiting(list);
+			const listed = new Set(list.map((w) => w.entry.id));
+			const ids = fresh.map((w) => w.entry.id);
+			return {
+				kept: ids.filter((id) => listed.has(id) || letIn.has(id)),
+				full: ids.filter((id) => !listed.has(id) && !letIn.has(id)),
+			};
 		},
-		async addWaiting(added: WaitingDevice[]): Promise<void> {
-			if (added.length === 0) return;
-			await storage.setMeta(key(WAITING_KEY), mergeWaiting(await waiting(), added));
+		/** Forget a device that introduced itself, on this device alone, and keep it from waiting again.
+		 * Nothing goes into the roster: a removal there would evict it from every device. */
+		async decline(id: string): Promise<void> {
+			const list = await waiting();
+			const gone = list.find((w) => w.entry.id === id && w.introduced);
+			if (!gone) return;
+			const { declined } = await introduced();
+			const next = [
+				...declined.filter((d) => d.key !== gone.entry.publicKey),
+				{ key: gone.entry.publicKey, at: Date.now() },
+			].slice(-MAX_DECLINED);
+			await setWaiting(
+				list.filter((w) => w !== gone),
+				next,
+			);
+		},
+		/** Whether the user declined the device with this key. */
+		async isDeclined(publicKey: string): Promise<boolean> {
+			return (await declinedKeys()).has(publicKey);
 		},
 	};
 }

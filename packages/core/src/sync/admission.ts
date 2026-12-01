@@ -14,6 +14,8 @@ import { RosterIdSchema, RosterKeySchema, RosterSigSchema } from "./roster-limit
 export const ADMISSION_STATE_KEY = "sync.admission";
 /** Devices this one could not check yet, kept to let in later. */
 export const WAITING_KEY = "sync.waiting";
+/** Devices that only introduced themselves, and the ones declined here: local, never passed on. */
+export const INTRODUCED_KEY = "sync.introduced";
 
 /** How many records a device with no key keeps per device, and links in all: any member can mint
  * records under keys it made up, and a device that can't check them must not keep them all. */

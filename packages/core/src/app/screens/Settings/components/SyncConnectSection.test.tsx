@@ -586,7 +586,7 @@ describe("what each device needs", () => {
 		fireEvent.click(await screen.findByRole("button", { name: "Confirm disconnect" }));
 		await vi.waitFor(() =>
 			expect(h.removeMeta.mock.calls.map((c) => (c as unknown[])[0])).toEqual(
-				expect.arrayContaining(["sync.group", "sync.admission", "sync.waiting"]),
+				expect.arrayContaining(["sync.group", "sync.admission", "sync.waiting", "sync.introduced"]),
 			),
 		);
 	});

@@ -240,7 +240,7 @@ export function SyncConnectSection() {
 	// key covers that and the background's own merges. A no-op where subscribeMeta is absent; those
 	// hosts emit the in-process "roster" event handled above.
 	useEffect(() => {
-		const offs = ["sync.group", "sync.admission", "sync.waiting"].map((k) =>
+		const offs = ["sync.group", "sync.admission", "sync.waiting", "sync.introduced"].map((k) =>
 			storage.subscribeMeta?.(syncKey(k), () => void refreshGroupRef.current()),
 		);
 		return () => {
@@ -489,6 +489,7 @@ export function SyncConnectSection() {
 			// This device's place in that group's admission goes with it.
 			await storage.removeMeta(syncKey("sync.admission"));
 			await storage.removeMeta(syncKey("sync.waiting"));
+			await storage.removeMeta(syncKey("sync.introduced"));
 			await refreshGroup();
 			note("✅ Disconnected — this device is now offline-only.");
 		});

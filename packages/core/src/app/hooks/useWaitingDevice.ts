@@ -38,7 +38,7 @@ export function useWaitingDevice(): CardWaiting | null {
 		const offEvent = shell.onSyncEvent?.((e) => {
 			if (e.kind === "roster" || e.kind === "joined" || e.kind === "enrolled") read();
 		});
-		const offMeta = ["sync.waiting", "sync.admission", "sync.group"].map((k) =>
+		const offMeta = ["sync.waiting", "sync.introduced", "sync.admission", "sync.group"].map((k) =>
 			storage.subscribeMeta?.(syncKey(k), read),
 		);
 		return () => {

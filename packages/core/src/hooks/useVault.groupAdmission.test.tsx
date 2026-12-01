@@ -545,7 +545,7 @@ describe("devices waiting to be checked", () => {
 	});
 	async function withWaiting(key: string) {
 		const p = makePlatform({ groupKey: "Z2s=", roster: { devices: [own, peer], revoked: [] } });
-		p.meta.set("sync.waiting:v1", [{ entry: tablet, records: [recordFor(key)], at: 1 }]);
+		p.meta.set("sync.waiting:v1", [{ entry: tablet, records: [recordFor(key)], at: Date.now() }]);
 		const vault = mountVault(p.platform);
 		await waitFor(() => expect(vault.state().ready).toBe(true));
 		await act(() => vault.actions().unlock("master"));
@@ -606,7 +606,7 @@ describe("devices waiting to be checked", () => {
 	async function withIntroduced(key: string) {
 		const p = makePlatform({ groupKey: "Z2s=", roster: { devices: [own, peer], revoked: [] } });
 		p.meta.set("sync.waiting:v1", [
-			{ entry: tablet, records: [recordFor(key)], at: 1, introduced: true },
+			{ entry: tablet, records: [recordFor(key)], at: Date.now(), introduced: true },
 		]);
 		const vault = mountVault(p.platform);
 		await waitFor(() => expect(vault.state().ready).toBe(true));
@@ -634,6 +634,27 @@ describe("devices waiting to be checked", () => {
 		expect(rosterIds(v.meta)).toEqual(["device-1", "device-2", "device-3"]);
 		expect(v.meta.get("sync.waiting:v1")).toEqual([]);
 		expect(records(v.meta)).toContainEqual(recordFor("adm-master"));
+	});
+
+	it("removing one that only introduced itself declines it here alone", async () => {
+		// The devices a hearing surfaces are mostly the user's own: a removal in the roster would
+		// evict that device from every member, on the word of the one device that didn't know it.
+		const v = await withIntroduced("adm-master");
+		const before = v.meta.get("sync.group:v1");
+		await act(() => v.actions().removeWaitingDevice(tablet.id));
+		expect(v.meta.get("sync.group:v1")).toEqual(before);
+		expect(v.meta.get("sync.introduced:v1")).toMatchObject({
+			devices: [],
+			declined: [{ key: tablet.publicKey }],
+		});
+	});
+
+	it("removing a device that isn't waiting writes no removal", async () => {
+		const v = await withWaiting("adm-other");
+		await waitFor(() => expect(records(v.meta)).toHaveLength(1));
+		const before = v.meta.get("sync.group:v1");
+		await act(() => v.actions().removeWaitingDevice("x".repeat(2 * 1024 * 1024)));
+		expect(v.meta.get("sync.group:v1")).toEqual(before);
 	});
 
 	it("letting in one no record this device trusts names changes nothing", async () => {
