@@ -11,11 +11,13 @@ import {
 	type AdmissionState,
 	AdmissionStateSchema,
 	admits,
+	keepRecords,
 	trustedKeys,
+	unionRecords,
 	WAITING_KEY,
 } from "./admission";
 import { SIG_KEY_RE } from "./mailbox/protocol";
-import { RosterEntrySchema, type RosterPayload } from "./roster";
+import { mayEnroll, mergeRemoteRoster, RosterEntrySchema, type RosterPayload } from "./roster";
 
 /** How many devices may wait at once: any member can name new ones, and each costs a prompt. */
 const MAX_WAITING = 8;
@@ -29,6 +31,8 @@ export const WaitingDeviceSchema = z.object({
 	/** Records naming it, kept to check once this device has a key. */
 	records: z.array(AdmissionRecordSchema).max(4),
 	at: z.number(),
+	/** It introduced itself, and no member's roster has named it: only the user lets it in. */
+	introduced: z.literal(true).optional(),
 });
 export type WaitingDevice = z.infer<typeof WaitingDeviceSchema>;
 export const WaitingListSchema = z.array(WaitingDeviceSchema);
@@ -72,32 +76,43 @@ export function waitingName(raw: string): string {
 	return clean.length > NAME_CHARS ? `${clean.slice(0, NAME_CHARS - 1).trimEnd()}…` : clean;
 }
 
-/** The waiting devices' signing keys a mailbox may list: canonical ones only, as the roster's. */
+/** The waiting devices' signing keys a mailbox may list: canonical ones only, as the roster's, and
+ * none that only introduced itself, which would otherwise get in through the mailbox unasked. */
 export function waitingSigKeys(list: WaitingDevice[]): string[] {
 	return [
 		...new Set(
 			list.flatMap((w) =>
-				w.entry.sigKey && SIG_KEY_RE.test(w.entry.sigKey) ? [w.entry.sigKey] : [],
+				!w.introduced && w.entry.sigKey && SIG_KEY_RE.test(w.entry.sigKey) ? [w.entry.sigKey] : [],
 			),
 		),
 	];
 }
 
-/** The device the vault list's card names: the newest still waiting, and only while this device has
- * no key, since then the master password is what lets it in. */
+/** The device the vault list's card names, the newest that applies: while this device has no key,
+ * any still waiting, since the master password is what lets it in; with a key, one that introduced
+ * itself and a record this device trusts names, which the user lets in. */
 export function cardDevice(
 	list: WaitingDevice[],
 	roster: RosterPayload,
 	state: AdmissionState | null,
 ): WaitingDevice | null {
-	if (state !== null) return null;
-	return liveWaiting(list, roster).at(-1) ?? null;
+	const live = liveWaiting(list, roster).filter(
+		(w) =>
+			state === null ||
+			(w.introduced && waitingReason(w, state.key, roster.records ?? []) === "ready"),
+	);
+	return live.reduce<WaitingDevice | null>(
+		(newest, w) => (newest && newest.at > w.at ? newest : w),
+		null,
+	);
 }
 
 /**
  * One entry per device: kept from when it was first seen, with the entry and records it sent last.
  * The eight seen first are kept, so later ones can't push a waiting device out, and one that has
- * waited thirty days is forgotten.
+ * waited thirty days is forgotten. A device's word about itself never replaces what a member's
+ * roster said of that id, nor another claim to it, and devices a member named are kept ahead of
+ * ones that only introduced themselves, which anyone holding the group key can be.
  */
 export function mergeWaiting(
 	held: WaitingDevice[],
@@ -109,14 +124,58 @@ export function mergeWaiting(
 		if (now - w.at >= WAITING_MS) continue;
 		const had = byId.get(w.entry.id);
 		if (!had) byId.set(w.entry.id, w);
-		else
+		else if (!w.introduced || (had.introduced && had.entry.publicKey === w.entry.publicKey))
 			byId.set(w.entry.id, {
 				entry: w.entry,
 				records: w.records.length > 0 ? w.records : had.records,
 				at: Math.min(had.at, w.at),
+				...(w.introduced ? { introduced: true as const } : {}),
 			});
 	}
-	return [...byId.values()].sort((a, b) => a.at - b.at).slice(0, MAX_WAITING);
+	const own = (w: WaitingDevice) => (w.introduced ? 1 : 0);
+	return [...byId.values()]
+		.sort((a, b) => own(a) - own(b) || a.at - b.at)
+		.slice(0, MAX_WAITING)
+		.sort((a, b) => a.at - b.at);
+}
+
+/**
+ * Let in the waiting devices a record under a key `state` trusts names: every one a member's
+ * roster brought, and of those that introduced themselves only the ones in `chosen`, which the user
+ * let in. Returns the roster with them, the list without them, and who came in.
+ */
+export function admitWaiting(
+	roster: RosterPayload,
+	waiting: WaitingDevice[],
+	state: AdmissionState,
+	chosen: ReadonlySet<string> = new Set(),
+): { roster: RosterPayload; waiting: WaitingDevice[]; letIn: WaitingDevice[] } {
+	const all = unionRecords(
+		roster.records ?? [],
+		waiting.flatMap((w) => w.records),
+	);
+	const trusted = trustedKeys(state.key, all);
+	const letIn = waiting.filter(
+		(w) =>
+			(!w.introduced || chosen.has(w.entry.id)) &&
+			admits(w.entry, w.records, trusted) &&
+			mayEnroll(roster, w.entry),
+	);
+	if (letIn.length === 0) return { roster, waiting, letIn };
+	const records = letIn.flatMap((w) => w.records);
+	// The guarded merge: a waiting entry came from another device, so a future stamp is dropped.
+	const merged = mergeRemoteRoster(roster, {
+		devices: letIn.map((w) => w.entry),
+		revoked: [],
+		records,
+	});
+	const kept = keepRecords(roster.records ?? [], records, merged.devices, state);
+	const { records: _all, ...rest } = merged;
+	return {
+		roster: kept.length > 0 ? { ...rest, records: kept } : rest,
+		waiting: waiting.filter((w) => !letIn.includes(w)),
+		letIn,
+	};
 }
 
 /** A vault's admission state and waiting list; `key` scopes a flat key to that vault. */

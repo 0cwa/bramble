@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
 	admissionStore,
+	admitWaiting,
 	cardDevice,
 	liveWaiting,
 	mergeWaiting,
@@ -138,5 +139,84 @@ describe("what still waits", () => {
 			sig: "s",
 		};
 		expect(waitingReason({ ...waiting("phone", 1), records: [record] }, "K", [])).toBe("ready");
+	});
+});
+
+describe("a device that introduced itself", () => {
+	const KEYED = { slotId: "s", key: "K", previous: [] };
+	const recordFor = (e: RosterEntry, key = "K") => ({
+		kind: "admit" as const,
+		key,
+		devices: [{ id: e.id, publicKey: e.publicKey, addedAt: e.addedAt }],
+		sig: "s",
+	});
+	const introduced = (id: string, at: number, key: string | null = "K"): WaitingDevice => ({
+		...waiting(id, at),
+		records: key === null ? [] : [recordFor(entry(id), key)],
+		introduced: true,
+	});
+	const empty = { devices: [], revoked: [] };
+
+	it("never overrides what a member's roster said about that device", () => {
+		const fromMember = waiting("phone", 1);
+		const impostor = { ...introduced("phone", 2), entry: { ...entry("phone"), publicKey: "pk-x" } };
+		expect(mergeWaiting([fromMember], [impostor], T0 + 3)).toEqual([fromMember]);
+		expect(mergeWaiting([fromMember], [introduced("phone", 2)], T0 + 3)).toEqual([fromMember]);
+	});
+
+	it("nor another claim to the same id under another key", () => {
+		const first = introduced("phone", 1);
+		const second = { ...introduced("phone", 2), entry: { ...entry("phone"), publicKey: "pk-x" } };
+		expect(mergeWaiting([first], [second], T0 + 3)).toEqual([first]);
+	});
+
+	it("stops being only its own word once a member's roster names it", () => {
+		const merged = mergeWaiting([introduced("phone", 1)], [waiting("phone", 2)], T0 + 3);
+		expect(merged).toHaveLength(1);
+		expect(merged[0]?.introduced).toBeUndefined();
+		expect(merged[0]?.records).toEqual([recordFor(entry("phone"))]);
+	});
+
+	it("can't crowd out a device a member named", () => {
+		const flood = Array.from({ length: 8 }, (_, i) => introduced(`junk${i}`, i));
+		const merged = mergeWaiting(flood, [waiting("real", 20)], T0 + 30);
+		expect(merged).toHaveLength(8);
+		expect(merged.map((w) => w.entry.id)).toContain("real");
+	});
+
+	it("isn't listed with the mailbox: only a member's roster can do that", () => {
+		const good = btoa(String.fromCharCode(...new Uint8Array(32).fill(3)));
+		const list = [{ ...introduced("a", 1), entry: { ...entry("a"), sigKey: good } }];
+		expect(waitingSigKeys(list)).toEqual([]);
+	});
+
+	it("gets the card on a device with a key once a record it trusts names it", () => {
+		const list = [waiting("member-named", 1), introduced("other-password", 2, "J")];
+		expect(cardDevice(list, empty, KEYED)).toBeNull();
+		const ready = introduced("phone", 3);
+		expect(cardDevice([...list, ready], empty, KEYED)?.entry.id).toBe("phone");
+		expect(cardDevice([ready, waiting("newer", 9)], empty, null)?.entry.id).toBe("newer");
+	});
+
+	it("comes in only when chosen, while a member-named device a record admits comes in anyway", () => {
+		const list = [{ ...waiting("tablet", 1), records: [recordFor(entry("tablet"))] }];
+		const own = introduced("phone", 2);
+		const auto = admitWaiting(empty, [...list, own], KEYED);
+		expect(auto.letIn.map((w) => w.entry.id)).toEqual(["tablet"]);
+		expect(auto.waiting).toEqual([own]);
+		expect(auto.roster.devices.map((d) => d.id)).toEqual(["tablet"]);
+
+		const chosen = admitWaiting(auto.roster, auto.waiting, KEYED, new Set(["phone"]));
+		expect(chosen.letIn.map((w) => w.entry.id)).toEqual(["phone"]);
+		expect(chosen.waiting).toEqual([]);
+		expect(chosen.roster.devices.map((d) => d.id).sort()).toEqual(["phone", "tablet"]);
+		expect(chosen.roster.records).toEqual([recordFor(entry("phone")), recordFor(entry("tablet"))]);
+	});
+
+	it("isn't let in, even when chosen, without a record this device trusts", () => {
+		const other = introduced("phone", 1, "J");
+		const out = admitWaiting(empty, [other], KEYED, new Set(["phone"]));
+		expect(out.letIn).toEqual([]);
+		expect(out.waiting).toEqual([other]);
 	});
 });

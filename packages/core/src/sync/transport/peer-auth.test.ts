@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { identityWasm, peerPipe, rosterOf } from "../../test/transport-fakes";
+import type { PeerSession } from "./mesh";
 import { authenticatePeer } from "./peer-auth";
 
 describe("authenticatePeer skipPeer", () => {
@@ -68,5 +69,54 @@ describe("authenticatePeer skipPeer", () => {
 		const [fromA, fromB] = await Promise.all([side("aaaa", a), side("bbbb", b)]);
 		expect(fromA?.peerPub).toBe("bbbb");
 		expect(fromB?.peerPub).toBe("aaaa");
+	});
+});
+
+describe("authenticatePeer with a peer the roster doesn't hold", () => {
+	const side = (pub: string, roster: string[], peer: PeerSession, hear?: (p: string) => boolean) =>
+		authenticatePeer(
+			{
+				devicePrivB64: `priv-${pub}`,
+				devicePubB64: pub,
+				roster: rosterOf(roster),
+				wasm: identityWasm(),
+				report: () => {},
+				...(hear ? { hearUnknown: hear } : {}),
+			},
+			peer,
+		);
+
+	it("closes it before any handshake unless told to hear it", async () => {
+		const { a, b, closed } = peerPipe();
+		const wasm = identityWasm();
+		b.channel.send("bbbb");
+		const result = await authenticatePeer(
+			{
+				devicePrivB64: "priv-aaaa",
+				devicePubB64: "aaaa",
+				roster: rosterOf(["aaaa"]),
+				wasm,
+				report: () => {},
+				hearUnknown: () => false,
+			},
+			a,
+		);
+		expect(result).toBeNull();
+		expect(closed()).toBe(1);
+	});
+
+	it("proves who it is with the handshake, and says it is no member", async () => {
+		const { a, b } = peerPipe();
+		const asked: string[] = [];
+		const [fromA, fromB] = await Promise.all([
+			side("aaaa", ["aaaa"], a, (p) => {
+				asked.push(p);
+				return true;
+			}),
+			side("bbbb", ["aaaa", "bbbb"], b),
+		]);
+		expect(asked).toEqual(["bbbb"]);
+		expect(fromA).toMatchObject({ peerPub: "bbbb", member: false });
+		expect(fromB).toMatchObject({ peerPub: "aaaa", member: true });
 	});
 });

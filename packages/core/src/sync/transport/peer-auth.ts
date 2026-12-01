@@ -38,6 +38,16 @@ export interface PeerAuthOptions {
 	report: (status: string) => void;
 	/** Close this peer before any handshake: it is reachable on the local link instead. */
 	skipPeer?: (peerPub: string) => boolean;
+	/** Finish the handshake with a peer the roster doesn't hold, to hear it introduce itself. */
+	hearUnknown?: (peerPub: string, roster: RosterPayload) => boolean;
+}
+
+/** A peer that proved its key. `member` is false for one the roster doesn't hold, finished only to
+ * hear its introduction: it gets nothing. */
+export interface AuthenticatedPeer {
+	peerPub: string;
+	sessionId: number;
+	member: boolean;
 }
 
 export function inRoster(roster: RosterPayload, pubkey: string): boolean {
@@ -60,12 +70,13 @@ export async function currentRoster(
 
 /**
  * Authenticate one peer. Resolves with its device key and the Noise session, or null (with the
- * peer closed and the reason reported) for a peer not in the roster or a handshake that failed.
+ * peer closed and the reason reported) for a peer not in the roster that isn't heard, or a
+ * handshake that failed.
  */
 export async function authenticatePeer(
 	opts: PeerAuthOptions,
 	peer: PeerSession,
-): Promise<{ peerPub: string; sessionId: number } | null> {
+): Promise<AuthenticatedPeer | null> {
 	const { channel } = peer;
 	const { wasm, devicePrivB64: priv, devicePubB64: pub } = opts;
 	channel.send(pub);
@@ -79,7 +90,9 @@ export async function authenticatePeer(
 		}
 		// Gate on the CURRENT roster (read fresh), so a device revoked since this session started
 		// cannot (re-)authenticate against a stale snapshot.
-		if (!inRoster(await currentRoster(opts), peerPub)) {
+		const roster = await currentRoster(opts);
+		const member = inRoster(roster, peerPub);
+		if (!member && !opts.hearUnknown?.(peerPub, roster)) {
 			opts.report(`⚠ ${peerPub.slice(0, 8)} not in roster, ignoring`);
 			peer.close();
 			return null;
@@ -91,7 +104,7 @@ export async function authenticatePeer(
 			HANDSHAKE_TIMEOUT_MS,
 			"handshake",
 		);
-		return { peerPub, sessionId: sess.sessionId };
+		return { peerPub, sessionId: sess.sessionId, member };
 	} catch (e) {
 		// A stalled/failed handshake: abandon this attempt cleanly instead of hanging.
 		opts.report(`handshake failed: ${(e as Error).message}`);

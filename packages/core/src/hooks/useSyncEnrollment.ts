@@ -34,10 +34,8 @@ import {
 	keepRecords,
 	normalizePassword,
 	trustedKeys,
-	unionRecords,
 } from "../sync/admission";
-import { admissionStore } from "../sync/admission-store";
-import { mergeRemoteRoster } from "../sync/roster";
+import { admissionStore, admitWaiting } from "../sync/admission-store";
 import { type InviteAdmission, joinerRoster } from "../sync/transport/enroll-judge";
 import { base64ToBytes, bytesToBase64 } from "../util/bytes";
 import { defaultDeviceLabel } from "../util/device-label";
@@ -122,7 +120,7 @@ export interface SyncEnrollmentDeps {
 
 type SyncEnrollment = Pick<
 	UseVault,
-	"inviteDevice" | "joinGroup" | "removeDevice" | "removeWaitingDevice"
+	"inviteDevice" | "joinGroup" | "removeDevice" | "removeWaitingDevice" | "letInWaitingDevice"
 > & {
 	/** Phase-1 migration backfill; internal, not part of the public vault API. */
 	ensureOwnEntrySigned: () => Promise<void>;
@@ -237,46 +235,40 @@ export function useSyncEnrollment(deps: SyncEnrollmentDeps): SyncEnrollment {
 		}
 	}, [shell, storage, syncKey, ensureClock]);
 
-	/** Let in each waiting device a record under a key this device trusts names, now that it has one. */
+	/** Let in each waiting device a record under a key this device trusts names, now that it has one:
+	 * those a member's roster brought, and of those that introduced themselves only the `chosen` ones.
+	 * The ids let in. */
 	const letInWaiting = useCallback(
-		async (state: AdmissionState): Promise<void> => {
+		async (state: AdmissionState, chosen?: ReadonlySet<string>): Promise<string[]> => {
 			const store = admissionStore(storage, syncKey);
 			const waiting = await store.waiting();
-			if (waiting.length === 0) return;
+			if (waiting.length === 0) return [];
 			const group = await storage.getMeta<{ groupKey: string; roster: RosterPayload }>(
 				syncKey("sync.group"),
 			);
-			if (!group?.groupKey) return;
-			const all = unionRecords(
-				group.roster.records ?? [],
-				waiting.flatMap((w) => w.records),
-			);
-			const trusted = trustedKeys(state.key, all);
-			const letIn = waiting.filter(
-				(w) => admits(w.entry, w.records, trusted) && mayEnroll(group.roster, w.entry),
-			);
-			if (letIn.length === 0) return;
-			// The guarded merge: a waiting entry came from another device, so a future stamp is dropped.
-			const merged = mergeRemoteRoster(group.roster, {
-				devices: letIn.map((w) => w.entry),
-				revoked: [],
-				records: letIn.flatMap((w) => w.records),
-			});
-			const kept = keepRecords(
-				group.roster.records ?? [],
-				letIn.flatMap((w) => w.records),
-				merged.devices,
-				state,
-			);
-			const { records: _all, ...roster } = merged;
+			if (!group?.groupKey) return [];
+			const out = admitWaiting(group.roster, waiting, state, chosen);
+			if (out.letIn.length === 0) return [];
 			await storage.setMeta(syncKey("sync.group"), {
 				groupKey: group.groupKey,
-				roster: kept.length > 0 ? { ...roster, records: kept } : roster,
+				roster: out.roster,
 			});
-			await store.setWaiting(waiting.filter((w) => !letIn.includes(w)));
+			await store.setWaiting(out.waiting);
 			await shell.syncRosterChanged?.().catch(() => {});
+			return out.letIn.map((w) => w.entry.id);
 		},
 		[shell, storage, syncKey],
+	);
+
+	/** Let in a device that introduced itself, as the user asked: only once this device has a key and
+	 * a record under it names that device. Whether it came in. */
+	const letInWaitingDevice = useCallback(
+		async (deviceId: string): Promise<boolean> => {
+			const state = await admissionStore(storage, syncKey).state();
+			if (!state) return false;
+			return (await letInWaiting(state, new Set([deviceId]))).includes(deviceId);
+		},
+		[storage, syncKey, letInWaiting],
 	);
 
 	/** Add `records` to the stored roster, keeping only what `state` trusts, and tell the host. The
@@ -721,6 +713,7 @@ export function useSyncEnrollment(deps: SyncEnrollmentDeps): SyncEnrollment {
 		joinGroup,
 		removeDevice,
 		removeWaitingDevice,
+		letInWaitingDevice,
 		ensureOwnEntrySigned,
 		ensureGroupAdmission,
 		changeGroupPassword,

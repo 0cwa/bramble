@@ -572,4 +572,47 @@ describe("devices waiting to be checked", () => {
 			"no_record",
 		);
 	});
+
+	async function withIntroduced(key: string) {
+		const p = makePlatform({ groupKey: "Z2s=", roster: { devices: [own, peer], revoked: [] } });
+		p.meta.set("sync.waiting:v1", [
+			{ entry: tablet, records: [recordFor(key)], at: 1, introduced: true },
+		]);
+		const vault = mountVault(p.platform);
+		await waitFor(() => expect(vault.state().ready).toBe(true));
+		await act(() => vault.actions().unlock("master"));
+		await waitFor(() => expect(p.meta.get("sync.admission:v1")).toBeDefined());
+		await act(async () => {});
+		return { ...p, ...vault };
+	}
+
+	it("typing the password doesn't let in a device that only introduced itself", async () => {
+		const v = await withIntroduced("adm-master");
+		expect(rosterIds(v.meta)).toEqual(["device-1", "device-2"]);
+		expect((v.meta.get("sync.waiting:v1") as WaitingDevice[]).map((w) => w.entry.id)).toEqual([
+			tablet.id,
+		]);
+	});
+
+	it("the user lets it in, and only it", async () => {
+		const v = await withIntroduced("adm-master");
+		let ok = false;
+		await act(async () => {
+			ok = await v.actions().letInWaitingDevice(tablet.id);
+		});
+		expect(ok).toBe(true);
+		expect(rosterIds(v.meta)).toEqual(["device-1", "device-2", "device-3"]);
+		expect(v.meta.get("sync.waiting:v1")).toEqual([]);
+		expect(records(v.meta)).toContainEqual(recordFor("adm-master"));
+	});
+
+	it("letting in one no record this device trusts names changes nothing", async () => {
+		const v = await withIntroduced("adm-other");
+		let ok = true;
+		await act(async () => {
+			ok = await v.actions().letInWaitingDevice(tablet.id);
+		});
+		expect(ok).toBe(false);
+		expect(rosterIds(v.meta)).toEqual(["device-1", "device-2"]);
+	});
 });

@@ -96,4 +96,18 @@ describe("sendSecure / recvSecure round-trip", () => {
 		const reordered = [w.sent[0]!, w.sent[2]!, w.sent[1]!]; // frame 2 before frame 1
 		await expect(recvSecure(w.reader(reordered), fakeWasm, 1)).rejects.toThrow(/expected frame 1/);
 	});
+
+	it("refuses a message announced as more frames than the caller allows, before reading on", async () => {
+		const w = wire();
+		await sendSecure(w.channel, fakeWasm, 1, "q".repeat(CHUNK_BYTES * 3));
+		let reads = 0;
+		const read = w.reader();
+		const counting = () => {
+			reads++;
+			return read();
+		};
+		await expect(recvSecure(counting, fakeWasm, 1, 2)).rejects.toThrow(/3 frames/);
+		expect(reads).toBe(1);
+		expect(await recvSecure(w.reader(), fakeWasm, 1, 3)).toBe("q".repeat(CHUNK_BYTES * 3));
+	});
 });

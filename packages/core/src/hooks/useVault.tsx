@@ -596,6 +596,9 @@ export interface VaultActions {
 	/** Turn away a device waiting to be checked: forget it, and tombstone it so no roster brings it
 	 * back. */
 	removeWaitingDevice(deviceId: string): Promise<void>;
+	/** Let in a device that introduced itself, once this device has a key and a record under it names
+	 * that device. Whether it came in. */
+	letInWaitingDevice(deviceId: string): Promise<boolean>;
 }
 
 /** The full vault API: reactive state plus actions. */
@@ -2346,6 +2349,7 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 		joinGroup,
 		removeDevice,
 		removeWaitingDevice,
+		letInWaitingDevice: letInChosen,
 		ensureOwnEntrySigned,
 		ensureGroupAdmission,
 		changeGroupPassword,
@@ -2370,6 +2374,10 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 			}
 		);
 	};
+	const letInWaitingDevice = useCallback(
+		(deviceId: string) => oneGroupWriteAtATime(() => letInChosen(deviceId)),
+		[oneGroupWriteAtATime, letInChosen],
+	);
 	const confirmSyncPassword = useCallback(
 		async (password: string): Promise<boolean> => {
 			if (!(await verifyMasterPassword(password))) return false;
@@ -2792,6 +2800,7 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 			startJoin,
 			removeDevice,
 			removeWaitingDevice,
+			letInWaitingDevice,
 		}),
 		[
 			unlock,
@@ -2855,6 +2864,7 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 			startJoin,
 			removeDevice,
 			removeWaitingDevice,
+			letInWaitingDevice,
 		],
 	);
 

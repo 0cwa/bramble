@@ -98,17 +98,22 @@ export async function sendSecure(
  * (Noise transport is order-dependent), and reassemble. `recvOne` returns null when
  * the channel is closed/aborted (roster-sync races recv against reaping); recvSecure
  * then returns null, dropping any partial message. A legacy single-frame message is
- * decrypted and returned directly.
+ * decrypted and returned directly. `maxFrames` bounds what a peer not yet trusted can make
+ * this device read.
  */
 export async function recvSecure(
 	recvOne: () => Promise<string | null>,
 	wasm: SecureWasm,
 	sessionId: number,
+	maxFrames = Number.POSITIVE_INFINITY,
 ): Promise<string | null> {
 	const first = await recvOne();
 	if (first === null) return null;
 	const head = parseFrame(first);
 	if (!head) return wasm.handshake_decrypt(sessionId, first);
+	if (head.n > maxFrames) {
+		throw new Error(`secure channel: a message of ${head.n} frames is over ${maxFrames}`);
+	}
 
 	let out = await wasm.handshake_decrypt(sessionId, head.c);
 	for (let i = 1; i < head.n; i++) {
