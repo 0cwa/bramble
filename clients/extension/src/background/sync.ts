@@ -24,6 +24,7 @@ import {
 } from "@core/sync";
 import { admissionStore, WaitingListSchema, type WaitingResult } from "@core/sync/admission-store";
 import { blobArrived } from "@core/sync/blob-arrivals";
+import { withSyncGroupLock } from "@core/sync/group-lock";
 import { syncKeyFor } from "@core/sync/sync-keys";
 import { withVaultWriteLock } from "@core/vault/write-lock";
 import { encodeVaultBlob, type VaultBlob } from "@core/vault-format";
@@ -602,9 +603,8 @@ export async function syncPushWaiting(
 	vaultId: string,
 	waitingJson: string,
 ): Promise<WaitingResult> {
-	const kept = await vaultAdmission(vaultId).addWaiting(
-		WaitingListSchema.parse(JSON.parse(waitingJson)),
-	);
+	const added = WaitingListSchema.parse(JSON.parse(waitingJson));
+	const kept = await withSyncGroupLock(() => vaultAdmission(vaultId).addWaiting(added));
 	api.runtime
 		.sendMessage({ type: "SYNC_EVENT", payload: { kind: "roster" } satisfies SyncEventMsg })
 		.catch(() => {});
@@ -629,15 +629,19 @@ export const syncIsDeclined = (vaultId: string, publicKey: string): Promise<bool
 export async function syncApplyRoster(vaultId: string, rosterJson: string): Promise<void> {
 	const ctx = await pinnedCtx(vaultId);
 	if (!ctx) return;
-	const group = await getStoredGroup(ctx);
-	if (!group) return;
-	await storeGroup(
-		{
-			groupKey: group.groupKey,
-			roster: mergeRemoteRoster(group.roster, decodeRoster(rosterJson)),
-		},
-		ctx,
-	);
+	const wrote = await withSyncGroupLock(async () => {
+		const group = await getStoredGroup(ctx);
+		if (!group) return false;
+		await storeGroup(
+			{
+				groupKey: group.groupKey,
+				roster: mergeRemoteRoster(group.roster, decodeRoster(rosterJson)),
+			},
+			ctx,
+		);
+		return true;
+	});
+	if (!wrote) return;
 	api.runtime
 		.sendMessage({ type: "SYNC_EVENT", payload: { kind: "roster" } satisfies SyncEventMsg })
 		.catch(() => {});

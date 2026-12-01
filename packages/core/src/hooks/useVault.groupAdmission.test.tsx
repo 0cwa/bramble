@@ -7,7 +7,8 @@ import type { AdmissionRecord } from "../sync/admission";
 import { canonicalLink, isBehind, trustedKeys, unionRecords } from "../sync/admission";
 import { type WaitingDevice, waitingReason } from "../sync/admission-store";
 import { encodePairingCode } from "../sync/enrollment";
-import { activeDevices, type RosterEntry, type RosterPayload } from "../sync/roster";
+import { withSyncGroupLock } from "../sync/group-lock";
+import { activeDevices, mergeRosters, type RosterEntry, type RosterPayload } from "../sync/roster";
 import { PER_VAULT_SYNC_KEYS } from "../sync/sync-keys";
 import { mountVault } from "../test/vault-harness";
 import { VAULT_REGISTRY_KEY } from "../vault/vault-registry";
@@ -75,6 +76,8 @@ function makePlatform(group: { groupKey: string; roster: RosterPayload } | null)
 	const failWrites = { value: false };
 	/** Fails the next write of the stored group, once. */
 	const failGroupWrite = { value: false };
+	/** Holds the next write of the stored group until this resolves, once. */
+	const holdGroupWrite: { value: Promise<void> | null } = { value: null };
 	let locked = true;
 	const meta = new Map<string, unknown>([
 		[VAULT_REGISTRY_KEY, { vaults: [{ id: "v1", label: "", createdAt: 1 }] }],
@@ -98,7 +101,11 @@ function makePlatform(group: { groupKey: string; roster: RosterPayload } | null)
 					failGroupWrite.value = false;
 					throw new Error("disk full");
 				}
-				meta.set(k, structuredClone(v));
+				const hold = k === "sync.group:v1" ? holdGroupWrite.value : null;
+				holdGroupWrite.value = k === "sync.group:v1" ? null : holdGroupWrite.value;
+				const value = structuredClone(v);
+				await hold;
+				meta.set(k, value);
 			},
 			removeMeta: async (k: string) => void meta.delete(k),
 			hasVault: async () => true,
@@ -157,6 +164,7 @@ function makePlatform(group: { groupKey: string; roster: RosterPayload } | null)
 		platform,
 		failWrites,
 		failGroupWrite,
+		holdGroupWrite,
 		meta,
 		syncAdmissionPublicKey,
 		syncAdmissionSign,
@@ -655,6 +663,37 @@ describe("devices waiting to be checked", () => {
 		const before = v.meta.get("sync.group:v1");
 		await act(() => v.actions().removeWaitingDevice("x".repeat(2 * 1024 * 1024)));
 		expect(v.meta.get("sync.group:v1")).toEqual(before);
+	});
+
+	it("letting it in doesn't undo a removal the sync host merged meanwhile", async () => {
+		const v = await withIntroduced("adm-master");
+		let release = () => {};
+		v.holdGroupWrite.value = new Promise<void>((resolve) => {
+			release = resolve;
+		});
+		let letIn: Promise<boolean> | undefined;
+		act(() => {
+			letIn = v.actions().letInWaitingDevice(tablet.id);
+		});
+		await waitFor(() => expect(v.holdGroupWrite.value).toBeNull());
+		// The host merges a member's roster that removed the tablet, while Let in is writing.
+		const merged = withSyncGroupLock(async () => {
+			const group = v.meta.get("sync.group:v1") as { groupKey: string; roster: RosterPayload };
+			const removal = {
+				devices: [],
+				revoked: [{ id: tablet.id, hlc: { wall: Date.now(), counter: 0, node: "device-2" } }],
+				revokedKeys: [tablet.publicKey],
+			};
+			v.meta.set("sync.group:v1", { ...group, roster: mergeRosters(group.roster, removal) });
+		});
+		release();
+		await act(async () => {
+			await letIn;
+			await merged;
+		});
+		const { roster } = v.meta.get("sync.group:v1") as { roster: RosterPayload };
+		expect(roster.revoked.map((t) => t.id)).toContain(tablet.id);
+		expect(activeDevices(roster).map((d) => d.id)).not.toContain(tablet.id);
 	});
 
 	it("letting in one no record this device trusts names changes nothing", async () => {

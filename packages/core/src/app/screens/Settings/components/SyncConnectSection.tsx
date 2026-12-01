@@ -24,6 +24,7 @@ import {
 	waitingName,
 	waitingReason,
 } from "../../../../sync/admission-store";
+import { withSyncGroupLock } from "../../../../sync/group-lock";
 import { deriveIceUrl } from "../../../../sync/transport/ice";
 import { DEFAULT_RELAY, relayOrDefault } from "../../../../sync/transport/relay-url";
 import { formatAgo, formatDate } from "../../../../util/format-date";
@@ -485,11 +486,13 @@ export function SyncConnectSection() {
 			await shell.stopSyncSpike(); // halt enrollment + ongoing sync on this host
 			// Remove THIS vault's group (namespaced), matching what refreshGroup + the sync engine
 			// read; removing the flat "sync.group" left the namespaced key so the panel stayed "Synced".
-			await storage.removeMeta(syncKey("sync.group")); // leave the group: nothing to resume
-			// This device's place in that group's admission goes with it.
-			await storage.removeMeta(syncKey("sync.admission"));
-			await storage.removeMeta(syncKey("sync.waiting"));
-			await storage.removeMeta(syncKey("sync.introduced"));
+			await withSyncGroupLock(async () => {
+				await storage.removeMeta(syncKey("sync.group")); // leave the group: nothing to resume
+				// This device's place in that group's admission goes with it.
+				await storage.removeMeta(syncKey("sync.admission"));
+				await storage.removeMeta(syncKey("sync.waiting"));
+				await storage.removeMeta(syncKey("sync.introduced"));
+			});
 			await refreshGroup();
 			note("✅ Disconnected — this device is now offline-only.");
 		});

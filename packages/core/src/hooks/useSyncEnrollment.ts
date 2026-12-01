@@ -168,24 +168,28 @@ export function useSyncEnrollment(deps: SyncEnrollmentDeps): SyncEnrollment {
 
 	// The group key is stable (the room + the group identity); generated once with a
 	// roster seeded by this device, then reused. This vault's VEK is the group VEK.
-	const ensureGroup = useCallback(async (): Promise<string> => {
-		const existing = await storage.getMeta<{ groupKey: string }>(syncKey("sync.group"));
-		if (existing?.groupKey) return existing.groupKey;
-		const inviterPub = await shell.syncDevicePublicKey();
-		const clock = await ensureClock();
-		const hlc = clock.send();
-		const groupKey = randomKeyB64();
-		const entry = await signOwnEntry(shell, {
-			id: hlc.node,
-			publicKey: inviterPub,
-			label: (await shell.deviceLabel?.()) ?? defaultDeviceLabel(),
-			addedAt: Date.now(),
-			hlc,
-		});
-		const roster = addDevice(emptyRoster(), entry);
-		await storage.setMeta(syncKey("sync.group"), { groupKey, roster });
-		return groupKey;
-	}, [storage, syncKey, shell, ensureClock]);
+	const ensureGroup = useCallback(
+		(): Promise<string> =>
+			oneGroupWriteAtATime(async () => {
+				const existing = await storage.getMeta<{ groupKey: string }>(syncKey("sync.group"));
+				if (existing?.groupKey) return existing.groupKey;
+				const inviterPub = await shell.syncDevicePublicKey();
+				const clock = await ensureClock();
+				const hlc = clock.send();
+				const groupKey = randomKeyB64();
+				const entry = await signOwnEntry(shell, {
+					id: hlc.node,
+					publicKey: inviterPub,
+					label: (await shell.deviceLabel?.()) ?? defaultDeviceLabel(),
+					addedAt: Date.now(),
+					hlc,
+				});
+				const roster = addDevice(emptyRoster(), entry);
+				await storage.setMeta(syncKey("sync.group"), { groupKey, roster });
+				return groupKey;
+			}),
+		[storage, syncKey, shell, ensureClock, oneGroupWriteAtATime],
+	);
 
 	/**
 	 * Backfill this device's roster signature (Item A phase-1 migration). A device enrolled before
@@ -490,7 +494,7 @@ export function useSyncEnrollment(deps: SyncEnrollmentDeps): SyncEnrollment {
 				if (ev.kind !== "enrolled" || !ev.entryJson) return;
 				const added = joinerRoster(ev.entryJson);
 				if (!added) return; // ignore a malformed enrolled-event payload
-				void (async () => {
+				void oneGroupWriteAtATime(async () => {
 					const cur = await storage.getMeta<{ groupKey: string; roster: RosterPayload }>(
 						syncKey("sync.group"),
 					);
@@ -501,7 +505,7 @@ export function useSyncEnrollment(deps: SyncEnrollmentDeps): SyncEnrollment {
 					});
 					enrollUnsubRef.current?.();
 					enrollUnsubRef.current = null;
-				})();
+				});
 			});
 			// Stamped BEFORE the host arms its own timer, so the deadline the joiner and the UI
 			// count down to always falls at or before the inviter's local one. Never after: the
@@ -628,29 +632,40 @@ export function useSyncEnrollment(deps: SyncEnrollmentDeps): SyncEnrollment {
 				throw e;
 			}
 			await storage.writeVaultBlob(base64ToBytes(vaultBlobB64));
-			await storage.setMeta(syncKey("sync.group"), {
-				groupKey: code.groupKey,
-				roster: mergeRosters(roster, {
-					devices: [ownEntry],
-					revoked: [],
-					...(ownRecord ? { records: [ownRecord] } : {}),
-				}),
-			});
 			const slot = findPasswordSlot((await readDecodedBlob()).blob);
-			if (ownRecord?.kind === "admit" && slot) {
-				await admissionStore(storage, syncKey).setState({
-					slotId: bytesToBase64(slot.slotId),
-					key: ownRecord.key,
-					previous: [],
+			await oneGroupWriteAtATime(async () => {
+				await storage.setMeta(syncKey("sync.group"), {
+					groupKey: code.groupKey,
+					roster: mergeRosters(roster, {
+						devices: [ownEntry],
+						revoked: [],
+						...(ownRecord ? { records: [ownRecord] } : {}),
+					}),
 				});
-			}
+				if (ownRecord?.kind === "admit" && slot) {
+					await admissionStore(storage, syncKey).setState({
+						slotId: bytesToBase64(slot.slotId),
+						key: ownRecord.key,
+						previous: [],
+					});
+				}
+			});
 			await storage.setMeta("sync.relay", code.relay); // background uses this for ongoing sync
 			await storage.setMeta("sync.iceUrl", code.iceUrl ?? ""); // adopt the inviter's TURN endpoint
 			await shell.stopSyncSpike();
 
 			await unlock(method.password);
 		},
-		[shell, storage, syncKey, ensureClock, rotateDeviceId, unlock, readDecodedBlob],
+		[
+			shell,
+			storage,
+			syncKey,
+			ensureClock,
+			rotateDeviceId,
+			unlock,
+			readDecodedBlob,
+			oneGroupWriteAtATime,
+		],
 	);
 
 	// Revoke a device: a roster tombstone that ongoing sync gossips to peers (so it

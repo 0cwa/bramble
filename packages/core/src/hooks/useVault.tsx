@@ -248,6 +248,7 @@ import {
 	type SyncedSettings,
 	shownFiles,
 } from "../sync";
+import { withSyncGroupLock } from "../sync/group-lock";
 import { PER_VAULT_SYNC_KEYS, syncKeyFor } from "../sync/sync-keys";
 import type { FileTransferStatus } from "../sync/transport/blob-sync";
 import { base64ToBytes, bytesToBase64 } from "../util/bytes";
@@ -2333,22 +2334,21 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 		[biometric, crypto, loadEntries, shell, activeId, t],
 	);
 
-	// Unlock, a password change and an invite rewrite the stored group after an unlock; one at a time, so neither writes back
-	// a copy read before the other's change.
-	const groupWrites = useRef<Promise<unknown>>(Promise.resolve());
-	const oneGroupWriteAtATime = useCallback(<T,>(run: () => Promise<T>): Promise<T> => {
-		const next = groupWrites.current.then(run, run);
-		groupWrites.current = next.catch(() => {});
-		return next;
-	}, []);
+	// Unlock, a password change, an invite, Let in and Remove rewrite the stored group, as do the sync
+	// host and the mailbox in other contexts: one at a time, so none writes back a copy read before
+	// another's change.
+	const oneGroupWriteAtATime = useCallback(
+		<T,>(run: () => Promise<T>): Promise<T> => withSyncGroupLock(run),
+		[],
+	);
 
 	// Device enrollment lives in its own hook; it consumes the shared clock, blob
 	// read, unlock, and entries-payload read from here.
 	const {
 		inviteDevice,
 		joinGroup,
-		removeDevice,
-		removeWaitingDevice,
+		removeDevice: removeDeviceNow,
+		removeWaitingDevice: removeWaitingNow,
 		letInWaitingDevice: letInChosen,
 		ensureOwnEntrySigned,
 		ensureGroupAdmission,
@@ -2377,6 +2377,14 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 	const letInWaitingDevice = useCallback(
 		(deviceId: string) => oneGroupWriteAtATime(() => letInChosen(deviceId)),
 		[oneGroupWriteAtATime, letInChosen],
+	);
+	const removeDevice = useCallback(
+		(deviceId: string) => oneGroupWriteAtATime(() => removeDeviceNow(deviceId)),
+		[oneGroupWriteAtATime, removeDeviceNow],
+	);
+	const removeWaitingDevice = useCallback(
+		(deviceId: string) => oneGroupWriteAtATime(() => removeWaitingNow(deviceId)),
+		[oneGroupWriteAtATime, removeWaitingNow],
 	);
 	const confirmSyncPassword = useCallback(
 		async (password: string): Promise<boolean> => {

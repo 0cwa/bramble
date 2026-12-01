@@ -337,6 +337,39 @@ describe("retargetActiveVault", () => {
 		});
 	});
 
+	it("merges a peer's roster only between other writers of the group, never across one", async () => {
+		h.meta.set(VAULT_REGISTRY_KEY, registry(VAULT_A));
+		h.meta.set("active-vault", VAULT_A);
+		h.meta.set(`sync.group:${VAULT_A}`, { groupKey: "k", roster: { devices: [], revoked: [] } });
+		const mod = await loadRoster();
+		await startSession(mod);
+		const { withSyncGroupLock } = await import("@core/sync/group-lock");
+		const session = h.rosterOpts as unknown as {
+			pushRemoteRoster: (json: string) => Promise<void>;
+		};
+		let release = () => {};
+		const held = withSyncGroupLock(
+			() =>
+				new Promise<void>((resolve) => {
+					release = resolve;
+				}),
+		);
+		const removal = JSON.stringify({
+			devices: [],
+			revoked: [{ id: "phone", hlc: { wall: 1, counter: 0, node: "x" } }],
+		});
+		const merging = session.pushRemoteRoster(removal);
+		const group = () => h.meta.get(`sync.group:${VAULT_A}`) as { roster: { revoked: unknown[] } };
+		try {
+			await new Promise((resolve) => setTimeout(resolve, 10));
+			expect(group().roster.revoked).toEqual([]);
+		} finally {
+			release();
+		}
+		await Promise.all([held, merging]);
+		expect(group().roster.revoked).toHaveLength(1);
+	});
+
 	it("is a no-op when the target is already the session's vault", async () => {
 		h.meta.set(VAULT_REGISTRY_KEY, registry(VAULT_A));
 		h.meta.set("active-vault", VAULT_A);
