@@ -30,7 +30,11 @@ keywords:
   - The mailbox doesn't recognize this account number
   - Connect a device to enable the mailbox.
   - Mailbox time ends
-updatedDate: 2026-11-29
+  - This device needs an https:// address for the mailbox
+  - This device doesn't trust the mailbox's certificate
+  - https
+  - certificate
+updatedDate: 2026-11-30
 ---
 
 Your devices sync directly with each other, so a change travels only while two of them are unlocked and online together. The mailbox removes that wait: each device leaves its changes in the mailbox, and the others collect them whenever they're next unlocked.
@@ -63,7 +67,7 @@ The Mailbox card in **Settings → Sync** shows what the last round did, your pa
 | --- | --- |
 | Synced through the mailbox | The last round worked. |
 | Waiting for another device to add this one | This device hasn't been let into the mailbox yet. Unlock one of your other devices. |
-| Can't reach the mailbox; trying again soon | No connection to the mailbox. It tries again on its own.<Until commit="1609723a"> On your own server, it can also mean the access token is wrong: see [Change the token](#change-the-token).</Until> |
+| Can't reach the mailbox; trying again soon | No connection to the mailbox. It tries again on its own.<Until commit="1609723a"> On your own server, it can also mean the access token is wrong: see [Change the token](#change-the-token).</Until><Until commit="6c3a5b09" on="android ios"> On a phone or tablet, check that your own server has an https:// address: see [Use your own server](#use-your-own-server).</Until> |
 | The mailbox only delivers right now | The paid time has ended. Your devices still collect what's waiting, but can't leave new changes. |
 | The mailbox is full | The account holds 1 GB already. It frees up as your other devices collect what's waiting. |
 | The mailbox doesn't recognize this account number | Check the number under **Change account number**. |
@@ -96,6 +100,8 @@ You can run the mailbox server yourself: it's open source, and the instructions 
 1. Open **Settings → Sync**, and under **Mailbox** choose **Advanced**.
 2. Enter your server's address in **Mailbox server**, and your token in **Access token (only for your own server)** if you set one.
 3. Choose **Use this server**.
+
+Give your phones and tablets an https:// address, with a certificate from a public authority such as Let's Encrypt. Android won't connect over plain http:// or trust a certificate authority you install yourself, and iPhone and iPad refuse plain http:// for most addresses.<Since commit="6c3a5b09" on="android ios"> A device that can't use the address says **This device needs an https:// address for the mailbox** or **This device doesn't trust the mailbox's certificate** on its Mailbox card.</Since>
 
 The address and token are one setting of the vault, so your other devices pick up both on their own the next time they sync with this one. A device that's never online with the others can't learn them from the mailbox, which it doesn't know yet: enter the same address and token on it.
 

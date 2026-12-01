@@ -858,6 +858,12 @@ Worker and hands off to Stripe or BTCPay). No app sells anything in-app.
   - A round a private server refuses for its token records `token_required`, so the card names
     the token ("The server didn't accept the access token") rather than reading as unreachable
     (`retry`).
+  - A request the device's OS refuses to send records `https_required` (plain http: iOS App
+    Transport Security for a host name, Android's cleartext policy for any host) or
+    `untrusted_certificate`, from the code the native transport rejects with
+    (`transportRefusal` in `@core/adapters/http`). Neither is relaxed for the mailbox: a phone
+    roams, and an http address on a foreign network would hand the token and this device's key to
+    whatever answers there (#296).
   - The hosted kind exists but is off (`mailboxHosted` capability) until the hosted service
     ships, so the card opens with its server field under Advanced.
 - **Verifying.** Signatures and roster entries are verified in the crypto host (`SYNC_SIG_VERIFY`,
