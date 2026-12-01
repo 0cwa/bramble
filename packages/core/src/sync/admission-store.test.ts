@@ -167,24 +167,38 @@ describe("a device that introduced itself", () => {
 	const empty = { devices: [], revoked: [] };
 
 	it("never overrides what a member's roster said about that device", () => {
-		const fromMember = waiting("phone", 1);
+		const fromMember = { ...waiting("phone", 1), records: [recordFor(entry("phone"), "J")] };
 		const impostor = { ...introduced("phone", 2), entry: { ...entry("phone"), publicKey: "pk-x" } };
 		expect(mergeWaiting([fromMember], [impostor], T0 + 3)).toEqual([fromMember]);
-		const relabelled = { ...introduced("phone", 2), entry: { ...entry("phone"), label: "Mine!" } };
-		expect(mergeWaiting([fromMember], [relabelled], T0 + 3)).toEqual([
-			{ ...fromMember, records: relabelled.records },
-		]);
+		// With a record of its own from a member's roster, the member's word stands.
+		expect(mergeWaiting([fromMember], [introduced("phone", 2)], T0 + 3)).toEqual([fromMember]);
 	});
 
-	it("lends the member's entry its records when both name one device", () => {
+	it("never lends a device's own records to what a member's roster said of it", () => {
+		// A member that names it with no record (desktop 0.23.0, or any build before admission) adds
+		// nothing: the device still rests on its own word, and waits for the user's tap.
 		const fromMember = waiting("phone", 1);
-		expect(mergeWaiting([fromMember], [introduced("phone", 2)], T0 + 3)).toEqual([
-			{ ...fromMember, records: [recordFor(entry("phone"))] },
-		]);
-		const recorded = { ...fromMember, records: [recordFor(entry("phone"), "J")] };
-		expect(mergeWaiting([recorded], [introduced("phone", 2)], T0 + 3)).toEqual([
-			{ ...recorded, records: [recordFor(entry("phone"), "J"), recordFor(entry("phone"))] },
-		]);
+		const itself = introduced("phone", 2);
+		for (const [held, added] of [
+			[fromMember, itself],
+			[itself, fromMember],
+		] as const) {
+			const [merged] = mergeWaiting([held], [added], T0 + 3);
+			expect(merged?.introduced).toBe(true);
+			expect(merged?.records).toEqual(itself.records);
+		}
+	});
+
+	it("gives a member's entry no records of another device under its id", () => {
+		// The re-review's proof: an introduction under one key, then a member naming that id with
+		// another key. The member's entry wins, and keeps only what was said of it.
+		const X1 = { ...introduced("xxx", 1), entry: { ...entry("xxx"), publicKey: "XKeyOne1" } };
+		X1.records = [recordFor(X1.entry)];
+		const X2 = { ...waiting("xxx", 2), entry: { ...entry("xxx"), publicKey: "XKeyTwo2" } };
+		const [merged] = mergeWaiting([X1], [X2], T0 + 3);
+		expect(merged?.entry.publicKey).toBe("XKeyTwo2");
+		expect(merged?.records).toEqual([]);
+		expect(waitingReason(merged as WaitingDevice, "K", [])).toBe("no_record");
 	});
 
 	it("nor another claim to the same id under another key", () => {
@@ -193,11 +207,10 @@ describe("a device that introduced itself", () => {
 		expect(mergeWaiting([first], [second], T0 + 3)).toEqual([first]);
 	});
 
-	it("stops being only its own word once a member's roster names it", () => {
-		const merged = mergeWaiting([introduced("phone", 1)], [waiting("phone", 2)], T0 + 3);
-		expect(merged).toHaveLength(1);
-		expect(merged[0]?.introduced).toBeUndefined();
-		expect(merged[0]?.records).toEqual([recordFor(entry("phone"))]);
+	it("stops being only its own word once a member's roster names it with a record", () => {
+		const fromMember = { ...waiting("phone", 2), records: [recordFor(entry("phone"), "J")] };
+		const merged = mergeWaiting([introduced("phone", 1)], [fromMember], T0 + 3);
+		expect(merged).toEqual([{ ...fromMember, at: T0 + 1 }]);
 	});
 
 	it("can't crowd out a device a member named", () => {
@@ -343,28 +356,26 @@ describe("the heal doesn't depend on which device spoke first", () => {
 		at: T0 + 1,
 		introduced: true,
 	};
-	const comesIn = (list: WaitingDevice[]) =>
-		admitWaiting(roster, list, keyed).letIn.map((w) => w.entry.id);
+	const comesIn = (list: WaitingDevice[], chosen?: Set<string>) =>
+		admitWaiting(roster, list, keyed, chosen).letIn.map((w) => w.entry.id);
 
-	it("introduction first, then the member's roster: Android comes in", () => {
-		expect(comesIn(mergeWaiting([itself], [named], T0 + 2))).toEqual([android.id]);
+	it("in either order, it waits for the user's tap, and comes in with it", () => {
+		// Desktop 0.23.0 names it without a record, so all it has is its own: the user decides.
+		for (const list of [
+			mergeWaiting([itself], [named], T0 + 2),
+			mergeWaiting([named], [itself], T0 + 2),
+		]) {
+			const w = list[0] as WaitingDevice;
+			expect(w.introduced).toBe(true);
+			expect(waitingReason(w, K, roster.records ?? [])).toBe("ready");
+			expect(comesIn(list)).toEqual([]);
+			expect(comesIn(list, new Set([android.id]))).toEqual([android.id]);
+		}
 	});
 
-	it("introduction first, then the member's roster: the user still has a way to let it in", () => {
-		// Before the next password entry (letInWaiting runs only in ensureGroupAdmission).
+	it("the card names it, so the user has a way to let it in", () => {
 		const list = mergeWaiting([itself], [named], T0 + 2);
-		const w = list[0] as WaitingDevice;
-		const settingsOffersLetIn =
-			w.introduced === true && waitingReason(w, K, roster.records ?? []) === "ready";
-		// The card, on a device with a key, names only introduced devices.
-		const cardOffersLetIn = cardDevice(list, roster, keyed) !== null;
-		expect(settingsOffersLetIn || cardOffersLetIn).toBe(true);
-	});
-
-	it("the member's roster first, then the introduction: Android comes in too", () => {
-		const list = mergeWaiting([named], [itself], T0 + 2);
-		expect(waitingReason(list[0] as WaitingDevice, K, roster.records ?? [])).not.toBe("no_record");
-		expect(comesIn(list)).toEqual([android.id]);
+		expect(cardDevice(list, roster, keyed)?.entry.id).toBe(android.id);
 	});
 });
 
@@ -461,17 +472,26 @@ describe("where waiting devices are kept", () => {
 		expect((await store.addWaiting([waiting("phone", 3)])).kept).toEqual(["phone"]);
 	});
 
-	it("lets in a device a member named as soon as a record this device trusts names it", async () => {
+	it("lets in no device on its own records, with no tap: its introduction can't ride a member's word", async () => {
+		// The re-review's proof: desktop 0.23.0 names X with no record (it requires no admission and
+		// strips records), then X introduces itself with a record under the master password's key.
 		const { m, store } = inGroup([entry("laptop")], true);
-		await store.addWaiting([waiting("phone", 1)]);
+		await store.addWaiting([waiting("xat", 1)]);
+		expect((await store.addWaiting([introduced("xat", 2)])).kept).toEqual(["xat"]);
 		expect(roster(m).devices.map((d) => d.id)).toEqual(["laptop"]);
-		// Its introduction lends the record: it comes in by the member's word, no tap needed.
-		expect((await store.addWaiting([introduced("phone", 2)])).kept).toEqual(["phone"]);
+		const [w] = await store.waiting();
+		expect(w?.introduced).toBe(true);
+	});
+
+	it("lets in a device a member's roster named with a record this device trusts", async () => {
+		// The usual rule: the record arrived in a member's roster, so it counts without a tap.
+		const { m, store } = inGroup([entry("laptop")], true);
+		const named = { ...waiting("phone", 1), records: [recordFor(entry("phone"))] };
+		expect((await store.addWaiting([named])).kept).toEqual(["phone"]);
 		expect(
 			roster(m)
 				.devices.map((d) => d.id)
 				.sort(),
 		).toEqual(["laptop", "phone"]);
-		expect(await store.waiting()).toEqual([]);
 	});
 });

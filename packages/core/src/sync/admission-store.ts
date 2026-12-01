@@ -14,7 +14,6 @@ import {
 	admittedDevice,
 	INTRODUCED_KEY,
 	keepRecords,
-	named,
 	trustedKeys,
 	unionRecords,
 	WAITING_KEY,
@@ -140,6 +139,29 @@ const sameDevice = (a: RosterEntry, b: RosterEntry) =>
 	JSON.stringify(admittedDevice(a)) === JSON.stringify(admittedDevice(b));
 
 /**
+ * What one waiting device becomes when it is heard of again, or null to keep what was held. A
+ * member's word with records stands over the device's own; one with none adds nothing to the
+ * device's own word, which only the user's tap lets in. Records never pass from one claim to
+ * another: only between two of the same device's own word, id and keys alike. A device's own word
+ * never replaces a member's about another device under that id, nor another device's own word.
+ */
+function merged(had: WaitingDevice, w: WaitingDevice): WaitingDevice | null {
+	const same = sameDevice(had.entry, w.entry);
+	const at = Math.min(had.at, w.at);
+	if (!w.introduced) {
+		if (had.introduced && same && w.records.length === 0) return { ...had, at };
+		return {
+			entry: w.entry,
+			records: w.records.length > 0 || !same ? w.records : had.records,
+			at: same ? at : w.at,
+		};
+	}
+	if (!same) return null;
+	if (!had.introduced) return had.records.length > 0 ? null : { ...w, at };
+	return { ...w, records: w.records.length > 0 ? w.records : had.records, at };
+}
+
+/**
  * One entry per device: kept from when it was first seen, with the entry and records it sent last.
  * The eight seen first are kept, so later ones can't push a waiting device out, and one that has
  * waited thirty days is forgotten. A device's word about itself never replaces what a member's
@@ -155,23 +177,8 @@ export function mergeWaiting(
 	for (const w of [...held, ...added]) {
 		if (now - w.at >= WAITING_MS) continue;
 		const had = byId.get(w.entry.id);
-		if (!had) byId.set(w.entry.id, w);
-		else if (!w.introduced || (had.introduced && had.entry.publicKey === w.entry.publicKey))
-			byId.set(w.entry.id, {
-				entry: w.entry,
-				records: w.records.length > 0 ? w.records : had.records,
-				at: Math.min(had.at, w.at),
-				...(w.introduced ? { introduced: true as const } : {}),
-			});
-		// A member's roster named it, and it introduced itself as that very device: its records,
-		// checked at its hearing, let the member's word bring it in.
-		else if (sameDevice(had.entry, w.entry)) {
-			const its = w.records.filter((r) => named(had.entry, [r]));
-			byId.set(w.entry.id, {
-				...had,
-				records: unionRecords(had.records, its).slice(0, WAITING_RECORDS),
-			});
-		}
+		const next = had ? merged(had, w) : w;
+		if (next) byId.set(w.entry.id, next);
 	}
 	const own = (w: WaitingDevice) => (w.introduced ? 1 : 0);
 	return [...byId.values()]

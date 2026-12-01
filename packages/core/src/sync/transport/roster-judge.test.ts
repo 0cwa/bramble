@@ -1,9 +1,10 @@
 // What a device the roster doesn't hold can make this one keep, from the roster it sends when heard
 // out (docs/p2p-sync-revocation-hardening.md, "A device the roster doesn't hold").
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { canonicalRosterEntry, encodeRoster, type RosterEntry } from "..";
 import { type AdmissionRecord, admittedDevice, canonicalAdmit } from "../admission";
-import { mergeWaiting } from "../admission-store";
+import { admissionStore, mergeWaiting, type WaitingDevice } from "../admission-store";
+import type { RosterPayload } from "../roster";
 import { judgeIntroduction, type RosterVerifyWasm } from "./roster-judge";
 
 const DEC_1 = Date.UTC(2026, 11, 1);
@@ -121,5 +122,45 @@ describe("what one hearing can make this device store", () => {
 		expect(heard?.records).toHaveLength(4);
 		expect(heard?.records.every((r) => r.kind === "admit" && r.devices.length === 1)).toBe(true);
 		expect(JSON.stringify(heard).length).toBeLessThan(16 * 1024);
+	});
+});
+
+describe("a device's own records", () => {
+	beforeEach(() => {
+		vi.useFakeTimers({ toFake: ["Date"] });
+		vi.setSystemTime(DEC_1);
+	});
+	afterEach(() => vi.useRealTimers());
+
+	it("never let it in without the user's tap, even once a member's roster named it", async () => {
+		// The re-review's case: desktop 0.23.0 relays a roster naming X with no record (it strips
+		// them), then X introduces itself with a record under the master password's key.
+		const values = new Map<string, unknown>([
+			["sync.group", { groupKey: "g", roster: { devices: [laptop], revoked: [] } }],
+			["sync.admission", keyed],
+		]);
+		const store = admissionStore(
+			{
+				getMeta: async <T>(k: string) => structuredClone(values.get(k)) as T,
+				setMeta: async (k: string, v: unknown) => {
+					values.set(k, structuredClone(v));
+				},
+			},
+			(k) => k,
+		);
+		const roster = () => (values.get("sync.group") as { roster: RosterPayload }).roster;
+		const X = entry("xat", "XATTACK1");
+		await store.addWaiting([{ entry: X, records: [], at: DEC_1 }]);
+		const heard = (await judgeIntroduction(
+			{ roster: roster(), wasm, fetchAdmission: async () => keyed },
+			encodeRoster({ devices: [X], revoked: [], records: [admit("K", X)] }),
+			X.publicKey,
+		)) as WaitingDevice;
+		expect(heard.introduced).toBe(true);
+		expect((await store.addWaiting([heard])).kept).toEqual([X.id]);
+		expect(roster().devices.map((d) => d.id)).toEqual(["laptop"]);
+		const [w] = await store.waiting();
+		expect(w?.introduced).toBe(true);
+		expect(w?.records).toEqual([admit("K", X)]);
 	});
 });
