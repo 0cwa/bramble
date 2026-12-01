@@ -250,6 +250,27 @@ Setup: environment `release-notes-draft` (no reviewer) holds `DEEPSEEK_API_KEY` 
 `BUTTONDOWN_API_KEY`; environment `release-notes` (required reviewer) holds the sending
 `BUTTONDOWN_API_KEY`, so it is out of reach until the approval.
 
+## Server images
+
+The self-hostable mailbox server and signalling relay are published as Docker images,
+`ghcr.io/bramble-sh/bramble-mailbox` and `ghcr.io/bramble-sh/bramble-relay`, for amd64 and arm64
+(`server-images.yml`). There's no key: the push uses the job's own token, and each image carries a
+build provenance attestation, so anyone can check where it came from with
+`gh attestation verify oci://ghcr.io/bramble-sh/bramble-mailbox:<version> --repo bramble-sh/bramble`.
+The push still waits for the tap in the `server-images` environment, so write access alone can't
+put an image in front of self-hosters.
+
+```sh
+gh workflow run server-images.yml -f image=mailbox -f version=0.1.0             # or image=relay
+gh workflow run server-images.yml -f image=mailbox -f version=0.1.0 -f dry_run=true
+```
+
+It waits for CI on the commit like every release, builds both architectures, and starts the amd64
+image to check it answers, before the approval and again after it, since the publish job rebuilds
+without a cache. A publish pushes `<version>` and `latest` and tags the commit
+`<version>-mailbox` or `<version>-relay`. Each server versions on its own, and the version must be
+above that server's last tag.
+
 ## What this never buys
 
 - **Store review.** Chrome Web Store, AMO and App Store review stay human and stay slow.
