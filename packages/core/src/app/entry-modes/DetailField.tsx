@@ -39,7 +39,7 @@ export function NumberedChars({ value }: { value: string }) {
 					// biome-ignore lint/suspicious/noArrayIndexKey: the position is the identity
 					key={i}
 					data-pos={i + 1}
-					className="mr-0.5 mb-1.5 inline-block min-w-3.5 text-center align-top whitespace-pre after:block after:font-sans after:text-[10px] after:leading-none after:text-muted-foreground after:tabular-nums after:content-[attr(data-pos)_/_'']"
+					className="mr-0.5 mb-1.5 inline-block min-w-3.5 text-center align-top whitespace-pre after:block after:font-sans after:text-2xs after:leading-none after:text-muted-foreground after:tabular-nums after:content-[attr(data-pos)_/_'']"
 				>
 					{char}
 				</span>

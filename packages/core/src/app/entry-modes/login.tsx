@@ -199,7 +199,7 @@ function LoginFields({ initialBreach }: EntryFieldsProps) {
 			<TextField label={t`Name`} type="text" {...register("name")} />
 
 			<div>
-				<div className="flex items-center justify-between mb-2">
+				<div className="flex flex-wrap items-center justify-between gap-2 mb-2">
 					<span className="block text-sm">
 						<Trans>Websites</Trans>
 					</span>
@@ -207,7 +207,7 @@ function LoginFields({ initialBreach }: EntryFieldsProps) {
 						variant="secondary"
 						size="none"
 						onClick={() => appendUrl({ value: "" })}
-						className="flex items-center gap-1.5 px-2.5 py-1 text-xs rounded-md"
+						className="flex items-center gap-1.5 px-2.5 py-1 text-xs rounded-md whitespace-nowrap"
 					>
 						<Plus className="w-3 h-3" />
 						<Trans>Add URL</Trans>
@@ -583,7 +583,7 @@ function PasswordChangelogField({
 									<DetailValue mono wrap={isRevealed}>
 										{isRevealed ? change.value : "•".repeat(Math.min(change.value.length, 16))}
 									</DetailValue>
-									<span className="block text-[10px] text-muted-foreground tabular-nums">
+									<span className="block text-2xs text-muted-foreground tabular-nums">
 										{t`Replaced ${formatDateTimeExact(change.changedAt)}`}
 									</span>
 								</div>

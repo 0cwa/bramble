@@ -3122,6 +3122,10 @@ msgstr "¿Desea establecer Bramble como su gestor de contraseñas predeterminado
 msgid "Make default"
 msgstr "Establecer como predeterminado"
 
+#: packages/core/src/app/screens/Settings/components/AppearanceSection.tsx
+msgid "Make text larger or smaller than your system's"
+msgstr "Hacer el texto más grande o más pequeño que el del sistema"
+
 #: packages/core/src/app/routes/PasskeyVerifyRoute.tsx
 #: packages/core/src/app/screens/Auth/Auth.tsx
 #: packages/core/src/app/screens/Import/components/UnlockGate.tsx
@@ -4631,6 +4635,10 @@ msgstr "Inicie sesión y Bramble guardará copias de seguridad cifradas en su pr
 msgid "Sites you've muted"
 msgstr "Sitios que ha silenciado"
 
+#: packages/core/src/app/screens/Settings/components/AppearanceSection.tsx
+msgid "Size"
+msgstr "Tamaño"
+
 #: packages/core/src/app/screens/Settings/components/BiometricSection.tsx
 #~ msgid "Skip your password on this device with {name}."
 #~ msgstr "Omitir su contraseña en este dispositivo con {name}."
@@ -4822,6 +4830,10 @@ msgstr "Sincronizado a través del buzón {0}"
 msgid "System"
 msgstr "Sistema"
 
+#: packages/core/src/app/screens/Settings/components/AppearanceSection.tsx
+msgid "System ({systemPercent})"
+msgstr "Sistema ({systemPercent})"
+
 #: packages/core/src/app/bulk-actions/tags.tsx
 msgid "Tag"
 msgstr "Etiqueta"
@@ -4883,6 +4895,10 @@ msgstr "Teléfono"
 #: packages/core/src/app/screens/Settings/components/DesktopLinkSection.tsx
 #~ msgid "Test"
 #~ msgstr "Probar"
+
+#: packages/core/src/app/screens/Settings/components/AppearanceSection.tsx
+msgid "Text size"
+msgstr "Tamaño del texto"
 
 #: packages/core/src/app/screens/Settings/components/BrowserUnlockKeysSection.tsx
 #~ msgid "That browser asks for its master password next time."

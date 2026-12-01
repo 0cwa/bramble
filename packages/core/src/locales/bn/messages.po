@@ -3118,6 +3118,10 @@ msgstr "Bramble-কে আপনার ডিফল্ট পাসওয়া�
 msgid "Make default"
 msgstr "ডিফল্ট করুন"
 
+#: packages/core/src/app/screens/Settings/components/AppearanceSection.tsx
+msgid "Make text larger or smaller than your system's"
+msgstr "আপনার সিস্টেমের তুলনায় টেক্সট বড় বা ছোট করুন"
+
 #: packages/core/src/app/routes/PasskeyVerifyRoute.tsx
 #: packages/core/src/app/screens/Auth/Auth.tsx
 #: packages/core/src/app/screens/Import/components/UnlockGate.tsx
@@ -4623,6 +4627,10 @@ msgstr "সাইন ইন করুন এবং Bramble তার নিজ�
 msgid "Sites you've muted"
 msgstr "যেসব সাইট আপনি মিউট করেছেন"
 
+#: packages/core/src/app/screens/Settings/components/AppearanceSection.tsx
+msgid "Size"
+msgstr "আকার"
+
 #: packages/core/src/app/screens/Settings/components/BiometricSection.tsx
 #~ msgid "Skip your password on this device with {name}."
 #~ msgstr "Skip your password on this device with {name}."
@@ -4814,6 +4822,10 @@ msgstr "মেইলবক্সের মাধ্যমে সিঙ্ক হ
 msgid "System"
 msgstr "সিস্টেম"
 
+#: packages/core/src/app/screens/Settings/components/AppearanceSection.tsx
+msgid "System ({systemPercent})"
+msgstr "সিস্টেম ({systemPercent})"
+
 #: packages/core/src/app/bulk-actions/tags.tsx
 msgid "Tag"
 msgstr "ট্যাগ"
@@ -4875,6 +4887,10 @@ msgstr "টেলিফোন"
 #: packages/core/src/app/screens/Settings/components/DesktopLinkSection.tsx
 #~ msgid "Test"
 #~ msgstr "Test"
+
+#: packages/core/src/app/screens/Settings/components/AppearanceSection.tsx
+msgid "Text size"
+msgstr "টেক্সট আকার"
 
 #: packages/core/src/app/screens/Settings/components/BrowserUnlockKeysSection.tsx
 msgid "That browser asks for its master password next time. Remove the key in that browser too."

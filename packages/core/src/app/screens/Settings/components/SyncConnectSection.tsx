@@ -761,17 +761,17 @@ export function SyncConnectSection() {
 													</Button>
 												)}
 												{d.publicKey === myPub && (
-													<span className="shrink-0 text-[10px] uppercase tracking-wide text-primary/80 border border-primary/40 rounded px-1 py-px">
+													<span className="shrink-0 text-2xs uppercase tracking-wide text-primary/80 border border-primary/40 rounded px-1 py-px">
 														<Trans>This device</Trans>
 													</span>
 												)}
 												{!d.sigKey && (
-													<span className="shrink-0 text-[10px] uppercase tracking-wide text-warning border border-amber-500/40 rounded px-1 py-px">
+													<span className="shrink-0 text-2xs uppercase tracking-wide text-warning border border-amber-500/40 rounded px-1 py-px">
 														<Trans>Unsigned</Trans>
 													</span>
 												)}
 												{unconfirmed(d) && (
-													<span className="shrink-0 text-[10px] uppercase tracking-wide text-warning border border-amber-500/40 rounded px-1 py-px">
+													<span className="shrink-0 text-2xs uppercase tracking-wide text-warning border border-amber-500/40 rounded px-1 py-px">
 														<Trans>Not confirmed</Trans>
 													</span>
 												)}

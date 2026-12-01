@@ -4,6 +4,7 @@ import { I18nProvider } from "@lingui/react";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { type Platform, PlatformProvider } from "../../../../context/PlatformContext";
+import { TextSizeProvider } from "../../../hooks/useTextSize";
 import { ThemeProvider } from "../../../hooks/useTheme";
 import { AppearanceSection } from "./AppearanceSection";
 
@@ -18,13 +19,15 @@ vi.mock("../../../../i18n", async (importOriginal) => ({
 
 const platform = { shell: {} } as unknown as Platform;
 
-function mount() {
+function mount(withPlatform = platform) {
 	return render(
 		<I18nProvider i18n={i18n}>
-			<PlatformProvider platform={platform}>
-				<ThemeProvider>
-					<AppearanceSection />
-				</ThemeProvider>
+			<PlatformProvider platform={withPlatform}>
+				<TextSizeProvider>
+					<ThemeProvider>
+						<AppearanceSection />
+					</ThemeProvider>
+				</TextSizeProvider>
 			</PlatformProvider>
 		</I18nProvider>,
 	);
@@ -70,5 +73,29 @@ describe("AppearanceSection language", () => {
 		fireEvent.change(language(), { target: { value: "system" } });
 		expect(h.activated).toEqual(["de"]);
 		expect(localStorage.getItem("bramble-language")).toBeNull();
+	});
+});
+
+describe("AppearanceSection text size", () => {
+	const size = () => screen.getByLabelText("Size") as HTMLSelectElement;
+	const scale = () => document.documentElement.style.getPropertyValue("--text-scale");
+
+	it("follows the system, saying how large that is, until a size is chosen", () => {
+		const onDisplaySettings = (report: (s: { textScale: number }) => void) => {
+			report({ textScale: 1.35 });
+			return () => {};
+		};
+		mount({ shell: { onDisplaySettings } } as unknown as Platform);
+		expect(size().value).toBe("system");
+		expect(size().options[0]?.textContent).toBe("System (135%)");
+		expect(scale()).toBe("1.35");
+
+		fireEvent.change(size(), { target: { value: "2" } });
+		expect(scale()).toBe("2");
+		expect(localStorage.getItem("vault-text-size")).toBe("2");
+
+		fireEvent.change(size(), { target: { value: "system" } });
+		expect(scale()).toBe("1.35");
+		expect(localStorage.getItem("vault-text-size")).toBeNull();
 	});
 });

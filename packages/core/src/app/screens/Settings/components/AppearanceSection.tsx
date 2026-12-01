@@ -1,5 +1,5 @@
 import { useLingui } from "@lingui/react/macro";
-import { Languages, Palette } from "lucide-react";
+import { ALargeSmall, Languages, Palette } from "lucide-react";
 import { useState } from "react";
 import {
 	activateLocale,
@@ -11,13 +11,19 @@ import {
 	systemLocaleTag,
 } from "../../../../i18n";
 import { SelectField } from "../../../components/ui/select-field";
+import { useTextSize } from "../../../hooks/useTextSize";
 import { type ThemeMode, useTheme } from "../../../hooks/useTheme";
+import { TEXT_SIZE_STEPS } from "../../../text-size";
 import { Row, Section } from "./primitives";
 
-/** Appearance (theme and language). Shown under the General tab. */
+/** Appearance (theme, text size and language). Shown under the General tab. */
 export function AppearanceSection() {
 	const { themeMode, setThemeMode } = useTheme();
-	const { t } = useLingui();
+	const { textSize, setTextSize, systemScale } = useTextSize();
+	const { t, i18n } = useLingui();
+	const percent = (scale: number) =>
+		new Intl.NumberFormat(i18n.locale, { style: "percent" }).format(scale);
+	const systemPercent = percent(systemScale);
 	const [language, setLanguage] = useState<Locale | "system">(() => chosenLanguage() ?? "system");
 
 	// Applied at once: the catalog swaps and every rendered string follows (#163).
@@ -43,6 +49,28 @@ export function AppearanceSection() {
 						<option value="light">{t`Light`}</option>
 						<option value="dark">{t`Dark`}</option>
 						<option value="system">{t`System`}</option>
+					</SelectField>
+				</div>
+			</Row>
+			<Row
+				icon={<ALargeSmall className="w-4 h-4 text-primary" />}
+				title={t`Text size`}
+				subtitle={t`Make text larger or smaller than your system's`}
+			>
+				<div className="w-44">
+					<SelectField
+						label={t`Size`}
+						value={String(textSize)}
+						onChange={(e) =>
+							setTextSize(e.target.value === "system" ? "system" : Number(e.target.value))
+						}
+					>
+						<option value="system">{t`System (${systemPercent})`}</option>
+						{TEXT_SIZE_STEPS.map((step) => (
+							<option key={step} value={String(step)}>
+								{percent(step)}
+							</option>
+						))}
 					</SelectField>
 				</div>
 			</Row>

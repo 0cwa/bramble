@@ -18,7 +18,7 @@ export function Checkbox({ checked, onChange, ariaLabel, children, className }: 
 	return (
 		<label
 			className={cn(
-				"flex items-center gap-2 cursor-pointer select-none text-[11px] text-foreground",
+				"flex items-center gap-2 cursor-pointer select-none text-[0.6875rem] text-foreground",
 				className,
 			)}
 		>
