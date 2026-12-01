@@ -127,6 +127,44 @@ mid-session is the multi-vault VEK hazard behind issue #27.
 See [encrypted-import.md](encrypted-import.md) for the file format and the import
 side.
 
+## Post-quantum
+
+Nothing at rest depends on public-key crypto. Every stored key is reached through
+symmetric steps only: Argon2id or HKDF to a KEK, then AES-256-GCM wraps of the VEK
+and the DEKs. The same holds for backups (the sealed vault blob), `.bramble` exports
+(a per-file key in a password slot), attachments, and mailbox messages (AES-256-GCM
+under a key derived from the group key, `core-rust/src/mailbox.rs`). A copy taken
+today is bounded by AES-256 under Grover (about 128 bits) and by the password through
+Argon2id, and a quantum computer shortens neither in any meaningful way.
+
+Adding a KEM to the vault would not change that: its private key would have to be
+stored under the same password-derived KEK, so the vault would be exactly as strong
+as it is now. This is why issue #293 was declined.
+
+X25519 does carry data in three places (`core-rust/src/handshake.rs`):
+
+- **Enrollment** (Noise XXpsk3). The bundle (VEK, group key, entries) travels under
+  transport keys that mix in the 32-byte PSK from the pairing code, which never
+  crosses the network. A recorded enrollment cannot be decrypted later without the
+  code.
+- **Ongoing P2P sync** (Noise KK, no PSK, inside DTLS, which is also classical). The
+  one channel protected by X25519 alone. Entries inside are already sealed under the
+  VEK, so a recorded session would later expose metadata only: the roster (device
+  names, public keys), entry ids and HLC stamps, tombstones, synced settings, file
+  hashes and sizes. Mixing a PSK derived from the group key into this handshake
+  (KKpsk2) would close it. Not done yet; it needs version-skew handling, since older
+  peers speak plain KK.
+- **Desktop link** (Noise XX, then KK). Runs over a local socket, so there is no
+  network traffic to record.
+
+Signatures (Ed25519 roster and admission keys, BIP340 Nostr events) authenticate
+rather than encrypt. A recording gives nothing to decrypt later; they matter only once
+a quantum computer can forge them live.
+
+Outside Bramble's control: security-key unlock through the hybrid transport (a phone
+as the authenticator) moves the PRF output through the platform's tunnel, which uses
+classical key agreement.
+
 ## Session resume
 
 After Chrome kills the service worker, the offscreen document caches the VEK in
