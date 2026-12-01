@@ -4,6 +4,7 @@
 // See docs/multiple-vaults.md.
 
 import { z } from "zod";
+import type { VaultColor } from "./vault-colors";
 
 /** Device-global metadata key the registry is persisted under (via the storage adapter's meta store). */
 export const VAULT_REGISTRY_KEY = "vault.registry";
@@ -16,6 +17,8 @@ const VaultRecordSchema = z.object({
 	/** The N of the "Vault N" a blank label shows. Kept rather than taken from the vault's place,
 	 * so a delete doesn't hand the deleted vault's name to the next one. Local to this device. */
 	number: z.number().int().positive().optional(),
+	/** A cached copy of the vault's synced colour (vault-colors.ts), for the locked screens. */
+	color: z.string().optional(),
 	/** Set on a vault combined into the desktop app's: off every list, still on disk. Local to this
 	 * device. */
 	hidden: z
@@ -93,6 +96,22 @@ function shown(record: VaultRecord): VaultRecord {
 /** Rename a vault. A blank label falls back to "Vault N" at display time (see displayLabel). */
 export function renameVault(reg: VaultRegistry, id: string, label: string): VaultRegistry {
 	return { ...reg, vaults: reg.vaults.map((v) => (v.id === id ? { ...v, label } : v)) };
+}
+
+/** Set or clear a vault's cached colour. */
+export function recolorVault(
+	reg: VaultRegistry,
+	id: string,
+	color: VaultColor | undefined,
+): VaultRegistry {
+	return {
+		...reg,
+		vaults: reg.vaults.map((v) => {
+			if (v.id !== id) return v;
+			const { color: _color, ...rest } = v;
+			return color ? { ...rest, color } : rest;
+		}),
+	};
 }
 
 /** Take a vault a combine copied out off the lists. It stays on disk: nothing deletes it. */

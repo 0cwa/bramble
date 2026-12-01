@@ -7,6 +7,7 @@ import {
 	hideVault,
 	listedVaults,
 	parseRegistry,
+	recolorVault,
 	removeVault,
 	renameVault,
 	type VaultRegistry,
@@ -175,5 +176,20 @@ describe("a vault hidden after a combine", () => {
 
 	it("touches no other vault", () => {
 		expect(hideVault(reg, "old", copy).vaults[1]).toEqual(reg.vaults[1]);
+	});
+});
+
+describe("a vault's colour", () => {
+	it("is set and cleared on the one vault", () => {
+		const reg = addVault(addVault(EMPTY_REGISTRY, rec("a")), rec("b"));
+		const coloured = recolorVault(reg, "b", "sky");
+		expect(findVault(coloured, "b")?.color).toBe("sky");
+		expect(findVault(coloured, "a")?.color).toBeUndefined();
+		expect(findVault(recolorVault(coloured, "b", undefined), "b")).not.toHaveProperty("color");
+	});
+
+	it("survives a round trip through storage", () => {
+		const reg = recolorVault(addVault(EMPTY_REGISTRY, rec("a")), "a", "honey");
+		expect(findVault(parseRegistry(JSON.parse(JSON.stringify(reg))), "a")?.color).toBe("honey");
 	});
 });
