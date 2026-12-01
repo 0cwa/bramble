@@ -586,10 +586,11 @@ Source of truth is the persisted `sync.group` roster.
   offscreen↔background (`SYNC_LOCAL_ROSTER` / `SYNC_APPLY_ROSTER`), mobile sync-manager direct.
 - **A new device reaches the group through a device both sides trust, or the user.** Gossip runs
   after roster-auth, so a peer missing from a device's roster can't be merged from its own word. It
-  is heard out instead: the handshake proves its key, its first envelope's roster yields its own
-  signed entry and the records naming it, and it waits on that device until the user lets it in or a
-  member's roster brings it. See p2p-sync-revocation-hardening.md, "A device the roster doesn't
-  hold". Issue #205 and the report of 2026-12-01.
+  is heard out instead, over the relay: the handshake proves its key, its first envelope's roster
+  yields its own signed entry and the records naming it, it is sent nothing, and it waits on that
+  device until the user lets it in from Settings > Sync or a member's roster brings it. Remove there
+  declines it on that device alone. See p2p-sync-revocation-hardening.md, "A device the roster
+  doesn't hold". Issue #205 and the report of 2026-12-01.
 - **No re-auth on remove (by choice).** The panel is already behind an unlocked vault (the actor
   can read every secret), revoke is not a wipe, and it's reversible by re-pairing, so a
   *confirmation* is the right bar, not a master-password/biometric step-up. Add the step-up when
