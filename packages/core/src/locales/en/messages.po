@@ -1414,6 +1414,10 @@ msgstr "Code scanned"
 msgid "Codes are short-lived on purpose. Generate a new one when your other device is ready to scan it."
 msgstr "Codes are short-lived on purpose. Generate a new one when your other device is ready to scan it."
 
+#: packages/core/src/app/screens/Settings/components/GeneralSection.tsx
+msgid "Color"
+msgstr "Color"
+
 #: packages/core/src/app/screens/Settings/components/TwoVaultsPrompt.tsx
 msgid "Combine into one"
 msgstr "Combine into one"

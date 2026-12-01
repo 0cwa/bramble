@@ -173,11 +173,11 @@ msgstr "{count, plural, one {#개 선택됨} other {#개 선택됨}}"
 
 #: packages/core/src/app/components/MoveEntriesDialog.tsx
 msgid "{count, plural, one {Copy # entry to} other {Copy # entries to}}"
-msgstr ""
+msgstr "{count, plural, one {항목 #개 복사할 위치} other {항목 #개 복사할 위치}}"
 
 #: packages/core/src/app/components/MoveEntriesDialog.tsx
 msgid "{count, plural, one {Move # entry to} other {Move # entries to}}"
-msgstr ""
+msgstr "{count, plural, one {항목 #개 이동할 위치} other {항목 #개 이동할 위치}}"
 
 #: packages/core/src/app/components/WhatsNewCard.tsx
 msgid "{count, plural, one {Show # change} other {Show # changes}}"
@@ -231,7 +231,7 @@ msgstr "{label}이(가) 이 기기와 동기화되기를 기다리고 있습니�
 
 #: packages/core/src/app/components/VaultSwitcher.tsx
 msgid "{label}, switch vault"
-msgstr ""
+msgstr "{label} 보관함으로 전환"
 
 #: packages/core/src/app/bulk-actions/archive.tsx
 msgid "{moving, plural, one {Archive # entry?} other {Archive # entries?}}"
@@ -882,7 +882,7 @@ msgstr "종"
 
 #: packages/core/src/app/components/VaultColorPicker.tsx
 msgid "Berry"
-msgstr ""
+msgstr "베리"
 
 #: packages/core/src/app/components/SasDisplay.tsx
 msgid "Bicycle"
@@ -1298,6 +1298,10 @@ msgstr "코드 스캔됨"
 msgid "Codes are short-lived on purpose. Generate a new one when your other device is ready to scan it."
 msgstr "코드는 원래 짧은 시간 동안만 유효합니다. 다른 기기에서 스캔할 준비가 되면 새 코드를 생성하십시오."
 
+#: packages/core/src/app/screens/Settings/components/GeneralSection.tsx
+msgid "Color"
+msgstr "색상"
+
 #: packages/core/src/app/screens/Settings/components/TwoVaultsPrompt.tsx
 msgid "Combine into one"
 msgstr "하나로 합치기"
@@ -1481,11 +1485,11 @@ msgstr "{copied} 복사됨"
 
 #: packages/core/src/app/hooks/useVaultTransfer.tsx
 msgid "Copied to {into}"
-msgstr ""
+msgstr "{into}에 복사됨"
 
 #: packages/core/src/app/hooks/useVaultTransfer.tsx
 msgid "Copied to {into}. They're still in {from} too."
-msgstr ""
+msgstr "{into}에 복사했습니다. {from}에도 그대로 있습니다."
 
 #: packages/core/src/app/components/AliasGenerator.tsx
 #: packages/core/src/app/components/EntryRow.tsx
@@ -2381,7 +2385,7 @@ msgstr "패스키 1개 보유"
 
 #: packages/core/src/app/components/VaultColorPicker.tsx
 msgid "Honey"
-msgstr ""
+msgstr "허니"
 
 #: packages/core/src/app/components/SasDisplay.tsx
 msgid "Horse"
@@ -2581,7 +2585,7 @@ msgstr "KDBX 내보내기는 여기에서 사용할 수 없습니다."
 
 #: packages/core/src/app/components/MoveEntriesDialog.tsx
 msgid "Keep a copy in {here}"
-msgstr ""
+msgstr "{here}에 복사본 보관"
 
 #: packages/core/src/app/screens/EntryDetail/ConflictBanner.tsx
 msgid "Keep both"
@@ -2692,7 +2696,7 @@ msgstr "최신 항목만"
 
 #: packages/core/src/app/components/VaultColorPicker.tsx
 msgid "Leaf"
-msgstr ""
+msgstr "리프"
 
 #: packages/core/src/app/components/ReviewNudgeCard.tsx
 #: packages/core/src/app/screens/Settings/components/AboutSection.tsx
@@ -2914,7 +2918,7 @@ msgstr "추가 옵션"
 
 #: packages/core/src/app/screens/EntryDetail/EntryDetail.tsx
 msgid "Move"
-msgstr ""
+msgstr "이동"
 
 #: packages/core/src/app/screens/Settings/components/SshAgentSection.tsx
 msgid "Move this line to the top of ~/.ssh/config"
@@ -2922,15 +2926,15 @@ msgstr "이 줄을 ~/.ssh/config 맨 위로 이동"
 
 #: packages/core/src/app/screens/EntryDetail/EntryDetail.tsx
 msgid "Move to another vault"
-msgstr ""
+msgstr "다른 보관함으로 이동"
 
 #: packages/core/src/app/bulk-actions/move.tsx
 msgid "Move to vault"
-msgstr ""
+msgstr "보관함으로 이동"
 
 #: packages/core/src/app/hooks/useVaultTransfer.tsx
 msgid "Moved to {into}"
-msgstr ""
+msgstr "{into}에 이동됨"
 
 #: packages/core/src/app/screens/Settings/components/TwoVaultsPrompt.tsx
 msgid "Moves {browserName}'s entries and files into {desktopName}. Exact duplicates are skipped; near-duplicates are held for you to review."
@@ -3776,7 +3780,7 @@ msgstr "재설정하면 이전 코드가 무효화됩니다."
 
 #: packages/core/src/app/components/MoveEntriesDialog.tsx
 msgid "Resolve sync conflicts first, or keep a copy here."
-msgstr ""
+msgstr "동기화 충돌을 먼저 해결하거나 여기에 복사본을 보관하십시오."
 
 #: packages/core/src/app/bulk-actions/archive.tsx
 #: packages/core/src/app/screens/EntryDetail/EntryDetail.tsx
@@ -3837,7 +3841,7 @@ msgstr "수탉"
 
 #: packages/core/src/app/components/VaultColorPicker.tsx
 msgid "Rose"
-msgstr ""
+msgstr "로즈"
 
 #: packages/core/src/app/screens/Settings/components/RotateSecretSection.tsx
 msgid "Rotate secret"
@@ -3865,7 +3869,7 @@ msgstr "메뉴 막대에서 조용히 실행되어 앱을 열지 않아도 예�
 
 #: packages/core/src/app/components/VaultColorPicker.tsx
 msgid "Rust"
-msgstr ""
+msgstr "러스트"
 
 #. placeholder {0}: filtered.length
 #: packages/core/src/app/screens/VaultHome/VaultHome.tsx
@@ -4247,11 +4251,11 @@ msgstr "음소거한 사이트"
 
 #: packages/core/src/app/components/VaultColorPicker.tsx
 msgid "Sky"
-msgstr ""
+msgstr "스카이"
 
 #: packages/core/src/app/components/VaultColorPicker.tsx
 msgid "Slate"
-msgstr ""
+msgstr "슬레이트"
 
 #: packages/core/src/app/components/SasDisplay.tsx
 msgid "Smiley"
@@ -4473,7 +4477,7 @@ msgstr "탭하여 잠금 해제 키는 이 보관함에서 제거되며 다시 �
 
 #: packages/core/src/app/components/VaultColorPicker.tsx
 msgid "Teal"
-msgstr ""
+msgstr "틸"
 
 #: packages/core/src/app/components/SasDisplay.tsx
 msgid "Telephone"
@@ -4679,15 +4683,15 @@ msgstr "이 대상은 현재 볼트에 속합니다. 각 볼트는 고유한 대
 
 #: packages/core/src/app/hooks/useVaultTransfer.tsx
 msgid "These didn't copy to {into}."
-msgstr ""
+msgstr "이 항목들은 {into}에 복사되지 않았습니다."
 
 #: packages/core/src/app/components/MoveEntriesDialog.tsx
 msgid "These didn't move."
-msgstr ""
+msgstr "이 항목들은 이동되지 않았습니다."
 
 #: packages/core/src/app/hooks/useVaultTransfer.tsx
 msgid "These didn't move. They're still in {from}."
-msgstr ""
+msgstr "이 항목들은 이동되지 않았습니다. {from}에 그대로 있습니다."
 
 #: packages/core/src/hooks/useVault.tsx
 msgid "These versions changed while you were comparing them. Have another look."
@@ -5136,11 +5140,11 @@ msgstr "마스터 비밀번호를 설정하기 전에 보관함을 잠금 해제
 
 #: packages/core/src/app/screens/Auth/Auth.tsx
 msgid "Unlock to finish copying."
-msgstr ""
+msgstr "복사를 완료하려면 잠금을 해제하십시오."
 
 #: packages/core/src/app/screens/Auth/Auth.tsx
 msgid "Unlock to finish moving."
-msgstr ""
+msgstr "이동을 완료하려면 잠금을 해제하십시오."
 
 #: packages/core/src/app/screens/Auth/Auth.tsx
 msgid "Unlock Vault"
@@ -5398,7 +5402,7 @@ msgstr "보관함 추가됨"
 
 #: packages/core/src/app/components/VaultColorPicker.tsx
 msgid "Vault color"
-msgstr ""
+msgstr "보관함 색상"
 
 #: packages/core/src/app/screens/Restore/RestoreShell.tsx
 #: packages/core/src/app/screens/Settings/components/GeneralSection.tsx

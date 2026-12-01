@@ -200,7 +200,7 @@ msgstr "{count, plural, one {# seleccionado} other {# seleccionados}}"
 
 #: packages/core/src/app/components/MoveEntriesDialog.tsx
 msgid "{count, plural, one {Copy # entry to} other {Copy # entries to}}"
-msgstr ""
+msgstr "{count, plural, one {Copiar # entrada a} other {Copiar # entradas a}}"
 
 #: packages/core/src/app/screens/VaultHome/SelectionBar.tsx
 #~ msgid "{count, plural, one {Delete # entry?} other {Delete # entries?}}"
@@ -208,7 +208,7 @@ msgstr ""
 
 #: packages/core/src/app/components/MoveEntriesDialog.tsx
 msgid "{count, plural, one {Move # entry to} other {Move # entries to}}"
-msgstr ""
+msgstr "{count, plural, one {Mover # entrada a} other {Mover # entradas a}}"
 
 #: packages/core/src/app/components/WhatsNewCard.tsx
 msgid "{count, plural, one {Show # change} other {Show # changes}}"
@@ -278,7 +278,7 @@ msgstr "{label} está esperando sincronizarse con este dispositivo"
 
 #: packages/core/src/app/components/VaultSwitcher.tsx
 msgid "{label}, switch vault"
-msgstr ""
+msgstr "{label}, cambiar de bóveda"
 
 #: packages/core/src/app/bulk-actions/archive.tsx
 msgid "{moving, plural, one {Archive # entry?} other {Archive # entries?}}"
@@ -974,7 +974,7 @@ msgstr "Campana"
 
 #: packages/core/src/app/components/VaultColorPicker.tsx
 msgid "Berry"
-msgstr ""
+msgstr "Baya"
 
 #: packages/core/src/app/components/SasDisplay.tsx
 msgid "Bicycle"
@@ -1406,6 +1406,10 @@ msgstr "Código escaneado"
 msgid "Codes are short-lived on purpose. Generate a new one when your other device is ready to scan it."
 msgstr "Los códigos caducan rápidamente a propósito. Genere uno nuevo cuando su otro dispositivo esté listo para escanearlo."
 
+#: packages/core/src/app/screens/Settings/components/GeneralSection.tsx
+msgid "Color"
+msgstr "Color"
+
 #: packages/core/src/app/screens/Settings/components/TwoVaultsPrompt.tsx
 msgid "Combine into one"
 msgstr "Combinar en una sola"
@@ -1593,11 +1597,11 @@ msgstr "Copiado {copied}"
 
 #: packages/core/src/app/hooks/useVaultTransfer.tsx
 msgid "Copied to {into}"
-msgstr ""
+msgstr "Copiado a {into}"
 
 #: packages/core/src/app/hooks/useVaultTransfer.tsx
 msgid "Copied to {into}. They're still in {from} too."
-msgstr ""
+msgstr "Copiado a {into}. También siguen en {from}."
 
 #: packages/core/src/app/screens/Settings/components/TwoVaultsPrompt.tsx
 #~ msgid "Copies {browserName}'s entries and files into {desktopName}. Exact duplicates are skipped; near-duplicates are held for you to review."
@@ -2549,7 +2553,7 @@ msgstr "Contiene una llave de acceso"
 
 #: packages/core/src/app/components/VaultColorPicker.tsx
 msgid "Honey"
-msgstr ""
+msgstr "Miel"
 
 #: packages/core/src/app/components/SasDisplay.tsx
 msgid "Horse"
@@ -2774,7 +2778,7 @@ msgstr "La exportación a KDBX no está disponible aquí."
 
 #: packages/core/src/app/components/MoveEntriesDialog.tsx
 msgid "Keep a copy in {here}"
-msgstr ""
+msgstr "Conservar una copia en {here}"
 
 #: packages/core/src/app/screens/Settings/components/DesktopLinkSection.tsx
 #~ msgid "Keep a copy of this vault"
@@ -2897,7 +2901,7 @@ msgstr "Solo la más reciente"
 
 #: packages/core/src/app/components/VaultColorPicker.tsx
 msgid "Leaf"
-msgstr ""
+msgstr "Hoja"
 
 #: packages/core/src/app/components/ReviewNudgeCard.tsx
 #: packages/core/src/app/screens/Settings/components/AboutSection.tsx
@@ -3143,7 +3147,7 @@ msgstr "Más opciones"
 
 #: packages/core/src/app/screens/EntryDetail/EntryDetail.tsx
 msgid "Move"
-msgstr ""
+msgstr "Mover"
 
 #: packages/core/src/app/screens/Settings/components/SshAgentSection.tsx
 msgid "Move this line to the top of ~/.ssh/config"
@@ -3151,15 +3155,15 @@ msgstr "Mover esta línea al principio de ~/.ssh/config"
 
 #: packages/core/src/app/screens/EntryDetail/EntryDetail.tsx
 msgid "Move to another vault"
-msgstr ""
+msgstr "Mover a otra bóveda"
 
 #: packages/core/src/app/bulk-actions/move.tsx
 msgid "Move to vault"
-msgstr ""
+msgstr "Mover a la bóveda"
 
 #: packages/core/src/app/hooks/useVaultTransfer.tsx
 msgid "Moved to {into}"
-msgstr ""
+msgstr "Movido a {into}"
 
 #: packages/core/src/app/screens/Settings/components/TwoVaultsPrompt.tsx
 msgid "Moves {browserName}'s entries and files into {desktopName}. Exact duplicates are skipped; near-duplicates are held for you to review."
@@ -4073,7 +4077,7 @@ msgstr "Al restablecer, se invalida su código anterior."
 
 #: packages/core/src/app/components/MoveEntriesDialog.tsx
 msgid "Resolve sync conflicts first, or keep a copy here."
-msgstr ""
+msgstr "Resuelva primero los conflictos de sincronización o conserve una copia aquí."
 
 #: packages/core/src/app/bulk-actions/archive.tsx
 #: packages/core/src/app/screens/EntryDetail/EntryDetail.tsx
@@ -4138,7 +4142,7 @@ msgstr "Gallo"
 
 #: packages/core/src/app/components/VaultColorPicker.tsx
 msgid "Rose"
-msgstr ""
+msgstr "Rosa"
 
 #: packages/core/src/app/screens/Settings/components/RotateSecretSection.tsx
 msgid "Rotate secret"
@@ -4170,7 +4174,7 @@ msgstr "Se ejecuta discretamente en la barra de menús para que las copias de se
 
 #: packages/core/src/app/components/VaultColorPicker.tsx
 msgid "Rust"
-msgstr ""
+msgstr "Óxido"
 
 #. placeholder {0}: filtered.length
 #: packages/core/src/app/screens/VaultHome/VaultHome.tsx
@@ -4572,11 +4576,11 @@ msgstr "Sitios que ha silenciado"
 
 #: packages/core/src/app/components/VaultColorPicker.tsx
 msgid "Sky"
-msgstr ""
+msgstr "Cielo"
 
 #: packages/core/src/app/components/VaultColorPicker.tsx
 msgid "Slate"
-msgstr ""
+msgstr "Pizarra"
 
 #: packages/core/src/app/components/SasDisplay.tsx
 msgid "Smiley"
@@ -4802,7 +4806,7 @@ msgstr "Las llaves de Tocar para desbloquear se eliminan de esta bóveda y deber
 
 #: packages/core/src/app/components/VaultColorPicker.tsx
 msgid "Teal"
-msgstr ""
+msgstr "Turquesa"
 
 #: packages/core/src/app/components/SasDisplay.tsx
 msgid "Telephone"
@@ -5032,15 +5036,15 @@ msgstr "Estos destinos pertenecen a la caja fuerte en la que se encuentra. Cada 
 
 #: packages/core/src/app/hooks/useVaultTransfer.tsx
 msgid "These didn't copy to {into}."
-msgstr ""
+msgstr "Estas no se copiaron a {into}."
 
 #: packages/core/src/app/components/MoveEntriesDialog.tsx
 msgid "These didn't move."
-msgstr ""
+msgstr "Estas no se movieron."
 
 #: packages/core/src/app/hooks/useVaultTransfer.tsx
 msgid "These didn't move. They're still in {from}."
-msgstr ""
+msgstr "Estas no se movieron. Todavía están en {from}."
 
 #: packages/core/src/hooks/useVault.tsx
 msgid "These versions changed while you were comparing them. Have another look."
@@ -5546,11 +5550,11 @@ msgstr "Desbloquee la bóveda antes de establecer una contraseña maestra."
 
 #: packages/core/src/app/screens/Auth/Auth.tsx
 msgid "Unlock to finish copying."
-msgstr ""
+msgstr "Desbloquee para terminar de copiar."
 
 #: packages/core/src/app/screens/Auth/Auth.tsx
 msgid "Unlock to finish moving."
-msgstr ""
+msgstr "Desbloquee para terminar de mover."
 
 #: packages/core/src/app/screens/Auth/Auth.tsx
 msgid "Unlock Vault"
@@ -5832,7 +5836,7 @@ msgstr "Bóveda añadida"
 
 #: packages/core/src/app/components/VaultColorPicker.tsx
 msgid "Vault color"
-msgstr ""
+msgstr "Color de la bóveda"
 
 #: packages/core/src/app/screens/Restore/RestoreShell.tsx
 #: packages/core/src/app/screens/Settings/components/GeneralSection.tsx

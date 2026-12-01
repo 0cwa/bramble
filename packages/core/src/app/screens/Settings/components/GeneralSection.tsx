@@ -109,10 +109,13 @@ export function GeneralSection() {
 						onBlur={saveVaultName}
 						autoComplete="off"
 					/>
-					<VaultColorPicker
-						value={parseVaultColor(currentVault.color)}
-						onChange={(c) => void setVaultColor(c)}
-					/>
+					<div className="space-y-2">
+						<p className="text-xs text-muted-foreground">{t`Color`}</p>
+						<VaultColorPicker
+							value={parseVaultColor(currentVault.color)}
+							onChange={(c) => void setVaultColor(c)}
+						/>
+					</div>
 				</>
 			)}
 
