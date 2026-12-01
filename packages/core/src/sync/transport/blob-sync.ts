@@ -23,7 +23,7 @@ import { liveFiles } from "../vault-merge";
 import type { Channel } from "./channel";
 import type { PeerSession } from "./mesh";
 import type { NostrWasm } from "./nostr-signer";
-import { authenticatePeer, currentRoster, inRoster, type RosterHandshakeWasm } from "./peer-auth";
+import { authenticateMember, currentRoster, inRoster, type RosterHandshakeWasm } from "./peer-auth";
 import { type MeshSession, type PeerSource, startMeshSession } from "./peer-session";
 import { recvSecure, sendSecure } from "./secure-channel";
 
@@ -370,7 +370,8 @@ export async function startBlobSync(opts: BlobSyncOptions): Promise<BlobSyncSess
 	const onPeer = async (peerSession: PeerSession, path: number) => {
 		// Path 0 is the relay mesh when there is one; local paths never skip.
 		const viaRelay = opts.relay !== false && path === 0;
-		const authed = await authenticatePeer(
+		// Members only: a device the roster doesn't hold is never heard out over a file session.
+		const authed = await authenticateMember(
 			viaRelay ? opts : { ...opts, skipPeer: undefined },
 			peerSession,
 		);

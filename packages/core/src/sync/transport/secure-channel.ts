@@ -26,7 +26,7 @@ export interface SecureWasm {
 // One frame of a multi-frame message. Sent as JSON; the leading '{' distinguishes it
 // from a legacy single-frame message, whose body is a raw base64 ciphertext (the
 // base64 alphabet never begins with '{'). Kept terse since it rides every frame.
-interface Frame {
+export interface Frame {
 	/** 0-based index within the message. */
 	i: number;
 	/** total frame count. */
@@ -54,7 +54,8 @@ export function chunkUtf8(str: string, maxBytes: number): string[] {
 	return parts;
 }
 
-function parseFrame(raw: string): Frame | null {
+/** A frame of a multi-frame message, or null for a legacy single-frame one. */
+export function parseFrame(raw: string): Frame | null {
 	if (raw.charCodeAt(0) !== 0x7b /* { */) return null; // legacy raw-ciphertext frame
 	try {
 		const o = JSON.parse(raw) as Partial<Frame>;
@@ -98,22 +99,17 @@ export async function sendSecure(
  * (Noise transport is order-dependent), and reassemble. `recvOne` returns null when
  * the channel is closed/aborted (roster-sync races recv against reaping); recvSecure
  * then returns null, dropping any partial message. A legacy single-frame message is
- * decrypted and returned directly. `maxFrames` bounds what a peer not yet trusted can make
- * this device read.
+ * decrypted and returned directly.
  */
 export async function recvSecure(
 	recvOne: () => Promise<string | null>,
 	wasm: SecureWasm,
 	sessionId: number,
-	maxFrames = Number.POSITIVE_INFINITY,
 ): Promise<string | null> {
 	const first = await recvOne();
 	if (first === null) return null;
 	const head = parseFrame(first);
 	if (!head) return wasm.handshake_decrypt(sessionId, first);
-	if (head.n > maxFrames) {
-		throw new Error(`secure channel: a message of ${head.n} frames is over ${maxFrames}`);
-	}
 
 	let out = await wasm.handshake_decrypt(sessionId, head.c);
 	for (let i = 1; i < head.n; i++) {

@@ -675,6 +675,44 @@ describe("what each tick sends", () => {
 		expect(got).toEqual(["from-a"]);
 	});
 
+	it("puts the roster ahead of the vault, so a device that only hears it out stops there", async () => {
+		const ab = pipe("aaaa", "bbbb");
+		const sent: string[] = [];
+		const send = ab.aaaa!.channel.send.bind(ab.aaaa!.channel);
+		const aEnd = {
+			...ab.aaaa!,
+			channel: {
+				...ab.aaaa!.channel,
+				send: (m: string) => {
+					sent.push(m);
+					send(m);
+				},
+			},
+		};
+		sessions.push(
+			await startRosterSync({
+				relayUrl: "wss://relay.invalid",
+				groupKeyB64: "unused",
+				devicePrivB64: "priv-aaaa",
+				devicePubB64: "aaaa",
+				roster: rosterOf(["aaaa", "bbbb"]),
+				wasm: identityWasm(),
+				report: () => {},
+				fetchLocalPayload: async () => "vault",
+				pushRemotePayload: async () => {},
+				fetchLocalRoster: async () => encodeRoster(rosterOf(["aaaa", "bbbb"])),
+				peerSource: async ({ onPeer }) => {
+					onPeer(aEnd);
+					return { stop() {} };
+				},
+			}),
+		);
+		await device("bbbb", [ab.bbbb!], { payload: "b" });
+		await vi.advanceTimersByTimeAsync(0);
+		const envelope = sent.find((m) => m.includes('"entries"'));
+		expect(envelope?.startsWith('{"roster":')).toBe(true);
+	});
+
 	it("sends an unchanged vault once, and keeps the peer with heartbeats", async () => {
 		const ab = pipe("aaaa", "bbbb");
 		const vaultA = { payload: "vault-1" };

@@ -7,20 +7,21 @@
 // the background (fetchLocalPayload / pushRemotePayload), so this stays storage-free.
 // See docs/p2p-sync.md.
 
-import { withTimeout } from "../../util/with-timeout";
 import type { RosterPayload } from "..";
 import type { AdmissionState } from "../admission";
 import type { WaitingResult } from "../admission-store";
 import { outgoingPayload } from "../entries-payload";
 import type { Channel } from "./channel";
+import { type Hearings, hear, hearings } from "./hearing";
 import type { PeerSession } from "./mesh";
 import type { NostrWasm } from "./nostr-signer";
 import {
-	type AuthenticatedPeer,
-	authenticatePeer,
+	authenticateMember,
+	authenticateOrHear,
 	currentRoster,
 	inRoster,
 	type RosterHandshakeWasm,
+	type Stranger,
 } from "./peer-auth";
 import {
 	type MeshSession,
@@ -28,7 +29,7 @@ import {
 	type PeerSource,
 	startMeshSession,
 } from "./peer-session";
-import { judgeIntroduction, judgeRosterEnvelope, type RosterVerifyWasm } from "./roster-judge";
+import { judgeRosterEnvelope, type RosterVerifyWasm } from "./roster-judge";
 import { recvSecure, sendSecure } from "./secure-channel";
 
 export {
@@ -54,19 +55,6 @@ const RESEND = JSON.stringify({ resend: true });
 /** The whole envelope goes out this often regardless, for a loss nobody noticed. */
 const FULL_RESEND_MS = 10 * 60_000;
 
-/** How many peers outside the roster a session hears in ten minutes: anyone holding the group key
- * can be one, and each costs a handshake and a whole envelope. */
-const HEARINGS = 8;
-const HEARING_WINDOW_MS = 10 * 60_000;
-/** When one is heard again: soon after a hearing that kept nothing, which may have failed on the
- * way, and hours after one that kept it waiting, for records it has gained since. */
-const HEARING_RETRY_MS = 10 * 60_000;
-const HEARD_AGAIN_MS = 6 * 3_600_000;
-/** How long such a peer has to send its envelope: a large vault takes a while over TURN. */
-const HEARING_MS = 120_000;
-/** The most Noise frames that envelope may span: 16 MiB. */
-const HEARING_FRAMES = 512;
-
 export interface RosterSyncOptions {
 	relayUrl: string;
 	iceUrl?: string;
@@ -87,14 +75,17 @@ export interface RosterSyncOptions {
 	/** This device's group admission state, null when it has no key yet. */
 	fetchAdmission?: () => Promise<AdmissionState | null>;
 	/** New devices this one could not let in yet (JSON `WaitingDevice[]`), to keep: which it kept. */
-	pushWaiting?: (json: string) => Promise<WaitingResult | void>;
+	pushWaiting?: (json: string) => Promise<WaitingResult | undefined>;
+	/** Whether the user declined the device with this key: it isn't heard out again. */
+	isDeclined?: (publicKey: string) => Promise<boolean>;
 	/** Take peers from here rather than the relay mesh: a local link. See PeerSource. */
 	peerSource?: PeerSource;
 	/** The relay mesh joiner; overridden in tests. */
 	join?: MeshSessionOptions["join"];
 	/** Relay only: a device to leave to the local link. Ignored with a peerSource. */
 	skipPeer?: (peerPub: string) => boolean;
-	/** A peer passed roster-auth: its device key, and the key the session is named by. */
+	/** A member passed roster-auth and its first envelope arrived, so it counts this device a member
+	 * too: its device key, and the key the session is named by. */
 	onAuthenticated?: (peerPub: string, remote: string) => void;
 }
 
@@ -106,10 +97,11 @@ interface SyncEnvelope {
 	resend?: boolean;
 }
 
+/** The roster goes first: a device that only hears this one out reads no further. */
 async function localEnvelope(opts: RosterSyncOptions): Promise<string> {
-	const entries = outgoingPayload(await opts.fetchLocalPayload());
 	const roster = opts.fetchLocalRoster ? await opts.fetchLocalRoster() : undefined;
-	return JSON.stringify({ entries, roster } satisfies SyncEnvelope);
+	const entries = outgoingPayload(await opts.fetchLocalPayload());
+	return JSON.stringify({ roster, entries } satisfies SyncEnvelope);
 }
 
 /** Merge what a peer sent. True when it asked for the whole envelope again. Rejects when a merge
@@ -167,43 +159,30 @@ type Reapable = Pick<AuthedPeer, "lastSeen" | "close">;
 // treat one silent for several ticks as gone.
 const STALE_MS = 5 * REBROADCAST_MS;
 
-interface Hearings {
-	/** Whether to hear this peer outside the roster now, never one on a key the group removed. */
-	mayHear(peerPub: string, roster: RosterPayload): boolean;
-	/** How its hearing went. */
-	heard(peerPub: string, kept: boolean): void;
+/** The hearings of one session: who it hears out, and those it is hearing, ended with it. */
+interface Hearing {
+	policy: Hearings;
+	pushWaiting: NonNullable<RosterSyncOptions["pushWaiting"]>;
+	strangers: Set<Stranger>;
+	stopped: boolean;
 }
 
-/** Which peers outside the roster a session hears, and when again: a few in any ten minutes, and none
- * on a host that couldn't keep one waiting or check it. None over a local link either: the desktop
- * app's link carries no vault, and it has one identity for all of them, so a browser syncing another
- * vault there would be kept waiting in this one, where it can never be let in. */
-function hearings(opts: RosterSyncOptions): Hearings {
-	if (opts.peerSource || !opts.pushWaiting || !opts.wasm.roster_verify) {
-		return { mayHear: () => false, heard: () => {} };
-	}
-	const next = new Map<string, number>();
-	const recent: number[] = [];
+/** None on a host that couldn't keep a device waiting or check it, and none over a local link: the
+ * desktop app's link carries no vault, and it has one identity for all of them, so a browser syncing
+ * another vault there would be kept waiting in this one, where it can never be let in. */
+function hearingFor(opts: RosterSyncOptions): Hearing | null {
+	if (opts.peerSource || !opts.pushWaiting || !opts.wasm.roster_verify) return null;
 	return {
-		mayHear(peerPub, roster) {
-			const now = Date.now();
-			while (recent.length > 0 && now - (recent[0] as number) >= HEARING_WINDOW_MS) recent.shift();
-			if ((next.get(peerPub) ?? 0) > now || recent.length >= HEARINGS) return false;
-			if (roster.revokedKeys?.includes(peerPub)) return false;
-			for (const [key, at] of next) if (at <= now) next.delete(key);
-			next.set(peerPub, now + HEARING_RETRY_MS);
-			recent.push(now);
-			return true;
-		},
-		heard(peerPub, kept) {
-			if (kept) next.set(peerPub, Date.now() + HEARD_AGAIN_MS);
-		},
+		policy: hearings(opts.isDeclined),
+		pushWaiting: opts.pushWaiting,
+		strangers: new Set(),
+		stopped: false,
 	};
 }
 
 export async function startRosterSync(opts: RosterSyncOptions): Promise<MeshSession> {
 	const peers = new Map<string, AuthedPeer>();
-	const strangers = hearings(opts);
+	const hearing = hearingFor(opts);
 	let timer: ReturnType<typeof setInterval> | undefined;
 	const session = await startMeshSession({
 		relayUrl: opts.relayUrl,
@@ -215,11 +194,17 @@ export async function startRosterSync(opts: RosterSyncOptions): Promise<MeshSess
 		epochRooms: true, // rotate the (long-lived, high-traffic) sync room per epoch
 		peerSource: opts.peerSource,
 		join: opts.join,
-		onPeer: (peer) => syncPeer(opts, peer, peers, strangers),
+		onPeer: (peer) => syncPeer(opts, peer, peers, hearing),
 		onStop: () => {
 			if (timer) clearInterval(timer);
 			for (const peer of peers.values()) peer.close();
 			peers.clear();
+			// A hearing ends with its session, and what it heard isn't kept.
+			if (hearing) {
+				hearing.stopped = true;
+				hearing.policy.stop();
+				for (const s of hearing.strangers) s.close();
+			}
 		},
 	});
 	timer = setInterval(() => {
@@ -286,76 +271,34 @@ export function reapStale(
 	}
 }
 
-/** The roster in a sync envelope, if it carries one. */
-function rosterIn(json: string): string | undefined {
-	try {
-		const env = JSON.parse(json) as SyncEnvelope;
-		return typeof env.roster === "string" ? env.roster : undefined;
-	} catch {
-		return undefined;
-	}
-}
-
-/**
- * A peer the roster doesn't hold, heard out: every version sends its whole envelope first, so read
- * its roster from that (its entries are never applied) and keep it waiting if its own entry checks
- * out. It is sent nothing, and closed either way.
- */
-async function hear(
-	opts: RosterSyncOptions,
-	peer: PeerSession,
-	{ peerPub, sessionId }: AuthenticatedPeer,
-	strangers: Hearings,
-): Promise<void> {
-	const recv = () => peer.channel.recv();
-	const firstRoster = async () => {
-		for (let n = 0; n < 3; n++) {
-			const json = await recvSecure(recv, opts.wasm, sessionId, HEARING_FRAMES);
-			if (json === null) return null;
-			const roster = rosterIn(json);
-			if (roster !== undefined) return roster;
-		}
-		return null;
-	};
-	let waits = false;
-	try {
-		const roster = await withTimeout(firstRoster(), HEARING_MS, "introduction");
-		const heard = roster === null ? null : await judgeIntroduction(opts, roster, peerPub);
-		if (heard) {
-			await opts.pushWaiting?.(JSON.stringify([heard]));
-			waits = true;
-		}
-	} catch {
-		// Nothing usable arrived: refused like any other stranger.
-	} finally {
-		peer.close();
-	}
-	strangers.heard(peerPub, waits);
-	const short = peerPub.slice(0, 8);
-	opts.report(
-		waits ? `⚠ ${short} not in roster, waiting to be let in` : `⚠ ${short} not in roster, ignoring`,
-	);
-}
-
 async function syncPeer(
 	opts: RosterSyncOptions,
 	peer: PeerSession,
 	peers: Map<string, AuthedPeer>,
-	strangers: Hearings,
+	hearing: Hearing | null,
 ): Promise<void> {
 	const { channel } = peer;
 	const { wasm } = opts;
-	const authed = await authenticatePeer(
-		{
-			...(opts.peerSource ? { ...opts, skipPeer: undefined } : opts),
-			hearUnknown: strangers.mayHear,
-		},
-		peer,
-	);
+	const authOpts = opts.peerSource ? { ...opts, skipPeer: undefined } : opts;
+	const authed = hearing
+		? await authenticateOrHear(authOpts, peer, hearing.policy)
+		: await authenticateMember(authOpts, peer);
 	if (!authed) return;
-	if (!authed.member) return hear(opts, peer, authed, strangers);
+	if (authed.kind === "stranger") {
+		if (!hearing) return;
+		hearing.strangers.add(authed);
+		try {
+			await hear(
+				{ ...opts, pushWaiting: hearing.pushWaiting, stopped: () => hearing.stopped },
+				authed,
+				hearing.policy,
+			);
+		} finally {
+			hearing.strangers.delete(authed);
+		}
+		return;
+	}
 	const { peerPub } = authed;
-	opts.onAuthenticated?.(peerPub, peer.remotePubkey);
 	const sess = { sessionId: authed.sessionId };
 	let wakeAbort: (() => void) | null = null;
 	const aborted = new Promise<null>((resolve) => {
@@ -383,7 +326,6 @@ async function syncPeer(
 		if (peers.get(peerPub) === entry) peers.delete(peerPub);
 		entry.close();
 	});
-	opts.report(`synced with ${peerPub.slice(0, 8)} ✅`);
 
 	const first = await localEnvelope(opts);
 	entry.lastSent = first;
@@ -392,6 +334,7 @@ async function syncPeer(
 	// Race each frame's (unbounded) receive against reaping, so a dropped peer's loop exits
 	// instead of leaking a pending recv() forever (relay channels have no close event).
 	const recvFrame = () => Promise.race([channel.recv(), aborted]);
+	let proven = false;
 	for (;;) {
 		// recvSecure reassembles an envelope that spans multiple Noise frames (large vault).
 		const envelope = await recvSecure(recvFrame, wasm, sess.sessionId);
@@ -403,6 +346,13 @@ async function syncPeer(
 			entry.close();
 			peers.delete(peerPub);
 			break;
+		}
+		// Only now does it count as synced: a device that holds this one in no roster only hears it
+		// out, and sends nothing.
+		if (!proven) {
+			proven = true;
+			opts.onAuthenticated?.(peerPub, peer.remotePubkey);
+			opts.report(`synced with ${peerPub.slice(0, 8)} ✅`);
 		}
 		try {
 			// Asked for everything again: the next tick sends the whole envelope.

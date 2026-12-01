@@ -21,6 +21,8 @@ export interface RosterHandshakeWasm extends PumpWasm {
 	handshake_start_responder(privB64: string, remotePubB64: string): Awaitable<number>;
 	handshake_encrypt(sessionId: number, plaintext: string): Awaitable<string>;
 	handshake_decrypt(sessionId: number, ciphertextB64: string): Awaitable<string>;
+	/** Drop a session's keys. Every host has it; a stand-in may not. */
+	handshake_close?(sessionId: number): Awaitable<void>;
 }
 
 // The relay is best-effort live fan-out (ephemeral, no store), so a frame dropped mid
@@ -38,16 +40,35 @@ export interface PeerAuthOptions {
 	report: (status: string) => void;
 	/** Close this peer before any handshake: it is reachable on the local link instead. */
 	skipPeer?: (peerPub: string) => boolean;
-	/** Finish the handshake with a peer the roster doesn't hold, to hear it introduce itself. */
-	hearUnknown?: (peerPub: string, roster: RosterPayload) => boolean;
 }
 
-/** A peer that proved its key. `member` is false for one the roster doesn't hold, finished only to
- * hear its introduction: it gets nothing. */
-export interface AuthenticatedPeer {
+/** A peer the roster holds, that proved its key. */
+export interface MemberPeer {
+	kind: "member";
 	peerPub: string;
 	sessionId: number;
-	member: boolean;
+}
+
+/**
+ * A peer the roster doesn't hold, that proved its key, kept only to be heard out. It can be read and
+ * closed, and nothing can be sent to it: whatever it is, it gets nothing from this device.
+ */
+export interface Stranger {
+	kind: "stranger";
+	peerPub: string;
+	/** Its next frame as it arrived, still encrypted; null once it's closed. */
+	recv(): Promise<string | null>;
+	/** A frame's Noise ciphertext, decrypted, in the order it was sent. */
+	decrypt(ciphertext: string): Promise<string>;
+	/** Drop its Noise session. */
+	forget(): Promise<void>;
+	/** Close the transport, and wake a recv waiting on it. */
+	close(): void;
+}
+
+/** Who to hear out: asked before any handshake with a peer the roster doesn't hold. */
+export interface HearingGate {
+	mayHear(peerPub: string, roster: RosterPayload): Awaitable<boolean>;
 }
 
 export function inRoster(roster: RosterPayload, pubkey: string): boolean {
@@ -68,15 +89,19 @@ export async function currentRoster(
 	}
 }
 
-/**
- * Authenticate one peer. Resolves with its device key and the Noise session, or null (with the
- * peer closed and the reason reported) for a peer not in the roster that isn't heard, or a
- * handshake that failed.
- */
-export async function authenticatePeer(
+/** Whether a claimed key could be one: base64 as long as this device's own. A relay frame that
+ * arrived first, or any other string, isn't worth a handshake. */
+function keyShaped(claimed: string, own: string): boolean {
+	return claimed.length === own.length && /^[A-Za-z0-9+/]+={0,2}$/.test(claimed);
+}
+
+/** Swap keys, check the roster, and finish the handshake: with members, and with a peer the roster
+ * doesn't hold only when `gate` says to hear it. */
+async function authenticate(
 	opts: PeerAuthOptions,
 	peer: PeerSession,
-): Promise<AuthenticatedPeer | null> {
+	gate?: HearingGate,
+): Promise<{ peerPub: string; sessionId: number; member: boolean } | null> {
 	const { channel } = peer;
 	const { wasm, devicePrivB64: priv, devicePubB64: pub } = opts;
 	channel.send(pub);
@@ -92,10 +117,13 @@ export async function authenticatePeer(
 		// cannot (re-)authenticate against a stale snapshot.
 		const roster = await currentRoster(opts);
 		const member = inRoster(roster, peerPub);
-		if (!member && !opts.hearUnknown?.(peerPub, roster)) {
-			opts.report(`⚠ ${peerPub.slice(0, 8)} not in roster, ignoring`);
-			peer.close();
-			return null;
+		if (!member) {
+			const shaped = keyShaped(peerPub, pub);
+			if (!(shaped && gate && (await gate.mayHear(peerPub, roster)))) {
+				if (shaped) opts.report(`⚠ ${peerPub.slice(0, 8)} not in roster, ignoring`);
+				peer.close();
+				return null;
+			}
 		}
 		const sess = await withTimeout(
 			pub < peerPub
@@ -111,4 +139,45 @@ export async function authenticatePeer(
 		peer.close();
 		return null;
 	}
+}
+
+/** Authenticate one peer as a member, or close it (reporting why) and resolve null. A peer the
+ * roster doesn't hold is never heard here. */
+export async function authenticateMember(
+	opts: PeerAuthOptions,
+	peer: PeerSession,
+): Promise<MemberPeer | null> {
+	const authed = await authenticate(opts, peer);
+	if (!authed?.member) return null;
+	return { kind: "member", peerPub: authed.peerPub, sessionId: authed.sessionId };
+}
+
+/** Authenticate one peer: a member, a stranger `gate` lets this device hear out, or null with the
+ * peer closed and the reason reported. */
+export async function authenticateOrHear(
+	opts: PeerAuthOptions,
+	peer: PeerSession,
+	gate: HearingGate,
+): Promise<MemberPeer | Stranger | null> {
+	const authed = await authenticate(opts, peer, gate);
+	if (!authed) return null;
+	const { peerPub, sessionId } = authed;
+	if (authed.member) return { kind: "member", peerPub, sessionId };
+	let wake: (() => void) | null = null;
+	const closed = new Promise<null>((resolve) => {
+		wake = () => resolve(null);
+	});
+	return {
+		kind: "stranger",
+		peerPub,
+		recv: () => Promise.race([peer.channel.recv(), closed]),
+		decrypt: async (ciphertext) => opts.wasm.handshake_decrypt(sessionId, ciphertext),
+		forget: async () => {
+			await Promise.resolve(opts.wasm.handshake_close?.(sessionId)).catch(() => {});
+		},
+		close: () => {
+			wake?.();
+			peer.close();
+		},
+	};
 }

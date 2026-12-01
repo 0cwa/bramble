@@ -272,26 +272,10 @@ describe("who a device hears out", () => {
 		expect(waits()).toBe(2);
 	});
 
-	it("one whose hearing kept nothing is heard again ten minutes later", async () => {
-		const { sig: _unsigned, ...unsigned } = A;
-		a.roster = { ...a.roster, devices: [unsigned, Y] };
-		const peers = await dialing();
-		await peers.connect();
-		expect(waits()).toBe(0);
-		const shaken = peers.handshakes();
-		await vi.advanceTimersByTimeAsync(5 * 60_000);
-		await peers.connect();
-		expect(peers.handshakes()).toBe(shaken);
-		a.roster = { ...a.roster, devices: [A, Y] };
-		await vi.advanceTimersByTimeAsync(5 * 60_000);
-		await peers.connect();
-		expect(waits()).toBe(1);
-	});
-
 	it("at most eight strangers in ten minutes", async () => {
 		const strangers = Array.from({ length: 9 }, (_, n) => {
-			const e = entry(`s${n}`, `stranger${n}`);
-			return device(`stranger${n}`, { devices: [e, Y], revoked: [], records: [admit(K, e)] }, K);
+			const e = entry(`s${n}`, `Strangr${n}`);
+			return device(`Strangr${n}`, { devices: [e, Y], revoked: [], records: [admit(K, e)] }, K);
 		});
 		const pipes = strangers.map(() => peerPipe());
 		await run(

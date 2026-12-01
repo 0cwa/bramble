@@ -1,5 +1,6 @@
 // Hearing out a device the roster doesn't hold (docs/p2p-sync-revocation-hardening.md, "A device the
-// roster doesn't hold"), over real sessions on in-memory pipes and fake timers.
+// roster doesn't hold"), over real sessions on in-memory pipes and fake timers. Waiting devices are
+// kept by the admission store, as every host keeps them.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeRelay, identityWasm, peerPipe, relayWasm } from "../../test/transport-fakes";
 import { canonicalRosterEntry, decodeRoster, encodeRoster, mergeRemoteRoster } from "..";
@@ -9,13 +10,17 @@ import {
 	admittedDevice,
 	canonicalAdmit,
 } from "../admission";
-import { mergeWaiting, type WaitingDevice, WaitingListSchema } from "../admission-store";
+import { admissionStore, liveWaiting, WaitingListSchema } from "../admission-store";
 import type { RosterEntry, RosterPayload } from "../roster";
+import { makeChannel } from "./channel";
+import { hear, hearings, ROSTER_CHARS, readIntroduction } from "./hearing";
+import type { PeerSession } from "./mesh";
 import type { MeshSession } from "./peer-session";
 import { type RosterSyncOptions, type RosterSyncWasm, startRosterSync } from "./roster-sync";
 
 const TICK = 4000;
 const DEC_1 = Date.UTC(2026, 11, 1);
+const HOUR = 3_600_000;
 /** A stand-in for Ed25519: a signature is the key and the message it signs. */
 const sign = (key: string, message: string) => `${key}|${message}`;
 /** Keys in these tests are 8 characters; the real Noise refuses a "key" of any other shape. */
@@ -33,6 +38,7 @@ const wasm = (): RosterSyncWasm => {
 			if (!looksLikeKey(remote)) throw new Error("bad remote static");
 			return base.handshake_start_responder(priv, remote);
 		},
+		handshake_close: () => {},
 	} as RosterSyncWasm;
 };
 const entry = (id: string, publicKey: string, addedAt = DEC_1 - 86_400_000): RosterEntry => {
@@ -55,47 +61,88 @@ const keyed = (key: string): AdmissionState => ({ slotId: "slot", key, previous:
 interface Device {
 	pub: string;
 	roster: RosterPayload;
-	waiting: WaitingDevice[];
 	state: AdmissionState | null;
 	log: string[];
+	envelopesSent: number;
+	store: ReturnType<typeof admissionStore>;
+	authenticated: string[];
 }
-const device = (pub: string, roster: RosterPayload, key: string | null): Device => ({
-	pub,
-	roster,
-	waiting: [],
-	state: key === null ? null : keyed(key),
-	log: [],
-});
+/** A device whose waiting list the admission store keeps, over its roster as `sync.group`. */
+function device(pub: string, roster: RosterPayload, key: string | null): Device {
+	const meta = new Map<string, unknown>();
+	const d = {
+		pub,
+		roster,
+		state: key === null ? null : keyed(key),
+		log: [],
+		envelopesSent: 0,
+		authenticated: [],
+	} as unknown as Device;
+	d.store = admissionStore(
+		{
+			getMeta: async <T>(k: string) =>
+				(k === "sync.group"
+					? { groupKey: "g", roster: d.roster }
+					: k === "sync.admission"
+						? d.state
+						: structuredClone(meta.get(k))) as T,
+			setMeta: async (k: string, v: unknown) => {
+				if (k === "sync.group") d.roster = (v as { roster: RosterPayload }).roster;
+				else meta.set(k, structuredClone(v));
+			},
+		},
+		(k) => k,
+	);
+	return d;
+}
 
 const sessions: MeshSession[] = [];
 async function run(
 	d: Device,
 	where: Pick<RosterSyncOptions, "peerSource" | "join">,
 	host: RosterSyncWasm = wasm(),
-): Promise<void> {
-	sessions.push(
-		await startRosterSync({
-			relayUrl: "wss://relay.invalid",
-			groupKeyB64: "unused",
-			devicePrivB64: `priv-${d.pub}`,
-			devicePubB64: d.pub,
-			roster: d.roster,
-			wasm: host,
-			report: (line) => d.log.push(line),
-			fetchLocalPayload: async () => `vault-of-${d.pub}`,
-			pushRemotePayload: async () => {},
-			fetchLocalRoster: async () => encodeRoster(d.roster),
-			pushRemoteRoster: async (json) => {
-				d.roster = mergeRemoteRoster(d.roster, decodeRoster(json));
-			},
-			fetchAdmission: async () => d.state,
-			pushWaiting: async (json) => {
-				d.waiting = mergeWaiting(d.waiting, WaitingListSchema.parse(JSON.parse(json)));
-			},
-			...where,
-		}),
-	);
+): Promise<MeshSession> {
+	const session = await startRosterSync({
+		relayUrl: "wss://relay.invalid",
+		groupKeyB64: "unused",
+		devicePrivB64: `priv-${d.pub}`,
+		devicePubB64: d.pub,
+		roster: d.roster,
+		wasm: host,
+		report: (line) => d.log.push(line),
+		fetchLocalPayload: async () => {
+			d.envelopesSent++;
+			return `vault-of-${d.pub}`;
+		},
+		pushRemotePayload: async () => {},
+		fetchLocalRoster: async () => encodeRoster(d.roster),
+		pushRemoteRoster: async (json) => {
+			d.roster = mergeRemoteRoster(d.roster, decodeRoster(json));
+		},
+		fetchAdmission: async () => d.state,
+		pushWaiting: (json) => d.store.addWaiting(WaitingListSchema.parse(JSON.parse(json))),
+		isDeclined: (publicKey) => d.store.isDeclined(publicKey),
+		onAuthenticated: (pub) => d.authenticated.push(pub),
+		...where,
+	});
+	sessions.push(session);
+	return session;
 }
+/** A device's sessions over the relay, and a way to connect two of them as an announce does. */
+const relays = new Map<string, ReturnType<typeof fakeRelay>>();
+async function onRelay(d: Device, host?: RosterSyncWasm): Promise<MeshSession> {
+	const relay = fakeRelay();
+	relays.set(d.pub, relay);
+	return run(d, { join: relay.join }, host);
+}
+function connect(x: Device, y: Device): { x: PeerSession; y: PeerSession } {
+	const { a, b } = peerPipe();
+	const ends = { x: { ...a, remotePubkey: y.pub }, y: { ...b, remotePubkey: x.pub } };
+	relays.get(x.pub)?.dial(ends.x);
+	relays.get(y.pub)?.dial(ends.y);
+	return ends;
+}
+const waitingIds = async (d: Device) => (await d.store.waiting()).map((w) => w.entry.id);
 
 beforeEach(() => {
 	vi.useFakeTimers({ toFake: ["setInterval", "setTimeout", "Date"] });
@@ -103,7 +150,17 @@ beforeEach(() => {
 });
 afterEach(() => {
 	for (const s of sessions.splice(0)) s.stop();
+	relays.clear();
 	vi.useRealTimers();
+});
+
+const K = "K";
+const Y = entry("ywk", "yWkabXxI");
+const A = entry("i2u", "I2u3ertS");
+/** Y knows only itself; A knows both, and so thinks Y a member. */
+const pair = () => ({
+	y: device("yWkabXxI", { devices: [Y], revoked: [], records: [admit(K, Y)] }, K),
+	a: device("I2u3ertS", { devices: [A, Y], revoked: [], records: [admit(K, A)] }, K),
 });
 
 describe("the desktop link has no vault in it", () => {
@@ -142,14 +199,11 @@ describe("the desktop link has no vault in it", () => {
 			},
 		});
 		await vi.advanceTimersByTimeAsync(3 * TICK);
-		expect(work.waiting).toEqual([]);
+		expect(await work.store.waiting()).toEqual([]);
 	});
 
 	it("turns away a device the roster doesn't hold over the link before any handshake", async () => {
-		const Y = entry("ywk", "yWkabXxI");
-		const A = entry("i2u", "I2u3ertS");
-		const y = device("yWkabXxI", { devices: [Y], revoked: [], records: [admit("K", Y)] }, "K");
-		const a = device("I2u3ertS", { devices: [A, Y], revoked: [], records: [admit("K", A)] }, "K");
+		const { y, a } = pair();
 		const host = wasm();
 		const shakes = [
 			vi.spyOn(host, "handshake_start_initiator"),
@@ -173,19 +227,467 @@ describe("the desktop link has no vault in it", () => {
 			},
 		});
 		await vi.advanceTimersByTimeAsync(3 * TICK);
-		expect(y.waiting).toEqual([]);
+		expect(await y.store.waiting()).toEqual([]);
 		for (const shake of shakes) expect(shake).not.toHaveBeenCalled();
 		expect(y.log).toContain("⚠ I2u3ertS not in roster, ignoring");
 
 		// The same two over the relay: there, it is heard.
-		const relayY = fakeRelay();
-		const relayA = fakeRelay();
-		await run(y, { join: relayY.join });
-		await run(a, { join: relayA.join });
-		const { a: overY, b: overA } = peerPipe();
-		relayY.dial({ ...overY, remotePubkey: a.pub });
-		relayA.dial({ ...overA, remotePubkey: y.pub });
+		await onRelay(y);
+		await onRelay(a);
+		connect(y, a);
 		await vi.advanceTimersByTimeAsync(3 * TICK);
-		expect(y.waiting.map((w) => w.entry.id)).toEqual([A.id]);
+		expect(await waitingIds(y)).toEqual([A.id]);
+	});
+});
+
+describe("hearings over time", () => {
+	it("a device this one removed is not heard, whole envelope and all, every ten minutes", async () => {
+		const R = entry("rmv", "RmvdDev1");
+		// Removed here before revokedKeys existed (any removal by a build before 2026-11-29): a
+		// tombstone, no key. R was never told, so it still counts this device a member.
+		const y = device(
+			"yWkabXxI",
+			{
+				devices: [Y],
+				revoked: [{ id: R.id, hlc: { wall: DEC_1 - 1000, counter: 0, node: "ywk" } }],
+				records: [admit(K, Y)],
+			},
+			K,
+		);
+		const r = device("RmvdDev1", { devices: [R, Y], revoked: [], records: [admit(K, R)] }, K);
+		const yHost = wasm();
+		const shakes = [
+			vi.spyOn(yHost, "handshake_start_initiator"),
+			vi.spyOn(yHost, "handshake_start_responder"),
+		];
+		// What R sends Y: count whole envelopes on the wire (they carry "entries").
+		let wholeEnvelopes = 0;
+		await onRelay(y, yHost);
+		await onRelay(r);
+		// The mesh brings them together at every announce (30 s) for an hour.
+		for (let t = 0; t < 120; t++) {
+			const { a, b } = peerPipe();
+			const recv = a.channel.recv.bind(a.channel);
+			const seen = {
+				...a,
+				remotePubkey: r.pub,
+				channel: {
+					...a.channel,
+					recv: async () => {
+						const m = await recv();
+						if (m.includes('"entries"')) wholeEnvelopes++;
+						return m;
+					},
+				},
+			};
+			relays.get(y.pub)?.dial(seen);
+			relays.get(r.pub)?.dial({ ...b, remotePubkey: y.pub });
+			await vi.advanceTimersByTimeAsync(30_000);
+		}
+		const handshakes = shakes.reduce((n, s) => n + s.mock.calls.length, 0);
+		// Its id is tombstoned here, so no hearing can ever keep it: it's refused every time.
+		expect(await y.store.waiting()).toEqual([]);
+		expect({ handshakes, wholeEnvelopes }).toEqual({ handshakes: 1, wholeEnvelopes: 1 });
+	});
+
+	it("a stranger that never sent a key doesn't use up the hearings", async () => {
+		const { y, a } = pair();
+		await onRelay(y);
+		await onRelay(a);
+		// What a relay peer recreated by a stray frame looks like: its first message is no key.
+		for (let n = 0; n < 8; n++) {
+			const { channel, push } = makeChannel(() => {});
+			relays.get(y.pub)?.dial({ remotePubkey: `stray${n}`, initiator: false, channel, close() {} });
+			push(`bm9pc2Ut${n}YmVhdA==`);
+			await vi.advanceTimersByTimeAsync(10);
+		}
+		connect(y, a);
+		await vi.advanceTimersByTimeAsync(3 * TICK);
+		expect(await waitingIds(y)).toEqual([A.id]);
+	});
+
+	it("a hearing over relay-forward doesn't spend the hearings on the stranger's own heartbeats", async () => {
+		const { y, a } = pair();
+		// Noise ciphertexts differ every time; a stand-in that keeps that, and fails on plaintext.
+		let n = 0;
+		const noisy = (): RosterSyncWasm => ({
+			...wasm(),
+			handshake_encrypt: (_s: number, pt: string) => `ct${n++}~${pt}`,
+			handshake_decrypt: (_s: number, ct: string) => {
+				const at = ct.indexOf("~");
+				if (!ct.startsWith("ct") || at < 0) throw new Error("decrypt failed");
+				return ct.slice(at + 1);
+			},
+		});
+		await onRelay(y, noisy());
+		await onRelay(a, noisy());
+		// Relay-forward: A's relay peer for Y lives on (relay channels have no close), while Y's side
+		// is a relay peer that a closed one is replaced by on the next frame (mesh.ensureRelayPeer).
+		let toA: (d: string) => void = () => {};
+		let current: { push: (d: string) => void; closed: boolean } | null = null;
+		let spawned = 0;
+		const deliverToY = (d: string) => {
+			if (!current || current.closed) {
+				const yEnd = makeChannel((m) => toA(m));
+				const state = { push: yEnd.push, closed: false };
+				current = state;
+				spawned++;
+				relays.get(y.pub)?.dial({
+					remotePubkey: a.pub,
+					initiator: false,
+					channel: yEnd.channel,
+					close: () => {
+						state.closed = true;
+					},
+				});
+			}
+			current.push(d);
+		};
+		const aEnd = makeChannel(deliverToY);
+		toA = aEnd.push;
+		relays
+			.get(a.pub)
+			?.dial({ remotePubkey: y.pub, initiator: true, channel: aEnd.channel, close() {} });
+		await vi.advanceTimersByTimeAsync(60_000);
+		expect(await waitingIds(y)).toEqual([A.id]);
+		const failed = y.log.filter((l) => l.startsWith("handshake failed")).length;
+		// One connection, one hearing: none for frames that came after it closed.
+		expect({ spawned, failed }).toEqual({ spawned: 1, failed: 0 });
+	});
+
+	it("a final refusal is heard again only once this device's roster changes", async () => {
+		const { y, a } = pair();
+		// Its own entry is unsigned: refused, and nothing on the wire will change that soon.
+		const { sig: _unsigned, ...unsigned } = A;
+		a.roster = { ...a.roster, devices: [unsigned, Y] };
+		await onRelay(y);
+		await onRelay(a);
+		connect(y, a);
+		await vi.advanceTimersByTimeAsync(TICK);
+		a.roster = { ...a.roster, devices: [A, Y] };
+		for (const _ of [1, 2, 3]) {
+			await vi.advanceTimersByTimeAsync(2 * HOUR);
+			connect(y, a);
+			await vi.advanceTimersByTimeAsync(TICK);
+		}
+		expect(await y.store.waiting()).toEqual([]);
+		// Its roster moves on (here, a record arrives): heard at the next meeting, and kept.
+		y.roster = { ...y.roster, records: [...(y.roster.records ?? []), admit("K2", Y)] };
+		connect(y, a);
+		await vi.advanceTimersByTimeAsync(TICK);
+		expect(await waitingIds(y)).toEqual([A.id]);
+	});
+
+	it("one whose hearing failed on the way is heard again in ten minutes, then later each time", async () => {
+		const y = device("yWkabXxI", { devices: [Y], revoked: [], records: [admit(K, Y)] }, K);
+		const yHost = wasm();
+		// Y's key sorts after A's, so Y answers A's handshake.
+		const shakes = vi.spyOn(yHost, "handshake_start_responder");
+		await onRelay(y, yHost);
+		/** A connects, finishes the handshake, and is gone before its envelope is across. */
+		const attempt = async () => {
+			const { channel, push } = makeChannel(() => {});
+			relays.get(y.pub)?.dial({ remotePubkey: A.publicKey, initiator: false, channel, close() {} });
+			push(A.publicKey);
+			push("open");
+			await vi.advanceTimersByTimeAsync(130_000);
+		};
+		await attempt(); // fails two minutes in, at 120 s: next at 720 s
+		expect(shakes).toHaveBeenCalledTimes(1);
+		await vi.advanceTimersByTimeAsync(9 * 60_000);
+		await attempt(); // at 670 s: too soon
+		expect(shakes).toHaveBeenCalledTimes(1);
+		await attempt(); // at 800 s: heard, fails at 920 s, and now waits twenty minutes, to 2120 s
+		expect(shakes).toHaveBeenCalledTimes(2);
+		await vi.advanceTimersByTimeAsync(15 * 60_000);
+		await attempt(); // at 1830 s: too soon
+		expect(shakes).toHaveBeenCalledTimes(2);
+		await vi.advanceTimersByTimeAsync(3 * 60_000);
+		await attempt(); // at 2140 s
+		expect(shakes).toHaveBeenCalledTimes(3);
+	});
+
+	it("one the user declined isn't shaken hands with again", async () => {
+		const { y, a } = pair();
+		const yHost = wasm();
+		await onRelay(y, yHost);
+		await onRelay(a);
+		connect(y, a);
+		await vi.advanceTimersByTimeAsync(TICK);
+		expect(await waitingIds(y)).toEqual([A.id]);
+		await y.store.decline(A.id);
+		const shakes = [
+			vi.spyOn(yHost, "handshake_start_initiator"),
+			vi.spyOn(yHost, "handshake_start_responder"),
+		];
+		await vi.advanceTimersByTimeAsync(7 * HOUR);
+		connect(y, a);
+		await vi.advanceTimersByTimeAsync(TICK);
+		for (const shake of shakes) expect(shake).not.toHaveBeenCalled();
+		expect(await y.store.waiting()).toEqual([]);
+	});
+});
+
+describe("what a hearing costs", () => {
+	it("one stranger at a time, and eight at most in ten minutes", async () => {
+		const y = device("yWkabXxI", { devices: [Y], revoked: [], records: [admit(K, Y)] }, K);
+		await onRelay(y);
+		// The first is slow: its envelope is a minute behind its handshake.
+		const strangers = Array.from({ length: 9 }, (_, n) => {
+			const e = entry(`s${n}`, `Strang0${n}`);
+			return device(`Strang0${n}`, { devices: [e, Y], revoked: [], records: [admit(K, e)] }, K);
+		});
+		const [slow, ...rest] = strangers as [Device, ...Device[]];
+		await onRelay(slow);
+		const slowEnds = peerPipeHeldAfter(2, 60_000);
+		relays.get(y.pub)?.dial({ ...slowEnds.a, remotePubkey: slow.pub });
+		relays.get(slow.pub)?.dial({ ...slowEnds.b, remotePubkey: y.pub });
+		await vi.advanceTimersByTimeAsync(TICK);
+		for (const s of rest) {
+			await onRelay(s);
+			connect(y, s);
+		}
+		await vi.advanceTimersByTimeAsync(TICK);
+		// The others wait their turn behind the one being heard.
+		expect(await y.store.waiting()).toEqual([]);
+		await vi.advanceTimersByTimeAsync(60_000);
+		const kept = (await waitingIds(y)).sort();
+		expect(kept).toHaveLength(8);
+		expect(kept).toContain("s0");
+		expect(y.log.filter((l) => l.endsWith("not in roster, ignoring"))).toHaveLength(1);
+	});
+
+	it("a heard peer is sent nothing after the handshake", async () => {
+		const { y, a } = pair();
+		await onRelay(y);
+		await onRelay(a);
+		const { a: endY, b: endA } = peerPipe();
+		const sent: string[] = [];
+		const send = endY.channel.send.bind(endY.channel);
+		relays.get(y.pub)?.dial({
+			...endY,
+			remotePubkey: a.pub,
+			channel: {
+				...endY.channel,
+				send: (m: string) => {
+					sent.push(m);
+					send(m);
+				},
+			},
+		});
+		relays.get(a.pub)?.dial({ ...endA, remotePubkey: y.pub });
+		await vi.advanceTimersByTimeAsync(10 * TICK);
+		expect(await waitingIds(y)).toEqual([A.id]);
+		// Its key, then the one handshake message its seat sends: identity Noise's "open" or "answer".
+		expect(sent).toHaveLength(2);
+		expect(sent[0]).toBe(y.pub);
+		expect(["open", "answer"]).toContain(sent[1]);
+		// And the device it only heard doesn't take it for a member it synced with.
+		expect(a.authenticated).toEqual([]);
+		expect(a.log.some((l) => l.startsWith("synced with"))).toBe(false);
+	});
+
+	it("drops the Noise session of each hearing", async () => {
+		const { y, a } = pair();
+		const yHost = wasm();
+		const close = vi.spyOn(yHost, "handshake_close" as never);
+		await onRelay(y, yHost);
+		await onRelay(a);
+		connect(y, a);
+		await vi.advanceTimersByTimeAsync(TICK);
+		expect(await waitingIds(y)).toEqual([A.id]);
+		expect(close).toHaveBeenCalledWith(1);
+	});
+
+	it("a hearing ends with its session, and keeps nothing it heard", async () => {
+		const { y, a } = pair();
+		const ySession = await onRelay(y);
+		await onRelay(a);
+		const ends = peerPipeHeldAfter(2, 30_000);
+		let closed = 0;
+		relays.get(y.pub)?.dial({ ...ends.a, remotePubkey: a.pub, close: () => void closed++ });
+		relays.get(a.pub)?.dial({ ...ends.b, remotePubkey: y.pub });
+		await vi.advanceTimersByTimeAsync(TICK);
+		ySession.stop();
+		await vi.advanceTimersByTimeAsync(0);
+		// Closed at once, not when its envelope finally arrives.
+		expect(closed).toBeGreaterThan(0);
+		await vi.advanceTimersByTimeAsync(60_000);
+		expect(await y.store.waiting()).toEqual([]);
+		expect(y.log.some((l) => l.includes("waiting to be let in"))).toBe(false);
+	});
+});
+
+describe("a full waiting list", () => {
+	it("entries the roster now holds don't keep a new device off the list", async () => {
+		// Eight devices heard earlier and since brought in by members' rosters: hidden from Settings
+		// (liveWaiting), so the user can't remove them, and kept for thirty days.
+		const old = Array.from({ length: 8 }, (_, n) => entry(`old${n}`, `OldDev0${n}`));
+		const y = device(
+			"yWkabXxI",
+			{ devices: [Y, ...old], revoked: [], records: [admit(K, Y, ...old)] },
+			K,
+		);
+		await y.store.setWaiting(
+			old.map((e, n) => ({
+				entry: e,
+				records: [admit(K, e)],
+				at: DEC_1 - 86_400_000 + n,
+				introduced: true as const,
+			})),
+		);
+		expect(liveWaiting(await y.store.waiting(), y.roster, DEC_1)).toEqual([]);
+		const a = device("I2u3ertS", { devices: [A, Y], revoked: [], records: [admit(K, A)] }, K);
+		await onRelay(y);
+		await onRelay(a);
+		connect(y, a);
+		await vi.advanceTimersByTimeAsync(3 * TICK);
+		// The hearing says it kept A, and won't hear it again for six hours...
+		expect(y.log).toContain("⚠ I2u3ertS not in roster, waiting to be let in");
+		// ...so A had better be on the list the user sees.
+		expect(liveWaiting(await y.store.waiting(), y.roster).map((w) => w.entry.id)).toEqual([A.id]);
+	});
+
+	it("one there was no room for is heard again soon, not in six hours", async () => {
+		const y = device("yWkabXxI", { devices: [Y], revoked: [], records: [admit(K, Y)] }, K);
+		const others = Array.from({ length: 8 }, (_, n) => entry(`w${n}`, `Waiting${n}`));
+		await y.store.setWaiting(
+			others.map((e, n) => ({
+				entry: e,
+				records: [admit(K, e)],
+				at: DEC_1 - HOUR + n,
+				introduced: true,
+			})),
+		);
+		const a = device("I2u3ertS", { devices: [A, Y], revoked: [], records: [admit(K, A)] }, K);
+		await onRelay(y);
+		await onRelay(a);
+		connect(y, a);
+		await vi.advanceTimersByTimeAsync(TICK);
+		expect(y.log).toContain("⚠ I2u3ertS not in roster, ignoring");
+		await y.store.decline("w0");
+		await vi.advanceTimersByTimeAsync(11 * 60_000);
+		connect(y, a);
+		await vi.advanceTimersByTimeAsync(TICK);
+		expect(await waitingIds(y)).toContain(A.id);
+	});
+});
+
+describe("reading a stranger's first message", () => {
+	/** A stranger whose frames are `frames`, decrypted as they are (identity Noise). */
+	const stranger = (frames: string[]) => {
+		let next = 0;
+		let decrypted = 0;
+		return {
+			recv: async () => frames[next++] ?? null,
+			decrypt: async (c: string) => {
+				decrypted += c.length;
+				return c;
+			},
+			decrypted: () => decrypted,
+		};
+	};
+	const framed = (parts: string[]) =>
+		parts.map((c, i) => JSON.stringify({ i, n: parts.length, c }));
+	const roster = encodeRoster({ devices: [A, Y], revoked: [], records: [admit(K, A)] });
+
+	it("reads no more than 16 MiB of it, whatever the frames claim to carry", async () => {
+		// The cap counted frames, but a frame may carry 65,519 bytes, not the sender's usual 32 KiB.
+		const plain = "a".repeat(65_519);
+		const s = stranger(framed(Array.from({ length: 512 }, () => plain)));
+		expect(await readIntroduction(s)).toBe("refused");
+		expect(s.decrypted()).toBeLessThanOrEqual(16 * 1024 * 1024 + 65_519);
+	});
+
+	it("stops at the roster, which this version sends first, before the vault", async () => {
+		const envelope = JSON.stringify({ roster, entries: "e".repeat(200_000) });
+		const parts = envelope.match(/[\s\S]{1,32768}/g) ?? [];
+		const s = stranger(framed(parts));
+		expect(await readIntroduction(s)).toBe(roster);
+		expect(s.decrypted()).toBeLessThan(40_000);
+	});
+
+	it("finds the roster behind the vault an older version sends first, without parsing the vault", async () => {
+		const entries = JSON.stringify({ entries: [{ id: "x", ciphertext: '"quoted" \\ escaped' }] });
+		const envelope = JSON.stringify({ entries, roster });
+		const parts = envelope.match(/[\s\S]{1,1000}/g) ?? [];
+		expect(await readIntroduction(stranger(framed(parts)))).toBe(roster);
+		// One that fits a single frame goes as one bare ciphertext.
+		expect(await readIntroduction(stranger([envelope]))).toBe(roster);
+	});
+
+	it("refuses what isn't a sync envelope, without parsing it whole", async () => {
+		for (const bad of [
+			"[".repeat(90_000),
+			JSON.stringify({ roster: { devices: [] } }),
+			JSON.stringify({ entries: "e" }),
+			`{"roster":"${"r".repeat(ROSTER_CHARS + 1)}"}`,
+			'{"ro\\ster":"x"}',
+		]) {
+			const parts = bad.match(/[\s\S]{1,32768}/g) ?? [];
+			expect(await readIntroduction(stranger(framed(parts)))).toBe("refused");
+		}
+	});
+
+	it("says it failed, not refused, when the stranger goes before its roster is across", async () => {
+		const envelope = JSON.stringify({ entries: "e".repeat(70_000), roster });
+		const parts = envelope.match(/[\s\S]{1,32768}/g) ?? [];
+		expect(await readIntroduction(stranger(framed(parts).slice(0, 2)))).toBe("failed");
+	});
+});
+
+/** Two connected ends, "a" for this device and "b" for the stranger, where everything b sends after
+ * its first `pass` messages arrives `ms` late. */
+function peerPipeHeldAfter(pass: number, ms: number): { a: PeerSession; b: PeerSession } {
+	let pushA: (d: string) => void = () => {};
+	let pushB: (d: string) => void = () => {};
+	let sentByB = 0;
+	const endA = makeChannel((d) => pushB(d));
+	const endB = makeChannel((d) => {
+		if (++sentByB <= pass) pushA(d);
+		else setTimeout(() => pushA(d), ms);
+	});
+	pushA = endA.push;
+	pushB = endB.push;
+	return {
+		a: { remotePubkey: "b", initiator: true, channel: endA.channel, close() {} },
+		b: { remotePubkey: "a", initiator: false, channel: endB.channel, close() {} },
+	};
+}
+
+describe("hearing out one stranger", () => {
+	it("keeps nothing it judged after its session stopped", async () => {
+		const life = { stopped: false };
+		const pushWaiting = vi.fn(async () => ({ kept: [A.id], full: [] }));
+		const envelope = JSON.stringify({
+			roster: encodeRoster({ devices: [A, Y], revoked: [], records: [admit(K, A)] }),
+			entries: "",
+		});
+		const frames = [envelope];
+		const s = {
+			kind: "stranger" as const,
+			peerPub: A.publicKey,
+			recv: async () => frames.shift() ?? null,
+			decrypt: async (c: string) => c,
+			forget: async () => {},
+			close: () => {},
+		};
+		await hear(
+			{
+				roster: { devices: [Y], revoked: [], records: [admit(K, Y)] },
+				wasm: wasm(),
+				// The session stops while the stranger is being judged.
+				fetchAdmission: async () => {
+					life.stopped = true;
+					return keyed(K);
+				},
+				report: () => {},
+				pushWaiting,
+				stopped: () => life.stopped,
+			},
+			s,
+			hearings(),
+		);
+		expect(pushWaiting).not.toHaveBeenCalled();
 	});
 });
