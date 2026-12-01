@@ -91,10 +91,48 @@ test("cancelling at the other vault's unlock screen leaves everything where it w
 		.getByRole("button", { name: /Vault 2/ })
 		.click();
 
+	// A window of its own would leave the move behind in this one.
+	await expect(popup.getByText("Unlock to finish moving.")).toBeVisible();
+	await expect(popup.getByRole("button", { name: "Open in window" })).toHaveCount(0);
 	await popup.getByRole("button", { name: "Cancel" }).click();
 	await expect(popup.getByText("Unlock to finish moving.")).toHaveCount(0);
+	await expect(popup.getByRole("button", { name: "Open in window" })).toBeVisible();
 	await unlock(popup);
 	await expect(popup.getByTestId("active-vault-label")).toHaveText("Vault 1");
+	await expect(listed(popup, "Netflix")).toBeVisible();
+
+	await switchTo(popup, /Vault 2/);
+	await expect(listed(popup, "Netflix")).toHaveCount(0);
+	await switchTo(popup, /Vault 1/);
+	await expect(listed(popup, "Netflix")).toBeVisible();
+});
+
+// Moving one back before the first vault has been opened again: that vault still holds the
+// original, due to be deleted. The copy coming back must not fold into it and go with it.
+test("moving an entry straight back keeps it in the vault it went back to", async ({
+	context,
+	extensionId,
+}) => {
+	const popup = await onVault1(context, extensionId);
+	await addLogin(popup, "Netflix");
+	await listed(popup, "Netflix").click();
+	await popup.getByRole("button", { name: "Move to another vault" }).click();
+	await popup
+		.getByRole("dialog")
+		.getByRole("button", { name: /Vault 2/ })
+		.click();
+	await unlock(popup);
+	await expect(popup.getByText("Moved to Vault 2")).toBeVisible();
+
+	await listed(popup, "Netflix").click();
+	await popup.getByRole("button", { name: "Move to another vault" }).click();
+	await popup
+		.getByRole("dialog")
+		.getByRole("button", { name: /Vault 1/ })
+		.click();
+	await unlock(popup);
+	await expect(popup.getByText("Moved to Vault 1")).toBeVisible();
+	await popup.getByRole("button", { name: "Go to vault" }).click();
 	await expect(listed(popup, "Netflix")).toBeVisible();
 
 	await switchTo(popup, /Vault 2/);

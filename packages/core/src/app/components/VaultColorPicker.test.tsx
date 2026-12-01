@@ -49,3 +49,18 @@ it("hands back the colour picked", () => {
 	fireEvent.click(screen.getByRole("radio", { name: "Sky" }));
 	expect(onChange).toHaveBeenCalledWith("sky");
 });
+
+it("is one stop for Tab, on the colour picked", () => {
+	mount("sky");
+	const tabbable = screen.getAllByRole("radio").filter((r) => r.getAttribute("tabindex") === "0");
+	expect(tabbable.map((r) => r.getAttribute("aria-label"))).toEqual(["Sky"]);
+});
+
+it("moves between colours with the arrow keys, wrapping at the ends", () => {
+	const onChange = mount("sky");
+	fireEvent.keyDown(screen.getByRole("radio", { name: "Sky" }), { key: "ArrowRight" });
+	expect(onChange).toHaveBeenLastCalledWith("honey");
+	expect(document.activeElement?.getAttribute("aria-label")).toBe("Honey");
+	fireEvent.keyDown(screen.getByRole("radio", { name: "Berry" }), { key: "ArrowLeft" });
+	expect(onChange).toHaveBeenLastCalledWith("slate");
+});

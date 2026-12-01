@@ -300,6 +300,7 @@ import {
 	upsertRecoverySlot,
 	type WebauthnKeyMeta,
 } from "../vault/slot-policy";
+import { TRANSFER_LANDED_KEY, TRANSFER_OUT_KEY } from "../vault/transfer";
 import { visibleEntries } from "../vault/visible";
 import {
 	createPrfCredential,
@@ -495,7 +496,8 @@ export interface VaultActions {
 	deleteEntry(id: string): Promise<void>;
 	/** Delete a bulk selection in one write. Each id is tombstoned, as with `deleteEntry`. */
 	deleteEntries(ids: string[]): Promise<void>;
-	/** Delete each entry still at the stamp given for it (id to `formatHlc`); one edited since stays.
+	/** Delete each entry still at the stamp given for it (id to `formatHlc`); one edited since, or in a
+	 * conflict, stays.
 	 * Resolves with how many went. A move between vaults finishing in its source. */
 	deleteEntriesIfUnchanged(expected: ReadonlyMap<string, string>): Promise<number>;
 	/**
@@ -1795,10 +1797,12 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 	const deleteEntriesIfUnchanged = useCallback(
 		async (expected: ReadonlyMap<string, string>) => {
 			const current = snapshotEntries();
+			// A conflict that synced in since keeps its stamp; the delete would take the other version.
+			const conflicted = conflictsOf(current);
 			const ids = [...expected]
 				.filter(([id, hlc]) => {
 					const now = current.stamps.get(id);
-					return now !== undefined && formatHlc(now) === hlc;
+					return now !== undefined && formatHlc(now) === hlc && !conflicted.has(id);
 				})
 				.map(([id]) => id);
 			if (ids.length > 0) commitEntries(await mutations.removeMany(current, ids));
@@ -2163,6 +2167,8 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 			// The siblings in memory are still under the old key until that reload, so swap in the
 			// re-sealed ones now, or a failed reload lets the next write put them back on disk.
 			vaultStateRef.current = { ...vaultStateRef.current, conflicts: resealed };
+			// Sealed under the old key, a list of entries moving out would never open again.
+			if (activeId) await storage.removeMeta(TRANSFER_OUT_KEY(activeId)).catch(() => {});
 			await refreshSlotMetadata().catch(() => {});
 			await loadEntries().catch(() => {});
 			return code;
@@ -2179,6 +2185,7 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 			storage,
 			refreshSlotMetadata,
 			loadEntries,
+			activeId,
 		],
 	);
 
@@ -2592,6 +2599,9 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 			for (const k of PER_VAULT_PREF_KEYS) {
 				await storage.removeMeta(syncKeyFor(k, id)).catch(() => {});
 			}
+			// What it had moving out to another vault: those entries stay where they landed.
+			await storage.removeMeta(TRANSFER_OUT_KEY(id)).catch(() => {});
+			await storage.removeMeta(TRANSFER_LANDED_KEY(id)).catch(() => {});
 			// Its backup targets, and the credentials they name. The list itself is VEK-wrapped
 			// state that nothing can read once the vek is gone, but where the platform keeps
 			// credentials OUTSIDE the vault (the desktop's OS credential store) they are plaintext

@@ -1,9 +1,10 @@
 /** @vitest-environment happy-dom */
 import { i18n } from "@lingui/core";
 import { I18nProvider } from "@lingui/react";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { type Platform, PlatformProvider } from "../../context/PlatformContext";
+import { ToastProvider } from "./ui/toast";
 import { VaultSwitcher } from "./VaultSwitcher";
 
 const h = vi.hoisted(() => ({
@@ -38,7 +39,9 @@ function mount() {
 	render(
 		<I18nProvider i18n={i18n}>
 			<PlatformProvider platform={{ shell: { openSetup: h.openSetup } } as unknown as Platform}>
-				<VaultSwitcher />
+				<ToastProvider>
+					<VaultSwitcher />
+				</ToastProvider>
 			</PlatformProvider>
 		</I18nProvider>,
 	);
@@ -72,4 +75,11 @@ it("opens the setup flow to add a vault", () => {
 	fireEvent.click(screen.getByRole("menuitem", { name: /Add a vault/ }));
 	expect(h.openSetup).toHaveBeenCalled();
 	expect(h.switchVault).not.toHaveBeenCalled();
+});
+
+it("says so when the switch doesn't happen", async () => {
+	h.switchVault.mockRejectedValueOnce(new Error("lock failed"));
+	mount();
+	fireEvent.click(screen.getByRole("menuitem", { name: /Vault 2/ }));
+	await waitFor(() => expect(screen.getByText("Couldn't switch vaults.")).toBeTruthy());
 });

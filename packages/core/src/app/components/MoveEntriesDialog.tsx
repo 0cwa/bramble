@@ -1,5 +1,6 @@
 import { Plural, Trans, useLingui } from "@lingui/react/macro";
 import { useState } from "react";
+import { usePlatform } from "../../context/PlatformContext";
 import { type Entry, useVaultState } from "../../hooks/useVault";
 import { useVaultRegistry } from "../../hooks/useVaultRegistry";
 import { displayLabel } from "../../vault/vault-registry";
@@ -23,7 +24,8 @@ export function MoveEntriesDialog({
 	onDone: () => void;
 }) {
 	const { activeId, vaults } = useVaultRegistry();
-	const { conflicts } = useVaultState();
+	const { conflicts, files } = useVaultState();
+	const platform = usePlatform();
 	const { start } = useVaultTransfer();
 	const { t } = useLingui();
 	const [keep, setKeep] = useState(false);
@@ -32,7 +34,12 @@ export function MoveEntriesDialog({
 	const index = vaults.findIndex((v) => v.id === activeId);
 	const here = index >= 0 ? displayLabel(vaults[index]!, index) : "";
 	// A move deletes here, which would take an entry's other versions with it.
-	const blocked = !keep && entries.some((e) => conflicts.has(e.id));
+	const conflicted = entries.some((e) => conflicts.has(e.id));
+	// Only some apps can carry an attachment into another vault; elsewhere it would stay behind.
+	const canCarryFiles = Boolean(activeId && platform.files?.forVault(activeId).stage);
+	const withFiles = new Set(files.flatMap((f) => (f.entryId ? [f.entryId] : [])));
+	const filesStay = !canCarryFiles && entries.some((e) => withFiles.has(e.id));
+	const blocked = !keep && (conflicted || filesStay);
 	const count = entries.length;
 
 	const pick = async (into: string) => {
@@ -65,10 +72,18 @@ export function MoveEntriesDialog({
 				<Checkbox checked={keep} onChange={setKeep}>
 					<span className="text-sm">{t`Keep a copy in ${here}`}</span>
 				</Checkbox>
-				{blocked && (
+				{!keep && conflicted && (
 					<p className="text-xs text-muted-foreground">
 						<Trans>Resolve sync conflicts first, or keep a copy here.</Trans>
 					</p>
+				)}
+				{!keep && filesStay && (
+					<p className="text-xs text-muted-foreground">
+						<Trans>Attachments can't move from this app yet. Keep a copy here instead.</Trans>
+					</p>
+				)}
+				{keep && filesStay && (
+					<p className="text-xs text-muted-foreground">{t`Attachments stay in ${here}.`}</p>
 				)}
 				{error && <p className="text-xs text-destructive">{error}</p>}
 				<div className="flex justify-end">

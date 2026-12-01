@@ -4,13 +4,15 @@
 import { cleanup, waitFor } from "@testing-library/react";
 import { afterEach, expect, it } from "vitest";
 import type { Platform } from "../context/PlatformContext";
-import { formatHlc, HybridClock } from "../sync";
+import { formatHlc, type Hlc, HybridClock, nextCausal } from "../sync";
 import { decodeEntriesPayload, encodeEntriesPayload } from "../sync/entries-payload";
 import { mountVault } from "../test/vault-harness";
 import { base64ToBytes, bytesToBase64 } from "../util/bytes";
+import { withPartStamps } from "../vault/parts";
 import { VAULT_REGISTRY_KEY } from "../vault/vault-registry";
 import {
 	decodeVaultBlob,
+	type EncryptedEntry,
 	encodeVaultBlob,
 	LEN_IV,
 	LEN_SALT,
@@ -20,6 +22,8 @@ import {
 	LEN_WRAPPED_VEK,
 	SLOT_KIND_PASSWORD,
 } from "../vault-format";
+
+import type { Entry } from "./useVault";
 
 afterEach(cleanup);
 
@@ -32,13 +36,58 @@ const stampB = clock.send();
 const login = (name: string) =>
 	`ct:${JSON.stringify({ type: "login", name, urls: [], username: "u", password: "p" })}`;
 
-function makePlatform() {
+/** A sealed version of "a" whose ciphertext is its plaintext, stamped as EntryMutations stamps. */
+interface Version {
+	data: Record<string, unknown>;
+	envelope: EncryptedEntry;
+}
+
+function versionOfA(data: Record<string, unknown>, stamp: Hlc, prev?: Version): Version {
+	const held = prev ? [prev.envelope] : [];
+	const causal = nextCausal({ hlc: stamp, bases: held, held });
+	const { id: _id, ...stamped } = withPartStamps(
+		{ id: "a", ...data } as Entry,
+		prev && { data: prev.data as never, version: prev.envelope },
+		stamp,
+	);
+	const envelope: EncryptedEntry = {
+		id: "a",
+		ciphertext: `ct:${JSON.stringify(stamped)}`,
+		iv: "iv",
+		wrappedDek: "wd",
+		dekIv: "di",
+		hlc: stamp,
+		...causal,
+	};
+	return { data: stamped as Record<string, unknown>, envelope };
+}
+
+// Two devices changed the same part of "a" at once, so the versions can't combine: a conflict.
+const baseA = versionOfA(
+	{ type: "login", name: "A", urls: [], username: "u", password: "p" },
+	{ wall: 10, counter: 0, node: "laptop" },
+);
+const shownA = versionOfA(
+	{ ...baseA.data, password: "py" },
+	{ wall: 30, counter: 0, node: "phone" },
+	baseA,
+);
+const otherA = versionOfA(
+	{ ...baseA.data, password: "px" },
+	{ wall: 20, counter: 0, node: "laptop" },
+	baseA,
+);
+
+function makePlatform(opts: { conflictOnA?: boolean } = {}) {
 	const payload = encodeEntriesPayload({
 		entries: [
-			{ id: "a", ciphertext: login("A"), iv: "iv", wrappedDek: "wd", dekIv: "di", hlc: stampA },
+			opts.conflictOnA
+				? shownA.envelope
+				: { id: "a", ciphertext: login("A"), iv: "iv", wrappedDek: "wd", dekIv: "di", hlc: stampA },
 			{ id: "b", ciphertext: login("B"), iv: "iv", wrappedDek: "wd", dekIv: "di", hlc: stampB },
 		],
 		tombstones: [],
+		...(opts.conflictOnA ? { conflicts: [otherA.envelope] } : {}),
 	});
 	let disk = encodeVaultBlob({
 		slots: [
@@ -142,4 +191,17 @@ it("writes nothing when nothing is still as it moved", async () => {
 
 	expect(await actions().deleteEntriesIfUnchanged(new Map([["a", "1:0:another-device"]]))).toBe(0);
 	expect(JSON.stringify(onDisk())).toBe(before);
+});
+
+it("keeps an entry another device edited at the same time, so its version isn't deleted with it", async () => {
+	const { platform, onDisk } = makePlatform({ conflictOnA: true });
+	const { actions, state } = mountVault(platform);
+	await waitFor(() => expect(state().entries).toHaveLength(2));
+	expect(state().conflicts.has("a")).toBe(true);
+
+	expect(
+		await actions().deleteEntriesIfUnchanged(new Map([["a", formatHlc(shownA.envelope.hlc)]])),
+	).toBe(0);
+	expect(onDisk().tombstones).toEqual([]);
+	expect(state().entries.map((e) => e.id)).toContain("a");
 });

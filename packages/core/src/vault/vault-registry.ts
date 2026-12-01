@@ -17,8 +17,9 @@ const VaultRecordSchema = z.object({
 	/** The N of the "Vault N" a blank label shows. Kept rather than taken from the vault's place,
 	 * so a delete doesn't hand the deleted vault's name to the next one. Local to this device. */
 	number: z.number().int().positive().optional(),
-	/** A cached copy of the vault's synced colour (vault-colors.ts), for the locked screens. */
-	color: z.string().optional(),
+	/** A cached copy of the vault's synced colour (vault-colors.ts), for the locked screens. Anything
+	 * else reads as none, so a bad value can't fail the parse and empty the list. */
+	color: z.string().optional().catch(undefined),
 	/** Set on a vault combined into the desktop app's: off every list, still on disk. Local to this
 	 * device. */
 	hidden: z

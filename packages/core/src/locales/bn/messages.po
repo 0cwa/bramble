@@ -863,9 +863,17 @@ msgstr "সংযুক্ত {0}"
 msgid "Attachments"
 msgstr "সংযুক্তি"
 
+#: packages/core/src/app/components/MoveEntriesDialog.tsx
+msgid "Attachments can't move from this app yet. Keep a copy here instead."
+msgstr "এই অ্যাপ থেকে সংযুক্তিগুলি এখনও সরানো যায় না। এর পরিবর্তে এখানে একটি কপি রাখুন।"
+
 #: packages/core/src/app/screens/Import/ImportShell.tsx
 msgid "Attachments ready to add to entries you already have"
 msgstr "আপনার আগের এন্ট্রিগুলোতে যোগ করার জন্য সংযুক্তি প্রস্তুত"
+
+#: packages/core/src/app/components/MoveEntriesDialog.tsx
+msgid "Attachments stay in {here}."
+msgstr "সংযুক্তিগুলি {here}-এ থেকে যায়।"
 
 #: packages/core/src/app/screens/TotpSetup/TotpSetup.tsx
 #~ msgid "Authenticator key"
@@ -1596,6 +1604,14 @@ msgid "Copied to {into}"
 msgstr "কপি করা হয়েছে {into}-এ"
 
 #: packages/core/src/app/hooks/useVaultTransfer.tsx
+msgid "Copied to {into}, without attachments. Everything is still in {from}."
+msgstr "সংযুক্তি ছাড়াই {into}-তে কপি করা হয়েছে। সবকিছু এখনও {from}-এ রয়েছে।"
+
+#: packages/core/src/app/hooks/useVaultTransfer.tsx
+msgid "Copied to {into}. Attachments stayed in {from}."
+msgstr "কপি করা হয়েছে {into}-তে। সংযুক্তিগুলি {from}-এ থেকে গেছে।"
+
+#: packages/core/src/app/hooks/useVaultTransfer.tsx
 msgid "Copied to {into}. They're still in {from} too."
 msgstr "কপি করা হয়েছে {into}-এ। সেগুলো এখনও {from}-এও আছে।"
 
@@ -1714,6 +1730,10 @@ msgstr "2FA কোডটি সংরক্ষণ করা যায়নি�
 #: packages/core/src/hooks/useVault.tsx
 msgid "Couldn't save the master password. Please try again."
 msgstr "মাস্টার পাসওয়ার্ড সেভ করা যায়নি। দয়া করে আবার চেষ্টা করুন।"
+
+#: packages/core/src/app/components/VaultSwitcher.tsx
+msgid "Couldn't switch vaults."
+msgstr "ভল্ট পরিবর্তন করা যায়নি।"
 
 #: packages/core/src/app/screens/Import/components/UnlockGate.tsx
 msgid "Couldn't unlock the vault."
@@ -5030,17 +5050,27 @@ msgstr "কোনো ভেন্ডর রিসেট নেই। এই প�
 msgid "These destinations belong to the vault you're in. Every vault keeps its own targets and its own backup folder."
 msgstr "এই ব্যাকআপের জায়গাগুলো আপনি যে ভল্টে আছেন সেটির। প্রতিটি ভল্টের নিজস্ব ব্যাকআপের জায়গা আর আলাদা ব্যাকআপ ফোল্ডার থাকে।"
 
+#. placeholder {0}: nameOf(move.into)
 #: packages/core/src/app/hooks/useVaultTransfer.tsx
-msgid "These didn't copy to {into}."
-msgstr "এগুলো {into}-এ কপি হয়নি।"
+msgid "These didn't copy to {0}."
+msgstr "এগুলি {0}-তে কপি হয়নি।"
+
+#: packages/core/src/app/hooks/useVaultTransfer.tsx
+#~ msgid "These didn't copy to {into}."
+#~ msgstr "এগুলো {into}-এ কপি হয়নি।"
 
 #: packages/core/src/app/components/MoveEntriesDialog.tsx
 msgid "These didn't move."
 msgstr "এগুলো সরানো হয়নি।"
 
+#. placeholder {0}: nameOf(move.from)
 #: packages/core/src/app/hooks/useVaultTransfer.tsx
-msgid "These didn't move. They're still in {from}."
-msgstr "এগুলো সরানো হয়নি। সেগুলো এখনও {from}-এ আছে।"
+msgid "These didn't move. They're still in {0}."
+msgstr "এগুলি সরানো হয়নি। সেগুলি এখনও {0}-এ রয়েছে।"
+
+#: packages/core/src/app/hooks/useVaultTransfer.tsx
+#~ msgid "These didn't move. They're still in {from}."
+#~ msgstr "এগুলো সরানো হয়নি। সেগুলো এখনও {from}-এ আছে।"
 
 #: packages/core/src/hooks/useVault.tsx
 msgid "These versions changed while you were comparing them. Have another look."

@@ -29,16 +29,22 @@ export function sealMoveOut(
 	return crypto.encryptWithVek(JSON.stringify({ moves }));
 }
 
-/** What a sealed list holds; nothing for anything that doesn't open to one. */
+/** What a sealed list holds: nothing for garbage, null when the key wouldn't open it (try again
+ * later, since what it names may still be due a delete). */
 export async function openMoveOut(
 	sealed: unknown,
 	crypto: Pick<CryptoAdapter, "decryptWithVek">,
-): Promise<MoveOut[]> {
+): Promise<MoveOut[] | null> {
 	const parsed = SealedSchema.safeParse(sealed);
 	if (!parsed.success) return [];
+	let plain: string;
 	try {
-		const plain = JSON.parse(await crypto.decryptWithVek(parsed.data.iv, parsed.data.ciphertext));
-		const list = z.object({ moves: z.array(MoveOutSchema) }).safeParse(plain);
+		plain = await crypto.decryptWithVek(parsed.data.iv, parsed.data.ciphertext);
+	} catch {
+		return null;
+	}
+	try {
+		const list = z.object({ moves: z.array(MoveOutSchema) }).safeParse(JSON.parse(plain));
 		return list.success ? list.data.moves : [];
 	} catch {
 		return [];

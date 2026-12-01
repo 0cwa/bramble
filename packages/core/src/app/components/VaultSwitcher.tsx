@@ -7,12 +7,14 @@ import { vaultColorClass } from "../../vault/vault-colors";
 import { displayLabel } from "../../vault/vault-registry";
 import { BrambleGlyph } from "./BrambleGlyph";
 import { DropdownMenu, DropdownMenuItem } from "./ui/dropdown-menu";
+import { useToast } from "./ui/toast";
 
 /** The open vault's name in the header, as a menu of every vault. See docs/multiple-vaults.md. */
 export function VaultSwitcher({ className }: { className?: string }) {
 	const { activeId, vaults } = useVaultRegistry();
 	const { switchVault } = useVaultActions();
 	const { shell } = usePlatform();
+	const toast = useToast();
 	const { t } = useLingui();
 	const activeIndex = vaults.findIndex((v) => v.id === activeId);
 	if (activeIndex < 0) return null;
@@ -38,7 +40,10 @@ export function VaultSwitcher({ className }: { className?: string }) {
 					current={v.id === activeId}
 					icon={<BrambleGlyph className={`w-4 h-4 shrink-0 ${vaultColorClass(v.color).text}`} />}
 					onSelect={() => {
-						if (v.id !== activeId) void switchVault(v.id);
+						if (v.id === activeId) return;
+						switchVault(v.id).catch(() =>
+							toast.show({ message: t`Couldn't switch vaults.`, variant: "error" }),
+						);
 					}}
 				>
 					<span className="min-w-0 truncate">{displayLabel(v, i)}</span>

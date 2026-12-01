@@ -71,16 +71,16 @@ export function VaultTransferProvider({ children }: { children: ReactNode }) {
 	const [pending, setPending] = useState<PendingTransfer | null>(null);
 	// `armed` once the source is locked: until then the vault open is the one the carry left.
 	const carried = useRef<{ pending: PendingTransfer; carry: Carry; armed: boolean } | null>(null);
-	const placing = useRef(false);
+	const busy = useRef(false);
 	const settledFor = useRef<string | null>(null);
+	const vaultsRef = useRef(vaults);
+	vaultsRef.current = vaults;
 
-	const nameOf = useCallback(
-		(id: string) => {
-			const i = vaults.findIndex((v) => v.id === id);
-			return i < 0 ? "" : displayLabel(vaults[i]!, i);
-		},
-		[vaults],
-	);
+	const nameOf = useCallback((id: string) => {
+		const list = vaultsRef.current;
+		const i = list.findIndex((v) => v.id === id);
+		return i < 0 ? "" : displayLabel(list[i]!, i);
+	}, []);
 	const vaultCrypto = useCallback((id: string) => crypto.withVault?.(id) ?? crypto, [crypto]);
 
 	const drop = useCallback(() => {
@@ -111,7 +111,10 @@ export function VaultTransferProvider({ children }: { children: ReactNode }) {
 				};
 				const c = vaultCrypto(from);
 				const earlier = await openMoveOut(await storage.getMeta(TRANSFER_OUT_KEY(from)), c);
-				await storage.setMeta(TRANSFER_OUT_KEY(from), await sealMoveOut([...earlier, moving], c));
+				await storage.setMeta(
+					TRANSFER_OUT_KEY(from),
+					await sealMoveOut([...(earlier ?? []), moving], c),
+				);
 			}
 			const next = { id, from, into, keep };
 			const waiting = { pending: next, carry, armed: false };
@@ -135,85 +138,116 @@ export function VaultTransferProvider({ children }: { children: ReactNode }) {
 		if (from) selectVault(from);
 	}, [drop, selectVault]);
 
-	// The target, once open: place the carry, check its disk holds every entry, then say so.
-	// biome-ignore lint/correctness/useExhaustiveDependencies: pending re-runs this once the carry is armed
-	useEffect(() => {
-		const waiting = carried.current;
-		if (!waiting?.armed || isLocked || !synced.ready || placing.current) return;
-		if (activeId !== waiting.pending.into) {
-			drop();
-			return;
-		}
-		placing.current = true;
-		const { pending: move, carry } = waiting;
-		void (async () => {
-			const into = nameOf(move.into);
-			const from = nameOf(move.from);
-			try {
-				const placed = placeCarry(actions.readEntries(), carry);
-				// The user picked these, so look-alikes come too rather than wait for a question.
-				const items = [...placed.items, ...placed.heldBack.items];
-				const attachments = [...placed.attachments, ...placed.heldBack.attachments];
-				if (items.length || attachments.length || placed.matched.length) {
-					await actions.importEntries(items, attachments, {
-						ownVault: true,
-						matched: placed.matched,
-					});
-				}
-				const disk = await actions.readOpenVaultFromDisk();
-				const whole =
-					allLanded(disk.entries, carry.items) &&
-					carry.uncarried === 0 &&
-					placed.tagsLeftOver === 0;
-				if (move.keep) {
-					toast.show({ message: t`Copied to ${into}`, variant: "success" });
-				} else if (whole) {
-					const key = TRANSFER_LANDED_KEY(move.from);
-					await storage.setMeta(key, [...parseLanded(await storage.getMeta(key)), move.id]);
-					toast.show({ message: t`Moved to ${into}`, variant: "success" });
-				} else {
-					toast.show({
-						message: t`Copied to ${into}. They're still in ${from} too.`,
-						variant: "info",
-						durationMs: 8000,
-					});
-				}
-			} catch {
-				toast.show({
-					message: move.keep
-						? t`These didn't copy to ${into}.`
-						: t`These didn't move. They're still in ${from}.`,
-					variant: "error",
-				});
-			} finally {
-				placing.current = false;
-				drop();
-			}
-		})();
-	}, [pending, activeId, isLocked, synced.ready, actions, storage, toast, nameOf, drop, t]);
-
-	// Any vault, once open: finish the moves out of it that landed, and forget the rest.
-	useEffect(() => {
-		if (isLocked) settledFor.current = null;
-	}, [isLocked]);
-	useEffect(() => {
-		if (isLocked || !synced.ready || !activeId || settledFor.current === activeId) return;
-		settledFor.current = activeId;
-		const source = activeId;
-		void (async () => {
-			const raw = await storage.getMeta(TRANSFER_OUT_KEY(source));
-			if (raw == null) return;
-			const moves = await openMoveOut(raw, vaultCrypto(source));
-			const landed = parseLanded(await storage.getMeta(TRANSFER_LANDED_KEY(source)));
+	/** Finish this vault's own landed moves out: false when its list couldn't be read, kept for
+	 * the next open. */
+	const settle = useCallback(
+		async (vaultId: string): Promise<boolean> => {
+			const raw = await storage.getMeta(TRANSFER_OUT_KEY(vaultId));
+			if (raw == null) return true;
+			const moves = await openMoveOut(raw, vaultCrypto(vaultId));
+			if (moves === null) return false;
+			const landed = parseLanded(await storage.getMeta(TRANSFER_LANDED_KEY(vaultId)));
 			// With the vault holding the copy gone from this device, this is the only copy again.
-			const reachable = moves.filter((m) => vaults.some((v) => v.id === m.into));
+			const reachable = moves.filter((m) => vaultsRef.current.some((v) => v.id === m.into));
 			const disk = await actions.readOpenVaultFromDisk();
 			const expected = removable(reachable, landed, disk.stamps);
 			if (expected.size > 0) await actions.deleteEntriesIfUnchanged(expected);
-			await storage.removeMeta(TRANSFER_OUT_KEY(source));
-			await storage.removeMeta(TRANSFER_LANDED_KEY(source));
-		})().catch((e) => console.warn("[transfer] finishing a move here failed:", e));
-	}, [activeId, isLocked, synced.ready, storage, vaultCrypto, vaults, actions]);
+			await storage.removeMeta(TRANSFER_OUT_KEY(vaultId));
+			await storage.removeMeta(TRANSFER_LANDED_KEY(vaultId));
+			return true;
+		},
+		[storage, vaultCrypto, actions],
+	);
+
+	/** Place a carry in the open vault, check its disk holds every entry, then say so. */
+	const place = useCallback(
+		async (move: PendingTransfer, carry: Carry) => {
+			const into = nameOf(move.into);
+			const from = nameOf(move.from);
+			const placed = placeCarry(actions.readEntries(), carry);
+			// The user picked these, so look-alikes come too rather than wait for a question.
+			const items = [...placed.items, ...placed.heldBack.items];
+			const attachments = [...placed.attachments, ...placed.heldBack.attachments];
+			if (items.length || attachments.length || placed.matched.length) {
+				await actions.importEntries(items, attachments, {
+					ownVault: true,
+					matched: placed.matched,
+				});
+			}
+			const disk = await actions.readOpenVaultFromDisk();
+			const whole =
+				allLanded(disk.entries, carry.items) && carry.uncarried === 0 && placed.tagsLeftOver === 0;
+			if (move.keep) {
+				toast.show(
+					carry.uncarried > 0
+						? {
+								message: t`Copied to ${into}. Attachments stayed in ${from}.`,
+								variant: "info",
+								durationMs: 8000,
+							}
+						: { message: t`Copied to ${into}`, variant: "success" },
+				);
+			} else if (whole) {
+				const key = TRANSFER_LANDED_KEY(move.from);
+				await storage.setMeta(key, [...parseLanded(await storage.getMeta(key)), move.id]);
+				toast.show({ message: t`Moved to ${into}`, variant: "success" });
+			} else {
+				toast.show({
+					message:
+						carry.uncarried > 0
+							? t`Copied to ${into}, without attachments. Everything is still in ${from}.`
+							: t`Copied to ${into}. They're still in ${from} too.`,
+					variant: "info",
+					durationMs: 8000,
+				});
+			}
+		},
+		[actions, storage, toast, nameOf, t],
+	);
+
+	useEffect(() => {
+		if (isLocked) settledFor.current = null;
+	}, [isLocked]);
+
+	// Each vault, once open: first its own moves out, then any carry into it, in that order, so a
+	// carry never folds into an entry a landed move is about to delete (moving one straight back).
+	// biome-ignore lint/correctness/useExhaustiveDependencies: pending re-runs this once the carry is armed
+	useEffect(() => {
+		if (isLocked || !synced.ready || !activeId || busy.current) return;
+		const armed = carried.current?.armed ? carried.current : null;
+		if (armed && armed.pending.into !== activeId) drop();
+		const waiting = armed?.pending.into === activeId ? armed : null;
+		const needsSettle = settledFor.current !== activeId;
+		if (!needsSettle && !waiting) return;
+		busy.current = true;
+		settledFor.current = activeId;
+		const vaultId = activeId;
+		void (async () => {
+			const settled = needsSettle
+				? await settle(vaultId).catch((e) => {
+						console.warn("[transfer] finishing a move out of this vault failed:", e);
+						return false;
+					})
+				: true;
+			if (!waiting) return;
+			const { pending: move, carry } = waiting;
+			try {
+				if (!settled) throw new Error("this vault's own moves didn't finish");
+				await place(move, carry);
+			} catch {
+				toast.show({
+					message: move.keep
+						? t`These didn't copy to ${nameOf(move.into)}.`
+						: t`These didn't move. They're still in ${nameOf(move.from)}.`,
+					variant: "error",
+				});
+			} finally {
+				if (carried.current === waiting) drop();
+			}
+		})().finally(() => {
+			busy.current = false;
+		});
+	}, [pending, activeId, isLocked, synced.ready, settle, place, drop, toast, nameOf, t]);
 
 	const value = useMemo(() => ({ pending, start, cancel }), [pending, start, cancel]);
 	return <VaultTransferContext.Provider value={value}>{children}</VaultTransferContext.Provider>;

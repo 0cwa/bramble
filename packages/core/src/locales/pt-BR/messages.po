@@ -863,9 +863,17 @@ msgstr "Anexado {0}"
 msgid "Attachments"
 msgstr "Anexos"
 
+#: packages/core/src/app/components/MoveEntriesDialog.tsx
+msgid "Attachments can't move from this app yet. Keep a copy here instead."
+msgstr "Os anexos ainda não podem ser movidos deste aplicativo. Em vez disso, mantenha uma cópia aqui."
+
 #: packages/core/src/app/screens/Import/ImportShell.tsx
 msgid "Attachments ready to add to entries you already have"
 msgstr "Anexos prontos para serem adicionados a entradas que você já tem"
+
+#: packages/core/src/app/components/MoveEntriesDialog.tsx
+msgid "Attachments stay in {here}."
+msgstr "Os anexos permanecem em {here}."
 
 #: packages/core/src/app/screens/TotpSetup/TotpSetup.tsx
 #~ msgid "Authenticator key"
@@ -1600,6 +1608,14 @@ msgid "Copied to {into}"
 msgstr "Copiado para {into}"
 
 #: packages/core/src/app/hooks/useVaultTransfer.tsx
+msgid "Copied to {into}, without attachments. Everything is still in {from}."
+msgstr "Copiado para {into}, sem anexos. Tudo ainda está em {from}."
+
+#: packages/core/src/app/hooks/useVaultTransfer.tsx
+msgid "Copied to {into}. Attachments stayed in {from}."
+msgstr "Copiado para {into}. Os anexos permaneceram em {from}."
+
+#: packages/core/src/app/hooks/useVaultTransfer.tsx
 msgid "Copied to {into}. They're still in {from} too."
 msgstr "Copiado para {into}. Elas ainda estão em {from} também."
 
@@ -1718,6 +1734,10 @@ msgstr "Não foi possível salvar o código 2FA. Tente novamente."
 #: packages/core/src/hooks/useVault.tsx
 msgid "Couldn't save the master password. Please try again."
 msgstr "Não foi possível salvar a senha mestra. Tente novamente."
+
+#: packages/core/src/app/components/VaultSwitcher.tsx
+msgid "Couldn't switch vaults."
+msgstr "Não foi possível trocar de cofres."
 
 #: packages/core/src/app/screens/Import/components/UnlockGate.tsx
 msgid "Couldn't unlock the vault."
@@ -5034,17 +5054,27 @@ msgstr "Não há redefinição pelo fornecedor. Memorize esta senha e guarde o c
 msgid "These destinations belong to the vault you're in. Every vault keeps its own targets and its own backup folder."
 msgstr "Estes destinos pertencem ao cofre em que você está. Cada cofre mantém seus próprios destinos de backup e sua própria pasta de backup."
 
+#. placeholder {0}: nameOf(move.into)
 #: packages/core/src/app/hooks/useVaultTransfer.tsx
-msgid "These didn't copy to {into}."
-msgstr "Estas não foram copiadas para {into}."
+msgid "These didn't copy to {0}."
+msgstr "Estes não foram copiados para {0}."
+
+#: packages/core/src/app/hooks/useVaultTransfer.tsx
+#~ msgid "These didn't copy to {into}."
+#~ msgstr "Estas não foram copiadas para {into}."
 
 #: packages/core/src/app/components/MoveEntriesDialog.tsx
 msgid "These didn't move."
 msgstr "Estas não foram movidas."
 
+#. placeholder {0}: nameOf(move.from)
 #: packages/core/src/app/hooks/useVaultTransfer.tsx
-msgid "These didn't move. They're still in {from}."
-msgstr "Estas não foram movidas. Elas ainda estão em {from}."
+msgid "These didn't move. They're still in {0}."
+msgstr "Estes não foram movidos. Ainda estão em {0}."
+
+#: packages/core/src/app/hooks/useVaultTransfer.tsx
+#~ msgid "These didn't move. They're still in {from}."
+#~ msgstr "Estas não foram movidas. Elas ainda estão em {from}."
 
 #: packages/core/src/hooks/useVault.tsx
 msgid "These versions changed while you were comparing them. Have another look."

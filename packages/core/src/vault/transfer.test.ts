@@ -49,6 +49,16 @@ describe("the sealed list of what is moving out", () => {
 		expect(await openMoveOut(wrongShape, crypto)).toEqual([]);
 	});
 
+	it("says so when the key won't open it, rather than reading as nothing", async () => {
+		const sealed = await sealMoveOut([move], crypto);
+		const failing = {
+			decryptWithVek: async () => {
+				throw new Error("offscreen timed out");
+			},
+		};
+		expect(await openMoveOut(sealed, failing)).toBeNull();
+	});
+
 	it("is kept per source vault", () => {
 		expect(TRANSFER_OUT_KEY("v1")).toBe("transfer.out:v1");
 		expect(TRANSFER_LANDED_KEY("v1")).toBe("transfer.landed:v1");

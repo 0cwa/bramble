@@ -78,6 +78,9 @@ function makePlatform(
 		hasVaultHandle: vi.fn(async () => true),
 		getMeta: vi.fn(async (k: string) => (k === VAULT_REGISTRY_KEY ? registry : undefined)),
 		setMeta: vi.fn(async () => {}),
+		removeMeta: vi.fn(async (k: string) => {
+			h.steps.push(`remove:${k}`);
+		}),
 		readVaultBlob: vi.fn(async () => new Uint8Array([1])),
 		writeVaultBlob: vi.fn(async () => {
 			h.writes++;
@@ -257,6 +260,17 @@ describe("rotateSecret", () => {
 		});
 
 		expect(code.length).toBeGreaterThan(0);
+	});
+
+	// Sealed under the key that just went, it would never open again, and a vault whose own moves out
+	// can't be read takes no moves in. Those entries simply stay where they are.
+	it("drops what it had moving out to another vault, sealed under the old key", async () => {
+		const h = makePlatform();
+		const get = await actions(h);
+		await act(async () => {
+			await get().rotateSecret("hunter2");
+		});
+		expect(h.steps).toContain("remove:transfer.out:v1");
 	});
 
 	it("restores and locks when the written vault does not verify", async () => {

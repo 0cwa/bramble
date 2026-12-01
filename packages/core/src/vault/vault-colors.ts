@@ -51,7 +51,7 @@ const CLASSES: Record<VaultColor, VaultColorClass> = {
 	},
 	sky: { text: "text-sky-700 dark:text-sky-300", soft: "bg-sky-500/15", swatch: "bg-sky-600" },
 	honey: {
-		text: "text-amber-600 dark:text-amber-300",
+		text: "text-amber-700 dark:text-amber-300",
 		soft: "bg-amber-500/15",
 		swatch: "bg-amber-500",
 	},

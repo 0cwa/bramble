@@ -6,6 +6,7 @@ import type { Platform } from "../context/PlatformContext";
 import { PER_VAULT_SYNC_KEYS } from "../sync/sync-keys";
 import { testVaultBytes } from "../test/vault-fixtures";
 import { mountVaultActions } from "../test/vault-harness";
+import { TRANSFER_LANDED_KEY, TRANSFER_OUT_KEY } from "../vault/transfer";
 import { VAULT_REGISTRY_KEY } from "../vault/vault-registry";
 
 afterEach(cleanup);
@@ -124,6 +125,13 @@ describe("deleteVault erases everything else keyed to the vault", () => {
 		}
 		// The target list holds cloud credentials wrapped under the vek that just went away.
 		expect(storage.removeMeta).toHaveBeenCalledWith(backupTargetsKeyFor(VAULT_ID));
+	});
+
+	it("drops what it had moving out to another vault", async () => {
+		const { platform, storage } = makePlatform();
+		await deleteWith(platform);
+		expect(storage.removeMeta).toHaveBeenCalledWith(TRANSFER_OUT_KEY(VAULT_ID));
+		expect(storage.removeMeta).toHaveBeenCalledWith(TRANSFER_LANDED_KEY(VAULT_ID));
 	});
 
 	it("forgets the vault's desktop link, a working key the desktop app still accepts", async () => {

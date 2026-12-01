@@ -775,9 +775,17 @@ msgstr "첨부된 {0}"
 msgid "Attachments"
 msgstr "첨부 파일"
 
+#: packages/core/src/app/components/MoveEntriesDialog.tsx
+msgid "Attachments can't move from this app yet. Keep a copy here instead."
+msgstr "첨부 파일은 아직 이 앱 밖으로 이동할 수 없습니다. 대신 여기에 사본을 보관하세요."
+
 #: packages/core/src/app/screens/Import/ImportShell.tsx
 msgid "Attachments ready to add to entries you already have"
 msgstr "기존 항목에 추가할 수 있는 첨부 파일"
+
+#: packages/core/src/app/components/MoveEntriesDialog.tsx
+msgid "Attachments stay in {here}."
+msgstr "첨부 파일은 {here}에 남아 있습니다."
 
 #: packages/core/src/app/screens/TotpSetup/TotpSetup.tsx
 #~ msgid "Authenticator key"
@@ -1488,6 +1496,14 @@ msgid "Copied to {into}"
 msgstr "{into}에 복사됨"
 
 #: packages/core/src/app/hooks/useVaultTransfer.tsx
+msgid "Copied to {into}, without attachments. Everything is still in {from}."
+msgstr "첨부 파일 없이 {into}에 복사했습니다. 모든 항목은 여전히 {from}에 있습니다."
+
+#: packages/core/src/app/hooks/useVaultTransfer.tsx
+msgid "Copied to {into}. Attachments stayed in {from}."
+msgstr "{into}에 복사했습니다. 첨부 파일은 {from}에 남아 있습니다."
+
+#: packages/core/src/app/hooks/useVaultTransfer.tsx
 msgid "Copied to {into}. They're still in {from} too."
 msgstr "{into}에 복사했습니다. {from}에도 그대로 있습니다."
 
@@ -1602,6 +1618,10 @@ msgstr "2FA 코드를 저장하지 못했습니다. 다시 시도해 주세요."
 #: packages/core/src/hooks/useVault.tsx
 msgid "Couldn't save the master password. Please try again."
 msgstr "마스터 비밀번호를 저장할 수 없습니다. 다시 시도해 주세요."
+
+#: packages/core/src/app/components/VaultSwitcher.tsx
+msgid "Couldn't switch vaults."
+msgstr "저장소를 전환할 수 없습니다."
 
 #: packages/core/src/app/screens/Import/components/UnlockGate.tsx
 msgid "Couldn't unlock the vault."
@@ -4681,17 +4701,27 @@ msgstr "공급업체 초기화는 없습니다. 이 비밀번호를 외우고 �
 msgid "These destinations belong to the vault you're in. Every vault keeps its own targets and its own backup folder."
 msgstr "이 대상은 현재 볼트에 속합니다. 각 볼트는 고유한 대상과 백업 폴더를 유지합니다."
 
+#. placeholder {0}: nameOf(move.into)
 #: packages/core/src/app/hooks/useVaultTransfer.tsx
-msgid "These didn't copy to {into}."
-msgstr "이 항목들은 {into}에 복사되지 않았습니다."
+msgid "These didn't copy to {0}."
+msgstr "이 항목들은 {0}에 복사되지 않았습니다."
+
+#: packages/core/src/app/hooks/useVaultTransfer.tsx
+#~ msgid "These didn't copy to {into}."
+#~ msgstr "이 항목들은 {into}에 복사되지 않았습니다."
 
 #: packages/core/src/app/components/MoveEntriesDialog.tsx
 msgid "These didn't move."
 msgstr "이 항목들은 이동되지 않았습니다."
 
+#. placeholder {0}: nameOf(move.from)
 #: packages/core/src/app/hooks/useVaultTransfer.tsx
-msgid "These didn't move. They're still in {from}."
-msgstr "이 항목들은 이동되지 않았습니다. {from}에 그대로 있습니다."
+msgid "These didn't move. They're still in {0}."
+msgstr "이 항목들은 이동되지 않았습니다. 여전히 {0}에 있습니다."
+
+#: packages/core/src/app/hooks/useVaultTransfer.tsx
+#~ msgid "These didn't move. They're still in {from}."
+#~ msgstr "이 항목들은 이동되지 않았습니다. {from}에 그대로 있습니다."
 
 #: packages/core/src/hooks/useVault.tsx
 msgid "These versions changed while you were comparing them. Have another look."

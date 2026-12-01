@@ -863,9 +863,17 @@ msgstr "Pièces jointes : {0}"
 msgid "Attachments"
 msgstr "Pièces jointes"
 
+#: packages/core/src/app/components/MoveEntriesDialog.tsx
+msgid "Attachments can't move from this app yet. Keep a copy here instead."
+msgstr "Les pièces jointes ne peuvent pas encore être déplacées depuis cette application. Conservez plutôt une copie ici."
+
 #: packages/core/src/app/screens/Import/ImportShell.tsx
 msgid "Attachments ready to add to entries you already have"
 msgstr "Pièces jointes prêtes à être ajoutées à des entrées que vous avez déjà"
+
+#: packages/core/src/app/components/MoveEntriesDialog.tsx
+msgid "Attachments stay in {here}."
+msgstr "Les pièces jointes restent dans {here}."
 
 #: packages/core/src/app/screens/TotpSetup/TotpSetup.tsx
 #~ msgid "Authenticator key"
@@ -1600,6 +1608,14 @@ msgid "Copied to {into}"
 msgstr "Copié dans {into}"
 
 #: packages/core/src/app/hooks/useVaultTransfer.tsx
+msgid "Copied to {into}, without attachments. Everything is still in {from}."
+msgstr "Copié dans {into}, sans les pièces jointes. Tout est toujours dans {from}."
+
+#: packages/core/src/app/hooks/useVaultTransfer.tsx
+msgid "Copied to {into}. Attachments stayed in {from}."
+msgstr "Copié dans {into}. Les pièces jointes sont restées dans {from}."
+
+#: packages/core/src/app/hooks/useVaultTransfer.tsx
 msgid "Copied to {into}. They're still in {from} too."
 msgstr "Copié dans {into}. Elles sont également toujours dans {from}."
 
@@ -1718,6 +1734,10 @@ msgstr "Impossible d’enregistrer le code 2FA. Réessayez."
 #: packages/core/src/hooks/useVault.tsx
 msgid "Couldn't save the master password. Please try again."
 msgstr "Impossible d’enregistrer le mot de passe principal. Veuillez réessayer."
+
+#: packages/core/src/app/components/VaultSwitcher.tsx
+msgid "Couldn't switch vaults."
+msgstr "Impossible de changer de coffre."
 
 #: packages/core/src/app/screens/Import/components/UnlockGate.tsx
 msgid "Couldn't unlock the vault."
@@ -5034,17 +5054,27 @@ msgstr "Il n'y a aucune réinitialisation par le fournisseur. Mémorisez ce mot 
 msgid "These destinations belong to the vault you're in. Every vault keeps its own targets and its own backup folder."
 msgstr "Ces destinations appartiennent au coffre dans lequel vous vous trouvez. Chaque coffre conserve ses propres cibles et son propre dossier de sauvegarde."
 
+#. placeholder {0}: nameOf(move.into)
 #: packages/core/src/app/hooks/useVaultTransfer.tsx
-msgid "These didn't copy to {into}."
-msgstr "Ces entrées n’ont pas été copiées dans {into}."
+msgid "These didn't copy to {0}."
+msgstr "Ces éléments n’ont pas été copiés dans {0}."
+
+#: packages/core/src/app/hooks/useVaultTransfer.tsx
+#~ msgid "These didn't copy to {into}."
+#~ msgstr "Ces entrées n’ont pas été copiées dans {into}."
 
 #: packages/core/src/app/components/MoveEntriesDialog.tsx
 msgid "These didn't move."
 msgstr "Ces entrées n’ont pas été déplacées."
 
+#. placeholder {0}: nameOf(move.from)
 #: packages/core/src/app/hooks/useVaultTransfer.tsx
-msgid "These didn't move. They're still in {from}."
-msgstr "Ces entrées n’ont pas été déplacées. Elles sont toujours dans {from}."
+msgid "These didn't move. They're still in {0}."
+msgstr "Ces éléments n’ont pas été déplacés. Ils sont toujours dans {0}."
+
+#: packages/core/src/app/hooks/useVaultTransfer.tsx
+#~ msgid "These didn't move. They're still in {from}."
+#~ msgstr "Ces entrées n’ont pas été déplacées. Elles sont toujours dans {from}."
 
 #: packages/core/src/hooks/useVault.tsx
 msgid "These versions changed while you were comparing them. Have another look."
