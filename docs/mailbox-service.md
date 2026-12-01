@@ -374,9 +374,12 @@ body   = Ed25519 signature by the sender's roster key over signed (64 bytes) || 
 The AAD ties a body to its mailbox, message id and sender, so the server cannot move it. The
 signature proves which device sent it, which the VEK cannot, since every member holds the VEK. The
 message kind travels inside the ciphertext, so the server never sees it. A recipient checks the
-signature before it decrypts anything, checks the sender is an active roster member (a revoked
-device's post is refused) before merging, and `admit` still test-decrypts every incoming entry as
-it does for P2P. File blobs are not enveloped: they are already sealed under their own file keys.
+signature before it decrypts anything, checks the sender is an active member of its own roster, and
+stays one once its post's roster is merged (a revoked device's post is refused), before merging, and
+`admit` still test-decrypts every incoming entry as it does for P2P. A listed device the roster
+doesn't hold yet, one waiting to be let in, isn't let in by the records in its own post: those count
+only from a member's roster, or with the user's tap. Its posts are quarantined, and once it is let in
+it is asked for a snapshot. See p2p-sync-revocation-hardening.md, "A device the roster doesn't hold". File blobs are not enveloped: they are already sealed under their own file keys.
 
 **Requests.** Every mailbox request is signed by the device's `sigKey` over method, path, body
 hash, timestamp and mailbox id. The server refuses timestamps outside a skew window. A post
