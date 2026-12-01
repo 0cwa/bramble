@@ -5,14 +5,16 @@ import { Button } from "./ui/button";
 export interface WaitingDeviceNotice {
 	/** The waiting device's name, as the joiner gave it. */
 	label: string;
-	onEnterPassword(): void;
-	/** Set for a device that introduced itself and that this one can check: the user lets it in. */
-	onLetIn?(): void;
+	/** This device has its group admission key: the waiting device is ready for the user to review in
+	 * Settings. Without one, the master password lets in what it can. */
+	keyed: boolean;
+	/** Open Settings > Sync, where the device is let in or removed. */
+	onOpen(): void;
 	onClose(): void;
 }
 
-/** A device this one can't check until its master password is typed, or one that introduced itself
- * for the user to let in. Styled like UpdateCard. */
+/** A device this one can't check until its master password is typed, or one ready to be reviewed and
+ * let in from Settings. Never lets a device in by itself. Styled like UpdateCard. */
 export function WaitingDeviceCard({ notice }: { notice: WaitingDeviceNotice }) {
 	const { t } = useLingui();
 	const label = notice.label;
@@ -31,15 +33,9 @@ export function WaitingDeviceCard({ notice }: { notice: WaitingDeviceNotice }) {
 				<ShieldCheck className="w-4 h-4 shrink-0 text-primary" />
 				{t`${label} is waiting to sync with this device`}
 			</p>
-			{notice.onLetIn ? (
-				<Button variant="primary" size="sm" onClick={notice.onLetIn}>
-					<Trans>Let in</Trans>
-				</Button>
-			) : (
-				<Button variant="primary" size="sm" onClick={notice.onEnterPassword}>
-					<Trans>Enter master password</Trans>
-				</Button>
-			)}
+			<Button variant="primary" size="sm" onClick={notice.onOpen}>
+				{notice.keyed ? <Trans>Review</Trans> : <Trans>Enter master password</Trans>}
+			</Button>
 		</div>
 	);
 }

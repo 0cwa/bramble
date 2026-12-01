@@ -67,7 +67,8 @@ function Cards({ only }: { only?: (keyof VaultListCards)[] }) {
 				waitingDevice: offer("waitingDevice")
 					? {
 							label: "Pixel",
-							onEnterPassword: end("waitingDevice"),
+							keyed: false,
+							onOpen: end("waitingDevice"),
 							onClose: end("waitingDevice"),
 						}
 					: null,
@@ -111,9 +112,8 @@ describe("a device waiting to sync", () => {
 		expect(screen.queryByRole("button")).toBeNull();
 	});
 
-	it("lets in a device that introduced itself, and goes away", () => {
-		const onLetIn = vi.fn();
-		const onEnterPassword = vi.fn();
+	it("on a device with a key, offers a review in Settings, and never lets a device in itself", () => {
+		const onOpen = vi.fn();
 		const none = {
 			appUpdate: null,
 			whatsNew: null,
@@ -128,16 +128,16 @@ describe("a device waiting to sync", () => {
 					<VaultListCard
 						cards={{
 							...none,
-							waitingDevice: { label: "Pixel", onLetIn, onEnterPassword, onClose: () => {} },
+							waitingDevice: { label: "Pixel", keyed: true, onOpen, onClose: () => {} },
 						}}
 					/>
 				</CardSlotProvider>
 			</I18nProvider>,
 		);
 		expect(screen.queryByRole("button", { name: "Enter master password" })).toBeNull();
-		fireEvent.click(screen.getByRole("button", { name: "Let in" }));
-		expect(onLetIn).toHaveBeenCalledOnce();
-		expect(onEnterPassword).not.toHaveBeenCalled();
+		expect(screen.queryByRole("button", { name: "Let in" })).toBeNull();
+		fireEvent.click(screen.getByRole("button", { name: "Review" }));
+		expect(onOpen).toHaveBeenCalledOnce();
 		expect(waiting()).toBeNull();
 	});
 

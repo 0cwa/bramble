@@ -405,6 +405,8 @@ export function SyncConnectSection() {
 	const [gateFor, setGateFor] = useState<"invite" | "confirm">("invite");
 	// A device to let in once the password is typed: one that introduced itself, on a device with no key.
 	const [letInAfter, setLetInAfter] = useState<string | null>(null);
+	/** The waiting device a Let in last failed for. */
+	const [letInFailed, setLetInFailed] = useState<string | null>(null);
 	const openGate = (purpose: "invite" | "confirm", letIn: string | null = null) => {
 		setGateFor(purpose);
 		setLetInAfter(letIn);
@@ -419,40 +421,42 @@ export function SyncConnectSection() {
 	const confirmGate = async () => {
 		setGateBusy(true);
 		setGateError(null);
+		let standing: Awaited<ReturnType<typeof confirmSyncPassword>>;
 		try {
-			const ok =
+			standing =
 				gateFor === "confirm"
 					? await confirmSyncPassword(gatePassword)
-					: await verifyMasterPassword(gatePassword);
-			if (!ok) {
-				setGateError(t`Incorrect master password`);
-				return;
-			}
-			const password = gatePassword;
-			setPwGateOpen(false);
-			setGatePassword("");
-			if (gateFor === "invite") {
-				await addDevice(password);
-				return;
-			}
-			if (letInAfter !== null) await letInWaitingDevice(letInAfter);
-			await refreshGroup();
+					: (await verifyMasterPassword(gatePassword))
+						? "ready"
+						: "wrong";
+		} catch {
+			setGateError(t`Something went wrong. Please try again.`);
+			return;
 		} finally {
 			setGateBusy(false);
 		}
-	};
-	const letIn = async (id: string) => {
-		if (admission === null) {
-			openGate("confirm", id);
+		if (standing === "wrong") return void setGateError(t`Incorrect master password`);
+		if (standing === "unsupported") {
+			return void setGateError(t`This device can't check new devices.`);
+		}
+		const password = gatePassword;
+		setPwGateOpen(false);
+		setGatePassword("");
+		if (gateFor === "invite") {
+			await addDevice(password);
 			return;
 		}
-		try {
-			await letInWaitingDevice(id);
-			await refreshGroup();
-		} catch (e) {
-			note(`error: ${(e as Error).message}`);
-		}
+		if (letInAfter !== null) await letInNow(letInAfter);
+		await refreshGroup().catch(() => {});
 	};
+	/** Let a waiting device in, and say so when that didn't happen. */
+	const letInNow = async (id: string) => {
+		setLetInFailed(null);
+		const done = await letInWaitingDevice(id).catch(() => false);
+		if (!done) setLetInFailed(id);
+		await refreshGroup().catch(() => {});
+	};
+	const letIn = (id: string) => (admission === null ? openGate("confirm", id) : letInNow(id));
 	const remove = async (d: RosterEntry) => {
 		setRemovingId(null);
 		try {
@@ -607,15 +611,26 @@ export function SyncConnectSection() {
 						{(group ? liveWaiting(waiting, group.roster) : []).map((w) => {
 							const label = waitingName(nameOf(w.entry)) || t`A device`;
 							const reason = waitingReason(w, admission?.key ?? null, records);
-							// One that introduced itself waits for the user, not just for a key: see
-							// docs/p2p-sync-revocation-hardening.md, "A device the roster doesn't hold".
-							const askUser = w.introduced && (reason === "ready" || reason === "no_key");
+							// Let in where it can work: a record this device trusts names it, or, before this
+							// device has a key, one that introduced itself with a record to check once the
+							// password is typed. See docs/p2p-sync-revocation-hardening.md, "A device the
+							// roster doesn't hold".
+							const offerLetIn =
+								reason === "ready" ||
+								(w.introduced === true && reason === "no_key" && w.records.length > 0);
 							return (
 								<div key={w.entry.id} className="-mt-2 text-xs">
 									<div className="flex items-center justify-between gap-2">
-										<p>{t`${label} is waiting to sync with this device`}</p>
+										<div className="min-w-0">
+											<p>{t`${label} is waiting to sync with this device`}</p>
+											<p className="text-muted-foreground font-mono">
+												<Trans>
+													{shortKey(w.entry.publicKey)} · added {addedOn(w.entry.addedAt)}
+												</Trans>
+											</p>
+										</div>
 										<div className="flex shrink-0 gap-2">
-											{askUser && (
+											{offerLetIn && (
 												<Button
 													variant="secondary"
 													size="sm"
@@ -639,9 +654,14 @@ export function SyncConnectSection() {
 											</Button>
 										</div>
 									</div>
-									{askUser && (
+									{offerLetIn && w.introduced && (
 										<p className="text-muted-foreground">
 											<Trans>Let it in if it's yours.</Trans>
+										</p>
+									)}
+									{letInFailed === w.entry.id && (
+										<p className="text-destructive">
+											<Trans>Couldn't let it in.</Trans>
 										</p>
 									)}
 									{reason === "other_password" && (

@@ -20,7 +20,9 @@ const h = vi.hoisted(() => ({
 	verifyMasterPassword: vi.fn(),
 	setMeta: vi.fn(async () => {}),
 	removeMeta: vi.fn(async () => {}),
-	confirmSyncPassword: vi.fn(async (_p: string) => false),
+	confirmSyncPassword: vi.fn(
+		async (_p: string): Promise<"wrong" | "ready" | "behind" | "unsupported"> => "wrong",
+	),
 	removeWaitingDevice: vi.fn(async (_id: string) => {}),
 	letInWaitingDevice: vi.fn(async (_id: string) => true),
 }));
@@ -610,7 +612,7 @@ describe("what each device needs", () => {
 	});
 
 	it("asks for the master password first on a device with no key", async () => {
-		h.confirmSyncPassword.mockResolvedValueOnce(true);
+		h.confirmSyncPassword.mockResolvedValueOnce("ready");
 		mount({ group: group(), meta: { "sync.waiting": introduced("K") } });
 		fireEvent.click(await screen.findByRole("button", { name: "Let Tablet in" }));
 		expect(h.letInWaitingDevice).not.toHaveBeenCalled();
@@ -620,16 +622,75 @@ describe("what each device needs", () => {
 		expect(h.confirmSyncPassword).toHaveBeenCalledWith("master");
 	});
 
-	it("offers no let-in for a device another one's roster named, or one on another password", async () => {
+	it("offers a way in for a device a member named once a record this device trusts names it", async () => {
+		// Desktop 0.23.0 names it with no record; its own introduction lends the record.
 		const named = [{ entry: tablet, records: [admit("K", tablet)], at: Date.now() }];
 		mount({ group: group(), meta: { ...keyed, "sync.waiting": named } });
 		await screen.findByText("Tablet is waiting to sync with this device");
-		expect(screen.queryByRole("button", { name: "Let Tablet in" })).toBeNull();
-		cleanup();
+		fireEvent.click(screen.getByRole("button", { name: "Let Tablet in" }));
+		await waitFor(() => expect(h.letInWaitingDevice).toHaveBeenCalledWith(tablet.id));
+		// Its own word only: that line is for a device that introduced itself.
+		expect(screen.queryByText("Let it in if it's yours.")).toBeNull();
+	});
+
+	it("offers no Let in for a device on another password, or one no record names", async () => {
 		mount({ group: group(), meta: { ...keyed, "sync.waiting": introduced("J") } });
 		await screen.findByText(
 			"Added from a device using a different master password. Make the passwords match.",
 		);
 		expect(screen.queryByRole("button", { name: "Let Tablet in" })).toBeNull();
+		cleanup();
+		const bare = [{ entry: tablet, records: [], at: Date.now(), introduced: true }];
+		mount({ group: group(), meta: { "sync.introduced": { devices: bare, declined: [] } } });
+		await screen.findByText("Tablet is waiting to sync with this device");
+		expect(screen.queryByRole("button", { name: "Let Tablet in" })).toBeNull();
+	});
+
+	it("shows each waiting device's key and when it was added, as it does a member's", async () => {
+		mount({ group: group(), meta: { ...keyed, "sync.waiting": introduced("K") } });
+		await screen.findByText("Tablet is waiting to sync with this device");
+		expect(screen.getAllByText(/^pk-table · added /)).toHaveLength(1);
+	});
+
+	it("reads devices that introduced themselves from their own place", async () => {
+		const own = { devices: introduced("K"), declined: [] };
+		mount({ group: group(), meta: { ...keyed, "sync.introduced": own } });
+		await screen.findByText("Let it in if it's yours.");
+	});
+
+	it("says so when a device can't be let in", async () => {
+		h.letInWaitingDevice.mockResolvedValueOnce(false);
+		mount({ group: group(), meta: { ...keyed, "sync.waiting": introduced("K") } });
+		fireEvent.click(await screen.findByRole("button", { name: "Let Tablet in" }));
+		await screen.findByText("Couldn't let it in.");
+		cleanup();
+		h.letInWaitingDevice.mockRejectedValueOnce(new Error("disk full"));
+		mount({ group: group(), meta: { ...keyed, "sync.waiting": introduced("K") } });
+		fireEvent.click(await screen.findByRole("button", { name: "Let Tablet in" }));
+		await screen.findByText("Couldn't let it in.");
+	});
+
+	it("says so when letting it in fails after the password box has closed", async () => {
+		h.confirmSyncPassword.mockResolvedValueOnce("ready");
+		h.letInWaitingDevice.mockRejectedValueOnce(new Error("disk full"));
+		mount({ group: group(), meta: { "sync.waiting": introduced("K") } });
+		fireEvent.click(await screen.findByRole("button", { name: "Let Tablet in" }));
+		fireEvent.change(screen.getByLabelText("Master password"), { target: { value: "master" } });
+		fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+		await screen.findByText("Couldn't let it in.");
+		expect(screen.queryByLabelText("Master password")).toBeNull();
+	});
+
+	it("says so when this device can't check new devices, or the check fails", async () => {
+		h.confirmSyncPassword.mockResolvedValueOnce("unsupported");
+		mount({ group: group() });
+		fireEvent.click(await screen.findByRole("button", { name: "Enter master password" }));
+		fireEvent.change(screen.getByLabelText("Master password"), { target: { value: "master" } });
+		fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+		await screen.findByText("This device can't check new devices.");
+		h.confirmSyncPassword.mockRejectedValueOnce(new Error("argon2 failed"));
+		fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+		await screen.findByText("Something went wrong. Please try again.");
+		expect(screen.getByLabelText("Master password")).toBeTruthy();
 	});
 });

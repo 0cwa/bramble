@@ -84,7 +84,9 @@ msgid "{0, plural, one {This backup has # attachment, which Bramble can't store 
 msgstr "{0, plural, one {এই ব্যাকআপে #টি সংযুক্তি আছে, যা Bramble এখনো এই ডিভাইসে রাখতে পারে না। ব্যাকআপ ফাইলটি রেখে দিন, এতে সংযুক্তিটি এখনো আছে।} other {এই ব্যাকআপে #টি সংযুক্তি আছে, যা Bramble এখনো এই ডিভাইসে রাখতে পারে না। ব্যাকআপ ফাইলটি রেখে দিন, এতে সংযুক্তিগুলো এখনো আছে।}}"
 
 #. placeholder {0}: shortKey(d.publicKey)
+#. placeholder {0}: shortKey(w.entry.publicKey)
 #. placeholder {1}: addedOn(d.addedAt)
+#. placeholder {1}: addedOn(w.entry.addedAt)
 #: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
 msgid "{0} · added {1}"
 msgstr "{0} · যোগ হয়েছে {1}"
@@ -1698,6 +1700,10 @@ msgstr "ব্রিচের জন্য পরীক্ষা করা য�
 msgid "Couldn't export the backup: {0}"
 msgstr "ব্যাকআপ এক্সপোর্ট করা যায়নি: {0}"
 
+#: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
+msgid "Couldn't let it in."
+msgstr "এটিকে প্রবেশ করানো যায়নি।"
+
 #: packages/core/src/app/screens/Import/components/KdbxUnlock.tsx
 msgid "Couldn't open this database."
 msgstr "এই ডেটাবেস খোলা যায়নি।"
@@ -2963,7 +2969,6 @@ msgstr "{0} কে প্রবেশ করতে দিন"
 msgid "Let {server} use your SSH keys?"
 msgstr "{server}-কে আপনার SSH কীগুলো ব্যবহার করতে দেবেন?"
 
-#: packages/core/src/app/components/WaitingDeviceCard.tsx
 #: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
 msgid "Let in"
 msgstr "প্রবেশ করতে দিন"
@@ -4157,6 +4162,10 @@ msgstr "রিস্টোর হচ্ছে…"
 msgid "Reused"
 msgstr "একাধিক জায়গায় ব্যবহৃত"
 
+#: packages/core/src/app/components/WaitingDeviceCard.tsx
+msgid "Review"
+msgstr "পর্যালোচনা"
+
 #. placeholder {0}: provider.label
 #: packages/core/src/app/screens/Import/ImportShell.tsx
 msgid "Review what we found in your {0} export"
@@ -4624,6 +4633,7 @@ msgstr "কোনো সমস্যা হয়েছে"
 msgid "Something went wrong after linking."
 msgstr "লিংক করার পর কোনো সমস্যা হয়েছে।"
 
+#: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
 #: packages/core/src/hooks/useCryptoErrorMessage.tsx
 msgid "Something went wrong. Please try again."
 msgstr "কোনো সমস্যা হয়েছে। দয়া করে আবার চেষ্টা করুন।"
@@ -5242,6 +5252,10 @@ msgstr "এই ডিভাইস"
 #: packages/core/src/app/screens/Settings/components/BrowserPairingSection.tsx
 msgid "This device can't add devices right now: your other devices no longer recognize it. Disconnect, then join again with a code from another device."
 msgstr "এই ডিভাইস এখন অন্য ডিভাইস যোগ করতে পারছে না: আপনার অন্য ডিভাইসগুলো এটিকে আর চিনতে পারছে না। ডিসকানেক্ট করুন, তারপর অন্য ডিভাইসের কোড দিয়ে আবার যুক্ত হন।"
+
+#: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
+msgid "This device can't check new devices."
+msgstr "এই ডিভাইসটি নতুন ডিভাইস যাচাই করতে পারে না।"
 
 #: packages/core/src/app/screens/Settings/components/MailboxSection.tsx
 msgid "This device doesn't trust the mailbox's certificate"

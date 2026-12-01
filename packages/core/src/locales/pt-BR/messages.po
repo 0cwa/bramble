@@ -84,7 +84,9 @@ msgid "{0, plural, one {This backup has # attachment, which Bramble can't store 
 msgstr "{0, plural, one {Este backup tem # anexo, que o Bramble ainda não pode armazenar neste dispositivo. Mantenha o arquivo de backup, que ainda o contém.} other {Este backup tem # anexos, que o Bramble ainda não pode armazenar neste dispositivo. Mantenha o arquivo de backup, que ainda os contém.}}"
 
 #. placeholder {0}: shortKey(d.publicKey)
+#. placeholder {0}: shortKey(w.entry.publicKey)
 #. placeholder {1}: addedOn(d.addedAt)
+#. placeholder {1}: addedOn(w.entry.addedAt)
 #: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
 msgid "{0} · added {1}"
 msgstr "{0} · adicionado em {1}"
@@ -1702,6 +1704,10 @@ msgstr "Não foi possível verificar vazamentos"
 msgid "Couldn't export the backup: {0}"
 msgstr "Não foi possível exportar o backup: {0}"
 
+#: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
+msgid "Couldn't let it in."
+msgstr "Não foi possível permitir a entrada."
+
 #: packages/core/src/app/screens/Import/components/KdbxUnlock.tsx
 msgid "Couldn't open this database."
 msgstr "Não foi possível abrir este banco de dados."
@@ -2963,7 +2969,6 @@ msgstr "Deixar {0} entrar"
 msgid "Let {server} use your SSH keys?"
 msgstr "Permitir que {server} use suas chaves SSH?"
 
-#: packages/core/src/app/components/WaitingDeviceCard.tsx
 #: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
 msgid "Let in"
 msgstr "Deixar entrar"
@@ -4157,6 +4162,10 @@ msgstr "Restaurando…"
 msgid "Reused"
 msgstr "Reutilizada"
 
+#: packages/core/src/app/components/WaitingDeviceCard.tsx
+msgid "Review"
+msgstr "Revisar"
+
 #. placeholder {0}: provider.label
 #: packages/core/src/app/screens/Import/ImportShell.tsx
 msgid "Review what we found in your {0} export"
@@ -4632,6 +4641,7 @@ msgstr "Algo deu errado"
 msgid "Something went wrong after linking."
 msgstr "Algo deu errado após a vinculação."
 
+#: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
 #: packages/core/src/hooks/useCryptoErrorMessage.tsx
 msgid "Something went wrong. Please try again."
 msgstr "Algo deu errado. Tente novamente."
@@ -5246,6 +5256,10 @@ msgstr "Este dispositivo"
 #: packages/core/src/app/screens/Settings/components/BrowserPairingSection.tsx
 msgid "This device can't add devices right now: your other devices no longer recognize it. Disconnect, then join again with a code from another device."
 msgstr "Este dispositivo não pode adicionar dispositivos agora: seus outros dispositivos não o reconhecem mais. Desconecte e entre novamente com um código de outro dispositivo."
+
+#: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
+msgid "This device can't check new devices."
+msgstr "Este dispositivo não pode verificar novos dispositivos."
 
 #: packages/core/src/app/screens/Settings/components/MailboxSection.tsx
 msgid "This device doesn't trust the mailbox's certificate"

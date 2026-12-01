@@ -9,7 +9,7 @@ import { Loader2 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { usePlatform } from "../../context/PlatformContext";
 import { usePrefs } from "../../hooks/usePrefs";
-import { isLogin, useVault, useVaultActions } from "../../hooks/useVault";
+import { isLogin, useVault } from "../../hooks/useVault";
 import { useVaultRegistry } from "../../hooks/useVaultRegistry";
 import { waitingName } from "../../sync/admission-store";
 import { passwordGroups } from "../../vault/password-reuse";
@@ -74,7 +74,6 @@ export function VaultHomeRoute() {
 	);
 	const { entries, files, conflicts, ready, isLocked, lockedAway, deleteEntry, touchEntry } =
 		useVault();
-	const { letInWaitingDevice } = useVaultActions();
 	// Read when the list unmounts: true only if leaving the app locked it, the one lock whose
 	// unlock comes back here.
 	const locking = useRef(false);
@@ -256,12 +255,9 @@ export function VaultHomeRoute() {
 						waitingDevice: waitingDevice
 							? {
 									label: waitingName(waitingDevice.device.entry.label) || t`A device`,
-									onEnterPassword: () =>
-										void navigate({ to: "/settings", search: { tab: "sync" } }),
-									...(waitingDevice.letIn && {
-										onLetIn: () =>
-											void letInWaitingDevice(waitingDevice.device.entry.id).catch(() => {}),
-									}),
+									keyed: waitingDevice.keyed,
+									// Let in happens in Settings, beside its key and the date it was added.
+									onOpen: () => void navigate({ to: "/settings", search: { tab: "sync" } }),
 									// Closed for this open only: it comes back while the device still waits.
 									onClose: () => {},
 								}

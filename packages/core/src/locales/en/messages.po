@@ -84,7 +84,9 @@ msgid "{0, plural, one {This backup has # attachment, which Bramble can't store 
 msgstr "{0, plural, one {This backup has # attachment, which Bramble can't store on this device yet. Keep the backup file, which still has it.} other {This backup has # attachments, which Bramble can't store on this device yet. Keep the backup file, which still has them.}}"
 
 #. placeholder {0}: shortKey(d.publicKey)
+#. placeholder {0}: shortKey(w.entry.publicKey)
 #. placeholder {1}: addedOn(d.addedAt)
+#. placeholder {1}: addedOn(w.entry.addedAt)
 #: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
 msgid "{0} · added {1}"
 msgstr "{0} · added {1}"
@@ -1710,6 +1712,10 @@ msgstr "Couldn't check for breaches"
 msgid "Couldn't export the backup: {0}"
 msgstr "Couldn't export the backup: {0}"
 
+#: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
+msgid "Couldn't let it in."
+msgstr "Couldn't let it in."
+
 #: packages/core/src/app/screens/Import/components/KdbxUnlock.tsx
 msgid "Couldn't open this database."
 msgstr "Couldn't open this database."
@@ -2975,7 +2981,6 @@ msgstr "Let {0} in"
 msgid "Let {server} use your SSH keys?"
 msgstr "Let {server} use your SSH keys?"
 
-#: packages/core/src/app/components/WaitingDeviceCard.tsx
 #: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
 msgid "Let in"
 msgstr "Let in"
@@ -4173,6 +4178,10 @@ msgstr "Restoring…"
 msgid "Reused"
 msgstr "Reused"
 
+#: packages/core/src/app/components/WaitingDeviceCard.tsx
+msgid "Review"
+msgstr "Review"
+
 #. placeholder {0}: provider.label
 #: packages/core/src/app/screens/Import/ImportShell.tsx
 msgid "Review what we found in your {0} export"
@@ -4648,6 +4657,7 @@ msgstr "Something went wrong"
 msgid "Something went wrong after linking."
 msgstr "Something went wrong after linking."
 
+#: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
 #: packages/core/src/hooks/useCryptoErrorMessage.tsx
 msgid "Something went wrong. Please try again."
 msgstr "Something went wrong. Please try again."
@@ -5270,6 +5280,10 @@ msgstr "This device"
 #: packages/core/src/app/screens/Settings/components/BrowserPairingSection.tsx
 msgid "This device can't add devices right now: your other devices no longer recognize it. Disconnect, then join again with a code from another device."
 msgstr "This device can't add devices right now: your other devices no longer recognize it. Disconnect, then join again with a code from another device."
+
+#: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
+msgid "This device can't check new devices."
+msgstr "This device can't check new devices."
 
 #: packages/core/src/app/screens/Settings/components/MailboxSection.tsx
 msgid "This device doesn't trust the mailbox's certificate"

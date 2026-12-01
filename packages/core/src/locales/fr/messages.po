@@ -84,7 +84,9 @@ msgid "{0, plural, one {This backup has # attachment, which Bramble can't store 
 msgstr "{0, plural, one {Cette sauvegarde contient # pièce jointe, que Bramble ne peut pas encore stocker sur cet appareil. Conservez le fichier de sauvegarde, qui la contient encore.} other {Cette sauvegarde contient # pièces jointes, que Bramble ne peut pas encore stocker sur cet appareil. Conservez le fichier de sauvegarde, qui les contient encore.}}"
 
 #. placeholder {0}: shortKey(d.publicKey)
+#. placeholder {0}: shortKey(w.entry.publicKey)
 #. placeholder {1}: addedOn(d.addedAt)
+#. placeholder {1}: addedOn(w.entry.addedAt)
 #: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
 msgid "{0} · added {1}"
 msgstr "{0} · ajouté {1}"
@@ -1702,6 +1704,10 @@ msgstr "Impossible de vérifier les fuites de données"
 msgid "Couldn't export the backup: {0}"
 msgstr "Impossible d’exporter la sauvegarde : {0}"
 
+#: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
+msgid "Couldn't let it in."
+msgstr "Impossible de l'autoriser."
+
 #: packages/core/src/app/screens/Import/components/KdbxUnlock.tsx
 msgid "Couldn't open this database."
 msgstr "Impossible d'ouvrir cette base de données."
@@ -2963,7 +2969,6 @@ msgstr "Autoriser {0}"
 msgid "Let {server} use your SSH keys?"
 msgstr "Autoriser {server} à utiliser vos clés SSH ?"
 
-#: packages/core/src/app/components/WaitingDeviceCard.tsx
 #: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
 msgid "Let in"
 msgstr "Autoriser"
@@ -4157,6 +4162,10 @@ msgstr "Restauration en cours…"
 msgid "Reused"
 msgstr "Réutilisé"
 
+#: packages/core/src/app/components/WaitingDeviceCard.tsx
+msgid "Review"
+msgstr "Examiner"
+
 #. placeholder {0}: provider.label
 #: packages/core/src/app/screens/Import/ImportShell.tsx
 msgid "Review what we found in your {0} export"
@@ -4632,6 +4641,7 @@ msgstr "Une erreur est survenue"
 msgid "Something went wrong after linking."
 msgstr "Un problème est survenu après la liaison."
 
+#: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
 #: packages/core/src/hooks/useCryptoErrorMessage.tsx
 msgid "Something went wrong. Please try again."
 msgstr "Une erreur s'est produite. Veuillez réessayer."
@@ -5246,6 +5256,10 @@ msgstr "Cet appareil"
 #: packages/core/src/app/screens/Settings/components/BrowserPairingSection.tsx
 msgid "This device can't add devices right now: your other devices no longer recognize it. Disconnect, then join again with a code from another device."
 msgstr "Cet appareil ne peut pas ajouter d’appareils pour le moment : vos autres appareils ne le reconnaissent plus. Dissociez-le, puis réassociez-le avec un code provenant d’un autre appareil."
+
+#: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
+msgid "This device can't check new devices."
+msgstr "Cet appareil ne peut pas vérifier de nouveaux appareils."
 
 #: packages/core/src/app/screens/Settings/components/MailboxSection.tsx
 msgid "This device doesn't trust the mailbox's certificate"

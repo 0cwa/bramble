@@ -74,7 +74,9 @@ msgid "{0, plural, one {This backup has # attachment, which Bramble can't store 
 msgstr "{0, plural, one {이 백업에는 Bramble이 아직 이 기기에 저장할 수 없는 첨부 파일 #개가 있습니다. 해당 파일이 계속 들어 있는 백업 파일을 보관하세요.} other {이 백업에는 Bramble이 아직 이 기기에 저장할 수 없는 첨부 파일 #개가 있습니다. 해당 파일이 계속 들어 있는 백업 파일을 보관하세요.}}"
 
 #. placeholder {0}: shortKey(d.publicKey)
+#. placeholder {0}: shortKey(w.entry.publicKey)
 #. placeholder {1}: addedOn(d.addedAt)
+#. placeholder {1}: addedOn(w.entry.addedAt)
 #: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
 msgid "{0} · added {1}"
 msgstr "{0} · {1} 추가됨"
@@ -1586,6 +1588,10 @@ msgstr "유출 여부를 확인할 수 없습니다"
 msgid "Couldn't export the backup: {0}"
 msgstr "백업을 내보내지 못했습니다: {0}"
 
+#: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
+msgid "Couldn't let it in."
+msgstr "들여보낼 수 없었습니다."
+
 #: packages/core/src/app/screens/Import/components/KdbxUnlock.tsx
 msgid "Couldn't open this database."
 msgstr "이 데이터베이스를 열 수 없습니다."
@@ -2754,7 +2760,6 @@ msgstr "{0} 들여보내기"
 msgid "Let {server} use your SSH keys?"
 msgstr "{server}이(가) 사용자의 SSH 키를 사용하도록 허용하시겠습니까?"
 
-#: packages/core/src/app/components/WaitingDeviceCard.tsx
 #: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
 msgid "Let in"
 msgstr "들여보내기"
@@ -3856,6 +3861,10 @@ msgstr "복원 중…"
 msgid "Reused"
 msgstr "재사용됨"
 
+#: packages/core/src/app/components/WaitingDeviceCard.tsx
+msgid "Review"
+msgstr "검토"
+
 #. placeholder {0}: provider.label
 #: packages/core/src/app/screens/Import/ImportShell.tsx
 msgid "Review what we found in your {0} export"
@@ -4307,6 +4316,7 @@ msgstr "문제가 발생했습니다"
 msgid "Something went wrong after linking."
 msgstr "연동 후 문제가 발생했습니다."
 
+#: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
 #: packages/core/src/hooks/useCryptoErrorMessage.tsx
 msgid "Something went wrong. Please try again."
 msgstr "문제가 발생했습니다. 다시 시도해 주세요."
@@ -4861,6 +4871,10 @@ msgstr "이 기기"
 #: packages/core/src/app/screens/Settings/components/BrowserPairingSection.tsx
 msgid "This device can't add devices right now: your other devices no longer recognize it. Disconnect, then join again with a code from another device."
 msgstr "이 기기는 지금 기기를 추가할 수 없습니다. 다른 기기가 더 이상 이 기기를 인식하지 않습니다. 연결을 해제한 다음 다른 기기의 코드로 다시 연결하세요."
+
+#: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
+msgid "This device can't check new devices."
+msgstr "이 기기에서는 새 기기를 확인할 수 없습니다."
 
 #: packages/core/src/app/screens/Settings/components/MailboxSection.tsx
 msgid "This device doesn't trust the mailbox's certificate"

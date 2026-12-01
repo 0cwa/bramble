@@ -312,7 +312,11 @@ import {
 import { withVaultWriteLock } from "../vault/write-lock";
 import { type SyncedSettingsAccess, SyncedSettingsContext } from "./synced-settings";
 import { PER_VAULT_PREF_KEYS, PREF_ALIAS_PROVIDER } from "./usePrefs";
-import { type GroupPasswordChange, useSyncEnrollment } from "./useSyncEnrollment";
+import {
+	type GroupAdmission,
+	type GroupPasswordChange,
+	useSyncEnrollment,
+} from "./useSyncEnrollment";
 
 export type { WebauthnKeyMeta };
 export { entryDataSchema };
@@ -533,8 +537,9 @@ export interface VaultActions {
 	writeSetting(key: string, value: unknown): Promise<void>;
 	verifyMasterPassword(password: string): Promise<boolean>;
 	/** Check a typed master password and, when it's right, derive this device's group admission key
-	 * from it, letting in the devices that were waiting. False on a wrong password; derives nothing. */
-	confirmSyncPassword(password: string): Promise<boolean>;
+	 * from it, letting in the devices that were waiting. "wrong" derives nothing; otherwise where this
+	 * device then stands, "unsupported" when it can't check new devices at all. */
+	confirmSyncPassword(password: string): Promise<"wrong" | GroupAdmission>;
 	/** Check a recovery code against the vault's recovery slots without changing lock state. */
 	verifyRecoveryCode(code: string): Promise<boolean>;
 	/** Prove possession of a registered key (a tap) without changing lock state. */
@@ -2387,10 +2392,9 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 		[oneGroupWriteAtATime, removeWaitingNow],
 	);
 	const confirmSyncPassword = useCallback(
-		async (password: string): Promise<boolean> => {
-			if (!(await verifyMasterPassword(password))) return false;
-			await oneGroupWriteAtATime(() => ensureGroupAdmission(password));
-			return true;
+		async (password: string): Promise<"wrong" | GroupAdmission> => {
+			if (!(await verifyMasterPassword(password))) return "wrong";
+			return oneGroupWriteAtATime(() => ensureGroupAdmission(password));
 		},
 		[verifyMasterPassword, oneGroupWriteAtATime, ensureGroupAdmission],
 	);

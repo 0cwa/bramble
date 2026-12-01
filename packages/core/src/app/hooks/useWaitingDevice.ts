@@ -4,11 +4,11 @@ import { useVaultRegistry } from "../../hooks/useVaultRegistry";
 import { admissionStore, cardDevice, type WaitingDevice } from "../../sync/admission-store";
 import type { RosterPayload } from "../../sync/roster";
 
-/** The waiting device the card names, and whether the card lets it in rather than asking for the
- * master password. */
+/** The waiting device the card names, and whether this device has its key, so the card offers a
+ * review rather than the master password. */
 export interface CardWaiting {
 	device: WaitingDevice;
-	letIn: boolean;
+	keyed: boolean;
 }
 
 /**
@@ -30,7 +30,7 @@ export function useWaitingDevice(): CardWaiting | null {
 			])
 				.then(([list, state, group]) => {
 					const device = group ? cardDevice(list, group.roster, state) : null;
-					if (live) setNewest(device && { device, letIn: state !== null });
+					if (live) setNewest(device && { device, keyed: state !== null });
 				})
 				.catch(() => {});
 		};
