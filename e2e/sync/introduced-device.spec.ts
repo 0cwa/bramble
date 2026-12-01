@@ -1,6 +1,6 @@
 import { rmSync } from "node:fs";
 import type { Page } from "@playwright/test";
-import { launchExtensionContext } from "../extension/fixtures";
+import { launchExtensionContext, olderExtension } from "../extension/fixtures";
 import { optionsUrl, popupUrl, unlock } from "../extension/helpers";
 import {
 	addLogin,
@@ -69,12 +69,14 @@ async function syncSettings(first: Peer & { extensionId: string }): Promise<Page
 
 /** The newcomer, waiting on the first browser's Sync settings, with what the row shows. */
 async function waitsThere(sync: Page): Promise<void> {
-	await expect(sync.getByText(/is waiting to sync with this device/)).toBeVisible({
+	// Nothing it says of itself: "A device", and its key in fours, with no date.
+	await expect(sync.getByText("A device is waiting to sync with this device")).toBeVisible({
 		timeout: 90_000,
 	});
 	await expect(sync.getByText("Let it in if it's yours.")).toBeVisible();
-	// The start of its key and the day it was added, as a member's row shows them.
-	await expect(sync.getByText(/ · added /)).toHaveCount(3);
+	await expect(sync.getByText(/^\S{4} \S{4} \S{4} \S{4}$/)).toHaveCount(1);
+	// The members' rows, with their dates.
+	await expect(sync.getByText(/^\S{4} \S{4} \S{4} \S{4} · added /)).toHaveCount(2);
 	await expect(sync.getByText(/2 devices/)).toBeVisible();
 }
 
@@ -165,11 +167,12 @@ test("a released build added while this one was away is heard out, and let in", 
 	ext,
 	mobile,
 }) => {
-	const oldBuild = process.env.BRAMBLE_OLD_EXTENSION;
-	test.skip(!oldBuild, "needs BRAMBLE_OLD_EXTENSION, a released extension build");
+	// One with admission, so the record it introduces itself with lets it in: one before it has none.
+	const old = olderExtension({ atLeast: "1.45.0" });
+	test.skip(!old.path, old.why);
 	test.setTimeout(420_000);
 	// A released build sends its whole vault ahead of its roster, and knows nothing of being heard.
-	const older = await launchExtensionContext(undefined, oldBuild);
+	const older = await launchExtensionContext(undefined, old.path ?? undefined);
 	try {
 		const page = await older.context.newPage();
 		await page.goto(optionsUrl(older.extensionId));
