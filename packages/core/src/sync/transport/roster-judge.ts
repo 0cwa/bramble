@@ -284,9 +284,12 @@ function smallRecord(record: AdmissionRecord): boolean {
 /**
  * Judge a peer this device's roster doesn't hold by the roster it sent: its own entry, signed by it,
  * and the records naming that entry. Nothing else there counts, so it can't remove a device or vouch
- * for another, and nothing is merged: it waits until the user lets it in. Null when its entry
- * doesn't check out, is one this device removed, or no record names it, so it could never be let in.
- * See docs/p2p-sync-revocation-hardening.md, "A device the roster doesn't hold".
+ * for another, and nothing is merged: it waits until the user lets it in. With a key, only records
+ * under a key this device trusts are kept, since anyone holding the group key can sign one under a
+ * key it made up; without, every record naming it, to check once the password is typed. One left
+ * with none is kept too, to be shown by its key alone and never let in. Null when its entry doesn't
+ * check out or is one this device removed. See docs/p2p-sync-revocation-hardening.md, "A device the
+ * roster doesn't hold".
  */
 export async function judgeIntroduction(
 	opts: JudgeOptions,
@@ -318,8 +321,13 @@ export async function judgeIntroduction(
 	const records = [...held, ...(await validRecords(opts.wasm, rosterVerify, naming, held))];
 	const state = (await opts.fetchAdmission?.()) ?? null;
 	const trusted = trustedKeys(state?.key ?? null, records);
-	const kept = recordsFor(entry, records.filter(smallRecord), held, trusted);
-	if (kept.length === 0) return null;
+	const small = records.filter(smallRecord);
+	const kept = recordsFor(
+		entry,
+		state === null ? small : small.filter((r) => admits(entry, [r], trusted)),
+		held,
+		trusted,
+	);
 	return { entry, records: kept, at: now, introduced: true };
 }
 

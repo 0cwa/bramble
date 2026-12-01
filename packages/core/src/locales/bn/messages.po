@@ -443,6 +443,10 @@ msgstr "এটি একটি ডিভাইসে আছে। কিছু�
 msgid "A device is online but can't connect to this one."
 msgstr "একটি ডিভাইস অনলাইনে আছে, কিন্তু এই ডিভাইসের সাথে কানেক্ট হতে পারছে না।"
 
+#: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
+msgid "A device is trying to sync with this one."
+msgstr "একটি ডিভাইস এই ডিভাইসটির সাথে সিঙ্ক করার চেষ্টা করছে।"
+
 #: packages/core/src/app/screens/Settings/components/RecoveryCodeSection.tsx
 msgid "A one-time backup code that unlocks your vault if you're locked out."
 msgstr "একবার ব্যবহারযোগ্য একটি ব্যাকআপ কোড, ভল্টে ঢুকতে না পারলে যা দিয়ে আনলক করতে পারবেন।"
@@ -2205,6 +2209,10 @@ msgstr "আনলক করতে আপনার জরুরি কোড ল�
 msgid "Enter your master password so this device can check which devices may sync with it."
 msgstr "আপনার মাস্টার পাসওয়ার্ড লিখুন যাতে এই ডিভাইসটি যাচাই করতে পারে কোন ডিভাইসগুলো এর সাথে সিঙ্ক হতে পারে।"
 
+#: packages/core/src/app/components/WaitingDeviceCard.tsx
+msgid "Enter your master password so your other devices can sync with this one."
+msgstr "আপনার মাস্টার পাসওয়ার্ড লিখুন যাতে আপনার অন্যান্য ডিভাইস এই ডিভাইসটির সাথে সিঙ্ক করতে পারে।"
+
 #: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
 msgid "Enter your master password to authorize the new device. This proves the request came from you, not just a device that was already unlocked."
 msgstr "নতুন ডিভাইসকে অনুমোদন দিতে আপনার মাস্টার পাসওয়ার্ড দিন। এতে প্রমাণ হয় যে অনুরোধটি আপনিই করেছেন, শুধু আগে থেকে আনলক থাকা কোনো ডিভাইস থেকে আসেনি।"
@@ -3553,6 +3561,10 @@ msgstr "এই কম্পিউটারে Bramble খুলুন, সেট
 #: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
 msgid "Open Bramble on your other device and scan the code, or paste it there."
 msgstr "আপনার অন্য ডিভাইসে Bramble খুলে কোডটি স্ক্যান করুন, অথবা সেখানে পেস্ট করুন।"
+
+#: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
+msgid "Open Bramble on your other devices and enter your master password there."
+msgstr "আপনার অন্যান্য ডিভাইসে Bramble খুলুন এবং সেখানে আপনার মাস্টার পাসওয়ার্ড লিখুন।"
 
 #: packages/core/src/app/screens/Import/components/KdbxUnlock.tsx
 msgid "Open database"

@@ -14,6 +14,7 @@ import {
 	admittedDevice,
 	INTRODUCED_KEY,
 	keepRecords,
+	named,
 	trustedKeys,
 	unionRecords,
 	WAITING_KEY,
@@ -38,6 +39,11 @@ const MAX_WAITING = 8;
 const WAITING_RECORDS = 4;
 /** How long a device waits before it is forgotten; a roster that still names it brings it back. */
 const WAITING_MS = 30 * 86_400_000;
+/** How many devices that can't show they were added are shown, the ones heard last, and for how
+ * long after: anyone holding the group key can be one, so they take little room and none of
+ * another's. */
+const MAX_UNVOUCHED = 2;
+const UNVOUCHED_MS = 86_400_000;
 /** The longest waiting device name shown. */
 const NAME_CHARS = 32;
 
@@ -53,19 +59,26 @@ export type WaitingDevice = z.infer<typeof WaitingDeviceSchema>;
 /** One that doesn't parse is dropped on its own, keeping the rest of the list. */
 export const WaitingListSchema = eachValid(WaitingDeviceSchema);
 
-/** Why a device still waits: this device has no key yet, its records are under a password this
- * device doesn't trust, or it came with none (added by an older build). */
+/** It introduced itself with no record: shown by its key alone, never let in from there. */
+const bare = (w: WaitingDevice) => w.introduced === true && w.records.length === 0;
+
+/** How long a waiting device is kept after `w.at`. */
+const lasts = (w: WaitingDevice) => (bare(w) ? UNVOUCHED_MS : WAITING_MS);
+
+/** Why a device still waits: it introduced itself with no record this device could let it in by,
+ * this device has no key yet, its records are under a password this device doesn't trust, or a
+ * member's roster named it with none. */
 export function waitingReason(
 	w: WaitingDevice,
 	own: string | null,
 	records: AdmissionRecord[],
-): "no_key" | "other_password" | "no_record" | "ready" {
+): "unvouched" | "no_key" | "other_password" | "no_record" | "ready" {
+	if (bare(w)) return "unvouched";
 	if (own === null) return "no_key";
 	if (w.records.length === 0) return "no_record";
 	// Admissible already: it comes in with the next roster that carries it.
-	return admits(w.entry, w.records, trustedKeys(own, [...records, ...w.records]))
-		? "ready"
-		: "other_password";
+	if (admits(w.entry, w.records, trustedKeys(own, [...records, ...w.records]))) return "ready";
+	return w.introduced ? "unvouched" : "other_password";
 }
 
 /** The waiting devices the roster doesn't hold yet and hasn't removed: one admitted elsewhere, or
@@ -82,7 +95,7 @@ export function liveWaiting(
 			!gone.has(w.entry.id) &&
 			!keys.has(w.entry.publicKey) &&
 			!shutOut(w, roster) &&
-			now - w.at < WAITING_MS,
+			now - w.at < lasts(w),
 	);
 }
 
@@ -125,13 +138,25 @@ export function cardDevice(
 	roster: RosterPayload,
 	state: AdmissionState | null,
 ): WaitingDevice | null {
-	const live = liveWaiting(list, roster).filter(
-		(w) => state === null || waitingReason(w, state.key, roster.records ?? []) === "ready",
-	);
+	const live = liveWaiting(list, roster).filter((w) => {
+		const reason = waitingReason(w, state?.key ?? null, roster.records ?? []);
+		return state === null ? reason !== "unvouched" : reason === "ready";
+	});
 	return live.reduce<WaitingDevice | null>(
 		(newest, w) => (newest && newest.at > w.at ? newest : w),
 		null,
 	);
+}
+
+/** Whether this device, with no key yet, is one no record names: a device that doesn't hold it can't
+ * tell it was added until its master password is typed here, which signs one. */
+export function unproven(
+	roster: RosterPayload,
+	state: AdmissionState | null,
+	ownPub: string,
+): boolean {
+	const own = activeDevices(roster).find((d) => d.publicKey === ownPub);
+	return state === null && own !== undefined && !named(own, roster.records ?? []);
 }
 
 /** Whether two entries are one device: the id and keys a record names. */
@@ -158,13 +183,16 @@ function merged(had: WaitingDevice, w: WaitingDevice): WaitingDevice | null {
 	}
 	if (!same) return null;
 	if (!had.introduced) return had.records.length > 0 ? null : { ...w, at };
-	return { ...w, records: w.records.length > 0 ? w.records : had.records, at };
+	const next = { ...w, records: w.records.length > 0 ? w.records : had.records, at };
+	// One with no record is shown from when it was last heard.
+	return bare(next) ? { ...next, at: Math.max(had.at, w.at) } : next;
 }
 
 /**
  * One entry per device: kept from when it was first seen, with the entry and records it sent last.
  * The eight seen first are kept, so later ones can't push a waiting device out, and one that has
- * waited thirty days is forgotten. A device's word about itself never replaces what a member's
+ * waited thirty days is forgotten. Of those that introduced themselves with no record, only the two
+ * heard last are kept, in what room the others leave, for a day after they were heard. A device's word about itself never replaces what a member's
  * roster said of that id, nor another claim to it, and devices a member named are kept ahead of
  * ones that only introduced themselves, which anyone holding the group key can be.
  */
@@ -175,16 +203,23 @@ export function mergeWaiting(
 ): WaitingDevice[] {
 	const byId = new Map<string, WaitingDevice>();
 	for (const w of [...held, ...added]) {
-		if (now - w.at >= WAITING_MS) continue;
+		if (now - w.at >= lasts(w)) continue;
 		const had = byId.get(w.entry.id);
 		const next = had ? merged(had, w) : w;
 		if (next) byId.set(w.entry.id, next);
 	}
+	const all = [...byId.values()];
 	const own = (w: WaitingDevice) => (w.introduced ? 1 : 0);
-	return [...byId.values()]
+	const kept = all
+		.filter((w) => !bare(w))
 		.sort((a, b) => own(a) - own(b) || a.at - b.at)
-		.slice(0, MAX_WAITING)
-		.sort((a, b) => a.at - b.at);
+		.slice(0, MAX_WAITING);
+	const room = Math.max(0, Math.min(MAX_UNVOUCHED, MAX_WAITING - kept.length));
+	const latest = all
+		.filter(bare)
+		.sort((a, b) => b.at - a.at)
+		.slice(0, room);
+	return [...kept, ...latest].sort((a, b) => a.at - b.at);
 }
 
 /**

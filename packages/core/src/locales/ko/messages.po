@@ -364,6 +364,10 @@ msgstr "다른 기기에 이미 있습니다. 곧 다시 시도합니다."
 msgid "A device is online but can't connect to this one."
 msgstr "기기가 온라인 상태이지만 이 기기에 연결할 수 없습니다."
 
+#: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
+msgid "A device is trying to sync with this one."
+msgstr "기기가 이 기기와 동기화를 시도하고 있습니다."
+
 #: packages/core/src/app/screens/Settings/components/RecoveryCodeSection.tsx
 msgid "A one-time backup code that unlocks your vault if you're locked out."
 msgstr "잠긴 경우 저장소를 여는 일회용 백업 코드입니다."
@@ -2057,6 +2061,10 @@ msgstr "잠금을 해제하려면 비상 코드를 입력하세요. 이전 버�
 msgid "Enter your master password so this device can check which devices may sync with it."
 msgstr "이 기기와 동기화할 수 있는 기기를 확인할 수 있도록 마스터 비밀번호를 입력하십시오."
 
+#: packages/core/src/app/components/WaitingDeviceCard.tsx
+msgid "Enter your master password so your other devices can sync with this one."
+msgstr "다른 기기가 이 기기와 동기화할 수 있도록 마스터 비밀번호를 입력하십시오."
+
 #: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
 msgid "Enter your master password to authorize the new device. This proves the request came from you, not just a device that was already unlocked."
 msgstr "새 기기를 승인하려면 마스터 비밀번호를 입력하세요. 이를 통해 요청이 이미 잠금 해제된 기기가 아니라 본인에게서 온 것임을 확인할 수 있습니다."
@@ -3284,6 +3292,10 @@ msgstr "이 컴퓨터에서 Bramble을 열고 설정에서 브라우저 연결�
 #: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
 msgid "Open Bramble on your other device and scan the code, or paste it there."
 msgstr "다른 기기에서 Bramble을 열고 코드를 스캔하거나 붙여넣으세요."
+
+#: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
+msgid "Open Bramble on your other devices and enter your master password there."
+msgstr "다른 기기에서 Bramble을 열고 마스터 비밀번호를 입력하십시오."
 
 #: packages/core/src/app/screens/Import/components/KdbxUnlock.tsx
 msgid "Open database"

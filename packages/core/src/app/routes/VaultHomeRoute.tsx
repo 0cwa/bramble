@@ -72,8 +72,17 @@ export function VaultHomeRoute() {
 			raw.samePassword,
 		],
 	);
-	const { entries, files, conflicts, ready, isLocked, lockedAway, deleteEntry, touchEntry } =
-		useVault();
+	const {
+		entries,
+		files,
+		conflicts,
+		ready,
+		isLocked,
+		lockedAway,
+		deleteEntry,
+		touchEntry,
+		hasPasswordSlot,
+	} = useVault();
 	// Read when the list unmounts: true only if leaving the app locked it, the one lock whose
 	// unlock comes back here.
 	const locking = useRef(false);
@@ -117,7 +126,9 @@ export function VaultHomeRoute() {
 	const whatsNew = useWhatsNew();
 	const slot = useCardSlot();
 	const mailboxExpiry = useMailboxExpiry();
-	const waitingDevice = useWaitingDevice();
+	const waiting = useWaitingDevice();
+	// Asking for a master password the vault doesn't have would lead nowhere.
+	const waitingDevice = waiting && "self" in waiting && !hasPasswordSlot ? null : waiting;
 	// After the update, What's new (which may still be loading: undefined) and the mailbox's paid
 	// time, on an open no card has been closed in.
 	const supportAsk = useSupportAsk(
@@ -254,8 +265,12 @@ export function VaultHomeRoute() {
 							: null,
 						waitingDevice: waitingDevice
 							? {
-									label: waitingName(waitingDevice.device.entry.label) || t`A device`,
-									keyed: waitingDevice.keyed,
+									...("self" in waitingDevice
+										? { self: true, label: "", keyed: false }
+										: {
+												label: waitingName(waitingDevice.device.entry.label) || t`A device`,
+												keyed: waitingDevice.keyed,
+											}),
 									// Let in happens in Settings, beside its key and the date it was added.
 									onOpen: () => void navigate({ to: "/settings", search: { tab: "sync" } }),
 									// Closed for this open only: it comes back while the device still waits.

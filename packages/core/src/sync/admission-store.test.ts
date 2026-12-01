@@ -5,6 +5,7 @@ import {
 	cardDevice,
 	liveWaiting,
 	mergeWaiting,
+	unproven,
 	type WaitingDevice,
 	waitingName,
 	waitingReason,
@@ -254,6 +255,89 @@ describe("a device that introduced itself", () => {
 		const out = admitWaiting(empty, [other], KEYED, new Set(["phone"]));
 		expect(out.letIn).toEqual([]);
 		expect(out.waiting).toEqual([other]);
+	});
+});
+
+describe("a device that can't show it was added", () => {
+	const KEYED = { slotId: "s", key: "K", previous: [] };
+	const recordFor = (e: RosterEntry, key = "K") => ({
+		kind: "admit" as const,
+		key,
+		devices: [{ id: e.id, publicKey: e.publicKey, addedAt: e.addedAt }],
+		sig: "s",
+	});
+	const bare = (id: string, at: number): WaitingDevice => ({
+		...waiting(id, at),
+		introduced: true,
+	});
+	const empty = { devices: [], revoked: [] };
+
+	it("is one that introduced itself with no record, or none this device trusts", () => {
+		expect(waitingReason(bare("p", 1), "K", [])).toBe("unvouched");
+		expect(waitingReason(bare("p", 1), null, [])).toBe("unvouched");
+		const other = { ...bare("p", 1), records: [recordFor(entry("p"), "J")] };
+		expect(waitingReason(other, "K", [])).toBe("unvouched");
+		// Before the password is typed its records can't be checked: they may still let it in.
+		expect(waitingReason(other, null, [])).toBe("no_key");
+		// What a member's roster said is told apart.
+		expect(waitingReason(waiting("p", 1), "K", [])).toBe("no_record");
+	});
+
+	it("takes two places at most, the ones heard last, and never another's", () => {
+		const list = mergeWaiting(
+			[],
+			[1, 2, 3].map((n) => bare(`p${n}`, n)),
+			T0 + 4,
+		);
+		expect(list.map((w) => w.entry.id)).toEqual(["p2", "p3"]);
+		const full = Array.from({ length: 8 }, (_, i) => waiting(`d${i}`, 10 + i));
+		expect(mergeWaiting(full, [bare("p", 30)], T0 + 31).map((w) => w.entry.id)).not.toContain("p");
+		const seven = full.slice(0, 7);
+		const merged = mergeWaiting(seven, [bare("p", 30), bare("q", 31)], T0 + 32);
+		expect(merged.map((w) => w.entry.id)).toEqual([...seven.map((w) => w.entry.id), "q"]);
+	});
+
+	it("is shown from when it was last heard, for a day", () => {
+		const again = mergeWaiting([bare("p", 1)], [bare("p", 50)], T0 + 60);
+		expect(again).toEqual([bare("p", 50)]);
+		const DAY = 86_400_000;
+		expect(liveWaiting([bare("p", 0)], empty, T0 + DAY - 1)).toHaveLength(1);
+		expect(liveWaiting([bare("p", 0)], empty, T0 + DAY)).toHaveLength(0);
+	});
+
+	it("is shown with records once it has them", () => {
+		const vouched = { ...bare("p", 5), records: [recordFor(entry("p"))] };
+		expect(mergeWaiting([vouched], [bare("p", 9)], T0 + 10)).toEqual([vouched]);
+		expect(mergeWaiting([bare("p", 1)], [vouched], T0 + 10)).toEqual([{ ...vouched, at: T0 + 1 }]);
+	});
+
+	it("never gets the card, nor in", () => {
+		expect(cardDevice([bare("p", 1)], empty, null)).toBeNull();
+		expect(cardDevice([bare("p", 1)], empty, KEYED)).toBeNull();
+		const out = admitWaiting(empty, [bare("p", 1)], KEYED, new Set(["p"]));
+		expect(out.letIn).toEqual([]);
+	});
+});
+
+describe("a device the others can't tell was added", () => {
+	const record = {
+		kind: "admit" as const,
+		key: "K",
+		devices: [{ id: "me", publicKey: "pk-me", addedAt: 1 }],
+		sig: "s",
+	};
+	const group = (records?: (typeof record)[]) => ({
+		devices: [entry("me"), entry("laptop")],
+		revoked: [],
+		...(records ? { records } : {}),
+	});
+
+	it("is this one, with no key and no record naming it", () => {
+		expect(unproven(group(), null, "pk-me")).toBe(true);
+		expect(unproven(group([record]), null, "pk-me")).toBe(false);
+		expect(unproven(group(), { slotId: "s", key: "K", previous: [] }, "pk-me")).toBe(false);
+		// Not in its own roster: Settings says so, and a password wouldn't help.
+		expect(unproven(group(), null, "pk-gone")).toBe(false);
 	});
 });
 

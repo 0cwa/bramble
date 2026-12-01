@@ -455,14 +455,14 @@ describe("judgeIntroduction (a peer this device's roster doesn't hold)", () => {
 		}
 	});
 
-	it("drops records whose signature fails, and keeps four, the ones it trusts first", async () => {
+	it("drops records whose signature fails, and keeps only those it trusts", async () => {
 		const junk = ["J1", "J2", "J3", "J4"].map((k) => admit(k, "valid", phone));
-		const heard = await hear(
-			theirs([...junk, admit("F", "forged", phone), admit("K", "valid", phone)]),
-		);
-		expect(heard?.records).toHaveLength(4);
-		expect(heard?.records[0]).toEqual(admit("K", "valid", phone));
-		expect(heard?.records).not.toContainEqual(admit("F", "forged", phone));
+		const records = [...junk, admit("F", "forged", phone), admit("K", "valid", phone)];
+		expect((await hear(theirs(records)))?.records).toEqual([admit("K", "valid", phone)]);
+		// With no key it can't tell which to trust, and keeps four.
+		const unkeyed = await hear(theirs(records), { own: null });
+		expect(unkeyed?.records).toHaveLength(4);
+		expect(unkeyed?.records).not.toContainEqual(admit("F", "forged", phone));
 	});
 
 	it("hears nothing on a host that can't check signatures", async () => {

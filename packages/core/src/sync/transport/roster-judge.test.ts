@@ -3,7 +3,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { canonicalRosterEntry, encodeRoster, type RosterEntry } from "..";
 import { type AdmissionRecord, admittedDevice, canonicalAdmit } from "../admission";
-import { admissionStore, mergeWaiting, type WaitingDevice } from "../admission-store";
+import {
+	admissionStore,
+	mergeWaiting,
+	type WaitingDevice,
+	waitingReason,
+} from "../admission-store";
 import type { RosterPayload } from "../roster";
 import { judgeIntroduction, judgeRosterEnvelope, type RosterVerifyWasm } from "./roster-judge";
 
@@ -35,12 +40,16 @@ const laptop = entry("laptop", "LAPTOP01");
 const keyed = { slotId: "slot", key: "K", previous: [] };
 
 /** Hear `phone` introduce itself with `records`, on a laptop that knows only itself. */
-function hear(phone: RosterEntry, records: AdmissionRecord[] = [admit("K", phone)]) {
+function hear(
+	phone: RosterEntry,
+	records: AdmissionRecord[] = [admit("K", phone)],
+	state: typeof keyed | null = keyed,
+) {
 	return judgeIntroduction(
 		{
 			roster: { devices: [laptop], revoked: [], records: [admit("K", laptop)] },
 			wasm,
-			fetchAdmission: async () => keyed,
+			fetchAdmission: async () => state,
 		},
 		JSON.stringify({ devices: [phone, laptop], revoked: [], records }),
 		phone.publicKey,
@@ -109,10 +118,32 @@ describe("what one hearing can make this device store", () => {
 		expect(heard?.entry).toEqual(phone);
 	});
 
-	it("refuses a device no record names: it could never be let in", async () => {
-		expect(await hear(entry("phone", "PHONE001"), [])).toBeNull();
+	it("keeps a device no record names with none: shown by its key alone, never let in", async () => {
+		// Desktop 0.23.0, a build before admission, or one whose master password wasn't typed since it
+		// updated: it has no record of its own, and it's a real device the user should hear about.
+		const phone = entry("phone", "PHONE001");
+		expect(await hear(phone, [])).toEqual({
+			entry: phone,
+			records: [],
+			at: DEC_1,
+			introduced: true,
+		});
 		const other = entry("tablet", "TABLET01");
-		expect(await hear(entry("phone", "PHONE001"), [admit("K", other)])).toBeNull();
+		expect((await hear(phone, [admit("K", other)]))?.records).toEqual([]);
+	});
+
+	it("keeps only records this device trusts, once it has a key", async () => {
+		// Anyone holding the group key can sign a record under a key it made up.
+		const phone = entry("phone", "PHONE001");
+		expect((await hear(phone, [admit("MadeUp", phone)]))?.records).toEqual([]);
+		expect((await hear(phone, [admit("MadeUp", phone), admit("K", phone)]))?.records).toEqual([
+			admit("K", phone),
+		]);
+	});
+
+	it("keeps what records name it on a device with no key, to check once the password is typed", async () => {
+		const phone = entry("phone", "PHONE001");
+		expect((await hear(phone, [admit("J", phone)], null))?.records).toEqual([admit("J", phone)]);
 	});
 
 	it("keeps four records at most, small ones first, and none naming dozens of devices", async () => {
@@ -122,23 +153,23 @@ describe("what one hearing can make this device store", () => {
 			admit("K", phone, ...crowd),
 			...["K", "J1", "J2", "J3", "J4"].map((key) => admit(key, phone)),
 		];
-		const heard = await hear(phone, records);
+		// On a device with no key, which keeps what it can't check yet.
+		const heard = await hear(phone, records, null);
 		expect(heard?.records).toHaveLength(4);
 		expect(heard?.records.every((r) => r.kind === "admit" && r.devices.length === 1)).toBe(true);
 		expect(JSON.stringify(heard).length).toBeLessThan(16 * 1024);
 	});
 });
 
-describe("a device's own records", () => {
+describe("what hearings make a device keep", () => {
 	beforeEach(() => {
 		vi.useFakeTimers({ toFake: ["Date"] });
 		vi.setSystemTime(DEC_1);
 	});
 	afterEach(() => vi.useRealTimers());
 
-	it("never let it in without the user's tap, even once a member's roster named it", async () => {
-		// The re-review's case: desktop 0.23.0 relays a roster naming X with no record (it strips
-		// them), then X introduces itself with a record under the master password's key.
+	/** A laptop with its key, its stored group and waiting list, as the hosts keep them. */
+	function laptopStore() {
 		const values = new Map<string, unknown>([
 			["sync.group", { groupKey: "g", roster: { devices: [laptop], revoked: [] } }],
 			["sync.admission", keyed],
@@ -153,19 +184,44 @@ describe("a device's own records", () => {
 			(k) => k,
 		);
 		const roster = () => (values.get("sync.group") as { roster: RosterPayload }).roster;
+		const heard = async (device: RosterEntry, records: AdmissionRecord[]) =>
+			(await judgeIntroduction(
+				{ roster: roster(), wasm, fetchAdmission: async () => keyed },
+				encodeRoster({ devices: [device], revoked: [], records }),
+				device.publicKey,
+			)) as WaitingDevice;
+		return { store, roster, heard };
+	}
+
+	it("never lets a device in on its own records without the user's tap, even once a member's roster named it", async () => {
+		// The re-review's case: desktop 0.23.0 relays a roster naming X with no record (it strips
+		// them), then X introduces itself with a record under the master password's key.
+		const { store, roster, heard } = laptopStore();
 		const X = entry("xat", "XATTACK1");
 		await store.addWaiting([{ entry: X, records: [], at: DEC_1 }]);
-		const heard = (await judgeIntroduction(
-			{ roster: roster(), wasm, fetchAdmission: async () => keyed },
-			encodeRoster({ devices: [X], revoked: [], records: [admit("K", X)] }),
-			X.publicKey,
-		)) as WaitingDevice;
-		expect(heard.introduced).toBe(true);
-		expect((await store.addWaiting([heard])).kept).toEqual([X.id]);
+		const w = await heard(X, [admit("K", X)]);
+		expect(w.introduced).toBe(true);
+		expect((await store.addWaiting([w])).kept).toEqual([X.id]);
 		expect(roster().devices.map((d) => d.id)).toEqual(["laptop"]);
-		const [w] = await store.waiting();
-		expect(w?.introduced).toBe(true);
-		expect(w?.records).toEqual([admit("K", X)]);
+		const [kept] = await store.waiting();
+		expect(kept?.introduced).toBe(true);
+		expect(kept?.records).toEqual([admit("K", X)]);
+	});
+
+	it("can't fill the list with junk under made-up keys, nor call it another password", async () => {
+		const { store, heard } = laptopStore();
+		for (let i = 0; i < 8; i++) {
+			const junk = entry(`j${i}`, `JUNKDEV${i}`);
+			const w = await heard(junk, [admit(`MadeUp${i}`, junk)]);
+			expect(waitingReason(w, "K", [])).toBe("unvouched");
+			await store.addWaiting([w]);
+		}
+		expect(await store.waiting()).toHaveLength(2);
+		const real = entry("phone", "PHONE001");
+		expect(await store.addWaiting([await heard(real, [admit("K", real)])])).toEqual({
+			kept: ["phone"],
+			full: [],
+		});
 	});
 });
 

@@ -447,6 +447,10 @@ msgstr "A device has it. Trying again shortly."
 msgid "A device is online but can't connect to this one."
 msgstr "A device is online but can't connect to this one."
 
+#: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
+msgid "A device is trying to sync with this one."
+msgstr "A device is trying to sync with this one."
+
 #: packages/core/src/app/screens/Settings/components/RecoveryCodeSection.tsx
 msgid "A one-time backup code that unlocks your vault if you're locked out."
 msgstr "A one-time backup code that unlocks your vault if you're locked out."
@@ -2217,6 +2221,10 @@ msgstr "Enter your emergency code to unlock. Older copies call it a recovery cod
 msgid "Enter your master password so this device can check which devices may sync with it."
 msgstr "Enter your master password so this device can check which devices may sync with it."
 
+#: packages/core/src/app/components/WaitingDeviceCard.tsx
+msgid "Enter your master password so your other devices can sync with this one."
+msgstr "Enter your master password so your other devices can sync with this one."
+
 #: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
 msgid "Enter your master password to authorize the new device. This proves the request came from you, not just a device that was already unlocked."
 msgstr "Enter your master password to authorize the new device. This proves the request came from you, not just a device that was already unlocked."
@@ -3569,6 +3577,10 @@ msgstr "Open Bramble on this computer, go to Settings and choose Connect a brows
 #: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
 msgid "Open Bramble on your other device and scan the code, or paste it there."
 msgstr "Open Bramble on your other device and scan the code, or paste it there."
+
+#: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
+msgid "Open Bramble on your other devices and enter your master password there."
+msgstr "Open Bramble on your other devices and enter your master password there."
 
 #: packages/core/src/app/screens/Import/components/KdbxUnlock.tsx
 msgid "Open database"

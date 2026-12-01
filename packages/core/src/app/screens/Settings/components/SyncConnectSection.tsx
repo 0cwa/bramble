@@ -619,6 +619,20 @@ export function SyncConnectSection() {
 						{(group ? liveWaiting(waiting, group.roster) : []).map((w) => {
 							const label = waitingName(nameOf(w.entry)) || t`A device`;
 							const reason = waitingReason(w, admission?.key ?? null, records);
+							// Nothing it sent is shown but its key, and nothing here lets it in: its own
+							// master password, typed there, signs what lets it in.
+							if (reason === "unvouched")
+								return (
+									<div key={w.entry.id} className="-mt-2 text-xs">
+										<p>{t`A device is trying to sync with this one.`}</p>
+										<p className="text-muted-foreground font-mono">{shortKey(w.entry.publicKey)}</p>
+										<p className="text-muted-foreground">
+											<Trans>
+												Open Bramble on your other devices and enter your master password there.
+											</Trans>
+										</p>
+									</div>
+								);
 							// Let in where it can work: a record this device trusts names it, or, before this
 							// device has a key, one that introduced itself with a record to check once the
 							// password is typed. See docs/p2p-sync-revocation-hardening.md, "A device the

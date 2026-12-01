@@ -650,17 +650,36 @@ describe("what each device needs", () => {
 		expect(screen.queryByText("Let it in if it's yours.")).toBeNull();
 	});
 
-	it("offers no Let in for a device on another password, or one no record names", async () => {
-		mount({ group: group(), meta: { ...keyed, "sync.waiting": introduced("J") } });
+	it("offers no Let in for a device a member named on another password", async () => {
+		const named = [{ entry: tablet, records: [admit("J", tablet)], at: Date.now() }];
+		mount({ group: group(), meta: { ...keyed, "sync.waiting": named } });
 		await screen.findByText(
 			"Added from a device using a different master password. Make the passwords match.",
 		);
 		expect(screen.queryByRole("button", { name: "Let Tablet in" })).toBeNull();
+	});
+
+	it("shows a device that can't show it was added by its key alone, with what to do, and no way in", async () => {
+		const bare = [
+			{ entry: { ...tablet, label: "Your bank" }, records: [], at: Date.now(), introduced: true },
+		];
+		mount({
+			group: group(),
+			meta: { ...keyed, "sync.introduced": { devices: bare, declined: [] } },
+		});
+		await screen.findByText("A device is trying to sync with this one.");
+		expect(
+			screen.getByText("Open Bramble on your other devices and enter your master password there."),
+		).toBeTruthy();
+		expect(screen.queryByText(/Your bank/)).toBeNull();
+		expect(screen.getByText("pk-table")).toBeTruthy();
+		expect(screen.queryByText(/^pk-table · added/)).toBeNull();
+		expect(screen.queryByRole("button", { name: /Let .* in/ })).toBeNull();
 		cleanup();
-		const bare = [{ entry: tablet, records: [], at: Date.now(), introduced: true }];
-		mount({ group: group(), meta: { "sync.introduced": { devices: bare, declined: [] } } });
-		await screen.findByText("Tablet is waiting to sync with this device");
-		expect(screen.queryByRole("button", { name: "Let Tablet in" })).toBeNull();
+		// Records under a key this device doesn't trust are no better.
+		mount({ group: group(), meta: { ...keyed, "sync.waiting": introduced("J") } });
+		await screen.findByText("A device is trying to sync with this one.");
+		expect(screen.queryByText(/different master password/)).toBeNull();
 	});
 
 	it("shows each waiting device's key and when it was added, as it does a member's", async () => {

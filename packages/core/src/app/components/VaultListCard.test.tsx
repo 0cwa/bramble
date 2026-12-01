@@ -141,6 +141,33 @@ describe("a device waiting to sync", () => {
 		expect(waiting()).toBeNull();
 	});
 
+	it("asks for the master password on a device the others can't tell was added", () => {
+		const onOpen = vi.fn();
+		render(
+			<I18nProvider i18n={i18n}>
+				<CardSlotProvider>
+					<VaultListCard
+						cards={{
+							appUpdate: null,
+							whatsNew: null,
+							mailboxExpiry: null,
+							supportAsk: null,
+							reviewNudge: null,
+							defaultManager: null,
+							waitingDevice: { self: true, label: "", keyed: false, onOpen, onClose: () => {} },
+						}}
+					/>
+				</CardSlotProvider>
+			</I18nProvider>,
+		);
+		expect(
+			screen.getByText("Enter your master password so your other devices can sync with this one."),
+		).toBeTruthy();
+		expect(screen.queryByText(/is waiting to sync/)).toBeNull();
+		fireEvent.click(screen.getByRole("button", { name: "Enter master password" }));
+		expect(onOpen).toHaveBeenCalledOnce();
+	});
+
 	it("an app update is shown ahead of a waiting device, which is shown ahead of what's new", () => {
 		mount(["appUpdate", "waitingDevice"]);
 		expect(waiting()).toBeNull();

@@ -443,6 +443,10 @@ msgstr "Un dispositivo ce l'ha. Nuovo tentativo a breve."
 msgid "A device is online but can't connect to this one."
 msgstr "Un dispositivo è online ma non riesce a connettersi a questo."
 
+#: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
+msgid "A device is trying to sync with this one."
+msgstr "Un dispositivo sta tentando di sincronizzarsi con questo dispositivo."
+
 #: packages/core/src/app/screens/Settings/components/RecoveryCodeSection.tsx
 msgid "A one-time backup code that unlocks your vault if you're locked out."
 msgstr "Codice di backup usa e getta che sblocca il tuo Vault in caso di blocco."
@@ -2205,6 +2209,10 @@ msgstr "Inserisca il suo codice di emergenza per sbloccare. Le versioni preceden
 msgid "Enter your master password so this device can check which devices may sync with it."
 msgstr "Inserisca la sua password principale per consentire a questo dispositivo di verificare quali dispositivi possono sincronizzarsi con esso."
 
+#: packages/core/src/app/components/WaitingDeviceCard.tsx
+msgid "Enter your master password so your other devices can sync with this one."
+msgstr "Inserisca la sua password principale per consentire ai suoi altri dispositivi di sincronizzarsi con questo dispositivo."
+
 #: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
 msgid "Enter your master password to authorize the new device. This proves the request came from you, not just a device that was already unlocked."
 msgstr "Inserisca la password principale per autorizzare il nuovo dispositivo. Questo dimostra che la richiesta proviene da lei e non solo da un dispositivo già sbloccato."
@@ -3553,6 +3561,10 @@ msgstr "Apra Bramble su questo computer, vada su Impostazioni e scelga Collega u
 #: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
 msgid "Open Bramble on your other device and scan the code, or paste it there."
 msgstr "Apra Bramble sul suo altro dispositivo e scansioni il codice, oppure incollilo lì."
+
+#: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
+msgid "Open Bramble on your other devices and enter your master password there."
+msgstr "Apra Bramble sui suoi altri dispositivi e inserisca lì la sua password principale."
 
 #: packages/core/src/app/screens/Import/components/KdbxUnlock.tsx
 msgid "Open database"
