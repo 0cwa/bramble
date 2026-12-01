@@ -10,7 +10,7 @@ import {
 	waitingReason,
 	waitingSigKeys,
 } from "./admission-store";
-import type { RosterEntry } from "./roster";
+import { activeDevices, type RosterEntry } from "./roster";
 
 const entry = (id: string): RosterEntry => ({
 	id,
@@ -226,5 +226,81 @@ describe("a device that introduced itself", () => {
 		const out = admitWaiting(empty, [other], KEYED, new Set(["phone"]));
 		expect(out.letIn).toEqual([]);
 		expect(out.waiting).toEqual([other]);
+	});
+});
+
+describe("a key the group removed", () => {
+	const KEYED = { slotId: "s", key: "K", previous: [] };
+	const laptop = entry("laptop");
+	const phone = entry("phone");
+	const recordFor = (e: RosterEntry) => ({
+		kind: "admit" as const,
+		key: "K",
+		devices: [{ id: e.id, publicKey: e.publicKey, addedAt: e.addedAt }],
+		sig: "s",
+	});
+	// The hearing kept it: its key wasn't removed then.
+	const heard: WaitingDevice = {
+		entry: phone,
+		records: [recordFor(phone)],
+		at: T0,
+		introduced: true,
+	};
+	// Then another device removed that key (the user removed the same device there).
+	const removedThere = {
+		devices: [laptop],
+		revoked: [],
+		revokedKeys: [phone.publicKey],
+		records: [recordFor(laptop)],
+	};
+
+	it("isn't let back in by the tap", () => {
+		// The doc: "Only a member's roster brings a removed key back."
+		const out = admitWaiting(removedThere, [heard], KEYED, new Set(["phone"]));
+		expect(activeDevices(out.roster).map((d) => d.id)).not.toContain("phone");
+		expect(out.letIn).toEqual([]);
+	});
+
+	it("isn't offered any more: no row, and no card", () => {
+		expect(liveWaiting([heard], removedThere, T0)).toEqual([]);
+		expect(cardDevice([heard], removedThere, KEYED)).toBeNull();
+		expect(cardDevice([heard], removedThere, null)).toBeNull();
+	});
+
+	it("nor is one whose key a member now holds, under another id", () => {
+		const roster = { devices: [laptop, { ...phone, id: "phone-2" }], revoked: [] };
+		expect(liveWaiting([heard], roster, T0)).toEqual([]);
+		expect(admitWaiting(roster, [heard], KEYED, new Set(["phone"])).letIn).toEqual([]);
+		const bySigKey = { devices: [laptop, { ...entry("tablet"), sigKey: "sk" }], revoked: [] };
+		const signedHeard = { ...heard, entry: { ...phone, sigKey: "sk" } };
+		expect(liveWaiting([signedHeard], bySigKey, T0)).toEqual([]);
+	});
+
+	it("still comes back when a member's roster named it, as a re-added device does", () => {
+		// The desktop app paired again on its old key: a record names it, and a member brought it.
+		const named = { ...heard, introduced: undefined };
+		const out = admitWaiting(removedThere, [named], KEYED);
+		expect(out.letIn.map((w) => w.entry.id)).toEqual(["phone"]);
+		expect(activeDevices(out.roster).map((d) => d.id)).toContain("phone");
+	});
+});
+
+describe("who comes in", () => {
+	const KEYED = { slotId: "s", key: "K", previous: [] };
+
+	it("is only who the roster then holds: a stamp from the future keeps it out, and says so", () => {
+		const later = Date.now() + 86_400_000;
+		const phone = { ...entry("phone"), hlc: { wall: later, counter: 0, node: "phone" } };
+		const record = {
+			kind: "admit" as const,
+			key: "K",
+			devices: [{ id: "phone", publicKey: phone.publicKey, addedAt: phone.addedAt }],
+			sig: "s",
+		};
+		const w: WaitingDevice = { entry: phone, records: [record], at: T0, introduced: true };
+		const out = admitWaiting({ devices: [], revoked: [] }, [w], KEYED, new Set(["phone"]));
+		expect(activeDevices(out.roster)).toEqual([]);
+		expect(out.letIn).toEqual([]);
+		expect(out.waiting).toEqual([w]);
 	});
 });

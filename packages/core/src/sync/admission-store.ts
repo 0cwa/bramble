@@ -17,7 +17,15 @@ import {
 	WAITING_KEY,
 } from "./admission";
 import { SIG_KEY_RE } from "./mailbox/protocol";
-import { mayEnroll, mergeRemoteRoster, RosterEntrySchema, type RosterPayload } from "./roster";
+import {
+	activeDevices,
+	carriesRevokedKey,
+	mayEnroll,
+	mergeRemoteRoster,
+	RosterEntrySchema,
+	type RosterPayload,
+	sharesKey,
+} from "./roster";
 import { eachValid } from "./roster-limits";
 
 /** How many devices may wait at once: any member can name new ones, and each costs a prompt. */
@@ -64,7 +72,20 @@ export function liveWaiting(
 	const gone = new Set([...roster.devices.map((d) => d.id), ...roster.revoked.map((t) => t.id)]);
 	const keys = new Set(roster.devices.map((d) => d.publicKey));
 	return list.filter(
-		(w) => !gone.has(w.entry.id) && !keys.has(w.entry.publicKey) && now - w.at < WAITING_MS,
+		(w) =>
+			!gone.has(w.entry.id) &&
+			!keys.has(w.entry.publicKey) &&
+			!shutOut(w, roster) &&
+			now - w.at < WAITING_MS,
+	);
+}
+
+/** A device that introduced itself and can't be let in by a tap any more: the group removed its key,
+ * or a member holds that key already. Only a member's roster brings a removed key back. */
+function shutOut(w: WaitingDevice, roster: RosterPayload): boolean {
+	return (
+		w.introduced === true &&
+		(carriesRevokedKey(roster, w.entry) || activeDevices(roster).some((d) => sharesKey(d, w.entry)))
 	);
 }
 
@@ -157,27 +178,29 @@ export function admitWaiting(
 		waiting.flatMap((w) => w.records),
 	);
 	const trusted = trustedKeys(state.key, all);
-	const letIn = waiting.filter(
+	const candidates = waiting.filter(
 		(w) =>
 			(!w.introduced || chosen.has(w.entry.id)) &&
 			admits(w.entry, w.records, trusted) &&
-			mayEnroll(roster, w.entry),
+			mayEnroll(roster, w.entry) &&
+			!shutOut(w, roster),
 	);
-	if (letIn.length === 0) return { roster, waiting, letIn };
-	const records = letIn.flatMap((w) => w.records);
+	if (candidates.length === 0) return { roster, waiting, letIn: [] };
+	const records = candidates.flatMap((w) => w.records);
 	// The guarded merge: a waiting entry came from another device, so a future stamp is dropped.
 	const merged = mergeRemoteRoster(roster, {
-		devices: letIn.map((w) => w.entry),
+		devices: candidates.map((w) => w.entry),
 		revoked: [],
 		records,
 	});
 	const kept = keepRecords(roster.records ?? [], records, merged, state);
 	const { records: _all, ...rest } = merged;
-	return {
-		roster: kept.length > 0 ? { ...rest, records: kept } : rest,
-		waiting: waiting.filter((w) => !letIn.includes(w)),
-		letIn,
-	};
+	const next = kept.length > 0 ? { ...rest, records: kept } : rest;
+	// Only what the merged roster holds came in: a dropped stamp keeps its device waiting.
+	const held = new Set(activeDevices(next).map((d) => `${d.id} ${d.publicKey}`));
+	const letIn = candidates.filter((w) => held.has(`${w.entry.id} ${w.entry.publicKey}`));
+	if (letIn.length === 0) return { roster, waiting, letIn };
+	return { roster: next, waiting: waiting.filter((w) => !letIn.includes(w)), letIn };
 }
 
 /** A vault's admission state and waiting list; `key` scopes a flat key to that vault. */
