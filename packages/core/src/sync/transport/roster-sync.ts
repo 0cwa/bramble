@@ -7,32 +7,11 @@
 // the background (fetchLocalPayload / pushRemotePayload), so this stays storage-free.
 // See docs/p2p-sync.md.
 
-import { flags } from "../../flags";
 import { withTimeout } from "../../util/with-timeout";
-import {
-	canonicalRosterEntry,
-	decodeRoster,
-	encodeRoster,
-	type RosterEntry,
-	type RosterPayload,
-	splitRemoteRoster,
-} from "..";
-import {
-	type AdmissionRecord,
-	type AdmissionState,
-	admits,
-	keepRecords,
-	named,
-	recordId,
-	recordMessage,
-	trustedKeys,
-} from "../admission";
-import type { WaitingDevice } from "../admission-store";
+import type { RosterPayload } from "..";
+import type { AdmissionState } from "../admission";
 import { outgoingPayload } from "../entries-payload";
-import { isFutureStamp } from "../hlc";
-import { activeDevices, carriesRevokedKey, mayEnroll, sharesKey } from "../roster";
 import type { Channel } from "./channel";
-import type { Awaitable } from "./handshake";
 import type { PeerSession } from "./mesh";
 import type { NostrWasm } from "./nostr-signer";
 import {
@@ -43,15 +22,15 @@ import {
 	type RosterHandshakeWasm,
 } from "./peer-auth";
 import { type MeshSession, type PeerSource, startMeshSession } from "./peer-session";
+import { judgeIntroduction, judgeRosterEnvelope, type RosterVerifyWasm } from "./roster-judge";
 import { recvSecure, sendSecure } from "./secure-channel";
 
-/** Ed25519 roster-entry verification (Item A). Optional: absent on hosts not yet wired for roster
- * signing (e.g. an older mobile native-crypto shim), where verification degrades to
- * verify-if-present (pass-through). See docs/p2p-sync-revocation-hardening.md. */
-interface RosterVerifyWasm {
-	roster_verify?(publicB64: string, message: string, sigB64: string): Awaitable<boolean>;
-}
-type RosterVerify = NonNullable<RosterVerifyWasm["roster_verify"]>;
+export {
+	judgeIntroduction,
+	judgeRosterEnvelope,
+	type RosterJudgement,
+	verifyRosterEnvelope,
+} from "./roster-judge";
 
 export type RosterSyncWasm = NostrWasm & RosterHandshakeWasm & RosterVerifyWasm;
 type Report = (status: string) => void;
@@ -154,221 +133,6 @@ async function applyRoster(
 	if (judged === null) return;
 	await opts.pushRemoteRoster?.(judged.roster);
 	if (judged.waiting.length > 0) await opts.pushWaiting?.(JSON.stringify(judged.waiting));
-}
-
-/** What judging a peer's roster yields: what to merge, and new devices to keep for later. */
-export interface RosterJudgement {
-	roster: string;
-	waiting: WaitingDevice[];
-}
-
-/** How many records naming it a waiting device keeps. */
-const WAITING_RECORDS = 4;
-
-/** How many record signature results each crypto host remembers. */
-const VERDICTS_KEPT = 4096;
-
-/** How many new record signatures one roster may cost; the rest wait for a later roster. */
-const CHECKS_PER_ROSTER = 256;
-
-/** Signature results per crypto host, so a record that keeps arriving (one this device doesn't
- * keep, or a forged one) is checked once rather than on every roster. */
-const verdicts = new WeakMap<object, Map<string, boolean>>();
-
-function verdictsFor(wasm: object): Map<string, boolean> {
-	let known = verdicts.get(wasm);
-	if (!known) {
-		known = new Map();
-		verdicts.set(wasm, known);
-	}
-	return known;
-}
-
-/** A signature check where a verification error is a failed signature: fail closed. */
-async function checks(verify: RosterVerify, key: string, message: string, sig: string) {
-	try {
-		return Boolean(await verify(key, message, sig));
-	} catch {
-		return false;
-	}
-}
-
-/** The records in `incoming` this device doesn't hold whose signatures check out. Records already
- * stored were judged when they arrived, and each signature is checked once; a check that throws is
- * a failure this time and isn't remembered. */
-async function validRecords(
-	wasm: object,
-	verify: RosterVerify,
-	incoming: AdmissionRecord[],
-	held: AdmissionRecord[],
-): Promise<AdmissionRecord[]> {
-	const heldIds = new Set(held.map(recordId));
-	const known = verdictsFor(wasm);
-	const valid: AdmissionRecord[] = [];
-	let checked = 0;
-	for (const record of incoming) {
-		if (heldIds.has(recordId(record))) continue;
-		const { key, message } = recordMessage(record);
-		const id = JSON.stringify([key, message, record.sig]);
-		let ok = known.get(id);
-		if (ok === undefined) {
-			if (++checked > CHECKS_PER_ROSTER) continue;
-			try {
-				ok = Boolean(await verify(key, message, record.sig));
-				if (known.size >= VERDICTS_KEPT) known.delete(known.keys().next().value as string);
-				known.set(id, ok);
-			} catch {
-				ok = false;
-			}
-		}
-		if (ok) valid.push(record);
-	}
-	return valid;
-}
-
-/** The records a waiting `entry` keeps: those naming it, under keys this device trusts first, then
- * keys its own records already use, so junk under keys made up for the purpose can't crowd the real
- * one out. */
-function recordsFor(
-	entry: RosterEntry,
-	records: AdmissionRecord[],
-	held: AdmissionRecord[],
-	trusted: ReadonlySet<string>,
-): AdmissionRecord[] {
-	const heldKeys = new Set(held.flatMap((r) => (r.kind === "admit" ? [r.key] : [r.from, r.to])));
-	const keyOf = (r: AdmissionRecord) => (r.kind === "admit" ? r.key : r.from);
-	const rank = (r: AdmissionRecord) =>
-		(trusted.has(keyOf(r)) ? 2 : 0) + (heldKeys.has(keyOf(r)) ? 1 : 0);
-	return records
-		.filter((r) => named(entry, [r]))
-		.sort((a, b) => rank(b) - rank(a))
-		.slice(0, WAITING_RECORDS);
-}
-
-/**
- * Judge a gossiped roster before it is merged. Drops entries that fail Ed25519 verification or
- * violate the TOFU id->key binding (Item A), drops records whose signature fails, and gates brand-new
- * devices on a record under a key this device trusts (docs/p2p-sync-revocation-hardening.md, "Group
- * admission key"). A new device that isn't admitted is let in until admission is required, and then
- * waits. Without `roster_verify` the roster passes unchecked until either flag is on, then it is
- * refused. Null when the roster can't be parsed or is refused.
- */
-export async function judgeRosterEnvelope(
-	opts: Pick<RosterSyncOptions, "roster" | "fetchLocalRoster" | "wasm" | "fetchAdmission">,
-	rosterJson: string,
-	local?: RosterPayload,
-	require: { signatures?: boolean; admission?: boolean } = {
-		signatures: flags.rosterRequireSignatures,
-		admission: flags.rosterRequireAdmission,
-	},
-): Promise<RosterJudgement | null> {
-	let remote: RosterPayload;
-	try {
-		remote = decodeRoster(rosterJson);
-	} catch {
-		return null;
-	}
-	const rosterVerify = opts.wasm.roster_verify;
-	if (!rosterVerify) {
-		return require.signatures || require.admission ? null : { roster: rosterJson, waiting: [] };
-	}
-	const current = local ?? (await currentRoster(opts));
-	const valid = new Set<RosterEntry>(); // valid self-signature (keyed by object identity)
-	for (const entry of remote.devices) {
-		if (
-			entry.sigKey &&
-			entry.sig &&
-			(await checks(rosterVerify, entry.sigKey, canonicalRosterEntry(entry), entry.sig))
-		)
-			valid.add(entry);
-	}
-	const held = current.records ?? [];
-	const arriving = await validRecords(opts.wasm, rosterVerify, remote.records ?? [], held);
-	const records = [...held, ...arriving];
-	const state = (await opts.fetchAdmission?.()) ?? null;
-	const trusted = trustedKeys(state?.key ?? null, records);
-	const { roster, waiting } = splitRemoteRoster(
-		current,
-		{ ...remote, records: [] },
-		(entry) => valid.has(entry),
-		(entry) => admits(entry, records, trusted),
-		require,
-	);
-	const devices = [...current.devices, ...roster.devices];
-	const revokedKeys = [...(current.revokedKeys ?? []), ...(remote.revokedKeys ?? [])];
-	const kept = keepRecords(held, arriving, { devices, revokedKeys }, state);
-	// A device on a revoked key lives only while a kept record names it. One this device keeps no
-	// record for (a re-added device, admitted under a key this device doesn't trust or by an older
-	// version) waits where it can be seen, let in or removed, instead of vanishing at the merge.
-	const revoked: RosterPayload = { ...current, revokedKeys };
-	const tombstoned = new Set([...current.revoked, ...remote.revoked].map((t) => t.id));
-	const waitingIds = new Set(waiting.map((e) => e.id));
-	const stranded = [...new Map(devices.map((d) => [d.id, d])).values()].filter(
-		(d) =>
-			!tombstoned.has(d.id) &&
-			!waitingIds.has(d.id) &&
-			carriesRevokedKey(revoked, d) &&
-			!named(d, kept),
-	);
-	const { records: _unjudged, ...rest } = roster;
-	const at = Date.now();
-	return {
-		roster: encodeRoster(kept.length > 0 ? { ...rest, records: kept } : rest),
-		waiting: [...waiting, ...stranded].map((entry) => ({
-			entry,
-			records: recordsFor(entry, records, held, trusted),
-			at,
-		})),
-	};
-}
-
-/**
- * Judge a peer this device's roster doesn't hold by the roster it sent: its own entry, signed by it,
- * and the records naming that entry. Nothing else there counts, so it can't remove a device or vouch
- * for another, and nothing is merged: it waits until the user lets it in. Null when its entry
- * doesn't check out, or is one this device removed. See docs/p2p-sync-revocation-hardening.md, "A
- * device the roster doesn't hold".
- */
-export async function judgeIntroduction(
-	opts: Pick<RosterSyncOptions, "roster" | "fetchLocalRoster" | "wasm" | "fetchAdmission">,
-	rosterJson: string,
-	peerPub: string,
-	now = Date.now(),
-): Promise<WaitingDevice | null> {
-	const rosterVerify = opts.wasm.roster_verify;
-	if (!rosterVerify) return null;
-	let remote: RosterPayload;
-	try {
-		remote = decodeRoster(rosterJson);
-	} catch {
-		return null;
-	}
-	const own = remote.devices.filter((d) => d.publicKey === peerPub);
-	const entry = own.length === 1 ? own[0] : undefined;
-	if (!entry?.sigKey || !entry.sig || isFutureStamp(entry.hlc, now)) return null;
-	const local = await currentRoster(opts);
-	if (
-		!mayEnroll(local, entry) ||
-		carriesRevokedKey(local, entry) ||
-		activeDevices(local).some((d) => sharesKey(d, entry)) ||
-		!(await checks(rosterVerify, entry.sigKey, canonicalRosterEntry(entry), entry.sig))
-	)
-		return null;
-	const held = local.records ?? [];
-	const naming = (remote.records ?? []).filter((r) => named(entry, [r]));
-	const records = [...held, ...(await validRecords(opts.wasm, rosterVerify, naming, held))];
-	const state = (await opts.fetchAdmission?.()) ?? null;
-	const trusted = trustedKeys(state?.key ?? null, records);
-	return { entry, records: recordsFor(entry, records, held, trusted), at: now, introduced: true };
-}
-
-/** `judgeRosterEnvelope`, just the roster to merge: what a host checks a roster with. */
-export async function verifyRosterEnvelope(
-	opts: Pick<RosterSyncOptions, "roster" | "fetchLocalRoster" | "wasm" | "fetchAdmission">,
-	rosterJson: string,
-	local?: RosterPayload,
-): Promise<string | null> {
-	return (await judgeRosterEnvelope(opts, rosterJson, local))?.roster ?? null;
 }
 
 interface AuthedPeer {
