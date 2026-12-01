@@ -8,6 +8,7 @@ import { z } from "zod";
 import { bytesToBase64 } from "../util/bytes";
 import { MAX_MEMBERS } from "./mailbox/protocol";
 import type { RosterEntry } from "./roster";
+import { RosterIdSchema, RosterKeySchema, RosterSigSchema } from "./roster-limits";
 
 /** This device's admission state for the open vault's group (per vault, like `sync.group`). */
 export const ADMISSION_STATE_KEY = "sync.admission";
@@ -18,12 +19,12 @@ export const WAITING_KEY = "sync.waiting";
  * records under keys it made up, and a device that can't check them must not keep them all. */
 const UNKEYED_KEEP = 4;
 
-const KeySchema = z.string().min(1);
+const KeySchema = RosterKeySchema;
 
 export const AdmittedDeviceSchema = z.object({
-	id: z.string().min(1),
-	publicKey: z.string().min(1),
-	sigKey: z.string().min(1).optional(),
+	id: RosterIdSchema,
+	publicKey: RosterKeySchema,
+	sigKey: RosterKeySchema.optional(),
 	addedAt: z.number().int().nonnegative(),
 });
 export type AdmittedDevice = z.infer<typeof AdmittedDeviceSchema>;
@@ -33,9 +34,9 @@ export const AdmissionRecordSchema = z.discriminatedUnion("kind", [
 		kind: z.literal("admit"),
 		key: KeySchema,
 		devices: z.array(AdmittedDeviceSchema).min(1).max(MAX_MEMBERS),
-		sig: KeySchema,
+		sig: RosterSigSchema,
 	}),
-	z.object({ kind: z.literal("link"), from: KeySchema, to: KeySchema, sig: KeySchema }),
+	z.object({ kind: z.literal("link"), from: KeySchema, to: KeySchema, sig: RosterSigSchema }),
 ]);
 export type AdmissionRecord = z.infer<typeof AdmissionRecordSchema>;
 

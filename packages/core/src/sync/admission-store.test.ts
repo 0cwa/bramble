@@ -89,6 +89,14 @@ describe("the waiting list", () => {
 		expect(long.endsWith("…")).toBe(true);
 	});
 
+	it("drops a waiting device far past what any build writes, and keeps the rest", async () => {
+		const m = meta();
+		const store = admissionStore(m, (k) => `${k}:v1`);
+		const huge = { ...waiting("x".repeat(2 * 1024 * 1024), 1) };
+		m.values.set("sync.waiting:v1", [huge, waiting("phone", 2)]);
+		expect((await store.waiting()).map((w) => w.entry.id)).toEqual(["phone"]);
+	});
+
 	it("is stored per vault, and a broken stored value reads as empty", async () => {
 		const m = meta();
 		const store = admissionStore(m, (k) => `${k}:v1`);

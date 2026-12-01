@@ -18,6 +18,7 @@ import {
 } from "./admission";
 import { SIG_KEY_RE } from "./mailbox/protocol";
 import { mayEnroll, mergeRemoteRoster, RosterEntrySchema, type RosterPayload } from "./roster";
+import { eachValid } from "./roster-limits";
 
 /** How many devices may wait at once: any member can name new ones, and each costs a prompt. */
 const MAX_WAITING = 8;
@@ -35,7 +36,8 @@ export const WaitingDeviceSchema = z.object({
 	introduced: z.literal(true).optional(),
 });
 export type WaitingDevice = z.infer<typeof WaitingDeviceSchema>;
-export const WaitingListSchema = z.array(WaitingDeviceSchema);
+/** One that doesn't parse is dropped on its own, keeping the rest of the list. */
+export const WaitingListSchema = eachValid(WaitingDeviceSchema);
 
 /** Why a device still waits: this device has no key yet, its records are under a password this
  * device doesn't trust, or it came with none (added by an older build). */
