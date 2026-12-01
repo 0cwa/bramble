@@ -182,14 +182,31 @@ enable tracing only while diagnosing a connection and configure log rotation.
 
 ## Run in Docker
 
-Same relay as a container (non-root, with a healthcheck on the HTTP probe):
+Same relay as a container (non-root, with a healthcheck on the HTTP probe). Prebuilt images for
+amd64 and arm64 are on GitHub's container registry; pin a version, such as `:0.1.0`, to choose
+when you upgrade:
 
 ```sh
-docker build -t bramble-relay services/nostr-relay/node
 docker run -d --name bramble-relay -p 127.0.0.1:7400:7400 \
-  --restart unless-stopped --log-opt max-size=10m --log-opt max-file=3 bramble-relay
+  --restart unless-stopped --log-opt max-size=10m --log-opt max-file=3 \
+  ghcr.io/bramble-sh/bramble-relay:latest
 # custom port: -p 127.0.0.1:9000:9000 -e PORT=9000
+# or build it yourself: docker build -t bramble-relay services/nostr-relay/node
 ```
+
+Each published image comes with a build provenance attestation, signed through GitHub while
+[the publishing workflow](../../.github/workflows/server-images.yml) runs: a record of the image's
+digest, the commit it was built from and the workflow that built it. Check one with the GitHub
+CLI, signed in with `gh auth login`:
+
+```sh
+gh attestation verify oci://ghcr.io/bramble-sh/bramble-relay:0.1.0 \
+  --repo bramble-sh/bramble \
+  --signer-workflow bramble-sh/bramble/.github/workflows/server-images.yml
+```
+
+It fails if the image wasn't built by that workflow in this repository, or was changed after it
+was built. It doesn't vouch for the code itself, and `docker pull` doesn't run it for you.
 
 For remote devices, put a TLS reverse proxy in front and use a `wss://` relay
 URL with an `https://` ICE endpoint. Forward both WebSocket upgrades and

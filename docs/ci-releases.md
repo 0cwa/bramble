@@ -256,7 +256,8 @@ The self-hostable mailbox server and signalling relay are published as Docker im
 `ghcr.io/bramble-sh/bramble-mailbox` and `ghcr.io/bramble-sh/bramble-relay`, for amd64 and arm64
 (`server-images.yml`). There's no key: the push uses the job's own token, and each image carries a
 build provenance attestation, so anyone can check where it came from with
-`gh attestation verify oci://ghcr.io/bramble-sh/bramble-mailbox:<version> --repo bramble-sh/bramble`.
+`gh attestation verify oci://ghcr.io/bramble-sh/bramble-mailbox:<version> --repo bramble-sh/bramble`
+(the server READMEs give the full command, pinned to this workflow with `--signer-workflow`).
 The push still waits for the tap in the `server-images` environment, so write access alone can't
 put an image in front of self-hosters.
 
