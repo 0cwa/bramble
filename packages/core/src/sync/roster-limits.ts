@@ -10,9 +10,13 @@ export const KEY_CHARS = 256;
 export const LABEL_CHARS = 256;
 export const SIG_CHARS = 16 * 1024;
 
+/** The last moment a Date can hold: a roster's dates are shown, and one past it can't be. */
+export const MAX_DATE_MS = 8.64e15;
+
 export const RosterIdSchema = z.string().min(1).max(ID_CHARS);
 export const RosterKeySchema = z.string().min(1).max(KEY_CHARS);
 export const RosterSigSchema = z.string().min(1).max(SIG_CHARS);
+export const RosterDateSchema = z.number().int().nonnegative().max(MAX_DATE_MS);
 
 /** An array that keeps the items that parse and drops the rest, so one bad item can't make the whole
  * roster unreadable. */

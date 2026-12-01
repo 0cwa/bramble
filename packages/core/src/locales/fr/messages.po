@@ -83,10 +83,8 @@ msgstr "{0, plural, one {Non sauvegardée : # pièce jointe n’est pas encore s
 msgid "{0, plural, one {This backup has # attachment, which Bramble can't store on this device yet. Keep the backup file, which still has it.} other {This backup has # attachments, which Bramble can't store on this device yet. Keep the backup file, which still has them.}}"
 msgstr "{0, plural, one {Cette sauvegarde contient # pièce jointe, que Bramble ne peut pas encore stocker sur cet appareil. Conservez le fichier de sauvegarde, qui la contient encore.} other {Cette sauvegarde contient # pièces jointes, que Bramble ne peut pas encore stocker sur cet appareil. Conservez le fichier de sauvegarde, qui les contient encore.}}"
 
-#. placeholder {0}: shortKey(d.publicKey)
-#. placeholder {0}: shortKey(w.entry.publicKey)
-#. placeholder {1}: addedOn(d.addedAt)
-#. placeholder {1}: addedOn(w.entry.addedAt)
+#. placeholder {0}: shortKey(publicKey)
+#. placeholder {1}: formatDate(addedAt)
 #: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
 msgid "{0} · added {1}"
 msgstr "{0} · ajouté {1}"

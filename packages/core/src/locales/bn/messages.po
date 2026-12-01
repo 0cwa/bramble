@@ -83,10 +83,8 @@ msgstr "{0, plural, one {ব্যাকআপ হয়নি: #টি সং�
 msgid "{0, plural, one {This backup has # attachment, which Bramble can't store on this device yet. Keep the backup file, which still has it.} other {This backup has # attachments, which Bramble can't store on this device yet. Keep the backup file, which still has them.}}"
 msgstr "{0, plural, one {এই ব্যাকআপে #টি সংযুক্তি আছে, যা Bramble এখনো এই ডিভাইসে রাখতে পারে না। ব্যাকআপ ফাইলটি রেখে দিন, এতে সংযুক্তিটি এখনো আছে।} other {এই ব্যাকআপে #টি সংযুক্তি আছে, যা Bramble এখনো এই ডিভাইসে রাখতে পারে না। ব্যাকআপ ফাইলটি রেখে দিন, এতে সংযুক্তিগুলো এখনো আছে।}}"
 
-#. placeholder {0}: shortKey(d.publicKey)
-#. placeholder {0}: shortKey(w.entry.publicKey)
-#. placeholder {1}: addedOn(d.addedAt)
-#. placeholder {1}: addedOn(w.entry.addedAt)
+#. placeholder {0}: shortKey(publicKey)
+#. placeholder {1}: formatDate(addedAt)
 #: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
 msgid "{0} · added {1}"
 msgstr "{0} · যোগ হয়েছে {1}"

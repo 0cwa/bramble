@@ -99,6 +99,10 @@ describe("what one hearing can make this device store", () => {
 		expect(await hear(longSig)).toBeNull();
 	});
 
+	it("refuses an added date no Date can hold", async () => {
+		expect(await hear(entry("phone", "PHONE001", { addedAt: 9e15 }))).toBeNull();
+	});
+
 	it("drops the legacy admission it carries, which nothing signed", async () => {
 		const phone = entry("phone", "PHONE001");
 		const heard = await hear({ ...phone, admission: { by: "laptop", sig: "made-up" } });

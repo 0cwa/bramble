@@ -55,7 +55,15 @@ interface LogLine {
 }
 const logLine = (text: string): LogLine => ({ at: Date.now(), text });
 
-const addedOn = (ms: number): string => formatDate(ms);
+/** A device's key, and when it was added when that's a date. */
+function KeyAndDate({ publicKey, addedAt }: { publicKey: string; addedAt: number }) {
+	if (!formatDate(addedAt)) return shortKey(publicKey);
+	return (
+		<Trans>
+			{shortKey(publicKey)} · added {formatDate(addedAt)}
+		</Trans>
+	);
+}
 
 /** m:ss for the invite countdown. */
 const mmss = (seconds: number): string =>
@@ -624,9 +632,7 @@ export function SyncConnectSection() {
 										<div className="min-w-0">
 											<p>{t`${label} is waiting to sync with this device`}</p>
 											<p className="text-muted-foreground font-mono">
-												<Trans>
-													{shortKey(w.entry.publicKey)} · added {addedOn(w.entry.addedAt)}
-												</Trans>
+												<KeyAndDate publicKey={w.entry.publicKey} addedAt={w.entry.addedAt} />
 											</p>
 										</div>
 										<div className="flex shrink-0 gap-2">
@@ -741,9 +747,7 @@ export function SyncConnectSection() {
 											</div>
 										)}
 										<div className="text-xs text-muted-foreground font-mono">
-											<Trans>
-												{shortKey(d.publicKey)} · added {addedOn(d.addedAt)}
-											</Trans>
+											<KeyAndDate publicKey={d.publicKey} addedAt={d.addedAt} />
 										</div>
 										<MailboxCheckIn member={d.sigKey ? checkIns?.get(d.sigKey) : undefined} />
 									</div>

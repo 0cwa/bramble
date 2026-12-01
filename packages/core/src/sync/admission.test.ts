@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
 	type AdmissionRecord,
+	AdmissionRecordSchema,
 	type AdmissionState,
 	admits,
 	canonicalAdmit,
@@ -118,6 +119,15 @@ describe("admission records", () => {
 		// Changed back (k1 -> k2 -> k1), or a change whose slot never got written.
 		expect(isBehind("k1", [link("k1", "k2"), link("k2", "k1")], ["k2"])).toBe(false);
 		expect(isBehind("k1", [link("k1", "k2"), link("k1", "k3")], ["k2"])).toBe(true);
+	});
+});
+
+describe("a record's devices", () => {
+	it("carry added dates a Date can hold, or the record doesn't parse", () => {
+		const at = (addedAt: number) =>
+			AdmissionRecordSchema.safeParse(admit("K", entry("d", { addedAt }))).success;
+		expect(at(8.64e15)).toBe(true);
+		expect(at(9e15)).toBe(false);
 	});
 });
 

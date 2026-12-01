@@ -14,6 +14,7 @@ import { mergeReplicas, type ReplicaState, replicaFrom } from "./merge";
 import {
 	eachValid,
 	LABEL_CHARS,
+	RosterDateSchema,
 	RosterIdSchema,
 	RosterKeySchema,
 	RosterSigSchema,
@@ -32,7 +33,7 @@ export const RosterEntrySchema = z.object({
 	/** User-facing device name. */
 	label: z.string().max(LABEL_CHARS),
 	/** Wall-clock enrollment time, for display only. */
-	addedAt: z.number().int().nonnegative(),
+	addedAt: RosterDateSchema,
 	hlc: RosterHlcSchema,
 	/** Ed25519 verify key that signs this entry (base64). Optional through the phase-1 rollout
 	 * (Item A): absent on legacy/unsigned entries. See docs/p2p-sync-revocation-hardening.md. */

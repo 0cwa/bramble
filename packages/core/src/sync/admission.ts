@@ -8,7 +8,12 @@ import { z } from "zod";
 import { bytesToBase64 } from "../util/bytes";
 import { MAX_MEMBERS } from "./mailbox/protocol";
 import type { RosterEntry } from "./roster";
-import { RosterIdSchema, RosterKeySchema, RosterSigSchema } from "./roster-limits";
+import {
+	RosterDateSchema,
+	RosterIdSchema,
+	RosterKeySchema,
+	RosterSigSchema,
+} from "./roster-limits";
 
 /** This device's admission state for the open vault's group (per vault, like `sync.group`). */
 export const ADMISSION_STATE_KEY = "sync.admission";
@@ -27,7 +32,7 @@ export const AdmittedDeviceSchema = z.object({
 	id: RosterIdSchema,
 	publicKey: RosterKeySchema,
 	sigKey: RosterKeySchema.optional(),
-	addedAt: z.number().int().nonnegative(),
+	addedAt: RosterDateSchema,
 });
 export type AdmittedDevice = z.infer<typeof AdmittedDeviceSchema>;
 

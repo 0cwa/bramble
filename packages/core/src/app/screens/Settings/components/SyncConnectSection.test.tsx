@@ -559,6 +559,23 @@ describe("what each device needs", () => {
 		);
 	});
 
+	it("stays up when a device's added date is past any a date can be", async () => {
+		const far = { ...tablet, addedAt: 9e15 };
+		const introducedFar = [{ entry: far, records: [], at: Date.now(), introduced: true }];
+		mount({
+			group: {
+				groupKey: "k",
+				roster: { devices: [laptop, { ...phone, addedAt: 9e15 }], revoked: [] },
+			},
+			meta: { ...keyed, "sync.introduced": { devices: introducedFar, declined: [] } },
+		});
+		expect(await screen.findByText("pk-phone")).toBeTruthy();
+		expect(screen.getByRole("button", { name: "Remove Phone" })).toBeTruthy();
+		expect(screen.getByRole("button", { name: "Disconnect" })).toBeTruthy();
+		// Dropped on the way in, as a member's roster drops it.
+		expect(screen.queryByText(/Tablet is waiting/)).toBeNull();
+	});
+
 	it("says when this device's password is old", async () => {
 		const moved = { kind: "link", from: "K", to: "K2", sig: "s" };
 		mount({ group: group([admit("K", laptop, phone), moved]), meta: keyed });

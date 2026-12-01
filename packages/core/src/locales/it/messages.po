@@ -83,10 +83,8 @@ msgstr "{0, plural, one {Backup non eseguito: # allegato non è ancora su questo
 msgid "{0, plural, one {This backup has # attachment, which Bramble can't store on this device yet. Keep the backup file, which still has it.} other {This backup has # attachments, which Bramble can't store on this device yet. Keep the backup file, which still has them.}}"
 msgstr "{0, plural, one {Questo backup contiene # allegato, che Bramble non può ancora archiviare su questo dispositivo. Conservi il file di backup, che lo contiene ancora.} other {Questo backup contiene # allegati, che Bramble non può ancora archiviare su questo dispositivo. Conservi il file di backup, che li contiene ancora.}}"
 
-#. placeholder {0}: shortKey(d.publicKey)
-#. placeholder {0}: shortKey(w.entry.publicKey)
-#. placeholder {1}: addedOn(d.addedAt)
-#. placeholder {1}: addedOn(w.entry.addedAt)
+#. placeholder {0}: shortKey(publicKey)
+#. placeholder {1}: formatDate(addedAt)
 #: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
 msgid "{0} · added {1}"
 msgstr "{0} · aggiunto {1}"

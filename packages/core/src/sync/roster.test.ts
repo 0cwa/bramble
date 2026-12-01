@@ -136,6 +136,30 @@ describe("roster entry signing foundation (Item A)", () => {
 	});
 });
 
+describe("a roster entry's added date", () => {
+	const at = (addedAt: number) =>
+		decodeRoster(
+			JSON.stringify({
+				devices: [
+					{
+						id: "d",
+						publicKey: "pk",
+						label: "d",
+						addedAt,
+						hlc: { wall: 1, counter: 0, node: "d" },
+					},
+				],
+				revoked: [],
+			}),
+		).devices.length;
+
+	it("is one a Date can hold, or the entry is dropped", () => {
+		expect(at(8.64e15)).toBe(1);
+		expect(at(8.64e15 + 1)).toBe(0);
+		expect(at(9e15)).toBe(0);
+	});
+});
+
 describe("a joiner adding itself to the roster it was sent", () => {
 	const inviter = device("laptop", 1);
 	const own = { ...device("phone", 3), publicKey: "pk-phone", sigKey: "sk-phone" };
