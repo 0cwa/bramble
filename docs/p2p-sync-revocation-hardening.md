@@ -500,6 +500,50 @@ separate work, as is who may remove devices. Every member, current or former, ho
 and can guess the password offline against it, which its copy of the vault's password slot already
 allows.
 
+### A device the roster doesn't hold (2026-12-01)
+
+A device closed every peer missing from its own roster before any roster changed hands, so it could
+learn of a new member only from a member it already accepted. If that member went offline first, the
+new members were refused for good and neither side said so. A report of 2026-12-01 had a Firefox
+whose only accepted peer, a Windows desktop, was out of reach, refusing an Android and a Firefox that
+had joined after it last synced. Issue #205 was the same gap.
+
+**It is heard out.** The session finishes the Noise handshake with such a peer anyway, which proves
+it holds the key it claims, and reads the envelope every version sends first. From that roster it
+takes only the peer's own entry, signed by it, and the records naming that entry, and keeps the
+device on the waiting list marked as having introduced itself. It sends nothing, and merges nothing:
+no removal, no other device and none of the entries count. Released peers need no change, since
+they see an ordinary session that closes.
+
+**The user lets it in.** A record under a trusted key naming it is not enough on its own. Today a
+member's roster carries every new device in, so some member's user approved it when pairing; a device
+that only vouches for itself has no such approval. Letting it in automatically would let anyone with
+the group key and the master password join unasked, for instance the finder of a lost device that
+was removed, who today stays out even knowing the password. So:
+
+- With a key and a trusted record naming it, Settings > Sync shows **Let in** beside Remove, with
+  "Let it in if it's yours.", and the card under the vault list offers Let in.
+- Without a key yet, Let in asks for the master password first, then lets it in if a record under
+  the derived key names it.
+- Typing the master password lets in waiting devices a member's roster brought, never these.
+- A member's roster that names it later brings it in by the usual rule.
+
+**Refused outright,** with no waiting: a key the group removed (checked before the handshake), a
+removed id, an id a member holds under another key, an entry carrying a member's key, a stamp in the
+future, and a signature that fails. Only a member's roster brings a removed key back.
+
+**Bounds,** because anyone holding the group key can knock: each key is heard once a session and at
+most eight in ten minutes, its envelope may span 512 frames and must arrive within 60 seconds, only
+the records naming it are checked, and it keeps four, those under trusted keys first. On the waiting
+list it never replaces what a member's roster said about that id, it can't push out a device a member
+named, and it isn't listed with the mailbox, which lets in a listed sender by its own records.
+
+**Residuals.** Someone with the group key can fill the waiting list's eight places with rows the user
+removes, and cost each device a handshake and one envelope per hearing. Two devices that don't know
+each other still can't meet, since neither speaks first. A device on 1.42.0 or older keeps refusing in
+silence until it updates. A re-added device on a removed key can't introduce itself: a member's roster
+has to bring it.
+
 ### Pairing proves the password (2026-11-27)
 
 The joiner's first message carried its record, and a record holds a key derived from the password.
