@@ -18,6 +18,7 @@ import { PopOutProvider } from "./hooks/usePopOut";
 import { concealSecrets } from "./hooks/useRevealState";
 import { ThemeProvider } from "./hooks/useTheme";
 import { type TotpHandoff, useTotpHandoffRoute } from "./hooks/useTotpHandoffRoute";
+import { VaultTransferProvider } from "./hooks/useVaultTransfer";
 import { LocaleGate } from "./LocaleGate";
 import { setPendingCreateEntry } from "./pending-create-entry";
 import { type AppRouter, createAppRouter, persistableHref } from "./router";
@@ -191,17 +192,19 @@ export default function App({
 						<VaultRegistryProvider initialActiveId={initialVaultId}>
 							<VaultProvider>
 								<PrefsProvider>
-									<PopOutProvider router={router} initialDraft={initialDraft}>
-										{/* The desktop SSH agent's questions; nothing elsewhere. */}
-										<SshAgentRequestsProvider>
-											<InnerApp
-												router={router}
-												pendingLogin={pendingLogin}
-												pendingTotp={pendingTotp}
-											/>
-											<SshAgentRequests />
-										</SshAgentRequestsProvider>
-									</PopOutProvider>
+									<VaultTransferProvider>
+										<PopOutProvider router={router} initialDraft={initialDraft}>
+											{/* The desktop SSH agent's questions; nothing elsewhere. */}
+											<SshAgentRequestsProvider>
+												<InnerApp
+													router={router}
+													pendingLogin={pendingLogin}
+													pendingTotp={pendingTotp}
+												/>
+												<SshAgentRequests />
+											</SshAgentRequestsProvider>
+										</PopOutProvider>
+									</VaultTransferProvider>
 								</PrefsProvider>
 							</VaultProvider>
 						</VaultRegistryProvider>

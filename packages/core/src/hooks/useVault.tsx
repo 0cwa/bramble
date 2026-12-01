@@ -239,6 +239,7 @@ import {
 	emptyEntriesPayload,
 	ensureDeviceId,
 	type FileRecord,
+	formatHlc,
 	type Hlc,
 	type HybridClock,
 	liveFiles,
@@ -388,6 +389,8 @@ export interface DiskVault {
 	conflicted: number;
 	/** Entries that won't open. */
 	unreadable: number;
+	/** Each entry's stamp, by id. */
+	stamps: ReadonlyMap<string, Hlc>;
 }
 
 export interface VaultActions {
@@ -492,6 +495,9 @@ export interface VaultActions {
 	deleteEntry(id: string): Promise<void>;
 	/** Delete a bulk selection in one write. Each id is tombstoned, as with `deleteEntry`. */
 	deleteEntries(ids: string[]): Promise<void>;
+	/** Delete each entry still at the stamp given for it (id to `formatHlc`); one edited since stays.
+	 * Resolves with how many went. A move between vaults finishing in its source. */
+	deleteEntriesIfUnchanged(expected: ReadonlyMap<string, string>): Promise<number>;
 	/**
 	 * Archive or restore a selection in one write. Reversible and tombstone-free: the
 	 * entries stay in the vault (and in exports) but drop out of the list and of every
@@ -1786,6 +1792,20 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 		async (ids: string[]) => commitEntries(await mutations.removeMany(snapshotEntries(), ids)),
 		[mutations, snapshotEntries, commitEntries],
 	);
+	const deleteEntriesIfUnchanged = useCallback(
+		async (expected: ReadonlyMap<string, string>) => {
+			const current = snapshotEntries();
+			const ids = [...expected]
+				.filter(([id, hlc]) => {
+					const now = current.stamps.get(id);
+					return now !== undefined && formatHlc(now) === hlc;
+				})
+				.map(([id]) => id);
+			if (ids.length > 0) commitEntries(await mutations.removeMany(current, ids));
+			return ids.length;
+		},
+		[mutations, snapshotEntries, commitEntries],
+	);
 	const setEntriesArchived = useCallback(
 		async (ids: string[], archived: boolean) =>
 			commitEntries(await mutations.setArchived(snapshotEntries(), ids, archived)),
@@ -2686,12 +2706,14 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 			if (plaintext != null)
 				entries.push({ id: enc.id, ...normalizeEntryData(JSON.parse(plaintext)) });
 		});
+		const state = vaultEntriesFromPayload(payload, entries);
 		return {
 			entries,
 			files: liveFiles(payload),
 			settings: payload.settings,
-			conflicted: conflictsOf(vaultEntriesFromPayload(payload, entries)).size,
+			conflicted: conflictsOf(state).size,
 			unreadable: payload.entries.length - entries.length,
+			stamps: state.stamps,
 		};
 	}, [crypto, storage, readDecodedBlob]);
 
@@ -2726,6 +2748,7 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 			updateEntry,
 			deleteEntry,
 			deleteEntries,
+			deleteEntriesIfUnchanged,
 			setEntriesArchived,
 			setEntriesTags,
 			touchEntry,
@@ -2788,6 +2811,7 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 			updateEntry,
 			deleteEntry,
 			deleteEntries,
+			deleteEntriesIfUnchanged,
 			setEntriesArchived,
 			setEntriesTags,
 			touchEntry,
