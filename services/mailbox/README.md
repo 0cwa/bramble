@@ -156,8 +156,12 @@ exist: Worker code still runs near each user, but the data rests in the EU.
    (bramble.sh's DNS must be on the same Cloudflare account). Hosted anywhere else, point that name
    at it instead; no app needs an update.
 
-After a schema change, run step 3 again before deploying. The rate limits and the quota are in
-`wrangler.jsonc`. Workers Logs is on without invocation logs, and traces are off, because both
+Every deploy after that goes through `.github/workflows/mailbox-deploy.yml` (`gh workflow run
+mailbox-deploy.yml`): from `main`, once CI has passed, with one approval. It applies new migrations,
+deploys with the commit as the version's tag, and attests the bundle. An hourly public check holds
+the live Worker to that commit and reports any change made another way, a deploy from a laptop or a
+query run on the database by hand included (docs/hosted-mailbox-transparency.md). The rate limits
+and the quota are in `wrangler.jsonc`. Workers Logs is on without invocation logs, and traces are off, because both
 would record URLs that hold mailbox ids.
 
 Deploying it alone sells nothing: accounts are opened and paid for through the billing Worker and

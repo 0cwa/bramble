@@ -453,6 +453,10 @@ sees addresses at the edge on the hosted service and that cannot be avoided; we 
 and rate limits use a salted hash that rotates, as the ICE guard does
 ([turn-credentials.md](turn-credentials.md)).
 
+**Checking the hosted service.** These promises rest on the code, so the hosted mailbox deploys
+only through CI, and an hourly public check holds the live Worker to a commit on `main` and reports
+anything else that could see its requests ([hosted-mailbox-transparency.md](hosted-mailbox-transparency.md)).
+
 ## The server
 
 ### Modules
