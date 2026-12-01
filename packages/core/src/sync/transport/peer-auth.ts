@@ -108,6 +108,18 @@ async function authenticate(
 	const { wasm, devicePrivB64: priv, devicePubB64: pub } = opts;
 	channel.send(pub);
 	let heard: string | null = null;
+	// The Noise session a handshake starts, dropped on every path that doesn't hand it on: one the
+	// host makes after the attempt was given up is dropped as it arrives.
+	let opened: number | null = null;
+	let given = false;
+	const drop = (sessionId: number) =>
+		void Promise.resolve(wasm.handshake_close?.(sessionId)).catch(() => {});
+	const track = <T extends number | { sessionId: number }>(started: T): T => {
+		const id = typeof started === "number" ? started : started.sessionId;
+		if (given) drop(id);
+		else opened = id;
+		return started;
+	};
 	try {
 		const peerPub = await withTimeout(channel.recv(), HANDSHAKE_TIMEOUT_MS, "roster-auth");
 		if (opts.skipPeer?.(peerPub)) {
@@ -131,14 +143,20 @@ async function authenticate(
 		}
 		const sess = await withTimeout(
 			pub < peerPub
-				? runInitiator(wasm, channel, () => wasm.handshake_start_initiator(priv, peerPub))
-				: runResponder(wasm, channel, () => wasm.handshake_start_responder(priv, peerPub)),
+				? runInitiator(wasm, channel, async () =>
+						track(await wasm.handshake_start_initiator(priv, peerPub)),
+					)
+				: runResponder(wasm, channel, async () =>
+						track(await wasm.handshake_start_responder(priv, peerPub)),
+					),
 			HANDSHAKE_TIMEOUT_MS,
 			"handshake",
 		);
 		return { peerPub, sessionId: sess.sessionId, member };
 	} catch (e) {
 		// A stalled/failed handshake: abandon this attempt cleanly instead of hanging.
+		given = true;
+		if (opened !== null) drop(opened);
 		if (heard !== null) gate?.abandon?.(heard);
 		opts.report(`handshake failed: ${(e as Error).message}`);
 		peer.close();

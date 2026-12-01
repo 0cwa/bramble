@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { identityWasm, peerPipe, rosterOf } from "../../test/transport-fakes";
 import type { PeerSession } from "./mesh";
 import { authenticateMember, authenticateOrHear, type HearingGate } from "./peer-auth";
@@ -176,5 +176,53 @@ describe("a stranger's Noise session", () => {
 		expect(await waiting).toBeNull();
 		await stranger.forget();
 		expect(wasm.handshake_close).toHaveBeenCalledWith(1);
+	});
+});
+
+describe("a handshake that doesn't finish", () => {
+	afterEach(() => vi.useRealTimers());
+	const opts = (wasm: ReturnType<typeof identityWasm>) => ({
+		devicePrivB64: "priv-aaaa",
+		devicePubB64: "aaaa",
+		roster: rosterOf(["aaaa"]),
+		wasm,
+		report: () => {},
+	});
+
+	it("drops the Noise session it started when the other side's message doesn't open", async () => {
+		const { a, b } = peerPipe();
+		const wasm = {
+			...identityWasm(),
+			handshake_read: () => {
+				throw new Error("bad message");
+			},
+			handshake_close: vi.fn(),
+		};
+		b.channel.send("bbbb");
+		b.channel.send("not noise");
+		expect(await authenticateOrHear(opts(wasm), a, { mayHear: () => true })).toBeNull();
+		expect(wasm.handshake_close).toHaveBeenCalledWith(1);
+	});
+
+	it("drops the session of one that stalls, even when the host made it after giving up", async () => {
+		vi.useFakeTimers();
+		const { a, b } = peerPipe();
+		let made = (_id: number) => {};
+		const wasm = {
+			...identityWasm(),
+			// A native call that answers late, after the handshake timed out.
+			handshake_start_initiator: () =>
+				new Promise<{ sessionId: number; message: string }>((resolve) => {
+					made = (id) => resolve({ sessionId: id, message: "open" });
+				}),
+			handshake_close: vi.fn(),
+		};
+		b.channel.send("bbbb");
+		const result = authenticateOrHear(opts(wasm), a, { mayHear: () => true });
+		await vi.advanceTimersByTimeAsync(16_000);
+		expect(await result).toBeNull();
+		made(7);
+		await vi.advanceTimersByTimeAsync(0);
+		expect(wasm.handshake_close).toHaveBeenCalledWith(7);
 	});
 });
