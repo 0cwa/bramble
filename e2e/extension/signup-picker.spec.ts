@@ -72,6 +72,21 @@ const LOGIN_STEP = doc(
 	"Sign in",
 );
 
+// Etsy's signup: a first name between the email and the password, so the box nearest the
+// password is not the account.
+const SIGNUP_WITH_NAME = doc(
+	`<form>
+		<label for="email">Email address</label>
+		<input id="email" name="email" type="email" />
+		<label for="first">First name</label>
+		<input id="first" name="first_name" type="text" />
+		<label for="pass">Password</label>
+		<input id="pass" name="password" type="password" autocomplete="new-password" />
+		<button type="submit">Register</button>
+	</form>`,
+	"Create your account",
+);
+
 /** Serve example.com by path, under COEP; subresources are empty 200s. */
 async function serve(page: Page): Promise<void> {
 	await page.context().route(/example\.com/, (route) => {
@@ -83,7 +98,9 @@ async function serve(page: Page): Promise<void> {
 			? SIGNUP_STEP
 			: path.startsWith("/signin")
 				? LOGIN_STEP
-				: SIGNUP;
+				: path.startsWith("/join")
+					? SIGNUP_WITH_NAME
+					: SIGNUP;
 		return route.fulfill({ body, headers: COEP });
 	});
 }
@@ -148,6 +165,23 @@ test("offers the unlock row on a signup form's email field once a provider is co
 	// Same control as the case above: the password box proves the script is live and has
 	// classified the page, so the email box below is a decision rather than a dead script.
 	await expectPickerOn(page, "#pass");
+	await expectPickerOn(page, "#email");
+});
+
+// Unlocked, with no login saved here, the alias row is the only thing the email box can show.
+test("offers the alias row on the email field when a first-name box sits before the password", async ({
+	context,
+	extensionId,
+}) => {
+	const popup = await context.newPage();
+	await createVault(popup, extensionId);
+	await openPopup(popup, extensionId);
+	await configureAliasProvider(popup);
+
+	const page = await context.newPage();
+	await serve(page);
+	await page.goto("https://example.com/join");
+
 	await expectPickerOn(page, "#email");
 });
 

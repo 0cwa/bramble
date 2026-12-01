@@ -1658,6 +1658,21 @@ describe("content: email alias row on signup", () => {
 		expect(lastAlias()).toEqual({ state: "idle" });
 	});
 
+	// Etsy's signup puts a first name between the email and the password.
+	it("offers the row on the email field with a first-name box before the password", () => {
+		document.body.innerHTML = `
+			<form>
+				<input id="user" type="email" name="email" />
+				<input id="first" type="text" name="first_name" />
+				<input id="pass" type="password" name="password" autocomplete="new-password" />
+				<button type="submit">Register</button>
+			</form>`;
+		invalidatePageFields();
+		offerRow();
+		expect(showMatches.mock.calls.at(-1)?.[1]).toBe(email());
+		expect(lastAlias()).toEqual({ state: "idle" });
+	});
+
 	// Availability is the background's to assert. Without it the row must not appear, so a page
 	// cannot conjure one and no request is ever made.
 	it("offers nothing when no provider is configured", () => {

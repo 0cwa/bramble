@@ -20,6 +20,7 @@ import {
 	closestAcrossShadow,
 	deepQuery,
 	deepQueryAll,
+	isPersonNameField,
 	isRendered,
 	labelText,
 	looksLikeEmail,
@@ -52,7 +53,6 @@ export const THRESHOLD = 100;
 const CURRENT_PASSWORD_RE = /current.?password|old.?password|existing.?password/i;
 const CREATE_HINT_RE =
 	/new.?password|create.?password|set.?(a.?)?password|choose.?(a.?)?password|confirm.?password|repeat.?password|re.?enter.?password|re.?type.?password/i;
-const NAME_HINT_RE = /first.?name|last.?name|full.?name|given.?name|family.?name/i;
 
 // --- URL path patterns. Mostly English even on localized sites, so path-safe. ---
 const SIGNUP_URL_RE =
@@ -329,21 +329,10 @@ function hasTermsSignal(scope: ParentNode): boolean {
 
 /** True if scope carries a name field (given/family/full name), a login form never does. */
 function hasNameField(scope: ParentNode): boolean {
-	if (
-		deepQuery(
-			'input[autocomplete~="given-name"], input[autocomplete~="family-name"], input[autocomplete~="name"]',
-			scope,
-		)
-	) {
-		return true;
-	}
-	for (const el of deepQueryAll<HTMLInputElement>(
+	return deepQueryAll<HTMLInputElement>(
 		'input[type="text"]:not([readonly]):not([disabled]), input:not([type]):not([readonly]):not([disabled])',
 		scope,
-	)) {
-		if (NAME_HINT_RE.test(`${attrHint(el)} ${labelText(el)}`)) return true;
-	}
-	return false;
+	).some((el) => isPersonNameField(el, labelText(el)));
 }
 
 /**
