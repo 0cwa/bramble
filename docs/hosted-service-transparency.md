@@ -153,21 +153,24 @@ built and attested exactly that file.
 
 ## Setting it up
 
-Two account-owned API tokens (Manage Account > Account API Tokens), each for both services: the
-Workers permissions cover every Worker on the account anyway. The audit log records an
-account-owned token as the account, with the token's id, which is how the check tells a deploy
+Two account-owned API tokens (Manage Account > Account API Tokens), each for both services, using
+Cloudflare's Workers roles rather than the legacy Workers Scripts permissions. The audit log records
+an account-owned token as the account, with the token's id, which is how the check tells a deploy
 from a person.
 
 | Token | Secret | Permissions |
 |-------|--------|-------------|
-| Deploy | `SERVICE_DEPLOY_TOKEN` in the `service-deploy` environment (required reviewer, `main` only) | Account: Workers Scripts Edit, D1 Edit. Zone `bramble.sh`: Workers Routes Edit, Zone Read |
-| Watch | `SERVICE_WATCH_TOKEN`, a repository secret | Account: Workers Scripts Read, Account Settings Read (the audit log). Zone `bramble.sh`: Zone Read, Workers Routes Read |
+| Deploy | `SERVICE_DEPLOY_TOKEN` in the `service-deploy` environment (required reviewer, `main` only) | Workers: Editor. D1: Edit. Zone `bramble.sh`: Workers Routes Write, Zone Read |
+| Watch | `SERVICE_WATCH_TOKEN`, a repository secret | Workers: Content Read-only. Account Settings: Read (the audit log). Zone `bramble.sh`: Workers Routes Read, Zone Read |
 
-The watch token can change nothing, and leaves out Workers Tail Read: a tail streams live
-requests. Both workflows take the account id from the existing `CLOUDFLARE_ACCOUNT_ID` repository
-secret.
+Editor deploys and updates existing Workers but can't create or delete one. The watch token can
+change nothing, but the Workers roles don't separate reading a Worker from tailing it, so it could
+start a live tail of requests; starting one is in the audit log, and the check reports it like any
+other change. Both workflows take the account id from the existing `CLOUDFLARE_ACCOUNT_ID`
+repository secret.
 
-Then put the deploy token's id in `DEPLOY_TOKEN_ID` in `scripts/service-watch.ts`:
+The deploy token's id is `DEPLOY_TOKEN_ID` in `scripts/service-watch.ts`. For a new token, print
+its id with:
 
 ```sh
 CLOUDFLARE_API_TOKEN=<deploy token> CLOUDFLARE_ACCOUNT_ID=<account id> \

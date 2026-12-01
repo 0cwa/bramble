@@ -11,8 +11,8 @@ name: Service deploy
 #   version's tag;
 # - what Cloudflare then serves is checked against the attested bundle.
 #
-# SERVICE_DEPLOY_TOKEN is an account-owned token (Workers Scripts Edit and D1 Edit on the account,
-# Workers Routes Edit on bramble.sh) held in the service-deploy environment, behind its one
+# SERVICE_DEPLOY_TOKEN is an account-owned token (Workers Editor and D1 Edit on the account,
+# Workers Routes Write on bramble.sh) held in the service-deploy environment, behind its one
 # approval tap. Its id is DEPLOY_TOKEN_ID in scripts/service-watch.ts, and the deploy refuses any
 # other token.
 #

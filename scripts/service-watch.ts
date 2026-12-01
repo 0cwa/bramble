@@ -59,7 +59,7 @@ export const SERVICES: Record<string, Service> = {
 };
 
 /** The account-owned API token service-deploy.yml deploys with. Any other change is reported. */
-export const DEPLOY_TOKEN_ID = "";
+export const DEPLOY_TOKEN_ID = "59f9cfd65792f4e24330ec133e413599";
 /** Runs are hourly; each looks back a day and an hour, so a skipped run misses nothing. */
 const AUDIT_HOURS = 25;
 
