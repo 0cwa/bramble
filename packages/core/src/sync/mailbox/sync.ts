@@ -2,6 +2,7 @@
 // collecting, healing, posting, compacting and reconciling. A platform calls sync() on unlock, on
 // a local change and on a timer; calls made while a round runs share it.
 
+import { type TransportRefusal, transportRefusal } from "../../adapters/http";
 import { activeSigKeys, type RosterPayload } from "../roster";
 import { MailboxApiError } from "./api";
 import type { MailboxContext } from "./context";
@@ -26,7 +27,8 @@ export type MailboxStatus =
 	| "quota_exceeded"
 	| "account_required"
 	| "account_unknown"
-	| "token_required";
+	| "token_required"
+	| TransportRefusal;
 
 /** Activation, where a hosted mailbox that can't be created yet says why instead of failing. */
 async function activate(
@@ -136,6 +138,8 @@ export function mailboxSync(
 		} catch (err) {
 			// Your own server wants an access token this group doesn't send: say so, not "can't reach".
 			if (err instanceof MailboxApiError && err.code === "token_required") return "token_required";
+			const refusal = transportRefusal(err);
+			if (refusal) return refusal;
 			console.warn("[mailbox] sync stopped; the next one retries:", err);
 			return "retry";
 		} finally {

@@ -5223,6 +5223,14 @@ msgstr "এই ডিভাইস"
 msgid "This device can't add devices right now: your other devices no longer recognize it. Disconnect, then join again with a code from another device."
 msgstr "এই ডিভাইস এখন অন্য ডিভাইস যোগ করতে পারছে না: আপনার অন্য ডিভাইসগুলো এটিকে আর চিনতে পারছে না। ডিসকানেক্ট করুন, তারপর অন্য ডিভাইসের কোড দিয়ে আবার যুক্ত হন।"
 
+#: packages/core/src/app/screens/Settings/components/MailboxSection.tsx
+msgid "This device doesn't trust the mailbox's certificate"
+msgstr "এই ডিভাইসটি মেইলবক্সের সার্টিফিকেট বিশ্বাস করে না"
+
+#: packages/core/src/app/screens/Settings/components/MailboxSection.tsx
+msgid "This device needs an https:// address for the mailbox"
+msgstr "এই ডিভাইসটির মেইলবক্সের জন্য একটি https:// ঠিকানা প্রয়োজন"
+
 #: packages/core/src/app/screens/Settings/components/TapToUnlockSection.tsx
 msgid "this device only"
 msgstr "শুধু এই ডিভাইসে"

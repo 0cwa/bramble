@@ -92,6 +92,8 @@ export const MailboxStatusRecordSchema = z.object({
 		"account_required",
 		"account_unknown",
 		"token_required",
+		"https_required",
+		"untrusted_certificate",
 		"other_vault",
 		"off",
 	]),

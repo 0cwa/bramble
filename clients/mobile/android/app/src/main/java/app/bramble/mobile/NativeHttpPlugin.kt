@@ -8,9 +8,14 @@ import com.getcapacitor.PluginMethod
 import com.getcapacitor.annotation.CapacitorPlugin
 import java.io.File
 import java.io.IOException
+import java.net.UnknownServiceException
 import java.security.DigestInputStream
 import java.security.MessageDigest
+import java.security.cert.CertPathValidatorException
+import java.security.cert.CertificateException
 import java.util.concurrent.TimeUnit
+import javax.net.ssl.SSLHandshakeException
+import javax.net.ssl.SSLPeerUnverifiedException
 import okhttp3.Call
 import okhttp3.Callback
 import okhttp3.CookieJar
@@ -215,7 +220,7 @@ class NativeHttpPlugin : Plugin() {
                 } else {
                     // Offline, DNS, TLS, timeout. All of them mean the same thing to the caller:
                     // the host was not reached, so nothing happened on the other end.
-                    call.reject(e.message ?: e.toString())
+                    call.reject(e.message ?: e.toString(), refusal(e))
                 }
             }
         })
@@ -229,6 +234,20 @@ class NativeHttpPlugin : Plugin() {
     private companion object {
         val BODYLESS_METHODS = setOf("GET", "HEAD")
     }
+}
+
+/**
+ * A failure no retry fixes, as the code iOS's plugin also uses (TransportRefusal in core). OkHttp
+ * says "CLEARTEXT communication to <host> not permitted" when the network security policy forbids it.
+ */
+internal fun refusal(e: IOException): String? = when {
+    e is UnknownServiceException && e.message.orEmpty().startsWith("CLEARTEXT") -> "https_required"
+    e is SSLPeerUnverifiedException -> "untrusted_certificate"
+    e is SSLHandshakeException &&
+        generateSequence<Throwable>(e) { it.cause }
+            .any { it is CertificateException || it is CertPathValidatorException } ->
+        "untrusted_certificate"
+    else -> null
 }
 
 /** The request's own User-Agent when it set one, else [userAgent]. */

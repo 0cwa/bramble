@@ -122,6 +122,24 @@ describe("MailboxSection", () => {
 		expect(await screen.findByText("The server didn't accept the access token")).toBeTruthy();
 	});
 
+	it("a server this device's OS refuses says why, not that it can't be reached (#296)", async () => {
+		mount({
+			config: CUSTOM,
+			meta: { "mailbox.status:vault-a": { status: "https_required", at: 1 } },
+		});
+		expect(
+			await screen.findByText("This device needs an https:// address for the mailbox"),
+		).toBeTruthy();
+		cleanup();
+		mount({
+			config: CUSTOM,
+			meta: { "mailbox.status:vault-a": { status: "untrusted_certificate", at: 1 } },
+		});
+		expect(
+			await screen.findByText("This device doesn't trust the mailbox's certificate"),
+		).toBeTruthy();
+	});
+
 	it("remembers this device's opt-out when reopened", async () => {
 		mount({ config: CUSTOM, meta: { "pref.mailboxOff:vault-a": true } });
 		const toggle = await screen.findByRole("button", { name: "Use the mailbox on this device" });

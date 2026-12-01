@@ -1,4 +1,4 @@
-import { TRANSFER_INTERRUPTED } from "@core/adapters/http";
+import { TRANSFER_INTERRUPTED, transportRefusal } from "@core/adapters/http";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // The JS half of the native transport. What is under test is the marshalling and the platform
@@ -109,6 +109,16 @@ describe("mobileHttp when iOS stops a request", () => {
 		await expect(mobileHttp.send({ method: "PUT", url: "https://p.example/x" })).rejects.toThrow(
 			TRANSFER_INTERRUPTED,
 		);
+	});
+
+	it("keeps the code of a request the OS refused, so the mailbox can say why", async () => {
+		native.send.mockRejectedValue(
+			Object.assign(new Error("App Transport Security"), { code: "https_required" }),
+		);
+		const err = await mobileHttp
+			.send({ method: "GET", url: "http://nas.lan:7401/" })
+			.catch((e) => e);
+		expect(transportRefusal(err)).toBe("https_required");
 	});
 
 	it("passes every other failure through untouched", async () => {

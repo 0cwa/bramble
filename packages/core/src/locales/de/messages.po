@@ -5227,6 +5227,14 @@ msgstr "Dieses Gerät"
 msgid "This device can't add devices right now: your other devices no longer recognize it. Disconnect, then join again with a code from another device."
 msgstr "Dieses Gerät kann derzeit keine Geräte hinzufügen: Ihre anderen Geräte erkennen es nicht mehr. Trennen Sie die Verbindung und treten Sie dann mit einem Code von einem anderen Gerät erneut bei."
 
+#: packages/core/src/app/screens/Settings/components/MailboxSection.tsx
+msgid "This device doesn't trust the mailbox's certificate"
+msgstr "Dieses Gerät vertraut dem Zertifikat des Postfachs nicht"
+
+#: packages/core/src/app/screens/Settings/components/MailboxSection.tsx
+msgid "This device needs an https:// address for the mailbox"
+msgstr "Dieses Gerät benötigt eine https://-Adresse für das Postfach"
+
 #: packages/core/src/app/screens/Settings/components/TapToUnlockSection.tsx
 msgid "this device only"
 msgstr "Nur dieses Gerät"

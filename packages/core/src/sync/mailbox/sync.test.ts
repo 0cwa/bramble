@@ -167,8 +167,8 @@ describe("a mailbox round on a collect-only account", () => {
 	});
 });
 
-describe("a mailbox round on a server that wants an access token", () => {
-	it("a missing or wrong token reads token_required, not unreachable", async () => {
+describe("a mailbox round every request of which fails the same way", () => {
+	async function roundFailingWith(failure: unknown) {
 		const me = await ed25519Signer();
 		const roster: RosterPayload = {
 			devices: [
@@ -190,9 +190,8 @@ describe("a mailbox round on a server that wants an access token", () => {
 			quarantine: async () => {},
 			current: () => true,
 		};
-		// Every /v1 request is refused before its signature is even read.
 		const refuse = async () => {
-			throw new MailboxApiError(403, "token_required");
+			throw failure;
 		};
 		const known: Record<string, unknown> = {
 			mailboxId: MAILBOX,
@@ -217,7 +216,24 @@ describe("a mailbox round on a server that wants an access token", () => {
 			sigKey: me.sigKey,
 			state: { load: async () => freshState(random), save: async () => {} },
 		});
-		expect(await engine.sync()).toBe("token_required");
+		return engine.sync();
+	}
+
+	it("a missing or wrong token reads token_required, not unreachable", async () => {
+		// A private server refuses every /v1 request before its signature is even read.
+		expect(await roundFailingWith(new MailboxApiError(403, "token_required"))).toBe(
+			"token_required",
+		);
+	});
+
+	it("a server this device's OS refuses to reach says why, not unreachable (#296)", async () => {
+		const refused = (code: string) => Object.assign(new Error("refused"), { code });
+		expect(await roundFailingWith(refused("https_required"))).toBe("https_required");
+		expect(await roundFailingWith(refused("untrusted_certificate"))).toBe("untrusted_certificate");
+	});
+
+	it("any other failure is retried", async () => {
+		expect(await roundFailingWith(new Error("The request timed out."))).toBe("retry");
 	});
 });
 

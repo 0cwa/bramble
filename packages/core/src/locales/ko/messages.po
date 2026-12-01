@@ -4842,6 +4842,14 @@ msgstr "이 기기"
 msgid "This device can't add devices right now: your other devices no longer recognize it. Disconnect, then join again with a code from another device."
 msgstr "이 기기는 지금 기기를 추가할 수 없습니다. 다른 기기가 더 이상 이 기기를 인식하지 않습니다. 연결을 해제한 다음 다른 기기의 코드로 다시 연결하세요."
 
+#: packages/core/src/app/screens/Settings/components/MailboxSection.tsx
+msgid "This device doesn't trust the mailbox's certificate"
+msgstr "이 기기에서 메일함의 인증서를 신뢰하지 않습니다"
+
+#: packages/core/src/app/screens/Settings/components/MailboxSection.tsx
+msgid "This device needs an https:// address for the mailbox"
+msgstr "이 기기에는 메일함의 https:// 주소가 필요합니다"
+
 #: packages/core/src/app/screens/Settings/components/TapToUnlockSection.tsx
 msgid "this device only"
 msgstr "이 기기만"

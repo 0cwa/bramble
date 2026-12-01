@@ -31,6 +31,15 @@ export interface HttpTransport {
  */
 export const TRANSFER_INTERRUPTED = "transfer/interrupted";
 
+/** A request the OS won't send, as the `code` a native transport rejects with: plain http where only
+ * https is allowed, or a server certificate this device doesn't trust. No retry changes either. */
+export type TransportRefusal = "https_required" | "untrusted_certificate";
+
+export function transportRefusal(e: unknown): TransportRefusal | null {
+	const code = (e as { code?: unknown } | null)?.code;
+	return code === "https_required" || code === "untrusted_certificate" ? code : null;
+}
+
 export interface HttpRequest {
 	method: string;
 	url: string;

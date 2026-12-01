@@ -138,6 +138,10 @@ export function MailboxSection({ connected }: { connected: boolean }) {
 				return <Trans>The mailbox doesn't recognize this account number</Trans>;
 			case "token_required":
 				return <Trans>The server didn't accept the access token</Trans>;
+			case "https_required":
+				return <Trans>This device needs an https:// address for the mailbox</Trans>;
+			case "untrusted_certificate":
+				return <Trans>This device doesn't trust the mailbox's certificate</Trans>;
 			case "other_vault":
 				return (
 					<Trans>

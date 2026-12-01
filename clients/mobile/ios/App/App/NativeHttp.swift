@@ -171,6 +171,20 @@ public class NativeHttpPlugin: CAPPlugin, CAPBridgedPlugin {
         return hasher.finalize().map { String(format: "%02x", $0) }.joined()
     }
 
+    /// A failure no retry fixes, as the code Android's plugin also uses (TransportRefusal in core).
+    private static func refusal(of error: Error) -> String? {
+        guard let code = (error as? URLError)?.code else { return nil }
+        switch code {
+        case .appTransportSecurityRequiresSecureConnection:
+            return "https_required"
+        case .serverCertificateUntrusted, .serverCertificateHasUnknownRoot,
+             .serverCertificateHasBadDate, .serverCertificateNotYetValid:
+            return "untrusted_certificate"
+        default:
+            return nil
+        }
+    }
+
     /// What a finished task resolves with, built from its HTTP response. Throwing rejects the call.
     typealias Answer = (HTTPURLResponse) throws -> PluginCallResultData
 
@@ -210,7 +224,7 @@ public class NativeHttpPlugin: CAPPlugin, CAPBridgedPlugin {
             if let error = error {
                 // Offline, DNS, TLS, timeout. All mean the host was not reached, so nothing
                 // happened on the other end.
-                call.reject(error.localizedDescription)
+                call.reject(error.localizedDescription, Self.refusal(of: error))
                 return
             }
             guard let http = response as? HTTPURLResponse else {
