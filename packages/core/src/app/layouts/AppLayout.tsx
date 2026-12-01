@@ -4,6 +4,7 @@ import { Dices, ExternalLink, Lock, Settings as SettingsIcon } from "lucide-reac
 import { usePlatform } from "../../context/PlatformContext";
 import { useVault } from "../../hooks/useVault";
 import { useVaultRegistry } from "../../hooks/useVaultRegistry";
+import { parseVaultColor, vaultColorClass } from "../../vault/vault-colors";
 import { displayLabel } from "../../vault/vault-registry";
 import { BrambleGlyph } from "../components/BrambleGlyph";
 import { PasskeySavedToast } from "../components/PasskeySavedToast";
@@ -28,6 +29,7 @@ export function AppLayout() {
 	useVaultIdentitySync();
 	const activeIndex = vaults.findIndex((v) => v.id === activeId);
 	const vaultLabel = activeIndex >= 0 ? displayLabel(vaults[activeIndex]!, activeIndex) : null;
+	const vaultColor = parseVaultColor(vaults[activeIndex]?.color);
 
 	const onBack = useRouteBack();
 
@@ -44,8 +46,9 @@ export function AppLayout() {
 								onClick={() => navigate({ to: "/vault" })}
 								className="flex items-center gap-2.5 min-w-0 rounded-lg active:scale-[0.98]"
 								aria-label={t`Go to vault`}
+								data-vault-color={vaultColor}
 							>
-								<BrambleGlyph className="w-9 h-9 text-foreground shrink-0" />
+								<BrambleGlyph className={`w-9 h-9 shrink-0 ${vaultColorClass(vaultColor).text}`} />
 								<div className="flex items-center gap-2 min-w-0">
 									<h1
 										className={`text-lg whitespace-nowrap bg-gradient-to-r from-foreground to-foreground/70 bg-clip-text text-transparent ${

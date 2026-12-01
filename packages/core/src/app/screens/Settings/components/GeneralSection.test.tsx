@@ -36,7 +36,10 @@ vi.mock("../../../../hooks/useAutostart", () => ({ useAutostart: () => ({ availa
 vi.mock("../../../hooks/useDefaultPasswordManager", () => ({
 	useDefaultPasswordManager: () => null,
 }));
-vi.mock("../../../hooks/useVaultName", () => ({ useRenameVault: () => vi.fn() }));
+vi.mock("../../../hooks/useVaultName", () => ({
+	useRenameVault: () => vi.fn(),
+	useSetVaultColor: () => vi.fn(),
+}));
 
 function mount(target: Target) {
 	const platform = { target, autofill: {}, shell: {} } as unknown as Platform;

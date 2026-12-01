@@ -2,6 +2,7 @@ import { useLingui } from "@lingui/react/macro";
 import { ChevronRight, Trash2 } from "lucide-react";
 import { useVaultRegistry } from "../../hooks/useVaultRegistry";
 import { formatDate } from "../../util/format-date";
+import { parseVaultColor, vaultColorClass } from "../../vault/vault-colors";
 import { displayLabel } from "../../vault/vault-registry";
 import { Button } from "./ui/button";
 
@@ -11,6 +12,13 @@ export function initials(label: string): string {
 	if (words.length === 0) return "V";
 	if (words.length === 1) return words[0]!.slice(0, 2).toUpperCase();
 	return (words[0]![0]! + words[1]![0]!).toUpperCase();
+}
+
+/** A vault's avatar colours: its own, or the app's accent for one with none. */
+export function avatarClass(color: string | undefined): string {
+	if (!parseVaultColor(color)) return "bg-primary/10 text-primary";
+	const c = vaultColorClass(color);
+	return `${c.soft} ${c.text}`;
 }
 
 /**
@@ -42,7 +50,9 @@ export function VaultChoiceList({
 						aria-label={deleting ? t`Delete ${label}` : undefined}
 						className="group flex gap-3 rounded-xl border-border/60 bg-card/50 backdrop-blur-sm p-4 text-left hover:bg-primary/5 active:scale-[0.99]"
 					>
-						<span className="flex-none w-11 h-11 rounded-full bg-primary/10 text-primary text-sm font-medium flex items-center justify-center">
+						<span
+							className={`flex-none w-11 h-11 rounded-full text-sm font-medium flex items-center justify-center ${avatarClass(v.color)}`}
+						>
 							{initials(label)}
 						</span>
 						<span className="flex-1 min-w-0">
