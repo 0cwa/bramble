@@ -236,6 +236,104 @@ A new `VaultRegistryProvider` sits above `VaultProvider` and owns the vault list
   On Android `clearProviderData` calls `AutofillBridge.lock`, which deletes the Keystore key
   wrapping `KeepUnlockedStore`'s VEK cache, so that cache cannot outlive the vault.
 
+## Switching from the header
+
+The open vault's name in the app header is a menu: every listed vault, the open one ticked,
+and "Add a vault" (which opens the setup flow). It is shown with one vault too, since
+"Add a vault" was otherwise only on the unlock screen.
+
+```
+ (o) Bramble · Personal v
+   ┌──────────────────────┐
+   │ (o) Personal       ✓ │
+   │ (o) Family           │
+   │ (o) Work             │
+   │ + Add a vault        │
+   └──────────────────────┘
+```
+
+Picking another vault is `switchVault(id)`: lock, then select it, in one step, landing on its
+unlock screen. It replaces Lock, "Choose a different vault" and the picker. Two things differ
+from the Lock button:
+
+- The open vault is locked first, always. On the extension the lock is the clean slate (every key
+  dropped, see [Per-vault VEK](#per-vault-vek)); on mobile the native core holds one key at a time.
+  Opening the target before closing the current one is what the corruption fixed in issue #27 was
+  made of, so a switch never does it.
+- `lockedByUser` ends up false, so the target's "Unlock on open" Face ID or fingerprint prompt
+  fires: the user asked to open it. It is set true while the lock runs, so the vault being left
+  (whose unlock screen can flash on desktop, where the adapter announces the lock itself) never
+  prompts. The select and the reset happen in one synchronous block, so React renders them
+  together.
+
+Cancelling at the target's unlock screen leaves you there; the vault you left needs unlocking
+again. Keeping it open for a way back would mean two keys held at once, which mobile can't do.
+
+## Vault colours
+
+Each vault can have one of eight colours (berry, leaf, sky, honey, rust, teal, rose, slate). The
+Bramble ring in the header takes it, and so do the vault's avatar in the picker, the header menu and
+the Move dialog. The point is never saving to the wrong vault, so it is a plain colour on the
+ring, with no glow or gradient.
+
+The colour is stored exactly like the name: a synced setting (`vault.color`, a colour key, not a
+hex value, so the theme can tune the shades for light and dark), cached on the registry record
+(`color`) for the locked screens. `useVaultIdentitySync` (it was `useVaultNameSync`) keeps both
+cached values in step whenever the vault is open. An unknown or malformed value reads as no colour.
+
+A vault with no colour gets one once this device has a second vault: the first colour no other
+vault here uses, published as the synced setting the next time it is open. So a single-vault
+install looks as it did, and a vault keeps the same colour on every device. It is picked in
+Settings, under the vault's name.
+
+An older build strips `color` from the registry when it rewrites it (zod drops unknown keys).
+The next open on a current build puts it back from the synced setting.
+
+## Moving and copying entries between vaults
+
+"Move to vault" is a bulk action and a button on an entry. One dialog does both moving and copying:
+
+```
+ Move 4 entries to
+   (o) Family
+   (o) Work
+ [ ] Keep a copy in Personal
+```
+
+Only one vault's key is held at a time, so a move can't open both vaults at once. It runs in three
+steps, across two unlocks:
+
+1. **In the source vault.** The selection is read from disk, as the desktop combine does
+   (`collectCarry`, see [desktop-link-onboarding.md](desktop-link-onboarding.md)), with its
+   attachments staged. For a move, the ids and stamps of what is moving are sealed under the source
+   vault's key (`transfer.out:<sourceId>`). Then `switchVault(target)`.
+2. **In the target vault**, once it is unlocked and loaded. The carry is placed with the combine's
+   dedup (`placeCarry`) and written in one `importEntries`. An exact copy already there is folded in,
+   not added twice. Look-alikes are added too: the user picked these entries, so nothing is held
+   back to ask about. Then the target is read back from disk, and every carried entry must be there
+   by content (`entryContentKey`). Only then is the move recorded as landed
+   (`transfer.landed:<sourceId>`, the move's random id only). The toast says "Moved 4 to Family".
+3. **The next time the source vault is open on this device,** once it has loaded, the landed moves
+   are applied: each entry is deleted if its stamp is still the one sealed in step 1.
+   One edited since (here or by sync) stays where it is. A move that never landed (cancelled,
+   failed, the popup closed) is dropped, and nothing leaves the source.
+
+What this guarantees: nothing is removed from a vault until a copy of it has been read back from
+the other vault's file. A move that can't finish becomes a copy, never a loss.
+
+- **Conflicts.** An entry with an unresolved sync conflict can be copied (its shown version) but not
+  moved, since the move's delete would take the other versions with it. The dialog says to resolve
+  it first.
+- **Attachments, passkeys, TOTP and old passwords** travel with the entry (`ownVault: true`). If an
+  attachment can't be staged, or a matched entry's tags don't all fit, the move becomes a copy and
+  the toast says they're still in the source.
+- **The carry lives in memory** between steps 1 and 2 (`VaultTransferProvider`, above the router),
+  like the combine's. Closing the extension popup in between loses it, which leaves both vaults as
+  they were.
+- **Step 3 only happens on this device.** Other devices syncing the source vault see the moved
+  entries until this device opens it again and syncs the deletes.
+- **Where you end up.** In the target vault. Going back means unlocking the source.
+
 ## Restore destination
 
 Reachable from the setup flow and from Settings -> Data -> "Restore from backup". After
