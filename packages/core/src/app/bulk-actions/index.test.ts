@@ -55,6 +55,20 @@ describe("availableBulkActions", () => {
 		]);
 	});
 
+	it("offers moving to another vault only once there is another vault", () => {
+		expect(
+			availableBulkActions(platform({}, {}), { vaultCount: 1 }).map((a) => a.id),
+		).not.toContain("move");
+		expect(availableBulkActions(platform({}, {}), { vaultCount: 2 }).map((a) => a.id)).toEqual([
+			"add-tag",
+			"remove-tag",
+			"move",
+			"archive",
+			"restore",
+			"delete",
+		]);
+	});
+
 	it("puts the destructive action last", () => {
 		const ids = availableBulkActions(capable).map((a) => a.id);
 		expect(ids[ids.length - 1]).toBe("delete");

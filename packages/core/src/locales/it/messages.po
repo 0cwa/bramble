@@ -198,9 +198,17 @@ msgstr "{conflicted, plural, one {# di questi elementi presenta un conflitto di 
 msgid "{count, plural, one {# selected} other {# selected}}"
 msgstr "{count, plural, one {# selezionato} other {# selezionati}}"
 
+#: packages/core/src/app/components/MoveEntriesDialog.tsx
+msgid "{count, plural, one {Copy # entry to} other {Copy # entries to}}"
+msgstr ""
+
 #: packages/core/src/app/screens/VaultHome/SelectionBar.tsx
 #~ msgid "{count, plural, one {Delete # entry?} other {Delete # entries?}}"
 #~ msgstr "{count, plural, one {Eliminare # voce?} other {Eliminare # voci?}}"
+
+#: packages/core/src/app/components/MoveEntriesDialog.tsx
+msgid "{count, plural, one {Move # entry to} other {Move # entries to}}"
+msgstr ""
 
 #: packages/core/src/app/components/WhatsNewCard.tsx
 msgid "{count, plural, one {Show # change} other {Show # changes}}"
@@ -1162,6 +1170,7 @@ msgstr "Impossibile salvare questo codice"
 msgid "Can't use {0}: {1}"
 msgstr "Impossibile usare {0}: {1}"
 
+#: packages/core/src/app/components/MoveEntriesDialog.tsx
 #: packages/core/src/app/components/PasswordGenerator.tsx
 #: packages/core/src/app/components/SshAgentRequests.tsx
 #: packages/core/src/app/components/ui/confirm-dialog.tsx
@@ -1581,6 +1590,14 @@ msgstr "Copiato"
 #: packages/core/src/app/components/EntryRow.tsx
 msgid "Copied {copied}"
 msgstr "Copiato {copied}"
+
+#: packages/core/src/app/hooks/useVaultTransfer.tsx
+msgid "Copied to {into}"
+msgstr ""
+
+#: packages/core/src/app/hooks/useVaultTransfer.tsx
+msgid "Copied to {into}. They're still in {from} too."
+msgstr ""
 
 #: packages/core/src/app/screens/Settings/components/TwoVaultsPrompt.tsx
 #~ msgid "Copies {browserName}'s entries and files into {desktopName}. Exact duplicates are skipped; near-duplicates are held for you to review."
@@ -2755,6 +2772,10 @@ msgstr "Aggiungi vault"
 msgid "KDBX export isn't available here."
 msgstr "L'esportazione KDBX non è disponibile qui."
 
+#: packages/core/src/app/components/MoveEntriesDialog.tsx
+msgid "Keep a copy in {here}"
+msgstr ""
+
 #: packages/core/src/app/screens/Settings/components/DesktopLinkSection.tsx
 #~ msgid "Keep a copy of this vault"
 #~ msgstr "Conservare una copia di questa cassaforte"
@@ -3120,9 +3141,25 @@ msgstr "Luna"
 msgid "More options"
 msgstr "Altre opzioni"
 
+#: packages/core/src/app/screens/EntryDetail/EntryDetail.tsx
+msgid "Move"
+msgstr ""
+
 #: packages/core/src/app/screens/Settings/components/SshAgentSection.tsx
 msgid "Move this line to the top of ~/.ssh/config"
 msgstr "Spostare questa riga all'inizio di ~/.ssh/config"
+
+#: packages/core/src/app/screens/EntryDetail/EntryDetail.tsx
+msgid "Move to another vault"
+msgstr ""
+
+#: packages/core/src/app/bulk-actions/move.tsx
+msgid "Move to vault"
+msgstr ""
+
+#: packages/core/src/app/hooks/useVaultTransfer.tsx
+msgid "Moved to {into}"
+msgstr ""
 
 #: packages/core/src/app/screens/Settings/components/TwoVaultsPrompt.tsx
 msgid "Moves {browserName}'s entries and files into {desktopName}. Exact duplicates are skipped; near-duplicates are held for you to review."
@@ -4033,6 +4070,10 @@ msgstr "Ripristina"
 #: packages/core/src/app/screens/Settings/components/RecoveryCodeSection.tsx
 msgid "Resetting invalidates your old code."
 msgstr "Il ripristino invalida il tuo codice precedente."
+
+#: packages/core/src/app/components/MoveEntriesDialog.tsx
+msgid "Resolve sync conflicts first, or keep a copy here."
+msgstr ""
 
 #: packages/core/src/app/bulk-actions/archive.tsx
 #: packages/core/src/app/screens/EntryDetail/EntryDetail.tsx
@@ -4989,6 +5030,18 @@ msgstr "Non esiste alcun ripristino da parte del fornitore. Memorizzi questa pas
 msgid "These destinations belong to the vault you're in. Every vault keeps its own targets and its own backup folder."
 msgstr "Queste destinazioni appartengono alla cassaforte corrente. Ogni cassaforte mantiene le proprie destinazioni e la propria cartella di backup."
 
+#: packages/core/src/app/hooks/useVaultTransfer.tsx
+msgid "These didn't copy to {into}."
+msgstr ""
+
+#: packages/core/src/app/components/MoveEntriesDialog.tsx
+msgid "These didn't move."
+msgstr ""
+
+#: packages/core/src/app/hooks/useVaultTransfer.tsx
+msgid "These didn't move. They're still in {from}."
+msgstr ""
+
 #: packages/core/src/hooks/useVault.tsx
 msgid "These versions changed while you were comparing them. Have another look."
 msgstr "Queste versioni sono cambiate mentre le stava confrontando. Dia un'altra occhiata."
@@ -5490,6 +5543,14 @@ msgstr "Sblocchi il Vault prima di ruotare."
 #: packages/core/src/hooks/useVault.tsx
 msgid "Unlock the vault before setting a master password."
 msgstr "Sbloccare il vault prima di impostare una password principale."
+
+#: packages/core/src/app/screens/Auth/Auth.tsx
+msgid "Unlock to finish copying."
+msgstr ""
+
+#: packages/core/src/app/screens/Auth/Auth.tsx
+msgid "Unlock to finish moving."
+msgstr ""
 
 #: packages/core/src/app/screens/Auth/Auth.tsx
 msgid "Unlock Vault"

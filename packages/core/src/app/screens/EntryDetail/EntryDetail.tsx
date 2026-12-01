@@ -1,5 +1,13 @@
 import { Trans, useLingui } from "@lingui/react/macro";
-import { AlertTriangle, Archive, ArchiveRestore, CopyPlus, Pencil, Trash2 } from "lucide-react";
+import {
+	AlertTriangle,
+	Archive,
+	ArchiveRestore,
+	ArrowRightLeft,
+	CopyPlus,
+	Pencil,
+	Trash2,
+} from "lucide-react";
 import { useEffect, useState } from "react";
 import { usePlatform } from "../../../context/PlatformContext";
 import type { ConflictChoice, ConflictVersion, Entry } from "../../../hooks/useVault";
@@ -21,6 +29,8 @@ interface EntryDetailProps {
 	onSetArchived: (archived: boolean) => Promise<void>;
 	/** Open a new entry's form seeded from this one. */
 	onDuplicate: () => void;
+	/** Move or copy it to another vault; absent with no other vault. */
+	onMove?: () => void;
 	/** Show every entry carrying this tag. */
 	onSelectTag: (tag: string) => void;
 	/** Called after a successful field copy, to record the entry as recently used. */
@@ -40,6 +50,7 @@ export function EntryDetail({
 	onDelete,
 	onSetArchived,
 	onDuplicate,
+	onMove,
 	onSelectTag,
 	onUse,
 	conflict,
@@ -207,6 +218,18 @@ export function EntryDetail({
 						<CopyPlus className="w-3.5 h-3.5" />
 						<Trans>Duplicate</Trans>
 					</Button>
+					{onMove && (
+						<Button
+							variant="secondary"
+							size="sm"
+							onClick={onMove}
+							aria-label={t`Move to another vault`}
+							className="gap-1.5"
+						>
+							<ArrowRightLeft className="w-3.5 h-3.5" />
+							<Trans>Move</Trans>
+						</Button>
+					)}
 					<Button
 						variant="secondary"
 						size="sm"

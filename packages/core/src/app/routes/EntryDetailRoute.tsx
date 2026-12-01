@@ -2,8 +2,10 @@ import { useNavigate, useParams } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { usePrefs } from "../../hooks/usePrefs";
 import { useVault } from "../../hooks/useVault";
+import { useVaultRegistry } from "../../hooks/useVaultRegistry";
 import { checkPasswordBreach, isBreachCheckDue } from "../../util/pwned";
 import { sharingPassword } from "../../vault/password-reuse";
+import { MoveEntriesDialog } from "../components/MoveEntriesDialog";
 import { useDuplicateEntry } from "../hooks/useDuplicateEntry";
 import { useRouteBack } from "../hooks/useRouteBack";
 import { EntryDetail } from "../screens/EntryDetail/EntryDetail";
@@ -25,6 +27,8 @@ export function EntryDetailRoute() {
 		resolveConflict,
 	} = useVault();
 	const { prefs, loaded: prefsLoaded } = usePrefs();
+	const { vaults } = useVaultRegistry();
+	const [moving, setMoving] = useState(false);
 	const entry = entries.find((e) => e.id === entryId);
 	const refreshAttemptedRef = useRef<string | null>(null);
 	const reusedBy = useMemo(() => sharingPassword(entries, entryId), [entries, entryId]);
@@ -73,6 +77,7 @@ export function EntryDetailRoute() {
 				}}
 				onSetArchived={(archived) => setEntriesArchived([entryId], archived)}
 				onDuplicate={() => duplicate(entry)}
+				onMove={vaults.length > 1 ? () => setMoving(true) : undefined}
 				// The tag filter lives in `q`, so picking a tag is just a search: one source of
 				// truth, and the resulting URL is the same one typing `#tag` would produce.
 				onSelectTag={(tag) => navigate({ to: "/vault", search: { q: `#${tag}` } })}
@@ -92,6 +97,14 @@ export function EntryDetailRoute() {
 						: undefined
 				}
 			/>
+			{moving && (
+				<MoveEntriesDialog
+					open
+					entries={[entry]}
+					onClose={() => setMoving(false)}
+					onDone={() => setMoving(false)}
+				/>
+			)}
 		</div>
 	);
 }

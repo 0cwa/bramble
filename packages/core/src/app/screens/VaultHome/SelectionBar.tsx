@@ -3,6 +3,7 @@ import { X } from "lucide-react";
 import { useState } from "react";
 import { usePlatform } from "../../../context/PlatformContext";
 import type { Entry } from "../../../hooks/useVault";
+import { useVaultRegistry } from "../../../hooks/useVaultRegistry";
 import { availableBulkActions, type BulkAction, isBulkActionEnabled } from "../../bulk-actions";
 import { Button } from "../../components/ui/button";
 import { DropdownMenu, DropdownMenuItem } from "../../components/ui/dropdown-menu";
@@ -37,7 +38,8 @@ export function SelectionBar({
 	const [running, setRunning] = useState<BulkAction | null>(null);
 
 	const count = selectedEntries.length;
-	const actions = availableBulkActions(platform);
+	const { vaults } = useVaultRegistry();
+	const actions = availableBulkActions(platform, { vaultCount: vaults.length });
 	const ids = selectedEntries.map((e) => e.id);
 	// Rendered only while picked, so a dialog's own state resets between runs and an
 	// action that isn't in use costs nothing.

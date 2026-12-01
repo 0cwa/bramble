@@ -28,10 +28,15 @@ export function avatarClass(color: string | undefined): string {
 export function VaultChoiceList({
 	onSelect,
 	deleting = false,
+	exclude,
+	disabled = false,
 }: {
 	onSelect: (id: string, label: string) => void;
 	/** Rows pick a vault to delete rather than to open (the picker's "Delete a vault"). */
 	deleting?: boolean;
+	/** A vault left off the list: the open one, when choosing where entries go. */
+	exclude?: string;
+	disabled?: boolean;
 }) {
 	const { vaults } = useVaultRegistry();
 	const { t } = useLingui();
@@ -39,6 +44,7 @@ export function VaultChoiceList({
 	return (
 		<div className="space-y-3">
 			{vaults.map((v, i) => {
+				if (v.id === exclude) return null;
 				const label = displayLabel(v, i);
 				return (
 					<Button
@@ -46,6 +52,7 @@ export function VaultChoiceList({
 						variant="secondary"
 						size="none"
 						fullWidth
+						disabled={disabled}
 						onClick={() => onSelect(v.id, label)}
 						aria-label={deleting ? t`Delete ${label}` : undefined}
 						className="group flex gap-3 rounded-xl border-border/60 bg-card/50 backdrop-blur-sm p-4 text-left hover:bg-primary/5 active:scale-[0.99]"

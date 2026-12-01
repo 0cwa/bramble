@@ -32,7 +32,7 @@ const CARD = {
 
 const platform = { clipboard: { copy: vi.fn(async () => {}) } } as unknown as Platform;
 
-function show(entry: Entry = CARD) {
+function show(entry: Entry = CARD, onMove?: () => void) {
 	const onEdit = vi.fn();
 	const onDelete = vi.fn(async () => {});
 	const onSetArchived = vi.fn(async (_archived: boolean) => {});
@@ -46,6 +46,7 @@ function show(entry: Entry = CARD) {
 					onDelete={onDelete}
 					onSetArchived={onSetArchived}
 					onDuplicate={onDuplicate}
+					onMove={onMove}
 					onSelectTag={() => {}}
 				/>
 			</PlatformProvider>
@@ -93,6 +94,20 @@ describe("EntryDetail actions", () => {
 		expect(precedes(duplicate, screen.getByRole("button", { name: "Archive entry" }))).toBe(true);
 		fireEvent.click(duplicate);
 		expect(onDuplicate).toHaveBeenCalledOnce();
+	});
+
+	it("moves to another vault, when there is one", () => {
+		const onMove = vi.fn();
+		show(CARD, onMove);
+		const move = screen.getByRole("button", { name: "Move to another vault" });
+		expect(move.textContent).toBe("Move");
+		fireEvent.click(move);
+		expect(onMove).toHaveBeenCalledOnce();
+	});
+
+	it("offers no move with nowhere to move to", () => {
+		show();
+		expect(screen.queryByRole("button", { name: "Move to another vault" })).toBeNull();
 	});
 
 	it("archives a live entry", async () => {

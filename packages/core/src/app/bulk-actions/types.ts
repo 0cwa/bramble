@@ -3,6 +3,12 @@ import type { ComponentType } from "react";
 import type { Platform } from "../../context/PlatformContext";
 import type { Entry } from "../../hooks/useVault";
 
+/** What decides whether an action is offered, besides the platform. */
+export interface BulkActionContext {
+	/** Vaults on this device: moving needs somewhere to go. */
+	vaultCount: number;
+}
+
 /** What the selection toolbar hands an action's dialog. */
 export interface BulkActionDialogProps {
 	open: boolean;
@@ -46,7 +52,7 @@ export interface BulkAction {
 	 * False hides the item outright: this platform can't do it at all (no file save,
 	 * no KDBX writer). Absent means always available.
 	 */
-	isAvailable?(platform: Platform): boolean;
+	isAvailable?(platform: Platform, ctx: BulkActionContext): boolean;
 	/**
 	 * False greys the item out: the platform can do it, but not to this particular
 	 * selection (no logins in it, only one entry to merge). Absent means always enabled.

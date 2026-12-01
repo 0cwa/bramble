@@ -171,6 +171,14 @@ msgstr "{conflicted, plural, one {이 항목 중 #개에 동기화 충돌이 있
 msgid "{count, plural, one {# selected} other {# selected}}"
 msgstr "{count, plural, one {#개 선택됨} other {#개 선택됨}}"
 
+#: packages/core/src/app/components/MoveEntriesDialog.tsx
+msgid "{count, plural, one {Copy # entry to} other {Copy # entries to}}"
+msgstr ""
+
+#: packages/core/src/app/components/MoveEntriesDialog.tsx
+msgid "{count, plural, one {Move # entry to} other {Move # entries to}}"
+msgstr ""
+
 #: packages/core/src/app/components/WhatsNewCard.tsx
 msgid "{count, plural, one {Show # change} other {Show # changes}}"
 msgstr "{count, plural, one {변경 사항 #개 표시} other {변경 사항 #개 표시}}"
@@ -1062,6 +1070,7 @@ msgstr "이 코드를 저장할 수 없습니다."
 msgid "Can't use {0}: {1}"
 msgstr "{0} 사용할 수 없습니다: {1}"
 
+#: packages/core/src/app/components/MoveEntriesDialog.tsx
 #: packages/core/src/app/components/PasswordGenerator.tsx
 #: packages/core/src/app/components/SshAgentRequests.tsx
 #: packages/core/src/app/components/ui/confirm-dialog.tsx
@@ -1469,6 +1478,14 @@ msgstr "복사됨"
 #: packages/core/src/app/components/EntryRow.tsx
 msgid "Copied {copied}"
 msgstr "{copied} 복사됨"
+
+#: packages/core/src/app/hooks/useVaultTransfer.tsx
+msgid "Copied to {into}"
+msgstr ""
+
+#: packages/core/src/app/hooks/useVaultTransfer.tsx
+msgid "Copied to {into}. They're still in {from} too."
+msgstr ""
 
 #: packages/core/src/app/components/AliasGenerator.tsx
 #: packages/core/src/app/components/EntryRow.tsx
@@ -2562,6 +2579,10 @@ msgstr "보관함 연결"
 msgid "KDBX export isn't available here."
 msgstr "KDBX 내보내기는 여기에서 사용할 수 없습니다."
 
+#: packages/core/src/app/components/MoveEntriesDialog.tsx
+msgid "Keep a copy in {here}"
+msgstr ""
+
 #: packages/core/src/app/screens/EntryDetail/ConflictBanner.tsx
 msgid "Keep both"
 msgstr "둘 다 유지"
@@ -2891,9 +2912,25 @@ msgstr "달"
 msgid "More options"
 msgstr "추가 옵션"
 
+#: packages/core/src/app/screens/EntryDetail/EntryDetail.tsx
+msgid "Move"
+msgstr ""
+
 #: packages/core/src/app/screens/Settings/components/SshAgentSection.tsx
 msgid "Move this line to the top of ~/.ssh/config"
 msgstr "이 줄을 ~/.ssh/config 맨 위로 이동"
+
+#: packages/core/src/app/screens/EntryDetail/EntryDetail.tsx
+msgid "Move to another vault"
+msgstr ""
+
+#: packages/core/src/app/bulk-actions/move.tsx
+msgid "Move to vault"
+msgstr ""
+
+#: packages/core/src/app/hooks/useVaultTransfer.tsx
+msgid "Moved to {into}"
+msgstr ""
 
 #: packages/core/src/app/screens/Settings/components/TwoVaultsPrompt.tsx
 msgid "Moves {browserName}'s entries and files into {desktopName}. Exact duplicates are skipped; near-duplicates are held for you to review."
@@ -3736,6 +3773,10 @@ msgstr "재설정"
 #: packages/core/src/app/screens/Settings/components/RecoveryCodeSection.tsx
 msgid "Resetting invalidates your old code."
 msgstr "재설정하면 이전 코드가 무효화됩니다."
+
+#: packages/core/src/app/components/MoveEntriesDialog.tsx
+msgid "Resolve sync conflicts first, or keep a copy here."
+msgstr ""
 
 #: packages/core/src/app/bulk-actions/archive.tsx
 #: packages/core/src/app/screens/EntryDetail/EntryDetail.tsx
@@ -4636,6 +4677,18 @@ msgstr "공급업체 초기화는 없습니다. 이 비밀번호를 외우고 �
 msgid "These destinations belong to the vault you're in. Every vault keeps its own targets and its own backup folder."
 msgstr "이 대상은 현재 볼트에 속합니다. 각 볼트는 고유한 대상과 백업 폴더를 유지합니다."
 
+#: packages/core/src/app/hooks/useVaultTransfer.tsx
+msgid "These didn't copy to {into}."
+msgstr ""
+
+#: packages/core/src/app/components/MoveEntriesDialog.tsx
+msgid "These didn't move."
+msgstr ""
+
+#: packages/core/src/app/hooks/useVaultTransfer.tsx
+msgid "These didn't move. They're still in {from}."
+msgstr ""
+
 #: packages/core/src/hooks/useVault.tsx
 msgid "These versions changed while you were comparing them. Have another look."
 msgstr "비교하는 동안 이 버전들이 변경되었습니다. 다시 확인하세요."
@@ -5080,6 +5133,14 @@ msgstr "키를 교체하기 전에 보관함을 잠금 해제하세요."
 #: packages/core/src/hooks/useVault.tsx
 msgid "Unlock the vault before setting a master password."
 msgstr "마스터 비밀번호를 설정하기 전에 보관함을 잠금 해제하세요."
+
+#: packages/core/src/app/screens/Auth/Auth.tsx
+msgid "Unlock to finish copying."
+msgstr ""
+
+#: packages/core/src/app/screens/Auth/Auth.tsx
+msgid "Unlock to finish moving."
+msgstr ""
 
 #: packages/core/src/app/screens/Auth/Auth.tsx
 msgid "Unlock Vault"

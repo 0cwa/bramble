@@ -9,6 +9,7 @@ import { useSshAgentRequests } from "../../../hooks/useSshAgentRequests";
 import { useVault } from "../../../hooks/useVault";
 import { useVaultRegistry } from "../../../hooks/useVaultRegistry";
 import { effectiveAllowPasscode } from "../../../vault/biometric-unlock";
+import { vaultColorClass } from "../../../vault/vault-colors";
 import { displayLabel } from "../../../vault/vault-registry";
 import { BiometryIcon } from "../../components/BiometryIcon";
 import { BrambleGlyph } from "../../components/BrambleGlyph";
@@ -17,6 +18,7 @@ import { SshAgentRequestLine } from "../../components/SshAgentRequests";
 import { Button } from "../../components/ui/button";
 import { PasswordField } from "../../components/ui/password-field";
 import { usePopOut } from "../../hooks/usePopOut";
+import { useVaultTransfer } from "../../hooks/useVaultTransfer";
 import { useWebauthnHandoff, type WebauthnHandoff } from "../../hooks/useWebauthnHandoff";
 import { useWebauthnUnlock } from "../../hooks/useWebauthnUnlock";
 import {
@@ -373,7 +375,9 @@ export function Auth() {
 				<div className="w-full max-w-md mx-auto">
 					<div className="mb-5 text-center">
 						<div className="flex justify-center mb-3">
-							<BrambleGlyph className="w-16 h-16 text-foreground" />
+							<BrambleGlyph
+								className={`w-16 h-16 ${vaultColorClass(vaults[activeIndex]?.color).text}`}
+							/>
 						</div>
 						<h1 className="text-xl bg-linear-to-r from-foreground to-foreground/70 bg-clip-text text-transparent">
 							{firstRun
@@ -388,6 +392,7 @@ export function Auth() {
 							</p>
 						)}
 						<SshAgentRequestLine />
+						<TransferLine />
 					</div>
 
 					{firstRun && (
@@ -606,5 +611,24 @@ export function Auth() {
 				</div>
 			</div>
 		</div>
+	);
+}
+
+/** While a move or copy waits on this vault: what unlocking it finishes, and a way back. */
+function TransferLine() {
+	const { pending, cancel } = useVaultTransfer();
+	const { activeId } = useVaultRegistry();
+	if (!pending || pending.into !== activeId) return null;
+	return (
+		<p className="mt-2 text-sm text-muted-foreground">
+			{pending.keep ? (
+				<Trans>Unlock to finish copying.</Trans>
+			) : (
+				<Trans>Unlock to finish moving.</Trans>
+			)}{" "}
+			<Button variant="link" size="none" onClick={cancel} className="text-sm">
+				<Trans>Cancel</Trans>
+			</Button>
+		</p>
 	);
 }
