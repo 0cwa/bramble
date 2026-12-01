@@ -105,7 +105,8 @@ once. Each is listed by time, kind of actor and API path. The report never names
 address or the account.
 
 **The reports** are the run summaries at
-<https://github.com/bramble-sh/bramble/actions/workflows/service-watch.yml>, one job per service.
+<https://github.com/bramble-sh/bramble/actions/workflows/service-watch.yml>, one job per service,
+and the latest result of each is on <https://bramble.sh/transparency>.
 The check needs a token to Cloudflare's API for this account, so it runs here rather than on your
 machine. Its code is in this repository, and a change to it is a public commit like any other.
 
