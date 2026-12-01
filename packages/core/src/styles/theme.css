@@ -3,7 +3,7 @@
    in lockstep. Only the app-chrome base layer below is extension-specific. */
 @import "@vault/theme/theme.css";
 
-/* Text size (docs/display-accessibility.md). TextSizeProvider sets `--text-scale` on <html>, and
+/* Text size (docs/display-accessibility.md). DisplayProvider sets `--text-scale` on <html>, and
    the root font size follows it, so all rem text grows. Spacing, radii and borders stay in px, so
    the layout reflows around bigger text instead of zooming. Not in @vault/theme: the website keeps
    rem spacing and the browser's own zoom. */
@@ -42,6 +42,66 @@
   }
 }
 
+/* Increase contrast (DisplayProvider sets the attribute from Settings, the OS or the browser).
+   Muted text, borders and focus move toward the foreground: muted text is 8:1 on the page in
+   either theme, and borders and field edges clear 3:1 against it. */
+[data-contrast-more] {
+  --muted-foreground: oklch(38% 0 0);
+  --border: oklch(55% 0 0);
+  --input-border: oklch(40% 0 0);
+  --switch-background: oklch(60% 0 0);
+  --ring: oklch(20.5% 0 0);
+}
+.dark[data-contrast-more] {
+  --muted-foreground: oklch(86% 0 0);
+  --border: oklch(62% 0 0);
+  --input-border: oklch(76% 0 0);
+  --switch-background: oklch(55% 0 0);
+  --ring: oklch(97% 0 0);
+}
+
+/* Bold Text (iOS) and the font weight setting (Android): every weight one step heavier. */
+html[data-bold-text] {
+  --font-weight-normal: 600;
+  --font-weight-medium: 700;
+  --font-weight-semibold: 700;
+  --font-weight-bold: 800;
+}
+
+/* Increase contrast and Reduce Transparency: solid surfaces where there is translucency, blur or
+   a gradient, so text sits on one known colour. */
+@layer utilities {
+  :is([data-contrast-more], [data-reduce-transparency]) [class*="backdrop-blur"] {
+    backdrop-filter: none;
+  }
+  :is([data-contrast-more], [data-reduce-transparency]) [class*="bg-card/"] {
+    background-color: var(--card);
+  }
+  :is([data-contrast-more], [data-reduce-transparency]) [class*="bg-background/"] {
+    background-color: var(--background);
+  }
+  :is([data-contrast-more], [data-reduce-transparency])
+    :is([class*="bg-gradient-to-"], [class*="bg-linear-to-"]) {
+    background-image: none;
+  }
+  [data-contrast-more] a[href] {
+    text-decoration-line: underline;
+  }
+}
+
+/* Reduce Motion: animations and transitions end as they start. Every webview maps the OS setting
+   to this query. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
 /* A box sized to hold an icon (an avatar tile, a badge) grows with the icons, not the text. */
 @utility icon-sized {
   --spacing: calc(4px * var(--icon-scale));
@@ -57,8 +117,14 @@
     outline-offset: 2px;
   }
 
+  [data-contrast-more] :focus-visible {
+    outline-width: 3px;
+  }
+
   body {
     @apply bg-background text-foreground;
+    /* From the token, so Bold Text reaches plain text too. */
+    font-weight: var(--font-weight-normal);
   }
 
   /**

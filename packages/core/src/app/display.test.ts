@@ -1,13 +1,15 @@
 /** @vitest-environment happy-dom */
 import { afterEach, describe, expect, it } from "vitest";
 import {
-	applyTextScale,
+	applyDisplay,
 	clampScale,
+	readSystemDisplay,
 	readTextSize,
+	resolveDisplay,
 	stepTextSize,
 	TEXT_SIZE_STEPS,
 	writeTextSize,
-} from "./text-size";
+} from "./display";
 
 afterEach(() => localStorage.clear());
 
@@ -46,17 +48,31 @@ describe("stepTextSize, for Ctrl/Cmd with plus, minus and 0", () => {
 	});
 });
 
-describe("applyTextScale", () => {
+describe("applyDisplay", () => {
+	const off = { contrastMore: false, boldText: false, reduceTransparency: false };
+
 	it("sets the scale, and marks the page as large text only above the default", () => {
 		const root = document.documentElement;
-		applyTextScale(1);
+		applyDisplay({ ...off, scale: 1 });
 		expect(root.style.getPropertyValue("--text-scale")).toBe("1");
 		expect(root.hasAttribute("data-text-large")).toBe(false);
-		applyTextScale(1.3);
+		applyDisplay({ ...off, scale: 1.3 });
 		expect(root.style.getPropertyValue("--text-scale")).toBe("1.3");
 		expect(root.hasAttribute("data-text-large")).toBe(true);
-		applyTextScale(0.85);
+		applyDisplay({ ...off, scale: 0.85 });
 		expect(root.hasAttribute("data-text-large")).toBe(false);
+	});
+
+	it("marks each OS setting the page follows", () => {
+		const root = document.documentElement;
+		applyDisplay({ scale: 1, contrastMore: true, boldText: true, reduceTransparency: true });
+		expect(root.hasAttribute("data-contrast-more")).toBe(true);
+		expect(root.hasAttribute("data-bold-text")).toBe(true);
+		expect(root.hasAttribute("data-reduce-transparency")).toBe(true);
+		applyDisplay({ ...off, scale: 1 });
+		expect(root.hasAttribute("data-contrast-more")).toBe(false);
+		expect(root.hasAttribute("data-bold-text")).toBe(false);
+		expect(root.hasAttribute("data-reduce-transparency")).toBe(false);
 	});
 
 	it("keeps an OS value it can't use within bounds", () => {
@@ -65,5 +81,30 @@ describe("applyTextScale", () => {
 		expect(clampScale(9)).toBe(3.5);
 		expect(clampScale(0.5)).toBe(0.75);
 		expect(clampScale(1.3456)).toBe(1.35);
+	});
+});
+
+describe("resolveDisplay", () => {
+	it("takes a chosen size over the system's, and contrast from either", () => {
+		const system = { textScale: 1.4, increaseContrast: false, boldText: true };
+		expect(resolveDisplay("system", "system", system)).toMatchObject({
+			scale: 1.4,
+			contrastMore: false,
+			boldText: true,
+		});
+		expect(resolveDisplay(2, "on", system)).toMatchObject({ scale: 2, contrastMore: true });
+		expect(
+			resolveDisplay("system", "system", { ...system, increaseContrast: true }).contrastMore,
+		).toBe(true);
+	});
+
+	it("reads back what the OS last said, and survives a garbled cache", () => {
+		localStorage.setItem(
+			"vault-display-system",
+			JSON.stringify({ textScale: 2.2, boldText: true }),
+		);
+		expect(readSystemDisplay()).toEqual({ textScale: 2.2, boldText: true });
+		localStorage.setItem("vault-display-system", "{not json");
+		expect(readSystemDisplay().textScale).toBe(1);
 	});
 });

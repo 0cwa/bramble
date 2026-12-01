@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import { afterEach, expect, it } from "vitest";
 import type { DisplaySettings } from "../../adapters/shell";
 import { type Platform, PlatformProvider } from "../../context/PlatformContext";
-import { TextSizeProvider } from "./useTextSize";
+import { DisplayProvider } from "./useDisplay";
 
 // docs/display-accessibility.md: the Text size setting, and the OS's text size under "System".
 
@@ -12,9 +12,9 @@ const scale = () => document.documentElement.style.getPropertyValue("--text-scal
 function mount(platform: { shell: object; target?: Platform["target"] }) {
 	return render(
 		<PlatformProvider platform={platform as unknown as Platform}>
-			<TextSizeProvider>
+			<DisplayProvider>
 				<p>text</p>
-			</TextSizeProvider>
+			</DisplayProvider>
 		</PlatformProvider>,
 	);
 }
@@ -25,7 +25,7 @@ afterEach(() => {
 });
 
 it("paints at the size the OS last reported, then follows the OS as it changes", () => {
-	localStorage.setItem("vault-text-size-system", "1.5");
+	localStorage.setItem("vault-display-system", JSON.stringify({ textScale: 1.5 }));
 	let report: (s: DisplaySettings) => void = () => {};
 	const seen: string[] = [];
 	mount({
@@ -42,7 +42,7 @@ it("paints at the size the OS last reported, then follows the OS as it changes",
 
 	act(() => report({ textScale: 2.35 }));
 	expect(scale()).toBe("2.35");
-	expect(localStorage.getItem("vault-text-size-system")).toBe("2.35");
+	expect(JSON.parse(localStorage.getItem("vault-display-system") ?? "{}").textScale).toBe(2.35);
 });
 
 it("keeps a chosen size whatever the OS says", () => {
@@ -88,4 +88,28 @@ it("leaves the keys to the browser in the extension", () => {
 	mount({ shell: {}, target: "chromium" });
 	fireEvent.keyDown(window, { key: "=", ctrlKey: true });
 	expect(scale()).toBe("1");
+});
+
+it("marks the page for the OS's bold text and contrast, and for Increase contrast set on", () => {
+	let report: (s: DisplaySettings) => void = () => {};
+	mount({
+		shell: {
+			onDisplaySettings(cb: (s: DisplaySettings) => void) {
+				report = cb;
+				return () => {};
+			},
+		},
+	});
+	const root = document.documentElement;
+	expect(root.hasAttribute("data-bold-text")).toBe(false);
+	act(() => report({ textScale: 1, boldText: true, increaseContrast: true }));
+	expect(root.hasAttribute("data-bold-text")).toBe(true);
+	expect(root.hasAttribute("data-contrast-more")).toBe(true);
+	act(() => report({ textScale: 1 }));
+	expect(root.hasAttribute("data-contrast-more")).toBe(false);
+	act(() => {
+		localStorage.setItem("vault-contrast", "on");
+		window.dispatchEvent(new StorageEvent("storage", { key: "vault-contrast" }));
+	});
+	expect(root.hasAttribute("data-contrast-more")).toBe(true);
 });

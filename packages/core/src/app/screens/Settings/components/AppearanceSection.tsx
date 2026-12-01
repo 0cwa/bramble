@@ -1,5 +1,5 @@
 import { useLingui } from "@lingui/react/macro";
-import { ALargeSmall, Languages, Palette } from "lucide-react";
+import { ALargeSmall, Contrast, Languages, Palette } from "lucide-react";
 import { useState } from "react";
 import {
 	activateLocale,
@@ -11,15 +11,16 @@ import {
 	systemLocaleTag,
 } from "../../../../i18n";
 import { SelectField } from "../../../components/ui/select-field";
-import { useTextSize } from "../../../hooks/useTextSize";
+import { TEXT_SIZE_STEPS } from "../../../display";
+import { useDisplay } from "../../../hooks/useDisplay";
 import { type ThemeMode, useTheme } from "../../../hooks/useTheme";
-import { TEXT_SIZE_STEPS } from "../../../text-size";
 import { Row, Section } from "./primitives";
 
-/** Appearance (theme, text size and language). Shown under the General tab. */
+/** Appearance (theme, text size, contrast and language). Shown under the General tab. */
 export function AppearanceSection() {
 	const { themeMode, setThemeMode } = useTheme();
-	const { textSize, setTextSize, systemScale } = useTextSize();
+	const { textSize, setTextSize, systemScale, contrast, setContrast, systemContrast } =
+		useDisplay();
 	const { t, i18n } = useLingui();
 	const percent = (scale: number) =>
 		new Intl.NumberFormat(i18n.locale, { style: "percent" }).format(scale);
@@ -71,6 +72,22 @@ export function AppearanceSection() {
 								{percent(step)}
 							</option>
 						))}
+					</SelectField>
+				</div>
+			</Row>
+			<Row
+				icon={<Contrast className="w-4 h-4 text-primary" />}
+				title={t`Increase contrast`}
+				subtitle={t`Stronger text and borders, and no see-through panels`}
+			>
+				<div className="w-44">
+					<SelectField
+						label={t`Contrast`}
+						value={contrast}
+						onChange={(e) => setContrast(e.target.value === "on" ? "on" : "system")}
+					>
+						<option value="system">{systemContrast ? t`System (on)` : t`System (off)`}</option>
+						<option value="on">{t`On`}</option>
 					</SelectField>
 				</div>
 			</Row>

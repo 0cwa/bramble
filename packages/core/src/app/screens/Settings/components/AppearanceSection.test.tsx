@@ -4,7 +4,7 @@ import { I18nProvider } from "@lingui/react";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { type Platform, PlatformProvider } from "../../../../context/PlatformContext";
-import { TextSizeProvider } from "../../../hooks/useTextSize";
+import { DisplayProvider } from "../../../hooks/useDisplay";
 import { ThemeProvider } from "../../../hooks/useTheme";
 import { AppearanceSection } from "./AppearanceSection";
 
@@ -23,11 +23,11 @@ function mount(withPlatform = platform) {
 	return render(
 		<I18nProvider i18n={i18n}>
 			<PlatformProvider platform={withPlatform}>
-				<TextSizeProvider>
+				<DisplayProvider>
 					<ThemeProvider>
 						<AppearanceSection />
 					</ThemeProvider>
-				</TextSizeProvider>
+				</DisplayProvider>
 			</PlatformProvider>
 		</I18nProvider>,
 	);

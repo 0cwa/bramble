@@ -2,7 +2,7 @@
 // the hotkey and the native backdrop. The combobox and its actions land next; see
 // docs/desktop-port.md for the interaction model they implement.
 
-import { followTextSize } from "@core/app/text-size";
+import { followDisplay } from "@core/app/display";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { ArrowDown, ArrowUp, CornerDownLeft, Search } from "lucide-react";
@@ -352,8 +352,8 @@ function Spotlight() {
 	);
 }
 
-// Settings' Text size, which the main window owns.
-followTextSize();
+// Settings' Text size and Increase contrast, and the OS's, which the main window keeps.
+followDisplay();
 
 const el = document.getElementById("root");
 if (el) {

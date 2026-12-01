@@ -1593,6 +1593,10 @@ msgstr "Continuar"
 msgid "Continue in a window"
 msgstr "Continuar en una ventana"
 
+#: packages/core/src/app/screens/Settings/components/AppearanceSection.tsx
+msgid "Contrast"
+msgstr "Contraste"
+
 #: packages/core/src/app/entry-modes/login.tsx
 msgid "Controls which URLs this entry will offer credentials for."
 msgstr "Controla para qué URLS ofrecerá credenciales esta entrada."
@@ -1875,6 +1879,7 @@ msgstr "Diariamente"
 #: packages/core/src/app/screens/Settings/components/AppearanceSection.tsx
 msgid "Dark"
 msgstr "Oscuro"
+
 
 #: packages/core/src/app/screens/Settings/components/GeneralSection.tsx
 msgid "Default password manager"
@@ -2716,6 +2721,10 @@ msgstr "Contraseña maestra incorrecta para esta copia de seguridad."
 #~ msgid "Incorrect recovery code"
 #~ msgstr "Código de recuperación incorrecto."
 
+#: packages/core/src/app/screens/Settings/components/AppearanceSection.tsx
+msgid "Increase contrast"
+msgstr "Aumentar contraste"
+
 #: packages/core/src/app/screens/Settings/components/BackupSection.tsx
 msgid "Interrupted: Bramble was closed before this backup was confirmed. It will run again next time you open Bramble."
 msgstr "Interrupción: Bramble se cerró antes de que se confirmara esta copia de seguridad. Volverá a ejecutarse la próxima vez que abra Bramble."
@@ -3494,6 +3503,10 @@ msgstr "Ofrecer guardar credenciales"
 #: packages/core/src/app/components/SasDisplay.tsx
 msgid "Older version on the other device? Compare this instead:"
 msgstr "¿Versión anterior en el otro dispositivo? Compare esto en su lugar:"
+
+#: packages/core/src/app/screens/Settings/components/AppearanceSection.tsx
+msgid "On"
+msgstr "Activado"
 
 #: packages/core/src/app/screens/Settings/components/BackupSection.tsx
 msgid "One-click sign-in for {name} is coming in a future update. For now, pick a provider under \"Bring your own storage\"."
@@ -4768,6 +4781,10 @@ msgstr "Fortaleza"
 msgid "Strong"
 msgstr "Fuerte"
 
+#: packages/core/src/app/screens/Settings/components/AppearanceSection.tsx
+msgid "Stronger text and borders, and no see-through panels"
+msgstr "Texto y bordes más definidos, y sin paneles transparentes"
+
 #: packages/core/src/app/entry-modes/login.tsx
 msgid "Subdomain match"
 msgstr "Coincidencia de subdominio"
@@ -4833,6 +4850,14 @@ msgstr "Sistema"
 #: packages/core/src/app/screens/Settings/components/AppearanceSection.tsx
 msgid "System ({systemPercent})"
 msgstr "Sistema ({systemPercent})"
+
+#: packages/core/src/app/screens/Settings/components/AppearanceSection.tsx
+msgid "System (off)"
+msgstr "Sistema (desactivado)"
+
+#: packages/core/src/app/screens/Settings/components/AppearanceSection.tsx
+msgid "System (on)"
+msgstr "Sistema (activado)"
 
 #: packages/core/src/app/bulk-actions/tags.tsx
 msgid "Tag"

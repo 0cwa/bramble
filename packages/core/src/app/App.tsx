@@ -14,9 +14,9 @@ import { SshAgentRequests } from "./components/SshAgentRequests";
 import { ToastProvider } from "./components/ui/toast";
 import { ErrorBoundary } from "./ErrorBoundary";
 import { useBreachSweep } from "./hooks/useBreachSweep";
+import { DisplayProvider } from "./hooks/useDisplay";
 import { PopOutProvider } from "./hooks/usePopOut";
 import { concealSecrets } from "./hooks/useRevealState";
-import { TextSizeProvider } from "./hooks/useTextSize";
 import { ThemeProvider } from "./hooks/useTheme";
 import { type TotpHandoff, useTotpHandoffRoute } from "./hooks/useTotpHandoffRoute";
 import { VaultTransferProvider } from "./hooks/useVaultTransfer";
@@ -178,7 +178,7 @@ export default function App({
 	const [router] = useState(() => createAppRouter(initialPath));
 	return (
 		<ErrorBoundary>
-			<TextSizeProvider>
+			<DisplayProvider>
 				<LocaleGate preferredLocale={preferredLocale}>
 					<ThemeProvider>
 						<ToastProvider>
@@ -213,7 +213,7 @@ export default function App({
 						</ToastProvider>
 					</ThemeProvider>
 				</LocaleGate>
-			</TextSizeProvider>
+			</DisplayProvider>
 		</ErrorBoundary>
 	);
 }

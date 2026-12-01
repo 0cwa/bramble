@@ -17,7 +17,7 @@ import { memo, type ReactNode, useEffect, useRef, useState } from "react";
 import { usePlatform, useSurface } from "../../context/PlatformContext";
 import { useLongPress } from "../../hooks/useLongPress";
 import type { CopyItem } from "../entry-modes/types";
-import { useTextLarge } from "../hooks/useTextSize";
+import { useTextLarge } from "../hooks/useDisplay";
 import { OpenWebsiteLink } from "./OpenWebsiteLink";
 import { Button } from "./ui/button";
 import { Checkbox } from "./ui/checkbox";

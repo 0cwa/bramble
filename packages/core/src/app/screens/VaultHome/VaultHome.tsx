@@ -23,7 +23,7 @@ import { EntryRow } from "../../components/EntryRow";
 import { Button } from "../../components/ui/button";
 import { cn } from "../../components/ui/utils";
 import type { CopyItem } from "../../entry-modes/types";
-import { useTextLarge, useTextScale } from "../../hooks/useTextSize";
+import { useTextLarge, useTextScale } from "../../hooks/useDisplay";
 import { SelectionBar } from "./SelectionBar";
 import {
 	allSelected,

@@ -1589,6 +1589,10 @@ msgstr "চালিয়ে যান"
 msgid "Continue in a window"
 msgstr "একটি উইন্ডোতে চালিয়ে যান"
 
+#: packages/core/src/app/screens/Settings/components/AppearanceSection.tsx
+msgid "Contrast"
+msgstr "কনট্রাস্ট"
+
 #: packages/core/src/app/entry-modes/login.tsx
 msgid "Controls which URLs this entry will offer credentials for."
 msgstr "এই এন্ট্রি কোন কোন URL-এ লগইনের তথ্য দেখাবে, তা এখান থেকে ঠিক করা যায়।"
@@ -1871,6 +1875,7 @@ msgstr "প্রতিদিন"
 #: packages/core/src/app/screens/Settings/components/AppearanceSection.tsx
 msgid "Dark"
 msgstr "ডার্ক"
+
 
 #: packages/core/src/app/screens/Settings/components/GeneralSection.tsx
 msgid "Default password manager"
@@ -2716,6 +2721,10 @@ msgstr "এই ব্যাকআপের মাস্টার পাসওয
 #~ msgid "Incorrect recovery code"
 #~ msgstr "ভুল রিকভারি কোড"
 
+#: packages/core/src/app/screens/Settings/components/AppearanceSection.tsx
+msgid "Increase contrast"
+msgstr "কনট্রাস্ট বাড়ান"
+
 #: packages/core/src/app/screens/Settings/components/BackupSection.tsx
 msgid "Interrupted: Bramble was closed before this backup was confirmed. It will run again next time you open Bramble."
 msgstr "থেমে গেছে: এই ব্যাকআপ নিশ্চিত হওয়ার আগেই Bramble বন্ধ হয়ে গিয়েছিল। পরের বার Bramble খুললে এটি আবার চলবে।"
@@ -3494,6 +3503,10 @@ msgstr "লগইন সেভ করার প্রস্তাব দিন"
 #: packages/core/src/app/components/SasDisplay.tsx
 msgid "Older version on the other device? Compare this instead:"
 msgstr "অন্য ডিভাইসে পুরোনো ভার্সন আছে? তাহলে এটি মিলিয়ে দেখুন:"
+
+#: packages/core/src/app/screens/Settings/components/AppearanceSection.tsx
+msgid "On"
+msgstr "চালু"
 
 #: packages/core/src/app/screens/Settings/components/BackupSection.tsx
 msgid "One-click sign-in for {name} is coming in a future update. For now, pick a provider under \"Bring your own storage\"."
@@ -4760,6 +4773,10 @@ msgstr "পাসওয়ার্ডের শক্তি"
 msgid "Strong"
 msgstr "শক্তিশালী"
 
+#: packages/core/src/app/screens/Settings/components/AppearanceSection.tsx
+msgid "Stronger text and borders, and no see-through panels"
+msgstr "আরও গাঢ় টেক্সট ও বর্ডার এবং কোনো স্বচ্ছ প্যানেল নেই"
+
 #: packages/core/src/app/entry-modes/login.tsx
 msgid "Subdomain match"
 msgstr "সাবডোমেইন মিল"
@@ -4825,6 +4842,14 @@ msgstr "সিস্টেম"
 #: packages/core/src/app/screens/Settings/components/AppearanceSection.tsx
 msgid "System ({systemPercent})"
 msgstr "সিস্টেম ({systemPercent})"
+
+#: packages/core/src/app/screens/Settings/components/AppearanceSection.tsx
+msgid "System (off)"
+msgstr "সিস্টেম (বন্ধ)"
+
+#: packages/core/src/app/screens/Settings/components/AppearanceSection.tsx
+msgid "System (on)"
+msgstr "সিস্টেম (চালু)"
 
 #: packages/core/src/app/bulk-actions/tags.tsx
 msgid "Tag"

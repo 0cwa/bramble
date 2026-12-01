@@ -1481,6 +1481,10 @@ msgstr "계속"
 msgid "Continue in a window"
 msgstr "창에서 계속"
 
+#: packages/core/src/app/screens/Settings/components/AppearanceSection.tsx
+msgid "Contrast"
+msgstr "대비"
+
 #: packages/core/src/app/entry-modes/login.tsx
 msgid "Controls which URLs this entry will offer credentials for."
 msgstr "이 항목이 로그인 정보를 제공할 URL을 제어합니다."
@@ -1747,6 +1751,7 @@ msgstr "매일"
 #: packages/core/src/app/screens/Settings/components/AppearanceSection.tsx
 msgid "Dark"
 msgstr "다크"
+
 
 #: packages/core/src/app/screens/Settings/components/GeneralSection.tsx
 msgid "Default password manager"
@@ -2536,6 +2541,10 @@ msgstr "이 백업의 마스터 비밀번호가 올바르지 않습니다."
 #~ msgid "Incorrect recovery code"
 #~ msgstr "복구 코드가 올바르지 않습니다."
 
+#: packages/core/src/app/screens/Settings/components/AppearanceSection.tsx
+msgid "Increase contrast"
+msgstr "대비 증가"
+
 #: packages/core/src/app/screens/Settings/components/BackupSection.tsx
 msgid "Interrupted: Bramble was closed before this backup was confirmed. It will run again next time you open Bramble."
 msgstr "중단됨: 이 백업이 확인되기 전에 Bramble이 종료되었습니다. 다음에 Bramble을 열면 다시 실행됩니다."
@@ -3233,6 +3242,10 @@ msgstr "로그인 저장 제안"
 #: packages/core/src/app/components/SasDisplay.tsx
 msgid "Older version on the other device? Compare this instead:"
 msgstr "다른 기기에 이전 버전이 있나요? 대신 이것을 비교하세요:"
+
+#: packages/core/src/app/screens/Settings/components/AppearanceSection.tsx
+msgid "On"
+msgstr "켬"
 
 #: packages/core/src/app/screens/Settings/components/BackupSection.tsx
 msgid "One-click sign-in for {name} is coming in a future update. For now, pick a provider under \"Bring your own storage\"."
@@ -4443,6 +4456,10 @@ msgstr "강도"
 msgid "Strong"
 msgstr "강함"
 
+#: packages/core/src/app/screens/Settings/components/AppearanceSection.tsx
+msgid "Stronger text and borders, and no see-through panels"
+msgstr "더 강한 텍스트와 테두리, 반투명 패널 사용 안 함"
+
 #: packages/core/src/app/entry-modes/login.tsx
 msgid "Subdomain match"
 msgstr "하위 도메인 일치"
@@ -4508,6 +4525,14 @@ msgstr "시스템"
 #: packages/core/src/app/screens/Settings/components/AppearanceSection.tsx
 msgid "System ({systemPercent})"
 msgstr "시스템 ({systemPercent})"
+
+#: packages/core/src/app/screens/Settings/components/AppearanceSection.tsx
+msgid "System (off)"
+msgstr "시스템(끔)"
+
+#: packages/core/src/app/screens/Settings/components/AppearanceSection.tsx
+msgid "System (on)"
+msgstr "시스템(켬)"
 
 #: packages/core/src/app/bulk-actions/tags.tsx
 msgid "Tag"

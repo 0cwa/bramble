@@ -7,7 +7,7 @@ import { useVault, VaultProvider } from "../hooks/useVault";
 import { useVaultRegistry, VaultRegistryProvider } from "../hooks/useVaultRegistry";
 import { RecoveryCodeDisplay } from "./components/RecoveryCodeDisplay";
 import { ErrorBoundary } from "./ErrorBoundary";
-import { TextSizeProvider } from "./hooks/useTextSize";
+import { DisplayProvider } from "./hooks/useDisplay";
 import { ThemeProvider } from "./hooks/useTheme";
 import { LocaleGate } from "./LocaleGate";
 import { RestoreShell } from "./screens/Restore/RestoreShell";
@@ -150,7 +150,7 @@ export default function OptionsApp({
 	const active = screen ?? new URLSearchParams(window.location.search).get("screen");
 	return (
 		<ErrorBoundary>
-			<TextSizeProvider>
+			<DisplayProvider>
 				<LocaleGate preferredLocale={preferredLocale}>
 					<ThemeProvider>
 						<VaultRegistryProvider>
@@ -168,7 +168,7 @@ export default function OptionsApp({
 						</VaultRegistryProvider>
 					</ThemeProvider>
 				</LocaleGate>
-			</TextSizeProvider>
+			</DisplayProvider>
 		</ErrorBoundary>
 	);
 }
