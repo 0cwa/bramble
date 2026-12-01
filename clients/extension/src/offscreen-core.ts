@@ -127,6 +127,8 @@ export interface SyncBridge {
 	fetchAdmission?: (vaultId: string) => Promise<AdmissionState | null>;
 	/** New devices the vault's session could not let in yet (JSON `WaitingDevice[]`): which it kept. */
 	pushWaiting?: (vaultId: string, waitingJson: string) => Promise<WaitingResult | undefined>;
+	/** Whether the user declined, in the vault, the device with this key. */
+	isDeclined?: (vaultId: string, publicKey: string) => Promise<boolean>;
 	/** An attachment arrived from a peer: a backup that was waiting for it can run now. */
 	blobArrived?: () => void;
 	/** Frames to the desktop app over the native link, which the background owns. Bridged rather
@@ -262,6 +264,8 @@ async function startSyncSessions(opts: RosterSyncMsg, bridge: SyncBridge): Promi
 		fetchLocalRoster: () => bridge.fetchLocalRoster(opts.vaultId),
 		pushRemoteRoster: (json: string) => bridge.pushRemoteRoster(opts.vaultId, json),
 		fetchAdmission: async () => (await bridge.fetchAdmission?.(opts.vaultId)) ?? null,
+		isDeclined: async (publicKey: string) =>
+			(await bridge.isDeclined?.(opts.vaultId, publicKey)) ?? false,
 		pushWaiting: (json: string) =>
 			bridge.pushWaiting?.(opts.vaultId, json) ?? Promise.resolve(undefined),
 	};

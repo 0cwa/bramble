@@ -36,6 +36,7 @@ import {
 	ApplyRemoteMsgSchema,
 	ApplyRosterMsgSchema,
 	BlobStatusMsgSchema,
+	IsDeclinedMsgSchema,
 	PushWaitingMsgSchema,
 	RosterSignEntryMsgSchema,
 	type RosterSyncMsg,
@@ -610,6 +611,20 @@ export async function syncPushWaiting(
 	return kept;
 }
 
+/** What a sync session heard, kept only while its vault is still the one syncing: after a lock, a
+ * vault switch or Disconnect it keeps nothing. */
+export async function sessionPushWaiting(
+	vaultId: string,
+	waitingJson: string,
+): Promise<WaitingResult> {
+	if (!(await pinnedCtx(vaultId))) return { kept: [], full: [] };
+	return syncPushWaiting(vaultId, waitingJson);
+}
+
+/** Whether the user declined, in this vault, the device with this key. */
+export const syncIsDeclined = (vaultId: string, publicKey: string): Promise<boolean> =>
+	vaultAdmission(vaultId).isDeclined(publicKey);
+
 /** A peer's roster arrived: merge revocations/additions, persist, and nudge the popup. */
 export async function syncApplyRoster(vaultId: string, rosterJson: string): Promise<void> {
 	const ctx = await pinnedCtx(vaultId);
@@ -668,7 +683,14 @@ on(
 	"SYNC_PUSH_WAITING",
 	extensionOnly(async (message) => {
 		const { vaultId, waitingJson } = PushWaitingMsgSchema.parse(message.payload);
-		return { ok: true, data: await syncPushWaiting(vaultId, waitingJson) };
+		return { ok: true, data: await sessionPushWaiting(vaultId, waitingJson) };
+	}),
+);
+on(
+	"SYNC_IS_DECLINED",
+	extensionOnly(async (message) => {
+		const { vaultId, publicKey } = IsDeclinedMsgSchema.parse(message.payload);
+		return { ok: true, data: await syncIsDeclined(vaultId, publicKey) };
 	}),
 );
 
@@ -687,7 +709,8 @@ setInProcessSyncBridge({
 	fetchLocalRoster: syncLocalRoster,
 	pushRemoteRoster: syncApplyRoster,
 	fetchAdmission: (vaultId) => vaultAdmission(vaultId).state(),
-	pushWaiting: syncPushWaiting,
+	pushWaiting: sessionPushWaiting,
+	isDeclined: syncIsDeclined,
 	blobArrived,
 	linkSend: sendSyncFrame,
 	linkBlobSend: sendBlobFrame,

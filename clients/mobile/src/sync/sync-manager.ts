@@ -543,10 +543,13 @@ async function startRoster(): Promise<void> {
 		},
 		fetchAdmission: () => admission.state(),
 		pushWaiting: async (json) => {
+			// Heard by a session since torn down or retargeted: keep nothing it heard.
+			if (gen !== sessionGen) return { kept: [], full: [] };
 			const kept = await admission.addWaiting(WaitingListSchema.parse(JSON.parse(json)));
 			emit({ kind: "roster" });
 			return kept;
 		},
+		isDeclined: (publicKey) => admission.isDeclined(publicKey),
 		fetchLocalPayload: async () => encodeEntriesPayload(await blobStore.readEntriesPayload()),
 		pushRemotePayload: async (json) => {
 			// Queue behind any merge already running: applyRemotePayload is a read-modify-write of

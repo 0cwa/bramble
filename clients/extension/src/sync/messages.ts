@@ -87,6 +87,8 @@ export const ApplyRosterMsgSchema = z.object({ vaultId: z.string(), rosterJson: 
 
 /** offscreen -> background (SYNC_PUSH_WAITING): new devices a vault's session could not let in yet. */
 export const PushWaitingMsgSchema = z.object({ vaultId: z.string(), waitingJson: z.string() });
+/** offscreen -> background: whether the user declined the device with this key, in this vault. */
+export const IsDeclinedMsgSchema = z.object({ vaultId: z.string(), publicKey: z.string() });
 /** background -> offscreen: which of them were kept (WaitingResult). */
 export const WaitingResultSchema = z.object({
 	kept: z.array(z.string()),

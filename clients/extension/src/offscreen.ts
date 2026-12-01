@@ -55,6 +55,13 @@ const chromeBridge: SyncBridge = {
 		const kept = WaitingResultSchema.safeParse(r.data);
 		return kept.success ? kept.data : undefined;
 	},
+	isDeclined: async (vaultId, publicKey) => {
+		const r = await api.runtime.sendMessage({
+			type: "SYNC_IS_DECLINED",
+			payload: { vaultId, publicKey },
+		});
+		return r?.ok === true && r.data === true;
+	},
 	blobArrived: () => {
 		void api.runtime.sendMessage({ type: "BLOB_ARRIVED" }).catch(() => {});
 	},
