@@ -1,7 +1,7 @@
 // The 2026-12-01 report, played out with the real sessions, judge and merges: a device whose roster
 // lacks two members (the only device that could have told it, LS9w0dXh, is offline) meets them.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { identityWasm, peerPipe } from "../../test/transport-fakes";
+import { fakeRelay, identityWasm, peerPipe, relayWasm } from "../../test/transport-fakes";
 import { canonicalRosterEntry, decodeRoster, encodeRoster, mergeRemoteRoster } from "..";
 import {
 	type AdmissionRecord,
@@ -28,10 +28,11 @@ const DEC_1 = Date.UTC(2026, 11, 1);
 
 /** A stand-in for Ed25519: a signature is the key and the message it signs. */
 const sign = (key: string, message: string) => `${key}|${message}`;
-const wasm = (): RosterSyncWasm => ({
-	...identityWasm(),
-	roster_verify: (key: string, message: string, sig: string) => sig === sign(key, message),
-});
+const wasm = (): RosterSyncWasm =>
+	relayWasm({
+		...identityWasm(),
+		roster_verify: (key: string, message: string, sig: string) => sig === sign(key, message),
+	});
 
 const entry = (id: string, publicKey: string, addedAt = NOV_28): RosterEntry => {
 	const unsigned: RosterEntry = {
@@ -97,8 +98,9 @@ async function run(
 			pushWaiting: async (json) => {
 				d.waiting = mergeWaiting(d.waiting, WaitingListSchema.parse(JSON.parse(json)));
 			},
-			peerSource: async ({ onPeer }) => {
-				for (const peer of peers) onPeer(peer);
+			// Over the relay: a session hears out a device the roster doesn't hold only there.
+			join: async (mesh) => {
+				for (const peer of peers) mesh.onPeer(peer);
 				return { stop() {} };
 			},
 			...overrides,
@@ -237,15 +239,9 @@ describe("who a device hears out", () => {
 
 	/** Both sessions, and a way to connect them again later, as the mesh does on the next announce. */
 	async function dialing(host = wasm()) {
-		const dial: Record<string, (peer: PeerSession) => void> = {};
-		const source = (pub: string) => ({
-			peerSource: (async ({ onPeer }) => {
-				dial[pub] = onPeer;
-				return { stop() {} };
-			}) satisfies RosterSyncOptions["peerSource"],
-		});
-		await run(y, [], host, source(y.pub));
-		await run(a, [], wasm(), source(a.pub));
+		const relays = { [y.pub]: fakeRelay(), [a.pub]: fakeRelay() };
+		await run(y, [], host, { join: relays[y.pub]?.join });
+		await run(a, [], wasm(), { join: relays[a.pub]?.join });
 		const shakes = [
 			vi.spyOn(host, "handshake_start_initiator"),
 			vi.spyOn(host, "handshake_start_responder"),
@@ -253,8 +249,8 @@ describe("who a device hears out", () => {
 		return {
 			connect: async () => {
 				const { a: endY, b: endA } = peerPipe();
-				dial[y.pub]?.({ ...endY, remotePubkey: a.pub });
-				dial[a.pub]?.({ ...endA, remotePubkey: y.pub });
+				relays[y.pub]?.dial({ ...endY, remotePubkey: a.pub });
+				relays[a.pub]?.dial({ ...endA, remotePubkey: y.pub });
 				await vi.advanceTimersByTimeAsync(TICK);
 			},
 			handshakes: () => shakes.reduce((n, s) => n + s.mock.calls.length, 0),

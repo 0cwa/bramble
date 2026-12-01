@@ -22,7 +22,12 @@ import {
 	inRoster,
 	type RosterHandshakeWasm,
 } from "./peer-auth";
-import { type MeshSession, type PeerSource, startMeshSession } from "./peer-session";
+import {
+	type MeshSession,
+	type MeshSessionOptions,
+	type PeerSource,
+	startMeshSession,
+} from "./peer-session";
 import { judgeIntroduction, judgeRosterEnvelope, type RosterVerifyWasm } from "./roster-judge";
 import { recvSecure, sendSecure } from "./secure-channel";
 
@@ -83,8 +88,10 @@ export interface RosterSyncOptions {
 	fetchAdmission?: () => Promise<AdmissionState | null>;
 	/** New devices this one could not let in yet (JSON `WaitingDevice[]`), to keep: which it kept. */
 	pushWaiting?: (json: string) => Promise<WaitingResult | void>;
-	/** Take peers from here rather than the relay mesh. See PeerSource. */
+	/** Take peers from here rather than the relay mesh: a local link. See PeerSource. */
 	peerSource?: PeerSource;
+	/** The relay mesh joiner; overridden in tests. */
+	join?: MeshSessionOptions["join"];
 	/** Relay only: a device to leave to the local link. Ignored with a peerSource. */
 	skipPeer?: (peerPub: string) => boolean;
 	/** A peer passed roster-auth: its device key, and the key the session is named by. */
@@ -168,9 +175,11 @@ interface Hearings {
 }
 
 /** Which peers outside the roster a session hears, and when again: a few in any ten minutes, and none
- * on a host that couldn't keep one waiting or check it. */
+ * on a host that couldn't keep one waiting or check it. None over a local link either: the desktop
+ * app's link carries no vault, and it has one identity for all of them, so a browser syncing another
+ * vault there would be kept waiting in this one, where it can never be let in. */
 function hearings(opts: RosterSyncOptions): Hearings {
-	if (!opts.pushWaiting || !opts.wasm.roster_verify) {
+	if (opts.peerSource || !opts.pushWaiting || !opts.wasm.roster_verify) {
 		return { mayHear: () => false, heard: () => {} };
 	}
 	const next = new Map<string, number>();
@@ -205,6 +214,7 @@ export async function startRosterSync(opts: RosterSyncOptions): Promise<MeshSess
 		report: opts.report,
 		epochRooms: true, // rotate the (long-lived, high-traffic) sync room per epoch
 		peerSource: opts.peerSource,
+		join: opts.join,
 		onPeer: (peer) => syncPeer(opts, peer, peers, strangers),
 		onStop: () => {
 			if (timer) clearInterval(timer);
