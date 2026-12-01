@@ -1,0 +1,49 @@
+import Capacitor
+import UIKit
+
+// The iOS display settings a WKWebView doesn't pass on to the page: the text size (Dynamic Type,
+// including a size set for Bramble alone), Bold Text, Increase Contrast and Reduce Transparency.
+// Reported when asked and again on every change. See docs/display-accessibility.md.
+@objc(DisplaySettingsPlugin)
+public class DisplaySettingsPlugin: CAPPlugin, CAPBridgedPlugin {
+	public let identifier = "DisplaySettingsPlugin"
+	public let jsName = "DisplaySettings"
+	public let pluginMethods: [CAPPluginMethod] = [
+		CAPPluginMethod(name: "get", returnType: CAPPluginReturnPromise)
+	]
+
+	override public func load() {
+		let names = [
+			UIContentSizeCategory.didChangeNotification,
+			UIAccessibility.boldTextStatusDidChangeNotification,
+			UIAccessibility.darkerSystemColorsStatusDidChangeNotification,
+			UIAccessibility.reduceTransparencyStatusDidChangeNotification,
+		]
+		for name in names {
+			NotificationCenter.default.addObserver(
+				self, selector: #selector(changed), name: name, object: nil)
+		}
+	}
+
+	@objc private func changed() {
+		DispatchQueue.main.async { self.notifyListeners("change", data: Self.current()) }
+	}
+
+	@objc func get(_ call: CAPPluginCall) {
+		DispatchQueue.main.async { call.resolve(Self.current()) }
+	}
+
+	/// Main thread. The text size is the body style's size against its size at the default
+	/// (Large): 17pt is 1, the largest accessibility size's 53pt is 3.12.
+	private static func current() -> [String: Any] {
+		let traits = UITraitCollection(
+			preferredContentSizeCategory: UIApplication.shared.preferredContentSizeCategory)
+		let body = UIFontMetrics(forTextStyle: .body).scaledValue(for: 17, compatibleWith: traits)
+		return [
+			"textScale": body / 17,
+			"boldText": UIAccessibility.isBoldTextEnabled,
+			"increaseContrast": UIAccessibility.isDarkerSystemColorsEnabled,
+			"reduceTransparency": UIAccessibility.isReduceTransparencyEnabled,
+		]
+	}
+}
