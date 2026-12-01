@@ -1813,8 +1813,8 @@ msgstr "তৈরি হয়েছে {0}"
 
 #. placeholder {0}: formatDate(v.createdAt)
 #: packages/core/src/app/components/VaultChoiceList.tsx
-msgid "Created on {0}"
-msgstr "{0} তারিখে তৈরি"
+#~ msgid "Created on {0}"
+#~ msgstr "{0} তারিখে তৈরি"
 
 #: packages/core/src/app/screens/VaultSetup/components/PasswordCard.tsx
 msgid "Creating…"
@@ -4752,7 +4752,13 @@ msgstr "এই ভল্টটি Bramble এক্সটেনশনে সি�
 msgid "Sync with the desktop app"
 msgstr "ডেস্কটপ অ্যাপের সাথে সিঙ্ক করুন"
 
+#: packages/core/src/app/components/VaultChoiceList.tsx
+msgid "Synced"
+msgstr "সিঙ্ক হয়েছে"
+
 #. placeholder {0}: devices.length
+#. placeholder {0}: s.devices
+#: packages/core/src/app/components/VaultChoiceList.tsx
 #: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
 msgid "Synced · {0} devices"
 msgstr "সিঙ্ক হয়েছে · {0}টি ডিভাইস"
@@ -5234,6 +5240,10 @@ msgstr "এই ডিভাইসটির মেইলবক্সের জন
 #: packages/core/src/app/screens/Settings/components/TapToUnlockSection.tsx
 msgid "this device only"
 msgstr "শুধু এই ডিভাইসে"
+
+#: packages/core/src/app/components/VaultChoiceList.tsx
+msgid "This device only"
+msgstr "শুধুমাত্র এই ডিভাইস"
 
 #: packages/core/src/app/screens/Settings/components/BrowserPairingSection.tsx
 #: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx

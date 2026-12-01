@@ -1,0 +1,45 @@
+import { describe, expect, it } from "vitest";
+import { vaultSyncSummary } from "./sync-summary";
+
+const device = (publicKey: string) => ({
+	id: publicKey,
+	publicKey,
+	label: publicKey,
+	addedAt: 1,
+	hlc: { wall: 1, counter: 0, node: publicKey },
+});
+const group = (...keys: string[]) => ({
+	groupKey: "g",
+	roster: { devices: keys.map(device), revoked: [] },
+});
+
+describe("vaultSyncSummary", () => {
+	it("is this device only for a vault that syncs with nothing", () => {
+		expect(vaultSyncSummary(undefined, undefined)).toEqual({ kind: "local" });
+		expect(vaultSyncSummary(null, 5)).toEqual({ kind: "local" });
+	});
+
+	it("is this device only while it waits for a device to join", () => {
+		expect(vaultSyncSummary(group("me"), undefined)).toEqual({ kind: "local" });
+	});
+
+	it("counts the devices it syncs with, this one included, and when it last did", () => {
+		expect(vaultSyncSummary(group("me", "phone", "laptop"), 1_000)).toEqual({
+			kind: "synced",
+			devices: 3,
+			at: 1_000,
+		});
+	});
+
+	it("leaves out a removed device", () => {
+		const g = group("me", "phone", "laptop");
+		g.roster.revoked = [{ id: "laptop", hlc: { wall: 2, counter: 0, node: "me" } }] as never;
+		expect(vaultSyncSummary(g, undefined)).toEqual({ kind: "synced", devices: 2 });
+	});
+
+	it("still says it syncs when the stored list can't be read, without a count", () => {
+		expect(vaultSyncSummary({ groupKey: "g", roster: "garbage" }, "soon")).toEqual({
+			kind: "synced",
+		});
+	});
+});

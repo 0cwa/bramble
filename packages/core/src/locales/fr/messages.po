@@ -1817,8 +1817,8 @@ msgstr "Créé {0}"
 
 #. placeholder {0}: formatDate(v.createdAt)
 #: packages/core/src/app/components/VaultChoiceList.tsx
-msgid "Created on {0}"
-msgstr "Créé le {0}"
+#~ msgid "Created on {0}"
+#~ msgstr "Créé le {0}"
 
 #: packages/core/src/app/screens/VaultSetup/components/PasswordCard.tsx
 msgid "Creating…"
@@ -4760,7 +4760,13 @@ msgstr "Synchronisez ce coffre avec l’extension Bramble et remplissez les iden
 msgid "Sync with the desktop app"
 msgstr "Synchroniser avec l’application de bureau"
 
+#: packages/core/src/app/components/VaultChoiceList.tsx
+msgid "Synced"
+msgstr "Synchronisé"
+
 #. placeholder {0}: devices.length
+#. placeholder {0}: s.devices
+#: packages/core/src/app/components/VaultChoiceList.tsx
 #: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
 msgid "Synced · {0} devices"
 msgstr "Synchronisé · {0} appareils"
@@ -5238,6 +5244,10 @@ msgstr "Cet appareil nécessite une adresse https:// pour la boîte aux lettres"
 #: packages/core/src/app/screens/Settings/components/TapToUnlockSection.tsx
 msgid "this device only"
 msgstr "cet appareil uniquement"
+
+#: packages/core/src/app/components/VaultChoiceList.tsx
+msgid "This device only"
+msgstr "Cet appareil uniquement"
 
 #: packages/core/src/app/screens/Settings/components/BrowserPairingSection.tsx
 #: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx

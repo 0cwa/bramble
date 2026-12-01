@@ -1,7 +1,12 @@
 import { useLingui } from "@lingui/react/macro";
 import { ChevronRight, Trash2 } from "lucide-react";
+import { useEffect, useState } from "react";
+import { usePlatform } from "../../context/PlatformContext";
 import { useVaultRegistry } from "../../hooks/useVaultRegistry";
-import { formatDate } from "../../util/format-date";
+import { SYNC_LAST_SYNCED_KEY } from "../../sync";
+import { syncKeyFor } from "../../sync/sync-keys";
+import { formatAgo } from "../../util/format-date";
+import { type VaultSyncSummary, vaultSyncSummary } from "../../vault/sync-summary";
 import { parseVaultColor, vaultColorClass } from "../../vault/vault-colors";
 import { displayLabel } from "../../vault/vault-registry";
 import { Button } from "./ui/button";
@@ -19,6 +24,35 @@ export function avatarClass(color: string | undefined): string {
 	if (!parseVaultColor(color)) return "bg-primary/10 text-primary";
 	const c = vaultColorClass(color);
 	return `${c.soft} ${c.text}`;
+}
+
+/** Each vault's sync, read from what the device keeps outside the vault, so a locked one has it. */
+function useSyncSummaries(ids: readonly string[]): ReadonlyMap<string, VaultSyncSummary> {
+	const { storage } = usePlatform();
+	const [summaries, setSummaries] = useState<ReadonlyMap<string, VaultSyncSummary>>(new Map());
+	const key = ids.join(",");
+	// biome-ignore lint/correctness/useExhaustiveDependencies: key stands for ids, a fresh array each render
+	useEffect(() => {
+		let live = true;
+		const read = (k: string) => storage.getMeta(k).catch(() => undefined);
+		void Promise.all(
+			ids.map(
+				async (id): Promise<[string, VaultSyncSummary]> => [
+					id,
+					vaultSyncSummary(
+						await read(syncKeyFor("sync.group", id)),
+						await read(syncKeyFor(SYNC_LAST_SYNCED_KEY, id)),
+					),
+				],
+			),
+		).then((pairs) => {
+			if (live) setSummaries(new Map(pairs));
+		});
+		return () => {
+			live = false;
+		};
+	}, [storage, key]);
+	return summaries;
 }
 
 /**
@@ -40,6 +74,14 @@ export function VaultChoiceList({
 }) {
 	const { vaults } = useVaultRegistry();
 	const { t } = useLingui();
+	const summaries = useSyncSummaries(vaults.map((v) => v.id));
+	const describe = (s: VaultSyncSummary | undefined): string => {
+		if (!s) return "\u00a0";
+		if (s.kind === "local") return t`This device only`;
+		const parts = [s.devices === undefined ? t`Synced` : t`Synced · ${s.devices} devices`];
+		if (s.at !== undefined) parts.push(formatAgo(s.at));
+		return parts.join(" · ");
+	};
 
 	return (
 		<div className="space-y-3">
@@ -52,6 +94,7 @@ export function VaultChoiceList({
 						variant="secondary"
 						size="none"
 						fullWidth
+						data-testid="vault-row"
 						disabled={disabled}
 						onClick={() => onSelect(v.id, label)}
 						aria-label={deleting ? t`Delete ${label}` : undefined}
@@ -65,7 +108,7 @@ export function VaultChoiceList({
 						<span className="flex-1 min-w-0">
 							<span className="block text-sm text-foreground truncate">{label}</span>
 							<span className="block text-xs text-muted-foreground">
-								{t`Created on ${formatDate(v.createdAt)}`}
+								{describe(summaries.get(v.id))}
 							</span>
 						</span>
 						{deleting ? (

@@ -1689,8 +1689,8 @@ msgstr "{0} 생성됨"
 
 #. placeholder {0}: formatDate(v.createdAt)
 #: packages/core/src/app/components/VaultChoiceList.tsx
-msgid "Created on {0}"
-msgstr "{0}에 생성됨"
+#~ msgid "Created on {0}"
+#~ msgstr "{0}에 생성됨"
 
 #: packages/core/src/app/screens/VaultSetup/components/PasswordCard.tsx
 msgid "Creating…"
@@ -4435,7 +4435,13 @@ msgstr "이 보관함을 Bramble 확장 프로그램과 동기화하고 두 번 
 msgid "Sync with the desktop app"
 msgstr "데스크톱 앱과 동기화"
 
+#: packages/core/src/app/components/VaultChoiceList.tsx
+msgid "Synced"
+msgstr "동기화됨"
+
 #. placeholder {0}: devices.length
+#. placeholder {0}: s.devices
+#: packages/core/src/app/components/VaultChoiceList.tsx
 #: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
 msgid "Synced · {0} devices"
 msgstr "동기화됨 · 기기 {0}대"
@@ -4852,6 +4858,10 @@ msgstr "이 기기에는 메일함의 https:// 주소가 필요합니다"
 
 #: packages/core/src/app/screens/Settings/components/TapToUnlockSection.tsx
 msgid "this device only"
+msgstr "이 기기만"
+
+#: packages/core/src/app/components/VaultChoiceList.tsx
+msgid "This device only"
 msgstr "이 기기만"
 
 #: packages/core/src/app/screens/Settings/components/BrowserPairingSection.tsx

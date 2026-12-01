@@ -1,6 +1,6 @@
 import type { BrowserContext, Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
-import { createVault, expectUnlocked, openPopup, unlock } from "./helpers";
+import { createVault, expectUnlocked, lockToPicker, openPopup, unlock } from "./helpers";
 
 /** Two vaults, with the popup open on the second (creating it leaves it unlocked). */
 async function twoVaults(context: BrowserContext, extensionId: string): Promise<Page> {
@@ -55,4 +55,14 @@ test("each vault gets its own colour once there are two, and keeps the one picke
 		"data-vault-color",
 		"rose",
 	);
+});
+
+test("the list of vaults says which stay on this device", async ({ context, extensionId }) => {
+	const popup = await twoVaults(context, extensionId);
+	await lockToPicker(popup);
+	const rows = popup.getByTestId("vault-row");
+	await expect(rows).toHaveCount(2);
+	await expect(rows.nth(0)).toContainText("This device only");
+	await expect(rows.nth(1)).toContainText("This device only");
+	await expect(popup.getByText(/Created on/)).toHaveCount(0);
 });

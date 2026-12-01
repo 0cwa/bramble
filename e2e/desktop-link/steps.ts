@@ -216,11 +216,7 @@ export async function browserOpenVaultAt(popup: Page, index: number): Promise<vo
 	const switchLink = popup.getByRole("button", { name: /Choose a different vault/i });
 	await expect(picker.or(switchLink)).toBeVisible();
 	if (!(await picker.isVisible())) await switchLink.click();
-	await popup
-		.getByRole("button")
-		.filter({ hasText: /Created on/ })
-		.nth(index)
-		.click();
+	await popup.getByTestId("vault-row").nth(index).click();
 	await popup.locator('input[type="password"]').first().fill(DESKTOP_PW);
 	await popup.getByRole("button", { name: "Unlock Vault" }).click();
 	await expect(popup.getByRole("button", { name: "Lock vault", exact: true })).toBeVisible();

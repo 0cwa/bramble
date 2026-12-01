@@ -54,6 +54,7 @@ const login = (id: string): Entry => ({
 const platform = () =>
 	({
 		files: { forVault: () => (h.canStage ? { stage: async () => ({}) } : {}) },
+		storage: { getMeta: async () => undefined },
 	}) as unknown as Platform;
 
 function mount(entries: Entry[], onDone = vi.fn()) {
