@@ -306,6 +306,15 @@ describe("a device that can't show it was added", () => {
 		expect(liveWaiting([bare("p", 0)], empty, T0 + DAY)).toHaveLength(0);
 	});
 
+	it("never stands in for what a member's roster said of that device, in either order", () => {
+		// Desktop 0.23.0 names it with no record, and it has none of its own either: the member's word
+		// says more (its name, a date, and Remove for the group), so it stays.
+		const named = waiting("p", 1);
+		const own = bare("p", 2);
+		expect(mergeWaiting([named], [own], T0 + 3)).toEqual([named]);
+		expect(mergeWaiting([own], [named], T0 + 3)).toEqual([{ ...named, at: T0 + 1 }]);
+	});
+
 	it("is shown with records once it has them", () => {
 		const vouched = { ...bare("p", 5), records: [recordFor(entry("p"))] };
 		expect(mergeWaiting([vouched], [bare("p", 9)], T0 + 10)).toEqual([vouched]);

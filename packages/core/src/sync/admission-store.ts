@@ -172,24 +172,27 @@ export const sameDevice = (a: RosterEntry, b: RosterEntry) =>
 
 /**
  * What one waiting device becomes when it is heard of again, or null to keep what was held. A
- * member's word with records stands over the device's own; one with none adds nothing to the
- * device's own word, which only the user's tap lets in. Records never pass from one claim to
- * another: only between two of the same device's own word, id and keys alike. A device's own word
- * never replaces a member's about another device under that id, nor another device's own word.
+ * member's word with records stands over the device's own; the device's own word stands over a
+ * member's only with records of its own, which only the user's tap lets in. Records never pass from
+ * one claim to another: only between two of the same device's own word, id and keys alike. A
+ * device's own word never replaces a member's about another device under that id, nor another
+ * device's own word.
  */
 function merged(had: WaitingDevice, w: WaitingDevice): WaitingDevice | null {
 	const same = sameDevice(had.entry, w.entry);
 	const at = Math.min(had.at, w.at);
 	if (!w.introduced) {
-		if (had.introduced && same && w.records.length === 0) return { ...had, at };
+		if (had.introduced && same && w.records.length === 0 && had.records.length > 0)
+			return { ...had, at };
 		return {
 			entry: w.entry,
-			records: w.records.length > 0 || !same ? w.records : had.records,
+			records: w.records.length > 0 || !same || had.introduced ? w.records : had.records,
 			at: same ? at : w.at,
 		};
 	}
 	if (!same) return null;
-	if (!had.introduced) return had.records.length > 0 ? null : { ...w, at };
+	if (!had.introduced)
+		return had.records.length > 0 || w.records.length === 0 ? null : { ...w, at };
 	const next = { ...w, records: w.records.length > 0 ? w.records : had.records, at };
 	// One with no record is shown from when it was last heard.
 	return bare(next) ? { ...next, at: Math.max(had.at, w.at) } : next;
