@@ -159,7 +159,21 @@ describe("a member that was never told about two devices (report of 2026-12-01)"
 	});
 
 	it("shows them waiting on the device that refuses them, instead of refusing in silence", async () => {
-		await meet(y, a, i);
+		// Over the relay, as the mesh brings them together at each announce: one stranger is heard at
+		// a time, and the other at the next.
+		const relays = new Map([y, a, i].map((d) => [d, fakeRelay()]));
+		for (const [d, relay] of relays) await run(d, [], wasm(), { join: relay.join });
+		const connect = (x: Device, z: Device) => {
+			const { a: toZ, b: toX } = peerPipe();
+			relays.get(x)?.dial({ ...toZ, remotePubkey: z.pub });
+			relays.get(z)?.dial({ ...toX, remotePubkey: x.pub });
+		};
+		for (const round of [1, 2]) {
+			connect(y, a);
+			connect(y, i);
+			if (round === 1) connect(a, i);
+			await vi.advanceTimersByTimeAsync(30_000);
+		}
 
 		expect(pubs(y.roster)).toEqual(["LS9w0dXh", "yWkabXxI"]);
 		expect(y.waiting.map((w) => w.entry.publicKey).sort()).toEqual(["I/mkoG7g", "I2u3ertS"]);
@@ -270,23 +284,6 @@ describe("who a device hears out", () => {
 		await vi.advanceTimersByTimeAsync(5 * 3_600_000);
 		await peers.connect();
 		expect(waits()).toBe(2);
-	});
-
-	it("at most eight strangers in ten minutes", async () => {
-		const strangers = Array.from({ length: 9 }, (_, n) => {
-			const e = entry(`s${n}`, `Strangr${n}`);
-			return device(`Strangr${n}`, { devices: [e, Y], revoked: [], records: [admit(K, e)] }, K);
-		});
-		const pipes = strangers.map(() => peerPipe());
-		await run(
-			y,
-			pipes.map((p, n) => ({ ...p.a, remotePubkey: strangers[n]!.pub })),
-		);
-		for (const [n, s] of strangers.entries())
-			await run(s, [{ ...pipes[n]!.b, remotePubkey: y.pub }]);
-		await vi.advanceTimersByTimeAsync(3 * TICK);
-		expect(y.log.filter((l) => l.endsWith("waiting to be let in"))).toHaveLength(8);
-		expect(y.log.filter((l) => l.endsWith("not in roster, ignoring"))).toHaveLength(1);
 	});
 
 	it("none on a host that can't keep a device waiting: refused as before", async () => {

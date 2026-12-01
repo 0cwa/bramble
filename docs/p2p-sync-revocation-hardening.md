@@ -572,9 +572,11 @@ naming it, and anything past the bounds below.
   16 KiB. An item past them is dropped on its own, keeping the rest of the roster.
 - **What is read.** At most 16 MiB of the first message, a frame at a time, and a roster of at most
   1 MiB, within two minutes. Anything that isn't a sync envelope is refused as soon as it shows.
-- **How many.** One hearing at a time per session, and at most eight in ten minutes, a place taken
-  only once a handshake completes. Only the relay session hears; the desktop app and the extension
-  also run a session over their link, which doesn't. So these are per device.
+- **How many.** One at a time per session, from its handshake to the end of its hearing: another
+  stranger is turned away before any handshake and heard when the mesh brings it back, at the next
+  announce. At most eight in ten minutes, a place taken only once a handshake completes; a turn
+  whose handshake fails is handed back at once. Only the relay session hears; the desktop app and
+  the extension also run a session over their link, which doesn't. So these are per device.
 - **When again.** Six hours after one was kept waiting; a day after a final refusal, or as soon as
   this device's roster changes; ten minutes after a hearing that failed on the way or found the list
   full, doubling each time up to six hours.

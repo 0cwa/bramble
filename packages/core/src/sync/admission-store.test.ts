@@ -442,6 +442,13 @@ describe("where waiting devices are kept", () => {
 		});
 	});
 
+	it("doesn't count as kept an introduction the list keeps another device under that id for", async () => {
+		const { store } = inGroup();
+		await store.addWaiting([waiting("phone", 1)]);
+		const impostor = { ...introduced("phone", 2), entry: { ...entry("phone"), publicKey: "pk-x" } };
+		expect(await store.addWaiting([impostor])).toEqual({ kept: [], full: [] });
+	});
+
 	it("declining one forgets it on this device alone, and doesn't keep it again", async () => {
 		const { m, store } = inGroup();
 		await store.addWaiting([introduced("phone", 1)]);

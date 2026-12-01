@@ -431,30 +431,83 @@ describe("hearings over time", () => {
 describe("what a hearing costs", () => {
 	it("one stranger at a time, and eight at most in ten minutes", async () => {
 		const y = device("yWkabXxI", { devices: [Y], revoked: [], records: [admit(K, Y)] }, K);
-		await onRelay(y);
-		// The first is slow: its envelope is a minute behind its handshake.
+		const yHost = wasm();
+		const shakes = [
+			vi.spyOn(yHost, "handshake_start_initiator"),
+			vi.spyOn(yHost, "handshake_start_responder"),
+		];
+		const handshakes = () => shakes.reduce((n, s) => n + s.mock.calls.length, 0);
+		await onRelay(y, yHost);
 		const strangers = Array.from({ length: 9 }, (_, n) => {
 			const e = entry(`s${n}`, `Strang0${n}`);
 			return device(`Strang0${n}`, { devices: [e, Y], revoked: [], records: [admit(K, e)] }, K);
 		});
+		for (const s of strangers) await onRelay(s);
 		const [slow, ...rest] = strangers as [Device, ...Device[]];
-		await onRelay(slow);
+		// The first is slow: its envelope is a minute behind its handshake.
 		const slowEnds = peerPipeHeldAfter(2, 60_000);
 		relays.get(y.pub)?.dial({ ...slowEnds.a, remotePubkey: slow.pub });
 		relays.get(slow.pub)?.dial({ ...slowEnds.b, remotePubkey: y.pub });
 		await vi.advanceTimersByTimeAsync(TICK);
-		for (const s of rest) {
-			await onRelay(s);
-			connect(y, s);
-		}
+		expect(handshakes()).toBe(1);
+		// The rest knock while it is heard: turned away before any handshake, to come back later.
+		for (const s of rest) connect(y, s);
 		await vi.advanceTimersByTimeAsync(TICK);
-		// The others wait their turn behind the one being heard.
+		expect(handshakes()).toBe(1);
 		expect(await y.store.waiting()).toEqual([]);
 		await vi.advanceTimersByTimeAsync(60_000);
-		const kept = (await waitingIds(y)).sort();
-		expect(kept).toHaveLength(8);
-		expect(kept).toContain("s0");
-		expect(y.log.filter((l) => l.endsWith("not in roster, ignoring"))).toHaveLength(1);
+		expect(await waitingIds(y)).toEqual(["s0"]);
+		// They come back at each announce, every 30 s, and one is heard each time.
+		for (let round = 0; round < 9; round++) {
+			const kept = new Set(await waitingIds(y));
+			for (const s of rest) if (!kept.has(s.roster.devices[0]?.id ?? "")) connect(y, s);
+			await vi.advanceTimersByTimeAsync(30_000);
+		}
+		expect(await waitingIds(y)).toHaveLength(8);
+		expect(handshakes()).toBe(8);
+	});
+
+	it("a stranger whose handshake fails hands its turn back at once", async () => {
+		const { y, a } = pair();
+		await onRelay(y);
+		await onRelay(a);
+		// It claims a key and never answers the handshake, which gives up after fifteen seconds.
+		const { channel, push } = makeChannel(() => {});
+		relays.get(y.pub)?.dial({ remotePubkey: "Xstrangr", initiator: false, channel, close() {} });
+		push("Xstrangr");
+		await vi.advanceTimersByTimeAsync(16_000);
+		connect(y, a);
+		await vi.advanceTimersByTimeAsync(TICK);
+		expect(await waitingIds(y)).toEqual([A.id]);
+	});
+
+	it("a stranger's failures are remembered while others are heard", async () => {
+		const y = device("yWkabXxI", { devices: [Y], revoked: [], records: [admit(K, Y)] }, K);
+		const yHost = wasm();
+		const shakes = vi.spyOn(yHost, "handshake_start_responder");
+		const ofA = () => shakes.mock.calls.filter(([, remote]) => remote === A.publicKey).length;
+		await onRelay(y, yHost);
+		const attempt = async () => {
+			const { channel, push } = makeChannel(() => {});
+			relays.get(y.pub)?.dial({ remotePubkey: A.publicKey, initiator: false, channel, close() {} });
+			push(A.publicKey);
+			push("open");
+			await vi.advanceTimersByTimeAsync(130_000);
+		};
+		await attempt(); // fails at 120 s: next at 720 s
+		await vi.advanceTimersByTimeAsync(610_000);
+		// Another stranger is heard once A's first wait is over, before A comes back.
+		const b = entry("bbb", "BStrangr");
+		const other = device("BStrangr", { devices: [b, Y], revoked: [], records: [admit(K, b)] }, K);
+		await onRelay(other);
+		connect(y, other);
+		await vi.advanceTimersByTimeAsync(TICK);
+		expect(await waitingIds(y)).toEqual(["bbb"]);
+		await attempt(); // at 744 s: fails again at 864 s, its second in a row: twenty minutes
+		expect(ofA()).toBe(2);
+		await vi.advanceTimersByTimeAsync(626_000);
+		await attempt(); // at 1500 s: still within them
+		expect(ofA()).toBe(2);
 	});
 
 	it("a heard peer is sent nothing after the handshake", async () => {

@@ -305,16 +305,19 @@ export function admissionStore(
 				const out = admitWaiting(group.roster, list, held);
 				if (out.letIn.length > 0) {
 					await storage.setMeta(key(GROUP_KEY), { ...group, roster: out.roster });
-					for (const w of out.letIn) letIn.add(w.entry.id);
+					for (const w of out.letIn) letIn.add(`${w.entry.id} ${w.entry.publicKey}`);
 					list = out.waiting;
 				}
 			}
 			await setWaiting(list);
-			const listed = new Set(list.map((w) => w.entry.id));
-			const ids = fresh.map((w) => w.entry.id);
+			// Kept means this very device, its id and key, is on the list or came in.
+			const one = (w: WaitingDevice) => `${w.entry.id} ${w.entry.publicKey}`;
+			const listed = new Set(list.map(one));
+			const ids = new Set(list.map((w) => w.entry.id));
+			const kept = (w: WaitingDevice) => listed.has(one(w)) || letIn.has(one(w));
 			return {
-				kept: ids.filter((id) => listed.has(id) || letIn.has(id)),
-				full: ids.filter((id) => !listed.has(id) && !letIn.has(id)),
+				kept: fresh.filter(kept).map((w) => w.entry.id),
+				full: fresh.filter((w) => !kept(w) && !ids.has(w.entry.id)).map((w) => w.entry.id),
 			};
 		},
 		/** Forget a device that introduced itself, on this device alone, and keep it from waiting again.

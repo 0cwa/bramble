@@ -69,6 +69,8 @@ export interface Stranger {
 /** Who to hear out: asked before any handshake with a peer the roster doesn't hold. */
 export interface HearingGate {
 	mayHear(peerPub: string, roster: RosterPayload): Awaitable<boolean>;
+	/** The handshake with a peer `mayHear` let through failed. */
+	abandon?(peerPub: string): void;
 }
 
 export function inRoster(roster: RosterPayload, pubkey: string): boolean {
@@ -105,6 +107,7 @@ async function authenticate(
 	const { channel } = peer;
 	const { wasm, devicePrivB64: priv, devicePubB64: pub } = opts;
 	channel.send(pub);
+	let heard: string | null = null;
 	try {
 		const peerPub = await withTimeout(channel.recv(), HANDSHAKE_TIMEOUT_MS, "roster-auth");
 		if (opts.skipPeer?.(peerPub)) {
@@ -124,6 +127,7 @@ async function authenticate(
 				peer.close();
 				return null;
 			}
+			heard = peerPub;
 		}
 		const sess = await withTimeout(
 			pub < peerPub
@@ -135,6 +139,7 @@ async function authenticate(
 		return { peerPub, sessionId: sess.sessionId, member };
 	} catch (e) {
 		// A stalled/failed handshake: abandon this attempt cleanly instead of hanging.
+		if (heard !== null) gate?.abandon?.(heard);
 		opts.report(`handshake failed: ${(e as Error).message}`);
 		peer.close();
 		return null;

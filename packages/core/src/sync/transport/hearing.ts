@@ -38,9 +38,9 @@ const DRAIN_MS = 60_000;
 export type HearingOutcome = "kept" | "refused" | "failed" | "full";
 
 export interface Hearings extends HearingGate {
-	/** After the handshake: take one of the window's hearings and wait for this session's turn. Null
+	/** After the handshake: spend one of the window's hearings on the stranger whose turn it is. Null
 	 * when none is left, or the session stopped. Run the returned function when done. */
-	begin(peerPub: string): Promise<(() => void) | null>;
+	begin(peerPub: string): (() => void) | null;
 	/** How it went, and the roster it was judged against. */
 	heard(peerPub: string, outcome: HearingOutcome, roster: RosterPayload): void;
 	/** The session stopped: no more turns. */
@@ -55,55 +55,59 @@ function fingerprint(roster: RosterPayload): number {
 	return h >>> 0;
 }
 
-/** Who a session hears out, and when. `isDeclined` is the user's own word, asked before any
- * handshake. */
+/** A turn that never got past its handshake is given up after this. */
+const HANDSHAKE_TURN_MS = 30_000;
+
+/** Who a session hears out, and when: one at a time, from the handshake to the end of its hearing,
+ * the others turned away until they come back. `isDeclined` is the user's own word, asked before
+ * any handshake. */
 export function hearings(isDeclined?: (publicKey: string) => Promise<boolean>): Hearings {
 	const recent: number[] = [];
 	const after = new Map<string, { until: number; failures: number; roster?: number }>();
-	const turns: ((done: (() => void) | null) => void)[] = [];
-	let busy = false;
+	let turn: { peerPub: string; at: number; heard: boolean } | null = null;
 	let stopped = false;
 	const window = (now: number) => {
 		while (recent.length > 0 && now - (recent[0] as number) >= HEARING_WINDOW_MS) recent.shift();
 		return recent.length < HEARINGS;
 	};
-	const next = () => {
-		if (busy || stopped) return;
-		const turn = turns.shift();
-		if (!turn) return;
-		busy = true;
-		let done = false;
-		turn(() => {
-			if (done) return;
-			done = true;
-			busy = false;
-			next();
-		});
+	const free = (now: number) => {
+		if (turn && !turn.heard && now - turn.at > HANDSHAKE_TURN_MS) turn = null;
+		return turn === null;
 	};
 	return {
 		async mayHear(peerPub, roster) {
 			const now = Date.now();
-			if (stopped || !window(now) || roster.revokedKeys?.includes(peerPub)) return false;
+			if (stopped || !free(now) || !window(now) || roster.revokedKeys?.includes(peerPub))
+				return false;
 			const was = after.get(peerPub);
 			const changed = was?.roster !== undefined && was.roster !== fingerprint(roster);
 			if (was && was.until > now && !changed) return false;
-			return !(await isDeclined?.(peerPub).catch(() => false));
+			if (await isDeclined?.(peerPub).catch(() => false)) return false;
+			if (stopped || !free(Date.now())) return false;
+			turn = { peerPub, at: Date.now(), heard: false };
+			return true;
+		},
+		abandon(peerPub) {
+			if (turn?.peerPub === peerPub && !turn.heard) turn = null;
 		},
 		begin(peerPub) {
 			const now = Date.now();
-			if (stopped || !window(now)) return Promise.resolve(null);
+			if (stopped || turn?.peerPub !== peerPub || turn.heard) return null;
+			if (!window(now)) {
+				turn = null;
+				return null;
+			}
 			recent.push(now);
-			// Until it has been heard it isn't shaken hands with again, however long it waits its turn.
-			const failures = after.get(peerPub)?.failures ?? 0;
-			after.set(peerPub, { until: Number.POSITIVE_INFINITY, failures });
-			return new Promise((resolve) => {
-				turns.push(resolve);
-				next();
-			});
+			const mine = { ...turn, heard: true };
+			turn = mine;
+			return () => {
+				if (turn === mine) turn = null;
+			};
 		},
 		heard(peerPub, outcome, roster) {
 			const now = Date.now();
-			for (const [key, was] of after) if (was.until <= now) after.delete(key);
+			// Forgotten only long after its wait ran out: failures in a row count up until then.
+			for (const [key, was] of after) if (was.until + KEPT_AGAIN_MS <= now) after.delete(key);
 			const failures =
 				outcome === "failed" || outcome === "full" ? (after.get(peerPub)?.failures ?? 0) + 1 : 0;
 			if (outcome === "kept") after.set(peerPub, { until: now + KEPT_AGAIN_MS, failures });
@@ -121,7 +125,7 @@ export function hearings(isDeclined?: (publicKey: string) => Promise<boolean>): 
 		},
 		stop() {
 			stopped = true;
-			for (const turn of turns.splice(0)) turn(null);
+			turn = null;
 		},
 	};
 }
@@ -328,7 +332,7 @@ async function drain(s: Stranger, stopped: () => boolean): Promise<void> {
  * checks out, and send it nothing. */
 export async function hear(opts: HearOptions, s: Stranger, policy: Hearings): Promise<void> {
 	const short = s.peerPub.slice(0, 8);
-	const turn = await policy.begin(s.peerPub);
+	const turn = policy.begin(s.peerPub);
 	if (!turn) {
 		await s.forget();
 		s.close();
