@@ -52,21 +52,56 @@ private struct Glyph: View {
 	}
 }
 
+// --- text size (docs/display-accessibility.md) ---
+
+/// The Dynamic Type size nearest a Text size step chosen in the app's Settings, by how much larger
+/// than the default each makes body text (17pt at Large).
+private func nearestTypeSize(toStep step: Double) -> DynamicTypeSize {
+	let sizes: [(DynamicTypeSize, Double)] = [
+		(.xSmall, 14), (.small, 15), (.medium, 16), (.large, 17), (.xLarge, 19), (.xxLarge, 21),
+		(.xxxLarge, 23), (.accessibility1, 28), (.accessibility2, 33), (.accessibility3, 40),
+		(.accessibility4, 47), (.accessibility5, 53),
+	]
+	let nearest = sizes.min { abs($0.1 / 17 - step) < abs($1.1 / 17 - step) }
+	return nearest?.0 ?? .large
+}
+
+extension View {
+	/// The app's Text size when it is a step rather than System; the system's Dynamic Type
+	/// otherwise, which the text styles below follow by themselves.
+	@ViewBuilder fileprivate func appTextSize() -> some View {
+		let step =
+			UserDefaults(suiteName: BrambleVault.appGroup)?.object(forKey: BrambleVault.textSizeKey)
+			as? Double
+		if let step {
+			self.dynamicTypeSize(nearestTypeSize(toStep: step))
+		} else {
+			self
+		}
+	}
+}
+
 // --- list (shown only after auth) ---
 
 private struct RowView: View {
 	let cred: Cred
+	@ScaledMetric private var avatar: CGFloat = 40
+	@Environment(\.dynamicTypeSize) private var typeSize
 	var body: some View {
 		HStack(spacing: 12) {
-			Text(initials(cred.name))
-				.font(.system(size: 15, weight: .semibold))
-				.foregroundColor(Theme.foreground)
-				.frame(width: 40, height: 40)
-				.background(Theme.chip)
-				.clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+			// At the accessibility sizes the initials give their width to the name.
+			if !typeSize.isAccessibilitySize {
+				Text(initials(cred.name))
+					.font(.subheadline.weight(.semibold))
+					.foregroundColor(Theme.foreground)
+					.frame(width: avatar, height: avatar)
+					.background(Theme.chip)
+					.clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+			}
 			VStack(alignment: .leading, spacing: 2) {
-				Text(cred.name).font(.system(size: 16, weight: .semibold)).foregroundColor(Theme.foreground)
-				Text(cred.username).font(.system(size: 14)).foregroundColor(Theme.muted).lineLimit(1)
+				Text(cred.name).font(.callout.weight(.semibold)).foregroundColor(Theme.foreground)
+				Text(cred.username).font(.subheadline).foregroundColor(Theme.muted)
+					.lineLimit(typeSize.isAccessibilitySize ? nil : 1)
 			}
 			Spacer(minLength: 0)
 		}
@@ -79,6 +114,7 @@ private struct RowView: View {
 }
 
 private struct CredentialListView: View {
+	@ScaledMetric private var avatar: CGFloat = 40
 	let matches: [Cred]
 	let all: [Cred]
 	let requestedHost: String?
@@ -162,7 +198,7 @@ private struct CredentialListView: View {
 		VStack(spacing: 0) {
 			HStack(spacing: 10) {
 				Glyph(size: 26)
-				Text("Bramble").font(.system(size: 20, weight: .semibold)).foregroundColor(Theme.foreground)
+				Text("Bramble").font(.title3.weight(.semibold)).foregroundColor(Theme.foreground)
 				Spacer()
 				Button("Cancel", action: onCancel).foregroundColor(Theme.muted)
 			}
@@ -206,12 +242,12 @@ private struct CredentialListView: View {
 		case .newLogin:
 			Button { onNew?() } label: {
 				HStack(spacing: 12) {
-					Image(systemName: "plus").font(.system(size: 17, weight: .semibold))
+					Image(systemName: "plus").font(.body.weight(.semibold))
 						.foregroundColor(Theme.foreground)
-						.frame(width: 40, height: 40).background(Theme.chip)
+						.frame(width: avatar, height: avatar).background(Theme.chip)
 						.clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
 						.accessibilityHidden(true)
-					Text("New login").font(.system(size: 16, weight: .semibold)).foregroundColor(Theme.foreground)
+					Text("New login").font(.callout.weight(.semibold)).foregroundColor(Theme.foreground)
 					Spacer(minLength: 0)
 				}
 				.padding(12).background(Theme.card)
@@ -223,7 +259,7 @@ private struct CredentialListView: View {
 		case .showAll(let count):
 			Button { showAll = true } label: {
 				Text("Show all items (\(count) more)")
-					.font(.system(size: 14, weight: .medium))
+					.font(.subheadline.weight(.medium))
 					.foregroundColor(Theme.muted)
 					.frame(maxWidth: .infinity, alignment: .leading)
 					.padding(.vertical, 5)
@@ -236,14 +272,14 @@ private struct CredentialListView: View {
 	// `.searchable`, which needs a NavigationStack this hosted view does not have.
 	private var searchField: some View {
 		HStack(spacing: 8) {
-			Image(systemName: "magnifyingglass").font(.system(size: 14)).foregroundColor(Theme.muted)
+			Image(systemName: "magnifyingglass").font(.subheadline).foregroundColor(Theme.muted)
 			TextField("Search logins", text: $query)
 				.autocorrectionDisabled()
 				.textInputAutocapitalization(.never)
 				.foregroundColor(Theme.foreground)
 			if !query.isEmpty {
 				Button { query = "" } label: {
-					Image(systemName: "xmark.circle.fill").font(.system(size: 15))
+					Image(systemName: "xmark.circle.fill").font(.subheadline)
 						.foregroundColor(Theme.muted)
 				}
 				.buttonStyle(.plain)
@@ -260,7 +296,7 @@ private struct CredentialListView: View {
 
 	private func sectionLabel(_ text: String) -> some View {
 		Text(text)
-			.font(.system(size: 13, weight: .medium)).foregroundColor(Theme.muted).padding(.top, 16)
+			.font(.footnote.weight(.medium)).foregroundColor(Theme.muted).padding(.top, 16)
 			.frame(maxWidth: .infinity, alignment: .leading)
 	}
 }
@@ -302,7 +338,7 @@ private struct NewLoginView: View {
 		VStack(spacing: 0) {
 			HStack(spacing: 10) {
 				Glyph(size: 26)
-				Text("New login").font(.system(size: 20, weight: .semibold)).foregroundColor(Theme.foreground)
+				Text("New login").font(.title3.weight(.semibold)).foregroundColor(Theme.foreground)
 				Spacer()
 				Button("Cancel", action: onCancel).foregroundColor(Theme.muted)
 			}
@@ -317,10 +353,10 @@ private struct NewLoginView: View {
 					}
 					field("Password") {
 						HStack(spacing: 8) {
-							TextField("", text: $password).font(.system(size: 15, design: .monospaced))
+							TextField("", text: $password).font(.system(.subheadline, design: .monospaced))
 								.accessibilityLabel(Text("Password"))
 							Button { password = PasswordGenerator.generate() } label: {
-								Image(systemName: "arrow.clockwise").font(.system(size: 15)).foregroundColor(Theme.muted)
+								Image(systemName: "arrow.clockwise").font(.subheadline).foregroundColor(Theme.muted)
 							}
 							.buttonStyle(.plain)
 							.accessibilityLabel(Text("Generate new"))
@@ -334,7 +370,7 @@ private struct NewLoginView: View {
 							name.trimmingCharacters(in: .whitespacesAndNewlines),
 							username.trimmingCharacters(in: .whitespacesAndNewlines), password)
 					} label: {
-						Text("Save and fill").font(.system(size: 15, weight: .semibold))
+						Text("Save and fill").font(.subheadline.weight(.semibold))
 							.frame(maxWidth: .infinity).padding(.vertical, 12)
 							.foregroundColor(.black).background(Theme.foreground)
 							.clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
@@ -354,7 +390,7 @@ private struct NewLoginView: View {
 	private func field(_ label: LocalizedStringKey, @ViewBuilder input: () -> some View) -> some View {
 		VStack(alignment: .leading, spacing: 6) {
 			// The field carries the same label for VoiceOver.
-			Text(label).font(.system(size: 13, weight: .medium)).foregroundColor(Theme.muted)
+			Text(label).font(.footnote.weight(.medium)).foregroundColor(Theme.muted)
 				.accessibilityHidden(true)
 			input()
 				.autocorrectionDisabled()
@@ -380,19 +416,19 @@ private struct AssociationPromptView: View {
 			Theme.background.opacity(0.88).ignoresSafeArea()
 			VStack(alignment: .leading, spacing: 18) {
 				Text(loc("Save to Bramble?"))
-					.font(.system(size: 19, weight: .semibold)).foregroundColor(Theme.foreground)
+					.font(.title3.weight(.semibold)).foregroundColor(Theme.foreground)
 				Text(loc("Add \(site) to “\(cred.name)” so Bramble offers it here automatically?"))
-					.font(.system(size: 15)).foregroundColor(Theme.foreground)
+					.font(.subheadline).foregroundColor(Theme.foreground)
 					.fixedSize(horizontal: false, vertical: true)
 				Button(action: onConfirm) {
-					Text(loc("Fill and save")).font(.system(size: 15, weight: .semibold))
+					Text(loc("Fill and save")).font(.subheadline.weight(.semibold))
 						.frame(maxWidth: .infinity).padding(.vertical, 12)
 						.foregroundColor(.black).background(Theme.foreground)
 						.clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
 				}
 				.buttonStyle(.plain)
 				Button(action: onDecline) {
-					Text(loc("Just fill")).font(.system(size: 15, weight: .medium))
+					Text(loc("Just fill")).font(.subheadline.weight(.medium))
 						.frame(maxWidth: .infinity).padding(.vertical, 12)
 						.foregroundColor(Theme.foreground)
 						.clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
@@ -413,6 +449,8 @@ private struct AssociationPromptView: View {
 // --- passkey picker (only when several stored passkeys match one get() request) ---
 
 private struct PasskeyPickerView: View {
+	@ScaledMetric private var avatar: CGFloat = 40
+	@Environment(\.dynamicTypeSize) private var typeSize
 	let choices: [Passkey]
 	let onSelect: (Passkey) -> Void
 	let onCancel: () -> Void
@@ -421,7 +459,7 @@ private struct PasskeyPickerView: View {
 		VStack(spacing: 0) {
 			HStack(spacing: 10) {
 				Glyph(size: 26)
-				Text("Choose a passkey").font(.system(size: 20, weight: .semibold))
+				Text("Choose a passkey").font(.title3.weight(.semibold))
 					.foregroundColor(Theme.foreground)
 				Spacer()
 				Button("Cancel", action: onCancel).foregroundColor(Theme.muted)
@@ -433,14 +471,15 @@ private struct PasskeyPickerView: View {
 					ForEach(choices, id: \.credentialId) { pk in
 						Button { onSelect(pk) } label: {
 							HStack(spacing: 12) {
-								Image(systemName: "person.badge.key.fill").font(.system(size: 18))
+								Image(systemName: "person.badge.key.fill").font(.body)
 									.foregroundColor(Theme.foreground)
-									.frame(width: 40, height: 40).background(Theme.chip)
+									.frame(width: avatar, height: avatar).background(Theme.chip)
 									.clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
 								VStack(alignment: .leading, spacing: 2) {
 									Text(pk.userName.isEmpty ? pk.rpId : pk.userName)
-										.font(.system(size: 16, weight: .semibold)).foregroundColor(Theme.foreground)
-									Text(pk.rpId).font(.system(size: 14)).foregroundColor(Theme.muted).lineLimit(1)
+										.font(.callout.weight(.semibold)).foregroundColor(Theme.foreground)
+									Text(pk.rpId).font(.subheadline).foregroundColor(Theme.muted)
+										.lineLimit(typeSize.isAccessibilitySize ? nil : 1)
 								}
 								Spacer(minLength: 0)
 							}
@@ -506,7 +545,7 @@ private struct UnlockView: View {
 				VStack(alignment: .leading, spacing: 20) {
 					HStack { Spacer(); Glyph(size: 64); Spacer() }.padding(.top, 24)
 					Text("Enter your master password to unlock your vault")
-						.font(.system(size: 21, weight: .regular))
+						.font(.title2)
 						.foregroundColor(Theme.foreground)
 						.fixedSize(horizontal: false, vertical: true)
 
@@ -518,8 +557,8 @@ private struct UnlockView: View {
 								model.onBiometric()
 							} label: {
 								HStack(spacing: 8) {
-									Image(systemName: model.biometricSymbol).font(.system(size: 15))
-									Text("Unlock with \(model.biometricLabel)").font(.system(size: 15, weight: .semibold))
+									Image(systemName: model.biometricSymbol).font(.subheadline)
+									Text("Unlock with \(model.biometricLabel)").font(.subheadline.weight(.semibold))
 								}
 								.frame(maxWidth: .infinity).padding(.vertical, 12)
 								.background(Theme.foreground).foregroundColor(.black)
@@ -544,7 +583,7 @@ private struct UnlockView: View {
 							.onSubmit(submit)
 							Button { showPassword.toggle() } label: {
 								Image(systemName: showPassword ? "eye.slash" : "eye")
-									.font(.system(size: 15)).foregroundColor(Theme.muted)
+									.font(.subheadline).foregroundColor(Theme.muted)
 							}
 						}
 						.padding(12)
@@ -563,9 +602,9 @@ private struct UnlockView: View {
 								if model.busy {
 									ProgressView().tint(model.hasBiometric ? Theme.foreground : .black)
 								} else {
-									Image(systemName: "asterisk").font(.system(size: 14, weight: .bold))
+									Image(systemName: "asterisk").font(.subheadline.weight(.bold))
 								}
-								Text("Unlock Vault").font(.system(size: 15, weight: .semibold))
+								Text("Unlock Vault").font(.subheadline.weight(.semibold))
 							}
 							.frame(maxWidth: .infinity).padding(.vertical, 12)
 							.foregroundColor(model.hasBiometric ? Theme.foreground : .black)
@@ -1482,7 +1521,7 @@ class CredentialProviderViewController: ASCredentialProviderViewController {
 			$0.view.removeFromSuperview()
 			$0.removeFromParent()
 		}
-		let h = UIHostingController(rootView: view)
+		let h = UIHostingController(rootView: view.appTextSize())
 		addChild(h)
 		h.view.frame = self.view.bounds
 		h.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]

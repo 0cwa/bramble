@@ -9,7 +9,8 @@ public class DisplaySettingsPlugin: CAPPlugin, CAPBridgedPlugin {
 	public let identifier = "DisplaySettingsPlugin"
 	public let jsName = "DisplaySettings"
 	public let pluginMethods: [CAPPluginMethod] = [
-		CAPPluginMethod(name: "get", returnType: CAPPluginReturnPromise)
+		CAPPluginMethod(name: "get", returnType: CAPPluginReturnPromise),
+		CAPPluginMethod(name: "setTextSize", returnType: CAPPluginReturnPromise),
 	]
 
 	override public func load() {
@@ -31,6 +32,18 @@ public class DisplaySettingsPlugin: CAPPlugin, CAPBridgedPlugin {
 
 	@objc func get(_ call: CAPPluginCall) {
 		DispatchQueue.main.async { call.resolve(Self.current()) }
+	}
+
+	/// Settings' Text size for the AutoFill extension, through the App Group: a step, or nothing for
+	/// System, where the extension follows Dynamic Type itself.
+	@objc func setTextSize(_ call: CAPPluginCall) {
+		let defaults = UserDefaults(suiteName: BrambleVault.appGroup)
+		if let step = call.getDouble("step") {
+			defaults?.set(step, forKey: BrambleVault.textSizeKey)
+		} else {
+			defaults?.removeObject(forKey: BrambleVault.textSizeKey)
+		}
+		call.resolve()
 	}
 
 	/// Main thread. The text size is the body style's size against its size at the default

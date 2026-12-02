@@ -154,6 +154,12 @@ export interface ShellAdapter {
 	 */
 	onDisplaySettings?(callback: (settings: DisplaySettings) => void): () => void;
 	/**
+	 * Hand Settings' Text size to what Bramble draws outside its own pages: the AutoFill sheets, the
+	 * Android unlock screen, the extension's picker and save card. A step, or null for System,
+	 * where they follow the OS or the browser themselves.
+	 */
+	shareTextSize?(step: number | null): void;
+	/**
 	 * Subscribe to foreground-active transitions, reporting the current state immediately.
 	 * "Active" is the OS's own notion (iOS didBecomeActive, Android onResume), which is later
 	 * than the webview painting and later than Capacitor's `resume` (willEnterForeground): iOS

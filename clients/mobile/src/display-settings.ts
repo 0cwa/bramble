@@ -5,6 +5,7 @@ import type { DisplaySettings } from "@core/index";
 // DisplaySettingsPlugin.kt. See docs/display-accessibility.md.
 interface DisplaySettingsPlugin {
 	get(): Promise<DisplaySettings>;
+	setTextSize(options: { step: number | null }): Promise<void>;
 	addListener(
 		event: "change",
 		cb: (settings: DisplaySettings) => void,
@@ -31,4 +32,10 @@ export function onDisplaySettings(cb: (settings: DisplaySettings) => void): () =
 		live = false;
 		void sub.then((h) => h.remove()).catch(() => {});
 	};
+}
+
+/** Settings' Text size for the AutoFill sheet and the Android unlock screen: a step, or null for
+ * System. */
+export function shareTextSize(step: number | null): void {
+	Native.setTextSize({ step }).catch(() => {});
 }

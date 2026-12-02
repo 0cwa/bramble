@@ -11,6 +11,7 @@ import { dropdownStyles } from "./html/dropdown-styles";
 import { dropdownSuggest } from "./html/dropdown-suggest";
 import { EARLY_CLICK_MS, isLegible } from "./legibility";
 import { onTeardown } from "./lifecycle";
+import { applyTextScale, currentTextScale, textScaleIn, watchTextScale } from "./text-scale";
 import type { MatchSummary } from "./types";
 
 // The autofill picker: an extension-origin iframe (primary) with a closed-shadow
@@ -178,9 +179,12 @@ function clickIsOnAnchor(target: Node): boolean {
 }
 
 /** Match the field width for a bold, integrated look; floored so it stays substantial
- *  on narrow fields and capped so very wide fields don't sprawl. */
+ *  on narrow fields and capped so very wide fields don't sprawl. Both grow with the text size,
+ *  short of the window's edge. */
 function pickerWidth(fieldWidth: number): number {
-	return Math.min(Math.max(fieldWidth, 300), 440);
+	const scale = currentTextScale();
+	const width = Math.min(Math.max(fieldWidth, 300 * scale), 440 * scale);
+	return scale > 1 ? Math.min(width, Math.max(window.innerWidth - 16, 300)) : width;
 }
 
 /** Anchor a host below `field` via a compositor-friendly transform (no layout). */
@@ -337,6 +341,8 @@ function mountDropdown(field: HTMLInputElement, bodyHtml: string): ShadowRoot {
 	// Box styling lives on the inner .tp-dropdown (not :host) so the host page's
 	// CSS reset can't reach it across the shadow boundary.
 	shadow.innerHTML = `${dropdownStyles}<div class="tp-dropdown">${bodyHtml}</div>`;
+	watchTextScale();
+	applyTextScale(shadow, shadow.querySelector(".tp-dropdown") as HTMLElement);
 
 	dropdownEl = root;
 	document.body.appendChild(dropdownEl);
@@ -460,6 +466,7 @@ type IframeRender =
 // "probe" until the first mount resolves to iframe (READY) or shadow (timeout).
 let uiMode: "probe" | "iframe" | "shadow" = "probe";
 let iframeHostEl: HTMLElement | null = null;
+let iframeShadow: ShadowRoot | null = null;
 let iframeEl: HTMLIFrameElement | null = null;
 let iframeReady = false;
 let pendingRender: IframeRender | null = null;
@@ -508,7 +515,9 @@ function destroyIframeHost(): void {
 
 /** Create the iframe host (closed-shadow wrapper around the extension-origin iframe), or un-hide it if it exists. */
 function ensureIframeHost(): void {
-	if (iframeHostEl) {
+	watchTextScale();
+	if (iframeHostEl && iframeShadow) {
+		textScaleIn(iframeShadow);
 		if (iframeHostEl.style.display === "none") markPickerMoved();
 		iframeHostEl.style.display = "block";
 		return;
@@ -529,6 +538,8 @@ function ensureIframeHost(): void {
 		"display: block; width: 100%; height: 0; border: 0; margin: 0; background: transparent; color-scheme: light dark;";
 	shadow.appendChild(frame);
 	document.body.appendChild(host);
+	iframeShadow = shadow;
+	textScaleIn(shadow);
 	iframeHostEl = host;
 	iframeEl = frame;
 	iframeReady = false;
@@ -721,7 +732,8 @@ function onUiMessage(e: MessageEvent): void {
 			break;
 		case "UI_RESIZE":
 			if (iframeEl) {
-				iframeEl.style.height = `${Math.max(0, Math.min(400, Number(msg.height) || 0))}px`;
+				const most = 400 * currentTextScale();
+				iframeEl.style.height = `${Math.max(0, Math.min(most, Number(msg.height) || 0))}px`;
 			}
 			break;
 		case "UI_PICK":

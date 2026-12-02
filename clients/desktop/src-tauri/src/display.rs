@@ -32,6 +32,35 @@ pub fn display_settings() -> DisplaySettings {
     DisplaySettings::new(platform::text_scale())
 }
 
+/// Settings' Text size when it is a step, for the macOS AutoFill sheet, which draws itself and reads
+/// it from the shared container; `None` for System. Nothing else on the desktop draws outside the
+/// webview, so elsewhere there is nothing to tell.
+#[tauri::command]
+pub fn display_share_text_size(scale: Option<f64>) -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    if let Some(dir) = crate::autofill_provider::group_dir() {
+        return write_text_size(&dir, scale);
+    }
+    let _ = scale;
+    Ok(())
+}
+
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+fn write_text_size(dir: &std::path::Path, scale: Option<f64>) -> Result<(), String> {
+    let path = dir.join("display.json");
+    match scale {
+        Some(scale) => {
+            std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+            std::fs::write(&path, serde_json::json!({ "textScale": scale }).to_string())
+                .map_err(|e| e.to_string())
+        }
+        None => match std::fs::remove_file(&path) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.to_string()),
+            _ => Ok(()),
+        },
+    }
+}
+
 /// Tell every window when the OS text size changes. Once, at setup.
 pub fn watch(app: &AppHandle) {
     let app = app.clone();
@@ -159,6 +188,21 @@ mod tests {
             assert_eq!(DisplaySettings::new(bad).text_scale, 1.0);
         }
         assert_eq!(DisplaySettings::new(1.5).text_scale, 1.5);
+    }
+
+    #[test]
+    fn a_chosen_size_is_left_for_the_autofill_sheet_and_system_removes_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("display.json");
+        write_text_size(dir.path(), Some(2.5)).unwrap();
+        assert_eq!(
+            std::fs::read_to_string(&file).unwrap(),
+            r#"{"textScale":2.5}"#
+        );
+        write_text_size(dir.path(), None).unwrap();
+        assert!(!file.exists());
+        // Already System: nothing to remove, and nothing wrong.
+        write_text_size(dir.path(), None).unwrap();
     }
 
     #[test]

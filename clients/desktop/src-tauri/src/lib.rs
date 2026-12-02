@@ -378,6 +378,7 @@ pub fn run() {
             screen_capture::screen_capture_pause,
             screen_capture::screen_capture_paused_until,
             display::display_settings,
+            display::display_share_text_size,
             spotlight::spotlight_open_main,
             spotlight::spotlight_open_entry,
             spotlight::spotlight_set_height,

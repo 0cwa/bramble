@@ -166,6 +166,11 @@ export const desktopShell: ShellAdapter = {
 		};
 	},
 
+	// For the macOS AutoFill sheet, which draws itself (src-tauri/src/display.rs).
+	shareTextSize: (step) => {
+		invoke("display_share_text_size", { scale: step }).catch(() => {});
+	},
+
 	// The panel asking this window to open an entry. One window, so this is a route change
 	// rather than a new context; the router's guards still apply.
 	onNavigateRequest: (callback) => {

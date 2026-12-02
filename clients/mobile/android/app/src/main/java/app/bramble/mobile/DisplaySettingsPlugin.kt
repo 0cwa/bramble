@@ -43,6 +43,13 @@ class DisplaySettingsPlugin : Plugin() {
         call.resolve(current())
     }
 
+    @PluginMethod
+    fun setTextSize(call: PluginCall) {
+        val step = call.data.optDouble("step", 0.0).takeIf { it > 0 }?.toFloat()
+        TextSize.set(context, step)
+        call.resolve()
+    }
+
     private fun report() = notifyListeners("change", current())
 
     private fun uiModeManager() = context.getSystemService(Context.UI_MODE_SERVICE) as? UiModeManager
@@ -62,5 +69,29 @@ class DisplaySettingsPlugin : Plugin() {
             settings.put("increaseContrast", (uiModeManager()?.contrast ?: 0f) > 0f)
         }
         return settings
+    }
+}
+
+/**
+ * Settings' Text size when it is a step rather than System, for the screens Bramble draws outside
+ * the WebView: the unlock sheet autofill opens, which runs in a process of its own.
+ */
+object TextSize {
+    private const val PREFS = "bramble.display"
+    private const val KEY = "textSize"
+
+    fun set(context: Context, step: Float?) {
+        val prefs = BrambleAutofill.appPrefs(context, PREFS).edit()
+        if (step == null) prefs.remove(KEY) else prefs.putFloat(KEY, step)
+        prefs.apply()
+    }
+
+    /** `base` drawing text at the chosen step, or `base` itself under System, which the font size
+     * setting already covers. */
+    fun wrap(base: Context): Context {
+        val step = BrambleAutofill.appPrefs(base, PREFS).getFloat(KEY, 0f)
+        if (step <= 0f) return base
+        val config = Configuration(base.resources.configuration).apply { fontScale = step }
+        return base.createConfigurationContext(config)
     }
 }

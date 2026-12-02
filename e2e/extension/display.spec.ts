@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { expect, launchExtensionContext, test } from "./fixtures";
-import { createVault, expectUnlocked, openPopup } from "./helpers";
+import { createVault, expectUnlocked, openPopup, seedExampleLogin } from "./helpers";
 import { walkScreensAtEverySize } from "./text-size-walk";
 
 // Display settings (docs/display-accessibility.md) in the extension popup: Text size, and the OS's
@@ -140,4 +140,41 @@ test("Reduce Motion ends transitions as they start", async ({ context, extension
 	expect(await duration()).not.toBe("1e-05s");
 	await page.emulateMedia({ reducedMotion: "reduce" });
 	expect(await duration()).toBe("1e-05s");
+});
+
+test("the picker on a page draws at the Text size chosen in Settings", async ({
+	context,
+	extensionId,
+}) => {
+	const popup = await openSettings(context, extensionId);
+	await popup.getByLabel("Size", { exact: true }).selectOption("2");
+	await popup.getByRole("button", { name: "Go to vault" }).click();
+	await seedExampleLogin(popup);
+
+	const page = await context.newPage();
+	await page.context().route(/example\.com/, (route) =>
+		route.request().resourceType() === "document"
+			? route.fulfill({
+					body: `<!doctype html><form><input id="user" name="username" autocomplete="username" />
+							<input id="pass" type="password" autocomplete="current-password" /></form>`,
+					headers: { "content-type": "text/html" },
+				})
+			: route.fulfill({ status: 200, body: "" }),
+	);
+	await page.goto("https://example.com/");
+	const picker = () => page.frames().find((f) => f.url().includes("autofill-ui.html"));
+	await expect(async () => {
+		await page.locator("#user").click();
+		expect(picker()).toBeDefined();
+	}).toPass({ timeout: 20_000 });
+	const frame = picker()!;
+	await expect(frame.locator("[data-entry-id]")).toBeVisible({ timeout: 10_000 });
+	// 13px text at 200%, in a picker twice its usual 300px floor.
+	await expect
+		.poll(() =>
+			frame.evaluate(() => getComputedStyle(document.querySelector(".tp-list")!).fontSize),
+		)
+		.toBe("26px");
+	const host = await page.locator('div[id^="tp-"]').boundingBox();
+	expect(host?.width).toBeGreaterThanOrEqual(600);
 });

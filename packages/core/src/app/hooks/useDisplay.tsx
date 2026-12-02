@@ -87,6 +87,10 @@ export function DisplayProvider({ children }: { children: ReactNode }) {
 		report({ textScale: browserTextScale() });
 	}, [shell]);
 
+	useEffect(() => {
+		shell.shareTextSize?.(textSize === "system" ? null : textSize);
+	}, [shell, textSize]);
+
 	// Another window of the app changed a setting: the extension's pop-out, or the desktop's Quick
 	// Access.
 	useEffect(() => {

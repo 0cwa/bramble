@@ -33,14 +33,14 @@ export const dropdownStyles = html`
 				box-shadow: 0 16px 48px rgba(0, 0, 0, 0.4), 0 0 0 1px rgba(0, 0, 0, 0.15);
 				font-family:
 					-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-				font-size: 13px;
+				font-size: calc(13px * var(--tp-text-scale, 1));
 				color: var(--tp-foreground);
 				text-align: left;
 				letter-spacing: normal;
 				text-transform: none;
 				font-style: normal;
 				text-indent: 0;
-				max-height: 360px;
+				max-height: calc(360px * var(--tp-text-scale, 1));
 				overflow-y: auto;
 				margin: 0;
 				padding: 6px;
@@ -65,7 +65,7 @@ export const dropdownStyles = html`
 				display: flex;
 				align-items: center;
 				justify-content: center;
-				font-size: 15px;
+				font-size: calc(15px * var(--tp-text-scale, 1));
 				font-weight: 700;
 				color: #fff;
 				flex-shrink: 0;
@@ -88,7 +88,7 @@ export const dropdownStyles = html`
 			}
 			.tp-name {
 				font-weight: 600;
-				font-size: 15px;
+				font-size: calc(15px * var(--tp-text-scale, 1));
 				white-space: nowrap;
 				overflow: hidden;
 				text-overflow: ellipsis;
@@ -97,7 +97,7 @@ export const dropdownStyles = html`
 			}
 			.tp-user {
 				color: var(--tp-muted);
-				font-size: 13px;
+				font-size: calc(13px * var(--tp-text-scale, 1));
 				white-space: nowrap;
 				overflow: hidden;
 				text-overflow: ellipsis;
@@ -107,7 +107,7 @@ export const dropdownStyles = html`
 			.tp-badge {
 				margin-left: auto;
 				flex-shrink: 0;
-				font-size: 11px;
+				font-size: calc(11px * var(--tp-text-scale, 1));
 				font-weight: 600;
 				letter-spacing: 0.2px;
 				padding: 3px 8px;
@@ -137,7 +137,7 @@ export const dropdownStyles = html`
 				background: none;
 				color: var(--tp-muted);
 				font: inherit;
-				font-size: 12px;
+				font-size: calc(12px * var(--tp-text-scale, 1));
 				text-align: left;
 				cursor: pointer;
 			}
@@ -154,7 +154,7 @@ export const dropdownStyles = html`
 			}
 			.tp-suggest-pw {
 				font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
-				font-size: 14px;
+				font-size: calc(14px * var(--tp-text-scale, 1));
 				letter-spacing: 0.5px;
 			}
 			.tp-regenerate {

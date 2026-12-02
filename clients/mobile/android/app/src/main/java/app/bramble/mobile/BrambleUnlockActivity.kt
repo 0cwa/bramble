@@ -1,5 +1,6 @@
 package app.bramble.mobile
 
+import android.content.Context
 import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
@@ -57,6 +58,9 @@ abstract class BrambleUnlockActivity : AppCompatActivity() {
 
     /** The user must be verified now, so a live keep-unlocked session doesn't count. Read after onPrepare. */
     protected open fun requiresFreshUnlock(): Boolean = false
+
+    // Settings' Text size, when it is a step rather than System (docs/display-accessibility.md).
+    override fun attachBaseContext(newBase: Context) = super.attachBaseContext(TextSize.wrap(newBase))
 
     final override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)

@@ -142,10 +142,10 @@ const STYLE = `
 		border-radius: 16px;
 		box-shadow: 0 16px 48px rgba(0, 0, 0, 0.4), 0 0 0 1px rgba(0, 0, 0, 0.15);
 		font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-		font-size: 13px;
+		font-size: calc(13px * var(--tp-text-scale, 1));
 		color: var(--tp-foreground);
 		text-align: left;
-		max-height: 360px;
+		max-height: calc(360px * var(--tp-text-scale, 1));
 		overflow-y: auto;
 		padding: 6px;
 		box-sizing: border-box;
@@ -168,7 +168,7 @@ const STYLE = `
 		display: flex;
 		align-items: center;
 		justify-content: center;
-		font-size: 15px;
+		font-size: calc(15px * var(--tp-text-scale, 1));
 		font-weight: 700;
 		color: #fff;
 		flex-shrink: 0;
@@ -183,7 +183,7 @@ const STYLE = `
 	.tp-text { display: flex; flex-direction: column; min-width: 0; flex: 1; }
 	.tp-name {
 		font-weight: 600;
-		font-size: 15px;
+		font-size: calc(15px * var(--tp-text-scale, 1));
 		white-space: nowrap;
 		overflow: hidden;
 		text-overflow: ellipsis;
@@ -192,7 +192,7 @@ const STYLE = `
 	}
 	.tp-user {
 		color: var(--tp-muted);
-		font-size: 13px;
+		font-size: calc(13px * var(--tp-text-scale, 1));
 		white-space: nowrap;
 		overflow: hidden;
 		text-overflow: ellipsis;
@@ -202,7 +202,7 @@ const STYLE = `
 	.tp-badge {
 		margin-left: auto;
 		flex-shrink: 0;
-		font-size: 11px;
+		font-size: calc(11px * var(--tp-text-scale, 1));
 		font-weight: 600;
 		letter-spacing: 0.2px;
 		padding: 3px 8px;
@@ -225,14 +225,14 @@ const STYLE = `
 	.tp-alias-busy { opacity: 0.75; cursor: default; }
 	.tp-alias-error .tp-user { color: var(--tp-danger, #dc2626); }
 	.tp-spin { animation: tp-spin 0.9s linear infinite; }
-	.tp-new-login { display: flex; align-items: center; gap: 6px; width: 100%; padding: 6px 12px; border: 0; border-top: 1px solid var(--tp-border); background: none; color: var(--tp-muted); font: inherit; font-size: 12px; text-align: left; cursor: pointer; }
+	.tp-new-login { display: flex; align-items: center; gap: 6px; width: 100%; padding: 6px 12px; border: 0; border-top: 1px solid var(--tp-border); background: none; color: var(--tp-muted); font: inherit; font-size: calc(12px * var(--tp-text-scale, 1)); text-align: left; cursor: pointer; }
 	.tp-new-login:hover { color: var(--tp-foreground); }
-	.tp-hint { padding: 8px 12px; color: var(--tp-muted); font-size: 12px; }
+	.tp-hint { padding: 8px 12px; color: var(--tp-muted); font-size: calc(12px * var(--tp-text-scale, 1)); }
 	@keyframes tp-spin { to { transform: rotate(360deg); } }
 	.tp-avatar-suggest svg { width: 20px; height: 20px; }
 	.tp-suggest-pw {
 		font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
-		font-size: 14px;
+		font-size: calc(14px * var(--tp-text-scale, 1));
 		letter-spacing: 0.5px;
 	}
 	.tp-regenerate {
@@ -368,6 +368,52 @@ function render(bodyHtml: string): void {
 	document.body.innerHTML = `<style>${STYLE}</style><div class="tp-list" role="listbox">${bodyHtml}</div>`;
 	reportHeight();
 }
+
+// Settings' Text size (docs/display-accessibility.md): the step chosen in the popup, else the
+// browser's font size. Twin of content/text-scale.ts, kept inline so this bundle stays flat.
+type TextSizeStorage = {
+	local: { get(key: string): Promise<Record<string, unknown>> };
+	onChanged: {
+		addListener(cb: (changes: Record<string, { newValue?: unknown }>, area: string) => void): void;
+	};
+};
+const TEXT_SIZE_KEY = "display.textSize";
+
+function applyTextScale(chosen: unknown): void {
+	let scale = typeof chosen === "number" && chosen > 0 && chosen <= 3.5 ? chosen : null;
+	if (scale === null) {
+		const probe = document.createElement("div");
+		probe.style.cssText = "position:absolute;visibility:hidden;font-size:medium";
+		document.documentElement.append(probe);
+		const px = Number.parseFloat(getComputedStyle(probe).fontSize);
+		probe.remove();
+		scale = px > 0 ? Math.min(3.5, Math.max(0.75, px / 16)) : 1;
+	}
+	document.documentElement.style.setProperty("--tp-text-scale", String(scale));
+}
+
+function followTextSize(): void {
+	const g = globalThis as {
+		browser?: { storage?: TextSizeStorage };
+		chrome?: { storage?: TextSizeStorage };
+	};
+	const storage = (g.browser ?? g.chrome)?.storage;
+	applyTextScale(null);
+	storage?.local.get(TEXT_SIZE_KEY).then(
+		(stored) => {
+			applyTextScale(stored[TEXT_SIZE_KEY]);
+			reportHeight();
+		},
+		() => {},
+	);
+	storage?.onChanged.addListener((changes, area) => {
+		if (area !== "local" || !(TEXT_SIZE_KEY in changes)) return;
+		applyTextScale(changes[TEXT_SIZE_KEY]?.newValue);
+		reportHeight();
+	});
+}
+
+followTextSize();
 
 function reportHeight(): void {
 	requestAnimationFrame(() => {
