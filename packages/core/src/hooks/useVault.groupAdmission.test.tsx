@@ -5,7 +5,7 @@ import type { SyncEvent } from "../adapters/shell";
 import type { Platform } from "../context/PlatformContext";
 import type { AdmissionRecord } from "../sync/admission";
 import { canonicalLink, isBehind, trustedKeys, unionRecords } from "../sync/admission";
-import { type WaitingDevice, waitingReason } from "../sync/admission-store";
+import { admissionStore, type WaitingDevice, waitingReason } from "../sync/admission-store";
 import { encodePairingCode } from "../sync/enrollment";
 import { withSyncGroupLock } from "../sync/group-lock";
 import { activeDevices, mergeRosters, type RosterEntry, type RosterPayload } from "../sync/roster";
@@ -758,6 +758,19 @@ describe("devices waiting to be checked", () => {
 		expect(v.meta.get("sync.group:v1")).toEqual(before.group);
 		expect(v.meta.get("sync.waiting:v1")).toEqual(before.waiting);
 		expect(v.meta.get("sync.introduced:v1")).toBeUndefined();
+	});
+
+	it("typing the password drops the records one that introduced itself has under another key", async () => {
+		// Kept while this device had no key, to check once it had one: anyone holding the group key can
+		// sign such a record under a key it made up, and kept, it would hold a place for thirty days.
+		const v = await withIntroduced("adm-other");
+		const store = admissionStore(
+			{ getMeta: async (k: string) => v.meta.get(k) as never, setMeta: async () => {} },
+			(k) => `${k}:v1`,
+		);
+		const [w] = await store.waiting();
+		expect(w?.entry.id).toBe(tablet.id);
+		expect(w?.records).toEqual([]);
 	});
 
 	it("letting in one no record this device trusts names changes nothing", async () => {

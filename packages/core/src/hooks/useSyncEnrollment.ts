@@ -315,7 +315,8 @@ export function useSyncEnrollment(deps: SyncEnrollmentDeps): SyncEnrollment {
 
 	/**
 	 * Derive this device's group admission key from a typed master password, store it, publish an
-	 * `admit` record for this device, and keep only the records it now trusts. Does nothing outside
+	 * `admit` record for this device, and keep only the records it now trusts, in the roster and on
+	 * devices that introduced themselves. Does nothing outside
 	 * a group, and nothing more once the stored key matches the current password slot and a kept
 	 * record already names this device. The key is derived and the record signed outside the group
 	 * lock, which the sync host waits on: only what they are stored with takes it. See
@@ -379,6 +380,7 @@ export function useSyncEnrollment(deps: SyncEnrollmentDeps): SyncEnrollment {
 						if (!at) return "unsupported";
 					}
 					if (held && settled(held, at)) {
+						await store.forgetUntrusted();
 						await letInWaiting(held);
 						const records = at.group.roster.records ?? [];
 						return isBehind(held.key, records, held.previous) ? "behind" : "ready";
@@ -400,6 +402,7 @@ export function useSyncEnrollment(deps: SyncEnrollmentDeps): SyncEnrollment {
 					await store.setState(state);
 					const kept = await publishRecords([derived.record], state);
 					if (kept === null) return "unsupported";
+					await store.forgetUntrusted();
 					await letInWaiting(state);
 					return isBehind(derived.key, kept, state.previous) ? "behind" : "ready";
 				});

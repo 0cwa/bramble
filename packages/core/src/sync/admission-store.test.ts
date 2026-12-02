@@ -585,6 +585,59 @@ describe("where waiting devices are kept", () => {
 		expect(w?.introduced).toBe(true);
 	});
 
+	it("keeps none of a device's own records this device doesn't trust, once it has a key", async () => {
+		// The review's proof: eight knocks while this device had no key, each with a record under a key
+		// made up for it. Kept as records, they would hold every place for thirty days.
+		const DAY = 86_400_000;
+		const { m, store } = inGroup();
+		for (let n = 0; n < 8; n++) {
+			const junk = introduced(`j${n}`, n - 29 * DAY, `MadeUp${n}`);
+			expect((await store.addWaiting([junk])).kept).toEqual([`j${n}`]);
+		}
+		// The password is typed. A month on, the user's own device comes, with a record under this
+		// device's key, and so does one with no record: both find room.
+		m.values.set("sync.admission:v1", KEYED);
+		expect(await store.addWaiting([introduced("phone", 0)])).toEqual({ kept: ["phone"], full: [] });
+		const bare: WaitingDevice = { ...waiting("tablet", 1), introduced: true };
+		expect(await store.addWaiting([bare])).toEqual({ kept: ["tablet"], full: [] });
+		expect((await store.waiting()).map((w) => w.entry.id)).toEqual(["phone", "tablet"]);
+	});
+
+	it("drops them for good: hearing one again with no record brings none back", async () => {
+		const { m, store } = inGroup();
+		await store.addWaiting([introduced("j0", 0, "MadeUp0")]);
+		m.values.set("sync.admission:v1", KEYED);
+		await store.addWaiting([{ ...waiting("j0", 5), introduced: true }]);
+		const [j0] = await store.waiting();
+		expect(j0?.records).toEqual([]);
+		// One with no record: shown by its key alone, among the two heard last, for a day.
+		expect(waitingReason(j0 as WaitingDevice, "K", [])).toBe("unvouched");
+		expect(liveWaiting([j0 as WaitingDevice], roster(m), T0 + 5 + 86_400_000)).toEqual([]);
+	});
+
+	it("keeps the records it trusts, and a member's word whatever its records", async () => {
+		const { m, store } = inGroup([entry("laptop")], true);
+		const other = { ...waiting("tablet", 2), records: [recordFor(entry("tablet"), "J")] };
+		await store.setWaiting([introduced("phone", 1), other]);
+		const before = structuredClone(m.values);
+		await store.forgetUntrusted();
+		expect(m.values).toEqual(before);
+	});
+
+	it("drops them the moment the key is there, not only when another device comes", async () => {
+		const { m, store } = inGroup();
+		await store.addWaiting(Array.from({ length: 4 }, (_, n) => introduced(`j${n}`, n, `J${n}`)));
+		await store.forgetUntrusted();
+		expect((await store.waiting()).every((w) => w.records.length === 1)).toBe(true);
+		m.values.set("sync.admission:v1", KEYED);
+		await store.forgetUntrusted();
+		// The two heard last are left, by their keys alone.
+		expect((await store.waiting()).map((w) => [w.entry.id, w.records])).toEqual([
+			["j2", []],
+			["j3", []],
+		]);
+	});
+
 	it("lets in a device a member's roster named with a record this device trusts", async () => {
 		// The usual rule: the record arrived in a member's roster, so it counts without a tap.
 		const { m, store } = inGroup([entry("laptop")], true);

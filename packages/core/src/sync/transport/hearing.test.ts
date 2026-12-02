@@ -678,6 +678,36 @@ describe("someone holding only the group key", () => {
 		expect(await waitingIds(y)).toEqual([A.id]);
 	});
 
+	it("can't keep the list full past the master password with what it sent before it", async () => {
+		// The review's proof: eight knocks on a device with no key yet, each with a record under a key
+		// made up for it, kept to check once the password is typed.
+		const y = device("yWkabXxI", { devices: [Y], revoked: [], records: [admit(K, Y)] }, null);
+		await onRelay(y);
+		for (let n = 0; n < 8; n++) {
+			const J = entry(`j${n}`, `JunkDev${n}`);
+			const j = device(
+				`JunkDev${n}`,
+				{ devices: [J, Y], revoked: [], records: [admit(`MadeUp${n}`, J)] },
+				null,
+			);
+			await onRelay(j);
+			connect(y, j);
+			await vi.advanceTimersByTimeAsync(TICK);
+		}
+		expect(await y.store.waiting()).toHaveLength(8);
+		// The password is typed; a month later the user's own device comes.
+		y.state = keyed(K);
+		for (const s of sessions.splice(0)) s.stop();
+		vi.setSystemTime(DEC_1 + 29 * 86_400_000);
+		await onRelay(y);
+		const a = device("I2u3ertS", { devices: [A, Y], revoked: [], records: [admit(K, A)] }, K);
+		await onRelay(a);
+		connect(y, a);
+		await vi.advanceTimersByTimeAsync(TICK);
+		expect(await waitingIds(y)).toEqual([A.id]);
+		expect(y.log).toContain("⚠ I2u3ertS not in roster, waiting to be let in");
+	});
+
 	it("can't hold a hearing by sending slowly", async () => {
 		const { y, a } = pair();
 		await onRelay(y);

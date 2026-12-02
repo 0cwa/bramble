@@ -82,6 +82,24 @@ export function waitingReason(
 	return w.introduced ? "unvouched" : "other_password";
 }
 
+/** What devices that introduced themselves keep once this device has a key: only records under a key
+ * it trusts. Before it, every record naming one is kept, to check once the password is typed, and
+ * anyone holding the group key can sign one under a key it made up: kept, that would hold one of the
+ * eight places for thirty days. Left with none, it waits as one with no record, two places for a day. */
+export function withTrustedRecords(
+	list: WaitingDevice[],
+	roster: RosterPayload,
+	state: AdmissionState | null,
+): WaitingDevice[] {
+	if (state === null) return list;
+	return list.map((w) => {
+		if (!w.introduced) return w;
+		const trusted = trustedKeys(state.key, [...(roster.records ?? []), ...w.records]);
+		const records = w.records.filter((r) => admits(w.entry, [r], trusted));
+		return records.length === w.records.length ? w : { ...w, records };
+	});
+}
+
 /** The waiting devices the roster doesn't hold yet and hasn't removed: one admitted elsewhere, or
  * removed elsewhere, waits no longer. */
 export function liveWaiting(
@@ -328,6 +346,8 @@ export function admissionStore(
 		return parsed.success ? parsed.data : null;
 	};
 	const declinedKeys = async () => new Set((await introduced()).declined.map((d) => d.key));
+	const readGroup = () =>
+		storage.getMeta<{ groupKey: string; roster: RosterPayload }>(key(GROUP_KEY));
 	return {
 		state,
 		async setState(next: AdmissionState): Promise<void> {
@@ -338,21 +358,22 @@ export function admissionStore(
 		/**
 		 * Keep new waiting devices, as one read and one write. It first forgets the ones the roster now
 		 * holds or removed, so they take no room, and a device a member named comes in at once when a
-		 * record this device trusts names it. Nothing is kept for a vault that has left its group.
+		 * record this device trusts names it. With a key, records it doesn't trust are dropped from
+		 * devices that introduced themselves, held and new alike. Nothing is kept for a vault that has
+		 * left its group.
 		 */
 		async addWaiting(added: WaitingDevice[]): Promise<WaitingResult> {
-			const group = await storage.getMeta<{ groupKey: string; roster: RosterPayload }>(
-				key(GROUP_KEY),
-			);
+			const group = await readGroup();
 			if (!group?.groupKey || added.length === 0) return { kept: [], full: [] };
 			const declined = await declinedKeys();
+			const held = await state();
+			const trusted = (list: WaitingDevice[]) => withTrustedRecords(list, group.roster, held);
 			const fresh = liveWaiting(
-				added.filter((w) => !(w.introduced && declined.has(w.entry.publicKey))),
+				trusted(added.filter((w) => !(w.introduced && declined.has(w.entry.publicKey)))),
 				group.roster,
 			);
-			let list = mergeWaiting(liveWaiting(await waiting(), group.roster), fresh);
+			let list = mergeWaiting(trusted(liveWaiting(await waiting(), group.roster)), fresh);
 			const letIn = new Set<string>();
-			const held = await state();
 			if (held) {
 				const out = admitWaiting(group.roster, list, held);
 				if (out.letIn.length > 0) {
@@ -371,6 +392,17 @@ export function admissionStore(
 				kept: fresh.filter(kept).map((w) => w.entry.id),
 				full: fresh.filter((w) => !kept(w) && !ids.has(w.entry.id)).map((w) => w.entry.id),
 			};
+		},
+		/** Drop the records devices that introduced themselves kept under keys this device doesn't
+		 * trust, as `addWaiting` does, the moment it has a key: what it kept before then is let go
+		 * without waiting for another device to come. */
+		async forgetUntrusted(): Promise<void> {
+			const group = await readGroup();
+			const held = await state();
+			if (!group?.groupKey || !held) return;
+			const list = await waiting();
+			const next = mergeWaiting(withTrustedRecords(list, group.roster, held), []);
+			if (JSON.stringify(next) !== JSON.stringify(list)) await setWaiting(next);
 		},
 		/** Forget a device that introduced itself, on this device alone, and keep it from waiting again.
 		 * Nothing goes into the roster: a removal there would evict it from every device. */
