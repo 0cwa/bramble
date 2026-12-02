@@ -385,7 +385,7 @@ export function bundleDifferences(
 
 export interface AuditEntry {
 	action: { type: string; result?: string; time: string };
-	actor: { type: string; context?: string; token_id?: string; token_name?: string };
+	actor: { type: string; id?: string; context?: string; token_id?: string; token_name?: string };
 	raw?: { method?: string; uri?: string };
 	resource?: unknown;
 }
@@ -416,7 +416,7 @@ function who(a: AuditEntry["actor"]): string {
 		case "cloudflare_admin":
 			return "Cloudflare staff";
 		case "account":
-			return `account token${token}`;
+			return `account token${token}${a.context ? ` (${a.context})` : ""}`;
 		case "delegated_service":
 			return "a Cloudflare service for a person";
 		default:
@@ -448,7 +448,10 @@ export function auditFindings(
 		const readsData = DATA_READ.test(path) || (TAIL.test(path) && e.raw?.method !== "GET");
 		if (e.action.type === "view" && !(mentions && readsData)) continue;
 		const at = Date.parse(e.action.time);
-		const deployToken = !!opts.deployTokenId && e.actor.token_id === opts.deployTokenId;
+		// An account-owned token's change may carry its id as the actor's rather than as token_id.
+		const deployToken =
+			!!opts.deployTokenId &&
+			(e.actor.token_id === opts.deployTokenId || e.actor.id === opts.deployTokenId);
 		if (deployToken && opts.deployRuns.some((r) => at >= r.from && at <= r.to)) continue;
 		const by = deployToken ? "the deploy token, outside a deploy run" : who(e.actor);
 		const what = [e.action.type, e.raw?.method, opts.redact(path)].filter(Boolean).join(" ");

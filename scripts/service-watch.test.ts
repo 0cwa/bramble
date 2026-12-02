@@ -399,6 +399,11 @@ describe("auditFindings", () => {
 			find([entry(`${script}/deployments`, { actor: deploy, time: "2026-12-01T09:10:00Z" })]),
 			[],
 		);
+		const byActorId = { type: "account", context: "api_token", id: DEPLOY };
+		assert.deepEqual(
+			find([entry(`${script}/deployments`, { actor: byActorId, time: "2026-12-01T09:10:00Z" })]),
+			[],
+		);
 		assert.deepEqual(
 			find([entry(`${script}/deployments`, { actor: deploy, time: "2026-12-01T11:00:00Z" })]),
 			[
