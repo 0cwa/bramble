@@ -1658,6 +1658,60 @@ describe("content: email alias row on signup", () => {
 		expect(lastAlias()).toEqual({ state: "idle" });
 	});
 
+	const answerQuery = (over: Partial<Record<string, unknown>> = {}) =>
+		pendingQueryResponses.pop()?.({
+			ok: true,
+			data: result({ logins: [], aliasReady: true, ...over }),
+		});
+
+	// The username box is the login here, so the email box is not a login field at all. It still
+	// takes an email, on a form that creates an account.
+	it("offers the row on an email box that isn't the login's username", () => {
+		document.body.innerHTML = `
+			<form>
+				<input id="user" type="email" name="email" />
+				<input id="handle" type="text" name="username" autocomplete="username" />
+				<input id="pass" type="password" name="password" autocomplete="new-password" />
+				<button type="submit">Create account</button>
+			</form>`;
+		invalidatePageFields();
+		// The page's own query has landed by the time the user reaches the email box.
+		(document.getElementById("handle") as HTMLInputElement).focus();
+		send({ type: "VAULT_LOCK_STATE", payload: { locked: false } });
+		answerQuery();
+		email().focus();
+		answerQuery();
+		expect(showMatches.mock.calls.at(-1)?.[1]).toBe(email());
+		expect(lastAlias()).toEqual({ state: "idle" });
+	});
+
+	describe("on a sign-up's email-first step", () => {
+		beforeEach(() => {
+			window.history.replaceState({}, "", "/join");
+			document.body.innerHTML = `
+				<h1>Create your account</h1>
+				<form>
+					<input id="user" type="email" name="email" />
+					<button type="submit">Continue</button>
+				</form>`;
+			invalidatePageFields();
+		});
+
+		it("offers the row", () => {
+			offerRow();
+			expect(lastAlias()).toEqual({ state: "idle" });
+		});
+
+		it("shows the saved logins instead when the site has some", () => {
+			const MATCH = { id: "a", name: "Example", secondary: "a@example.com" };
+			email().focus();
+			send({ type: "VAULT_LOCK_STATE", payload: { locked: false } });
+			answerQuery({ logins: [MATCH] });
+			expect(showMatches.mock.calls.at(-1)?.[0]).toEqual([MATCH]);
+			expect(lastAlias()).toBeUndefined();
+		});
+	});
+
 	// Etsy's signup puts a first name between the email and the password.
 	it("offers the row on the email field with a first-name box before the password", () => {
 		document.body.innerHTML = `
