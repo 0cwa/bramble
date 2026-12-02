@@ -451,8 +451,7 @@ export function auditFindings(
 		// Cloudflare logs an account-owned token's change as the account's and names no token, so
 		// any of them inside a deploy run counts as the deploy.
 		const deployToken =
-			e.actor.type === "account" &&
-			(!e.actor.token_id || e.actor.token_id === opts.deployTokenId);
+			e.actor.type === "account" && (!e.actor.token_id || e.actor.token_id === opts.deployTokenId);
 		if (deployToken && opts.deployRuns.some((r) => at >= r.from && at <= r.to)) continue;
 		const by = deployToken ? "an account token, outside a deploy run" : who(e.actor);
 		const what = [e.action.type, e.raw?.method, opts.redact(path)].filter(Boolean).join(" ");
