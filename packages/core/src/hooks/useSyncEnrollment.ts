@@ -334,11 +334,11 @@ export function useSyncEnrollment(deps: SyncEnrollmentDeps): SyncEnrollment {
 	/**
 	 * Derive this device's group admission key from a typed master password, store it, publish an
 	 * `admit` record for this device, and keep only the records it now trusts, in the roster and on
-	 * devices that introduced themselves. Does nothing outside
-	 * a group, and nothing more once the stored key matches the current password slot and a kept
-	 * record already names this device. The key is derived and the record signed outside the group
-	 * lock, which the sync host waits on: only what they are stored with takes it. See
-	 * docs/p2p-sync-revocation-hardening.md, "Group admission key".
+	 * devices that introduced themselves. Does nothing outside a group, and nothing more once the
+	 * stored key matches the current password slot and a kept record already names this device. The
+	 * key is derived and the record signed outside the group lock, which the sync host waits on: only
+	 * what they are stored with takes it. See docs/p2p-sync-revocation-hardening.md, "Group
+	 * admission key".
 	 */
 	const ensureGroupAdmission = useCallback(
 		async (password: string): Promise<GroupAdmission> => {
