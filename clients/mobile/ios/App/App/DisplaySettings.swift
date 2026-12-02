@@ -47,11 +47,12 @@ public class DisplaySettingsPlugin: CAPPlugin, CAPBridgedPlugin {
 	}
 
 	/// Main thread. The text size is the body style's size against its size at the default
-	/// (Large): 17pt is 1, the largest accessibility size's 53pt is 3.12.
+	/// (Large): 17pt is 1, the largest accessibility size's 53pt is 3.12. The font's own size, as
+	/// UIFontMetrics.scaledValue follows a gentler curve (48pt there).
 	private static func current() -> [String: Any] {
 		let traits = UITraitCollection(
 			preferredContentSizeCategory: UIApplication.shared.preferredContentSizeCategory)
-		let body = UIFontMetrics(forTextStyle: .body).scaledValue(for: 17, compatibleWith: traits)
+		let body = UIFont.preferredFont(forTextStyle: .body, compatibleWith: traits).pointSize
 		return [
 			"textScale": body / 17,
 			"boldText": UIAccessibility.isBoldTextEnabled,
