@@ -455,10 +455,9 @@ both `true`, and no setting turns them off.
 **A device with no key waits, it doesn't trust.** A device that hasn't had its master password typed
 since updating can check nothing, so it refuses new devices: each goes on a waiting list, a card under
 the vault list asks for the master password, and the mailbox keeps that device listed when a record
-names it. The card can be
-closed and never gates the vault; a synced vault must have a master password and can't turn it off, so
-asking for it is fair. A vault that began syncing with a key before 2026-11-04 and has no password is
-told to turn one on.
+names it. The card can be closed and never gates the vault; a synced vault must have a master
+password and can't turn it off, so asking for it is fair. A vault that began syncing with a key
+before 2026-11-04 and has no password is told to turn one on.
 
 **A device on an old password doesn't invite.** It is behind when links lead from its key to another
 key and no links lead back, and then it asks for the password to be changed there first. A change
@@ -517,9 +516,10 @@ envelope, a frame at a time. Only the roster in it is kept: this build sends its
 vault, so a hearing stops there, and a released build's roster is found behind its vault without the
 vault being parsed or kept. From that roster it takes only the peer's own entry, signed by it, and
 the records naming that entry (with a key, only those under a key this device trusts: anyone holding
-the group key can sign one under a key it made up), and keeps the device as having introduced
-itself. It sends nothing: a
-heard peer is a type that can be read and closed but not written to. It merges nothing: no removal,
+the group key can sign one under a key it made up; without one, every record naming it, to check
+once the password is typed, when those it doesn't trust are dropped), and keeps the device as having
+introduced itself. It sends nothing: a heard peer is a type that can be read and closed but not
+written to. It merges nothing: no removal,
 no other device and none of the entries count. Released peers need no change, since they see an
 ordinary session that closes. Nobody is heard over the desktop app's local link: the link carries no
 vault and the desktop has one identity for all its vaults, so a browser syncing another vault there
@@ -572,14 +572,17 @@ strips records; a build before admission never had one; a current device has non
 password is typed there once, which a device unlocked with biometrics may not have done since it
 updated. Such a device, or one whose records this device doesn't trust, is shown in Settings > Sync by
 its key alone, "A device is trying to sync with this one.", with "Open Bramble on your other devices
-and enter your master password there.", and never with Let in: typing the password there signs the
-record a tap can use, and it is heard again half an hour later for it. At most two such rows, the ones
-heard last, kept for a day after, in room the other waiting devices leave. On the device itself, with
-no key and no record naming it, the card under the vault list asks for the master password, since
-others that don't hold it can't tell it was added. Desktop 0.23.0 has no master password prompt for
-this: it has to update first. A device a member's roster named with no record shows "Open Bramble on
-that device and enter your master password there.", which fits a current device as well as an old
-one.
+and enter your master password there.", with Remove, and never with Let in: typing the password
+there signs the record a tap can use, and it is heard again half an hour later for it. At most two
+such rows, the ones heard last, kept for a day after, in room the other waiting devices leave. A
+device that introduced itself while this one had no key keeps its records until the key is there:
+when the master password is typed here, and whenever devices are added to the list after, records
+under a key this device doesn't trust are dropped, and it becomes one of these. On the device itself,
+with no key and no record naming it, the card under the vault list asks for the master password,
+since others that don't hold it can't tell it was added. Desktop 0.23.0 has no master password
+prompt for this: it has to update first. A device a member's roster named with no record shows "Open
+Bramble on that device and enter your master password there.", which fits a current device as well
+as an old one.
 
 **Remove declines it here alone.** The devices a hearing turns up are mostly the user's own, and a
 removal in the roster would evict that device from every member, on the word of the one device that
@@ -622,15 +625,19 @@ past the bounds below.
   given back past its cap whatever is stuck. A stranger that knocks meanwhile is turned away before
   any handshake and waits in line, eight at most, and the turn is kept for the first in line while it
   keeps coming back (a released build knocks every thirty seconds; one gone forty-five leaves the
-  line). So one knocker returning under a new key each time can't keep a real device out. At most
-  eight devices kept waiting in ten minutes: refusals, failures and devices with no record don't
-  count, so junk refused at once can't close the window. Only the relay session hears; the desktop
-  app and the extension also run a session over their link, which doesn't. So these are per device.
-- **When again.** Six hours after one was kept waiting; half an hour after one kept with no record;
-  a day after a final refusal, or as soon as this device's roster changes; ten minutes after a
-  hearing that failed on the way or found the list full, doubling each time up to six hours. The vault
-  keeps this (`sync.hearings`, 256 devices at most, the latest kept), so a lock and unlock or Sync now
-  doesn't hear a refused device again at once.
+  line). So one knocker returning under a new key each time can't keep a real device out; many at
+  once can (see Residuals). At most eight devices kept waiting in ten minutes: refusals, failures
+  and devices with no record don't count, the last whether there was room for them or not, so junk
+  refused at once can't close the window. Before the handshake, reading the hearing log and whether
+  the user declined the stranger take five seconds at most: a log not read in time is an empty one,
+  and a declined check not answered means it isn't heard this time. Only the relay session hears; the
+  desktop app and the extension also run a session over their link, which doesn't. So these are per
+  device.
+- **When again.** Six hours after one was kept waiting; half an hour after one with no record, kept
+  or not; a day after a final refusal, or as soon as this device's roster changes; ten minutes after
+  a hearing that failed on the way or found the list full, doubling each time up to six hours. The
+  vault keeps this (`sync.hearings`, 256 devices at most, the latest kept), so a lock and unlock or
+  Sync now doesn't hear a refused device again at once.
 - **After a hearing.** What the peer still sends is read and dropped until it has been quiet for
   twenty seconds, a minute at most: over the relay nothing tells it this end closed, and its next
   frame would open another connection. The hearing's Noise session is dropped. A session that stops
@@ -638,10 +645,16 @@ past the bounds below.
   session or its vault has moved on.
 - **On the waiting list.** Eight at most, devices a member named ahead of those that introduced
   themselves, and devices the roster now holds or removed forgotten first. A device's word never
-  replaces what a member's roster said of that id, nor another device's word under it.
+  replaces what a member's roster said of that id, nor another device's word under it. With a key,
+  a device that introduced itself keeps only records under a key this device trusts. Where this
+  device's admission state can't be read (the extension's offscreen document asks the background
+  for it), the hearing fails and keeps nothing, rather than taking the failure for "no key yet".
 - **Its Noise session.** Dropped when a hearing ends, and when a handshake fails or stalls, even one
   the crypto host makes after the attempt was given up. The host keeps 64 handshakes in progress and
-  1024 sessions at most, the oldest of each going first.
+  1024 sessions at most, the oldest of each going first. A member's session, in entry and file sync
+  alike, is dropped when the peer is reaped, removed or gone, when the same device connects again,
+  and when the session stops, so live ones aren't pushed out. A send that fails all the same lets
+  that peer go, to connect again, and the others still get theirs.
 
 **One writer at a time.** The group, the admission state and both lists are written by the app's
 screens, the sync host, the mailbox and the enrollment host, each reading, merging and writing back.
@@ -650,6 +663,9 @@ popup, options page, offscreen document and background share, or a promise chain
 Web Locks. Let in reads the roster again inside it. Slow native work stays outside it: the admission
 key's Argon2 and the signing of this device's entry and record run first, and the lock is taken only
 to store what they made, once the group, slot and entry are checked to be the ones it was made for.
+This device's sync key, a credential-store read on the desktop, is read before it, and the host is
+told the roster changed after it (an IPC per browser link on the desktop), within ten seconds: the
+change stands either way, and the host looks again when sync next starts.
 Leaving a group, on Disconnect or when the desktop app's group removed this browser and it links
 again, removes the group, the admission state, both lists and the hearing log together, under it.
 
@@ -660,15 +676,23 @@ says it synced: that line is theirs, and goes once they update.
 
 **Residuals.** Someone holding the group key, with no password, can:
 
-- keep a real device from being heard while they keep at it, by knocking with many keys at once so
-  the line stays full before it gets a place. Each knock costs them a handshake, each turn they win
-  is ten seconds or a trickle of data, and nothing they send is kept on a device with a key; the
-  real device is heard once they stop, and a member's roster that names it brings it in meanwhile.
+- keep a real device from being heard for as long as they keep at it, by knocking with many keys at
+  once so the line stays full before it gets a place. A knock costs them almost nothing: a key they
+  claim, with no handshake and no key pair behind it. A made-up key holds the turn about fifteen
+  seconds by never answering the handshake; a real key pair, free to make, holds it up to two
+  minutes by trickling an envelope at sixteen KiB a second. In a test, ten made-up keys knocking
+  twice a second kept a real device unheard for half an hour, and would have for as long as they
+  went on. Giving the turn only once a key is proved would not help: a made-up key is told from a
+  real one only by the handshake, so the wait would move to the handshakes, which are bounded for
+  the same reason, and a real key pair costs nothing. Nothing they send is kept on a device with a
+  key; the real device is heard once they stop, and a member's roster that names it brings it in
+  meanwhile.
 - keep the two rows for devices with no record full of their own keys. The advice there is the same
-  for any device, and entering the password on the user's own devices is what lets a real one in.
+  for any device, entering the password on the user's own devices is what lets a real one in, and
+  Remove turns each away here for good.
 - on a device with no key yet, which can't check records, fill the waiting list's eight places and
-  the eight in ten minutes with records under keys they made up, until the password is typed and
-  those turn into rows with no record.
+  the eight in ten minutes with records under keys they made up. Once the password is typed there,
+  those records are dropped at once, and what is left is at most two rows with no record, for a day.
 
 Two devices that don't know each other still can't meet, since neither speaks first. A
 device on a released build keeps refusing in silence until it updates. A re-added device on a removed
