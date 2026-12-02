@@ -11,9 +11,10 @@ could follow iOS's text size and contrast settings. Until then it followed neith
 **Status (2026-12-01):** steps 1 to 4 of "Order of work" are built: the Text size and Increase
 contrast settings, every OS signal below, contrast themes, Bold Text, Reduce Motion and
 Transparency, and the native and in-page screens. The help article is `make-text-larger.mdx`.
-Still owed: every check in "Device checks owed" (this was built and tested in Chromium only, with
-the native code typechecked against the iOS, macOS, Windows and Linux SDKs), the App Store
-accessibility labels, and the screen reader round.
+Android was checked on a Pixel 8 the same day (below). Still owed: the other checks in "Device
+checks owed" (iOS, macOS, Windows and Linux were built and tested in Chromium only, with their
+native code typechecked against each SDK), the App Store accessibility labels, and the screen
+reader round.
 
 ## Where things stood
 
@@ -263,12 +264,23 @@ The spike ran in Chromium only. Before calling each phase done:
 - **iOS (WKWebView):** the plugin's scale at every Dynamic Type size including AX5; whether
   `prefers-contrast: more` follows Increase Contrast and `prefers-reduced-motion` follows Reduce
   Motion; rem container queries in WebKit.
-- **Android WebView:** how text renders today at 200% (the WebView's own text zoom), then with
-  `textZoom` at 100 and Bramble's scale; changing the size while Bramble is open keeps the vault
-  unlocked.
+- **Android WebView: done** on a Pixel 8 (Android 17, WebView 158), and repeatable with
+  `e2e/android/text-size.spec.ts`. At Android's largest font size, 16sp body text is 175%, as
+  Android grows large text less than small. Bramble follows a change while it is open, with the
+  vault still unlocked and the page not reloaded, and Bold Text the same. Started at that size,
+  the WebView's own text zoom would double the text again (56px rather than 28px); the plugin's
+  `textZoom = 100` stops that, and the spec fails without it. A contrast change arrives as new
+  theme overlays, which relaunched the activity and reloaded the page: the vault stayed unlocked,
+  but whatever was open was lost. `assetsPaths` in `configChanges` (Android 16 and later) keeps
+  the page. The WebView never matches `prefers-contrast: more`, so the plugin is the only source
+  of contrast there. It reads Remove animations into `prefers-reduced-motion` only as it starts,
+  so the plugin reports that too and the page follows a change at once.
 - **Windows:** `TextScaleFactor` and forced colours in WebView2.
 - **Linux:** the portal value under GNOME and KDE.
-- **The AutoFill sheets** at the largest sizes on iOS, macOS and Android.
+- **The AutoFill sheets** at the largest sizes on iOS and macOS. Android's is done: its unlock
+  screen and login picker follow Text size, and above the default size names wrap rather than
+  being cut, the initials grow at the icon rate, headings at 60% of the text rate, and the
+  password field gets a label over it, as a hint would be cut short at 310%.
 
 ## Left to the builder, and what was chosen
 
