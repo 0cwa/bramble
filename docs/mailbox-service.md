@@ -379,7 +379,10 @@ stays one once its post's roster is merged (a revoked device's post is refused),
 `admit` still test-decrypts every incoming entry as it does for P2P. A listed device the roster
 doesn't hold yet, one waiting to be let in, isn't let in by the records in its own post: those count
 only from a member's roster, or with the user's tap. Its posts are quarantined, and once it is let in
-it is asked for a snapshot. See p2p-sync-revocation-hardening.md, "A device the roster doesn't hold". File blobs are not enveloped: they are already sealed under their own file keys.
+it is asked for a snapshot. Released builds (Chrome 1.44.0 and 1.45.0, desktop 0.23.0, Android 0.36.0,
+iOS 1.31.0) don't check this, and let a listed sender in on the record in its own post, so a device
+waits listed only when a member's roster named it with a record. See
+p2p-sync-revocation-hardening.md, "A device the roster doesn't hold". File blobs are not enveloped: they are already sealed under their own file keys.
 
 **Requests.** Every mailbox request is signed by the device's `sigKey` over method, path, body
 hash, timestamp and mailbox id. The server refuses timestamps outside a skew window. A post

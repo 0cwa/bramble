@@ -125,14 +125,34 @@ describe("what still waits", () => {
 		]);
 	});
 
+	const recordFor = (e: RosterEntry, key = "K") => ({
+		kind: "admit" as const,
+		key,
+		devices: [{ id: e.id, publicKey: e.publicKey, addedAt: e.addedAt }],
+		sig: "s",
+	});
+
 	it("only canonical signing keys are listed with the mailbox", () => {
 		const good = btoa(String.fromCharCode(...new Uint8Array(32).fill(3)));
 		const list = [
-			{ ...waiting("a", 1), entry: { ...entry("a"), sigKey: good } },
+			{
+				...waiting("a", 1),
+				entry: { ...entry("a"), sigKey: good },
+				records: [recordFor(entry("a"))],
+			},
 			{ ...waiting("b", 2), entry: { ...entry("b"), sigKey: "not-a-key" } },
 			waiting("c", 3),
 		];
 		expect(waitingSigKeys(list)).toEqual([good]);
+	});
+
+	it("a device a member named with no record isn't listed with the mailbox", () => {
+		// The review's proof: desktop 0.23.0 names a device with no record. Listed, it could post to the
+		// mailbox, and a released build takes a listed sender's own record from its post and lets it in.
+		const good = btoa(String.fromCharCode(...new Uint8Array(32).fill(3)));
+		const named = { ...waiting("a", 1), entry: { ...entry("a"), sigKey: good } };
+		expect(waitingSigKeys([named])).toEqual([]);
+		expect(waitingSigKeys([{ ...named, records: [recordFor(named.entry, "J")] }])).toEqual([good]);
 	});
 
 	it("the card names a waiting device only while this device has no key", () => {

@@ -454,7 +454,8 @@ both `true`, and no setting turns them off.
 
 **A device with no key waits, it doesn't trust.** A device that hasn't had its master password typed
 since updating can check nothing, so it refuses new devices: each goes on a waiting list, a card under
-the vault list asks for the master password, and the mailbox keeps that device listed. The card can be
+the vault list asks for the master password, and the mailbox keeps that device listed when a record
+names it. The card can be
 closed and never gates the vault; a synced vault must have a master password and can't turn it off, so
 asking for it is fair. A vault that began syncing with a key before 2026-11-04 and has no password is
 told to turn one on.
@@ -530,14 +531,23 @@ that only vouches for itself has no such approval. Letting it in automatically w
 the group key and the master password join unasked, for instance the finder of a lost device that
 was removed, who today stays out even knowing the password. So:
 
-- **Its own records never count without the tap,** however they arrive: in a hearing, in its own
-  mailbox post, or alongside what a member's roster said of it. Records count without a tap only when
-  they arrive in a member's roster. An introduction lends a member's entry nothing and takes nothing
-  from it: a member's word with records stands over the device's own, one with none adds nothing to
-  it, and records only ever pass between two of the device's own words about the very same device,
-  id and keys alike. So a device desktop 0.23.0 named, which strips records, waits for the user's tap
-  once it introduces itself with a record this device trusts. Over the mailbox, a sender the roster
-  doesn't hold is refused, and asked for a snapshot once a member's roster or the user lets it in.
+- **Its own records never count without the tap** on this build, however they arrive: in a hearing,
+  in its own mailbox post, or alongside what a member's roster said of it. Records count without a
+  tap only when they arrive in a member's roster. An introduction lends a member's entry nothing and
+  takes nothing from it: a member's word with records stands over the device's own, one with none
+  adds nothing to it, and records only ever pass between two of the device's own words about the
+  very same device, id and keys alike. So a device desktop 0.23.0 named, which strips records, waits
+  for the user's tap once it introduces itself with a record this device trusts. Over the mailbox, a
+  sender the roster doesn't hold is refused, and asked for a snapshot once a member's roster or the
+  user lets it in.
+- **Released builds don't hold to this over the mailbox.** Chrome 1.44.0 and 1.45.0, desktop 0.23.0,
+  Android 0.36.0 and iOS 1.31.0 don't check that a sender is a member: they merge the roster in a
+  listed sender's post, its own record included, and pass the device on in their roster with that
+  record, which then lets it in here too. So this build lists with the mailbox only waiting devices a
+  member's roster named with a record, never one that introduced itself or one named with none
+  (desktop 0.23.0 names devices with none). A released build still lists every device on its own
+  waiting list, so until those builds update, a device with the group key and the master password
+  that one of them lists, or that desktop 0.23.0 accepted, can get in by its own post.
 - Settings > Sync shows each waiting device by 16 characters of its key in fours, 96 bits, as each
   member's row does, so the user can compare it with the same device's row elsewhere: no one can make
   another key match that many, where the 8 shown before could be found by trying keys. Nothing a

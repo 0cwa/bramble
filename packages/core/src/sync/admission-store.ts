@@ -144,12 +144,16 @@ export function shownName(w: WaitingDevice): string {
 }
 
 /** The waiting devices' signing keys a mailbox may list: canonical ones only, as the roster's, and
- * none that only introduced itself, which would otherwise get in through the mailbox unasked. */
+ * only devices a member's roster named with a record. Released builds let in a sender the mailbox
+ * lists on its own post, with its own record: listing one that only introduced itself, or one a
+ * member named with none (desktop 0.23.0 strips them), would let it in there unasked. */
 export function waitingSigKeys(list: WaitingDevice[]): string[] {
 	return [
 		...new Set(
 			list.flatMap((w) =>
-				!w.introduced && w.entry.sigKey && SIG_KEY_RE.test(w.entry.sigKey) ? [w.entry.sigKey] : [],
+				!w.introduced && w.records.length > 0 && w.entry.sigKey && SIG_KEY_RE.test(w.entry.sigKey)
+					? [w.entry.sigKey]
+					: [],
 			),
 		),
 	];
