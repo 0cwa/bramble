@@ -3569,7 +3569,7 @@ msgstr "Anhang öffnen"
 
 #: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
 msgid "Open Bramble on that device and enter your master password there."
-msgstr "Öffnen Sie Bramble auf diesem Gerät und geben Sie dort Ihr Master-Passwort ein."
+msgstr "Öffnen Sie Bramble auf dem anderen Gerät und geben Sie dort Ihr Master-Passwort ein."
 
 #: packages/core/src/app/screens/Settings/components/DesktopLinkSection.tsx
 #~ msgid "Open Bramble on this computer, go to Settings and choose Connect a browser, then enter the code it shows."

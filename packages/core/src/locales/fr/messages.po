@@ -3569,7 +3569,7 @@ msgstr "Ouvrir la pièce jointe"
 
 #: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
 msgid "Open Bramble on that device and enter your master password there."
-msgstr "Ouvrez Bramble sur cet appareil et saisissez-y votre mot de passe principal."
+msgstr "Ouvrez Bramble sur l'autre appareil et saisissez-y votre mot de passe principal."
 
 #: packages/core/src/app/screens/Settings/components/DesktopLinkSection.tsx
 #~ msgid "Open Bramble on this computer, go to Settings and choose Connect a browser, then enter the code it shows."
