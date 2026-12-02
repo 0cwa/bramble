@@ -1,4 +1,4 @@
-# Display accessibility (planned)
+# Display accessibility
 
 Bramble should be readable for someone with low vision on every device it runs on, with no
 setup. In practice that means following the operating system's text size and contrast settings,
@@ -6,9 +6,16 @@ and offering the same settings inside Bramble where the OS has none.
 
 The request that started this (r/BramblePass, 2026-12-01) came from someone with low vision who
 imported their vault on iOS and found the entries too small to read. They asked whether Bramble
-could follow iOS's text size and contrast settings. Today it follows neither, anywhere.
+could follow iOS's text size and contrast settings. Until then it followed neither, anywhere.
 
-## Where things stand
+**Status (2026-12-01):** steps 1 to 4 of "Order of work" are built: the Text size and Increase
+contrast settings, every OS signal below, contrast themes, Bold Text, Reduce Motion and
+Transparency, and the native and in-page screens. The help article is `make-text-larger.mdx`.
+Still owed: every check in "Device checks owed" (this was built and tested in Chromium only, with
+the native code typechecked against the iOS, macOS, Windows and Linux SDKs), the App Store
+accessibility labels, and the screen reader round.
+
+## Where things stood
 
 Every Bramble screen except the native AutoFill sheets is one React UI in `packages/core`,
 rendered by four shells: the extension popup and options page, the iOS and Android apps
@@ -263,9 +270,22 @@ The spike ran in Chromium only. Before calling each phase done:
 - **Linux:** the portal value under GNOME and KDE.
 - **The AutoFill sheets** at the largest sizes on iOS, macOS and Android.
 
-## Left to the builder
+## Left to the builder, and what was chosen
 
-- How icon sizes move onto `--icon-scale`.
-- How the vault list measures rows that grow, while keeping scroll restore exact.
-- The exact contrast token values, measured with the same method as the WCAG visual round.
-- Where exactly each container query's breakpoint sits, judged on screen.
+- **Icon sizes:** no codemod. `svg.lucide` sets `--spacing` to the icon rate, so every size
+  utility on an icon grows with it, and `icon-sized` does the same for the tiles that hold them.
+- **Truncation:** above the default size (`data-text-large` on `<html>`) one rule in
+  `styles/theme.css` turns every `truncate` into wrapping text. Text that must stay on one line
+  opts out with `whitespace-nowrap`, which floating field labels and the header's vault name do.
+- **The vault list:** rows are measured as they render, and the measurements outlive a remount,
+  keyed by entry and text scale, so a restored offset lands on the same row whatever the rows'
+  heights. Above the default size the whole screen scrolls as one, with the list's header pinned,
+  because the search, filters and overview left the list no room in a popup.
+- **Contrast values:** muted text at oklch 38% (light) and 86% (dark), borders and field edges
+  at 3:1 or better against the page. Not yet measured with the visual round's pixel method.
+- **Breakpoints:** container queries at 15rem (entry rows, filter pills), 17rem (the entry
+  header), 18rem (overview cards, donation cards) and 19rem (Settings rows), none of which
+  triggers at the default size on a 390px phone or in the popup.
+- **Tests:** `e2e/extension/display.spec.ts` (the popup at 500×550) and
+  `e2e/sync/text-size-phone.spec.ts` (390×844) walk every screen at 100%, 200% and 310%;
+  `list-scroll-restore.spec.ts` restores at 200% with rows of different heights.
