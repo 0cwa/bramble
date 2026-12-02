@@ -410,13 +410,20 @@ const DATA_READ =
 /** Starting a live log of the Worker's requests; a GET only lists the ones open. */
 const TAIL = /\/tails(\/|$)/;
 
-function who(a: AuditEntry["actor"]): string {
+function who(a: AuditEntry["actor"], redact: (s: string) => string): string {
 	const token = a.token_name ? ` "${a.token_name}"` : "";
 	switch (a.type) {
 		case "cloudflare_admin":
 			return "Cloudflare staff";
 		case "account":
-			return `account token${token}${a.context ? ` (${a.context})` : ""}`;
+			// Token ids aren't secret, and tell one account token from another.
+			return `account token${token} (${[
+				a.context,
+				a.token_id && `token_id ${a.token_id}`,
+				a.id && `id ${redact(a.id)}`,
+			]
+				.filter(Boolean)
+				.join(", ")})`;
 		case "delegated_service":
 			return "a Cloudflare service for a person";
 		default:
@@ -453,7 +460,7 @@ export function auditFindings(
 			!!opts.deployTokenId &&
 			(e.actor.token_id === opts.deployTokenId || e.actor.id === opts.deployTokenId);
 		if (deployToken && opts.deployRuns.some((r) => at >= r.from && at <= r.to)) continue;
-		const by = deployToken ? "the deploy token, outside a deploy run" : who(e.actor);
+		const by = deployToken ? "the deploy token, outside a deploy run" : who(e.actor, opts.redact);
 		const what = [e.action.type, e.raw?.method, opts.redact(path)].filter(Boolean).join(" ");
 		out.push(`${e.action.time} ${by}: ${what}`);
 	}
