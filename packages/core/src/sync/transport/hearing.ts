@@ -18,9 +18,10 @@ import { parseFrame } from "./secure-channel";
 const HEARINGS = 8;
 const HEARING_WINDOW_MS = 10 * 60_000;
 /** When one is heard again: hours after it was kept waiting, for records it gains later; half an
- * hour after it was kept with none, for the one its master password signs once typed there; a day
- * after a refusal, or as soon as this device's roster changes, which may change the answer; and ten
- * minutes after a hearing that failed on the way, doubling each time, up to six hours. */
+ * hour after one with none, kept or not, for the one its master password signs once typed there; a
+ * day after a refusal, or as soon as this device's roster changes, which may change the answer; and
+ * ten minutes after a hearing that failed on the way or found no room, doubling each time, up to six
+ * hours. */
 const KEPT_AGAIN_MS = 6 * 3_600_000;
 const UNVOUCHED_AGAIN_MS = 30 * 60_000;
 const REFUSED_AGAIN_MS = 24 * 3_600_000;
@@ -441,6 +442,7 @@ export async function hear(opts: HearOptions, s: Stranger, policy: Hearings): Pr
 		return;
 	}
 	let outcome: HearingOutcome = "failed";
+	let listed = false;
 	const start = Date.now();
 	const by = (sent: number) =>
 		Math.min(start + FIRST_FRAME_MS + sent / MIN_CHARS_PER_MS, start + HEARING_MS);
@@ -461,14 +463,20 @@ export async function hear(opts: HearOptions, s: Stranger, policy: Hearings): Pr
 					"keeping",
 				);
 				const id = device.entry.id;
+				listed = !result || result.kept.includes(id);
+				const full = result?.full.includes(id) === true && !listed;
+				// One with no record takes two places at most, so it never counts against the window,
+				// kept or not.
 				outcome =
-					!result || result.kept.includes(id)
-						? device.records.length === 0
+					device.records.length === 0
+						? listed || full
 							? "unvouched"
-							: "kept"
-						: result.full.includes(id)
-							? "full"
-							: "refused";
+							: "refused"
+						: listed
+							? "kept"
+							: full
+								? "full"
+								: "refused";
 			}
 		}
 	} catch {
@@ -485,7 +493,7 @@ export async function hear(opts: HearOptions, s: Stranger, policy: Hearings): Pr
 	opts.report(
 		outcome === "kept"
 			? `⚠ ${short} not in roster, waiting to be let in`
-			: outcome === "unvouched"
+			: outcome === "unvouched" && listed
 				? `⚠ ${short} not in roster, and no record names it`
 				: `⚠ ${short} not in roster, ignoring`,
 	);

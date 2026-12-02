@@ -789,6 +789,31 @@ describe("a device with no record of its own", () => {
 		await vi.advanceTimersByTimeAsync(TICK);
 		expect(await waitingIds(y)).toContain(A.id);
 	});
+
+	it("doesn't use up the hearings when there's no room for it either", async () => {
+		// The review's proof: eight with no record, each finding the list full, closed the window.
+		const y = device("yWkabXxI", { devices: [Y], revoked: [], records: [admit(K, Y)] }, K);
+		const named = Array.from({ length: 8 }, (_, n) => entry(`w${n}`, `Waiting${n}`));
+		await y.store.setWaiting(
+			named.map((e, n) => ({ entry: e, records: [], at: DEC_1 - HOUR + n })),
+		);
+		await onRelay(y);
+		for (let n = 0; n < 8; n++) {
+			const e = entry(`b${n}`, `BareDev${n}`);
+			const bare = device(`BareDev${n}`, { devices: [e, Y], revoked: [] }, null);
+			await onRelay(bare);
+			connect(y, bare);
+			await vi.advanceTimersByTimeAsync(TICK);
+		}
+		expect(y.log).toContain("⚠ BareDev7 not in roster, ignoring");
+		// The list gets room again, and the user's own device is heard.
+		await y.store.setWaiting([]);
+		const a = device("I2u3ertS", { devices: [A, Y], revoked: [], records: [admit(K, A)] }, K);
+		await onRelay(a);
+		connect(y, a);
+		await vi.advanceTimersByTimeAsync(TICK);
+		expect(await waitingIds(y)).toEqual([A.id]);
+	});
 });
 
 describe("when a device is heard again", () => {
