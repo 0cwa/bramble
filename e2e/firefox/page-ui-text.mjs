@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // The Firefox half of extension/page-ui-text.spec.ts: vault text in the picker's shadow fallback
-// and on the update card is drawn, and the page's own text search and a user's drag-selection
-// reach none of it. Each check also finds a label of the same UI, so a UI that isn't up can't pass.
+// and on the update card is drawn, and the page's own text search, a user's drag-selection and the
+// page's own fonts reach none of it. Each check also finds a label of the same UI, and the page's
+// own text loads its own font, so a UI that isn't up, or a check that can't see, can't pass.
 //
 // Firefox loads the picker's extension frame under COEP, so the pages here also take the frame's
 // port before the content script does, which leaves it on the shadow fallback (docs/autofill.md,
@@ -26,20 +27,33 @@ const TAKE_PORT = `<script>
 	});
 </script>`;
 
-const LOGIN = `<!doctype html><html><head><title>login</title>${TAKE_PORT}</head><body>
+// Fonts the page declares under every family name the page-side UI could draw with, and the
+// generic keywords as quoted names; any of them our UI draws with starts loading.
+const CLAIMED = ["-apple-system", "BlinkMacSystemFont", "Segoe UI", "Roboto", "Helvetica", "Arial", "system-ui", "sans-serif", "ui-monospace", "SFMono-Regular", "SF Mono", "Menlo", "Consolas", "monospace"];
+const PAGE_FONTS = `<style>${[...CLAIMED, "Page Own"].map((f, i) => `@font-face { font-family: "${f}"; src: url(/fonts/${i}.woff2); }`).join("\n")}
+	body, input, button { font-family: serif; }</style>`;
+
+const LOGIN = `<!doctype html><html><head><title>login</title>${TAKE_PORT}${PAGE_FONTS}</head><body>
 <form>
 	<input id="user" name="username" type="text" autocomplete="username" />
 	<input id="pass" name="password" type="password" autocomplete="current-password" />
 </form></body></html>`;
 
-const CHECKOUT = `<!doctype html><html><head><title>checkout</title>${TAKE_PORT}</head><body>
+const CHECKOUT = `<!doctype html><html><head><title>checkout</title>${TAKE_PORT}${PAGE_FONTS}</head><body>
 <form>
 	<input id="num" name="cardnumber" autocomplete="cc-number" />
 	<input id="exp" name="expiry" autocomplete="cc-exp" />
 	<input id="cvv" name="cvv" autocomplete="cc-csc" />
 </form></body></html>`;
 
-const CHANGE = `<!doctype html><html><head><title>change password</title></head><body>
+const SIGNUP = `<!doctype html><html><head><title>sign up</title>${TAKE_PORT}${PAGE_FONTS}</head><body>
+<form>
+	<input id="email" name="email" type="email" autocomplete="email" />
+	<input id="pass" name="password" type="password" autocomplete="new-password" />
+</form></body></html>`;
+
+const CHANGE = `<!doctype html><html><head><title>change password</title>${PAGE_FONTS}</head><body>
+<p id="own" hidden style='font-family: "Page Own"'>own</p>
 <form id="change">
 	<input id="cur" name="current-password" type="password" autocomplete="current-password" />
 	<input id="new" name="new-password" type="password" autocomplete="new-password" />
@@ -57,6 +71,7 @@ const server = await serve({
 	"/opener": { body: OPENER_PAGE },
 	"/login": { body: LOGIN, headers: COEP },
 	"/checkout": { body: CHECKOUT, headers: COEP },
+	"/signup": { body: SIGNUP, headers: COEP },
 	"*": { body: CHANGE },
 });
 const firefox = await launch();
@@ -116,6 +131,15 @@ const pageFinds = (tab, texts) =>
 		})()`,
 	);
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+/** The page's own fonts that something on the page has drawn with, after a moment to start. */
+const fontsDrawn = async (tab) => {
+	await new Promise((r) => setTimeout(r, 500));
+	return firefox.evaluate(
+		tab,
+		`[...document.fonts].filter((f) => f.status !== "unloaded").map((f) => f.family.replace(/^"|"$/g, ""))`,
+	);
+};
 
 /** What the user sees in the shadow root of `host`: its text and its generated content. */
 const shown = (tab, host) =>
@@ -195,6 +219,15 @@ try {
 	check("the card's row is drawn", card.includes("Personal Visa") && card.includes("4242"), card);
 	const cardFound = await pageFinds(tab, ["Personal Visa", "4242"]);
 	check("the page's text search finds none of the card's row", same(cardFound, []), cardFound);
+	const cardFonts = await fontsDrawn(tab);
+	check("the page's own fonts draw none of the card's row", same(cardFonts, []), cardFonts);
+
+	await firefox.goto(tab, `${local}/signup`);
+	await openFallback(tab, "#pass");
+	const suggest = await shown(tab, PICKER);
+	check("the suggested password is drawn", /Use suggested password/.test(suggest), suggest);
+	const suggestFonts = await fontsDrawn(tab);
+	check("the page's own fonts draw none of the suggested password", same(suggestFonts, []), suggestFonts);
 
 	await firefox.goto(tab, `${local}/login`);
 	await openFallback(tab, "#user");
@@ -202,6 +235,8 @@ try {
 	check("the logins' rows are drawn", logins.includes("Example Login") && logins.includes("alice@example.com"), logins);
 	const loginsFound = await pageFinds(tab, ["Example Login", "alice@example.com", "Org account", "org@example.com", "New login"]);
 	check("the page's text search finds the picker's label and none of the logins' rows", same(loginsFound, ["New login"]), loginsFound);
+	const loginFonts = await fontsDrawn(tab);
+	check("the page's own fonts draw none of the logins' rows", same(loginFonts, []), loginFonts);
 
 	await firefox.goto(tab, `${local}/account/password`);
 	for (const [id, value] of [["cur", "Org account-Pw-1"], ["new", "Org-New-Pw-2"], ["confirm", "Org-New-Pw-2"]]) {
@@ -215,6 +250,11 @@ try {
 	const vault = ["Example Login", "alice@example.com", "Org account", "org@example.com"];
 	const updateFound = await pageFinds(tab, [...vault, "Save as new"]);
 	check("the page's text search finds the card's label and none of its logins", same(updateFound, ["Save as new"]), updateFound);
+	const updateFonts = await fontsDrawn(tab);
+	check("the page's own fonts draw none of the update card", same(updateFonts, []), updateFonts);
+	await firefox.evaluate(tab, `(document.getElementById("own").hidden = false, true)`);
+	const ownFonts = await fontsDrawn(tab);
+	check("the page's own text loads the page's own font", same(ownFonts, ["Page Own"]), ownFonts);
 
 	const span = await firefox.inShadow(
 		tab,

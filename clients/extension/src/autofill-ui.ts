@@ -141,7 +141,7 @@ const STYLE = `
 		border: 1px solid var(--tp-border);
 		border-radius: 16px;
 		box-shadow: 0 16px 48px rgba(0, 0, 0, 0.4), 0 0 0 1px rgba(0, 0, 0, 0.15);
-		font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+		font-family: system-ui, sans-serif;
 		font-size: calc(13px * var(--tp-text-scale, 1));
 		color: var(--tp-foreground);
 		text-align: left;

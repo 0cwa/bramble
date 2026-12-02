@@ -656,6 +656,13 @@ only labels, symbols and the page's own words as text, and
 `e2e/extension/page-ui-text.spec.ts` and `e2e/firefox/page-ui-text.mjs` check
 the real UI.
 
+The same surfaces name only generic font families (`system-ui`, `sans-serif`,
+`monospace`), and their buttons inherit them. A page's own `@font-face` can take
+any family name, and a face it declares under one our UI draws with loads for
+the characters drawn, which the page sees in `document.fonts`. `ui-monospace`
+is no exception in Chromium, which has no such keyword. `page-fonts.test.ts`
+holds the stylesheets to this, and the two e2e files check it in the browsers.
+
 The iframe holds **no secrets**. It receives only summaries (name + masked
 secondary) over `postMessage` and reports the user's pick back; the fill still
 happens in the content script against the real page inputs, and the background

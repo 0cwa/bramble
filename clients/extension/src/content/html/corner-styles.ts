@@ -15,8 +15,7 @@ export const cornerStyles = html`
 				box-shadow:
 					0 16px 48px rgba(0, 0, 0, 0.5),
 					0 0 0 1px rgba(0, 0, 0, 0.3);
-				font-family:
-					-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+				font-family: system-ui, sans-serif;
 				font-size: calc(13px * var(--tp-text-scale, 1));
 				color: #fff;
 				text-align: left;
@@ -30,6 +29,10 @@ export const cornerStyles = html`
 				/* Wider for larger text (--tp-text-scale, content/text-scale.ts), short of the window. */
 				width: calc(360px * min(var(--tp-text-scale, 1), 1.6));
 				max-width: calc(100vw - 24px);
+			}
+			/* Generic families only, buttons included: a page's own @font-face can claim any font name. */
+			button {
+				font-family: inherit;
 			}
 			.tp-head {
 				display: flex;

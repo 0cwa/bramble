@@ -31,8 +31,7 @@ export const dropdownStyles = html`
 				border: 1px solid var(--tp-border);
 				border-radius: 16px;
 				box-shadow: 0 16px 48px rgba(0, 0, 0, 0.4), 0 0 0 1px rgba(0, 0, 0, 0.15);
-				font-family:
-					-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+				font-family: system-ui, sans-serif;
 				font-size: calc(13px * var(--tp-text-scale, 1));
 				color: var(--tp-foreground);
 				text-align: left;
@@ -45,6 +44,10 @@ export const dropdownStyles = html`
 				margin: 0;
 				padding: 6px;
 				box-sizing: border-box;
+			}
+			/* Generic families only, buttons included: a page's own @font-face can claim any font name. */
+			button {
+				font-family: inherit;
 			}
 			.tp-item {
 				padding: 10px 12px;
@@ -157,7 +160,7 @@ export const dropdownStyles = html`
 				height: 20px;
 			}
 			.tp-suggest-pw {
-				font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+				font-family: monospace;
 				font-size: calc(14px * var(--tp-text-scale, 1));
 				letter-spacing: 0.5px;
 			}

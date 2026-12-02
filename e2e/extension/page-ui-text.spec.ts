@@ -239,3 +239,104 @@ test("the passkey card's accounts are read out, and the page's text search finds
 	await clickCornerAction(page, "passkey-dismiss");
 	expect(await signIn).toBe("NotAllowedError");
 });
+
+// Every family name the page-side UI asks for or could fall back to, and the generic keywords as
+// quoted names. A page may declare a font under any of them; one it declares under a name our UI
+// draws with starts loading, which the page sees in document.fonts.
+const CLAIMED = [
+	"-apple-system",
+	"BlinkMacSystemFont",
+	"Segoe UI",
+	"Roboto",
+	"Helvetica",
+	"Arial",
+	"system-ui",
+	"sans-serif",
+	"ui-monospace",
+	"SFMono-Regular",
+	"SF Mono",
+	"Menlo",
+	"Consolas",
+	"monospace",
+];
+
+function withPageFonts(body: string): string {
+	const faces = [...CLAIMED, "Page Own"]
+		.map((f, i) => `@font-face { font-family: "${f}"; src: url(/fonts/${i}.woff2); }`)
+		.join("\n");
+	return `<!doctype html><html><head><style>${faces}
+		body, input, button { font-family: serif; }</style></head><body>${body}
+		<p id="own" hidden style='font-family: "Page Own"'>own</p></body></html>`;
+}
+
+/** The page's own fonts that something on the page has drawn with. */
+function fontsDrawn(page: Page): Promise<string[]> {
+	return page.evaluate(() =>
+		[...document.fonts]
+			.filter((f) => f.status !== "unloaded")
+			.map((f) => f.family.replace(/^"|"$/g, "")),
+	);
+}
+
+test("the page's own fonts draw none of the fallback picker or the save card", async ({
+	context,
+	extensionId,
+}) => {
+	const popup = await context.newPage();
+	await createVault(popup, extensionId);
+	await openPopup(popup, extensionId);
+	await seedExampleCard(popup);
+	await popup.close();
+
+	const page = await context.newPage();
+	await serve(page, {
+		"/checkout": withPageFonts(`<form>
+			<input id="num" name="cardnumber" autocomplete="cc-number" />
+			<input id="exp" name="expiry" autocomplete="cc-exp" />
+			<input id="cvv" name="cvv" autocomplete="cc-csc" />
+		</form>`),
+		"/signup": withPageFonts(`<form>
+			<input id="email" name="email" type="email" autocomplete="email" />
+			<input id="pass" name="password" type="password" autocomplete="new-password" />
+			<button type="submit">Create account</button>
+		</form>`),
+		"/login": withPageFonts(`<form id="login">
+			<input id="user" name="username" type="text" autocomplete="username" />
+			<input id="pass" name="password" type="password" autocomplete="current-password" />
+			<button type="submit">Sign in</button>
+		</form>
+		<script>
+			document.getElementById('login').addEventListener('submit', function (e) {
+				e.preventDefault();
+				setTimeout(function () { document.getElementById('login').remove(); }, 100);
+			});
+		</script>`),
+	});
+
+	await page.goto("https://example.com/checkout");
+	await openFallback(page, "#num");
+	await expect.poll(() => accessibleNames(page)).toContain("•••• 4242");
+	await page.waitForTimeout(500);
+	expect(await fontsDrawn(page)).toEqual([]);
+
+	await page.goto("https://example.com/signup");
+	await openFallback(page, "#pass");
+	await expect.poll(() => accessibleNames(page)).toContain("Use suggested password");
+	await page.waitForTimeout(500);
+	expect(await fontsDrawn(page)).toEqual([]);
+
+	await page.goto("https://example.com/login");
+	await page.locator("#user").fill("alice@example.com");
+	await page.locator("#pass").fill("Al1ce-Keys-Pw");
+	await page.getByRole("button", { name: "Sign in" }).click();
+	await expect(page.locator("#bramble-corner-prompt")).toBeAttached({ timeout: 10_000 });
+	await expect.poll(() => accessibleNames(page)).toContain("Save New Login");
+	await page.waitForTimeout(500);
+	expect(await fontsDrawn(page)).toEqual([]);
+
+	// The page's own text in a face it declared loads that face, so a draw would have shown.
+	await page.evaluate(() => {
+		document.getElementById("own")!.hidden = false;
+	});
+	await expect.poll(() => fontsDrawn(page)).toEqual(["Page Own"]);
+});
