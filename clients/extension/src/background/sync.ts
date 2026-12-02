@@ -97,10 +97,12 @@ api.runtime.onMessage.addListener((msg: { type?: string; payload?: { status?: st
 
 on(
 	"SYNC_DISCONNECT",
-	extensionOnly((message) => {
+	extensionOnly(async () => {
 		// Enroll/sync is ending; let the Firefox event page suspend again.
 		releaseEventPage();
-		return sendToOffscreen(message);
+		// Through stopSync, so a group the vault joins next can start sync again.
+		await stopSync();
+		return { ok: true };
 	}),
 );
 
