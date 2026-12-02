@@ -47,6 +47,7 @@ import {
 	runInitiator,
 	runResponder,
 	type Session,
+	UnexpectedPeerError,
 } from "./handshake";
 import type { PeerSession } from "./mesh";
 import type { NostrWasm } from "./nostr-signer";
@@ -314,7 +315,13 @@ export function makeEnrollHandler(
 	return async (peer: PeerSession): Promise<void> => {
 		const { channel, remotePubkey } = peer;
 		opts.report(`channel open with ${remotePubkey.slice(0, 8)}: authenticating…`);
+		const notInviter = `⚠ ${remotePubkey.slice(0, 8)} is not the inviter, ignoring (possible MITM)`;
 		const { wasm, devicePrivB64: priv, psk } = opts;
+		// Required, not optional: guarding on `opts.inviterPub &&` silently disabled MITM
+		// protection for a caller that forgot it.
+		if (role === "joiner" && !opts.inviterPub) {
+			throw new Error("enroll: joining without an inviter key to pin");
+		}
 		let sess: Session;
 		// The session the core opened, so a handshake that never completes is closed too: it holds
 		// this device's static key.
@@ -326,11 +333,16 @@ export function makeEnrollHandler(
 							opened = await wasm.handshake_enroll_responder(priv, psk);
 							return opened;
 						})
-					: runInitiator(wasm, channel, async () => {
-							const started = await wasm.handshake_enroll_initiator(priv, psk);
-							opened = started.sessionId;
-							return started;
-						}),
+					: runInitiator(
+							wasm,
+							channel,
+							async () => {
+								const started = await wasm.handshake_enroll_initiator(priv, psk);
+								opened = started.sessionId;
+								return started;
+							},
+							opts.inviterPub,
+						),
 				ENROLL_TIMEOUT_MS,
 				"enrollment handshake",
 			);
@@ -340,7 +352,11 @@ export function makeEnrollHandler(
 			// can still arrive within the window. Staying live is NOT the same as staying silent:
 			// reporting only invite-consuming failures left the inviter showing a QR with no hint
 			// that an attempt had come and gone, until expiry three minutes later (issue #37).
-			opts.report(`⚠ handshake with ${remotePubkey.slice(0, 8)} failed: ${(e as Error).message}`);
+			opts.report(
+				e instanceof UnexpectedPeerError
+					? notInviter
+					: `⚠ handshake with ${remotePubkey.slice(0, 8)} failed: ${(e as Error).message}`,
+			);
 			if (role === "inviter") {
 				// Every code of a vault meets in one room, so this is usually a device still holding an
 				// older one (issue #283). It can't tell on its own: its side of the handshake finished.
@@ -358,14 +374,12 @@ export function makeEnrollHandler(
 
 		try {
 			if (role === "joiner") {
-				// Required, not optional: guarding on `opts.inviterPub &&` silently disabled MITM
-				// protection for a caller that forgot it.
-				if (!opts.inviterPub) throw new Error("enroll: joining without an inviter key to pin");
+				// Second line: runInitiator already refused any other key before message 3.
 				if (sess.remoteStatic !== opts.inviterPub) {
 					// Close only THIS peer, and leave the session running. Stopping it here let anyone
 					// in the room kill every join attempt just by presenting a wrong static key: the
 					// real inviter is still out there, and the pin is what tells them apart.
-					opts.report(`⚠ ${remotePubkey.slice(0, 8)} is not the inviter, ignoring (possible MITM)`);
+					opts.report(notInviter);
 					peer.close();
 					return;
 				}
