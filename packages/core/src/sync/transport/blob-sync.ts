@@ -386,6 +386,7 @@ export async function startBlobSync(opts: BlobSyncOptions): Promise<BlobSyncSess
 		const aborted = new Promise<null>((resolve) => {
 			wakeAbort = () => resolve(null);
 		});
+		let closed = false;
 		const peer: BlobPeer = {
 			key,
 			pub: peerPub,
@@ -403,6 +404,10 @@ export async function startBlobSync(opts: BlobSyncOptions): Promise<BlobSyncSess
 				peerSession.close();
 				if (peers.get(key) === peer) peers.delete(key);
 				if (active?.peer === peer) active.settle?.(false);
+				// Its Noise session goes with it: the host keeps a bounded number, the oldest first.
+				if (closed) return;
+				closed = true;
+				void Promise.resolve(opts.wasm.handshake_close?.(sessionId)).catch(() => {});
 			},
 		};
 		// A reconnect over the same path supersedes; the other path, if any, is left alone.

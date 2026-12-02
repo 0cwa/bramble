@@ -142,7 +142,7 @@ interface AuthedPeer {
 	sessionId: number;
 	/** Wall-clock of the last received envelope; drives stale reaping. */
 	lastSeen: number;
-	/** Reap: stop the receive loop and tear down the transport. */
+	/** Reap: stop the receive loop, tear down the transport and drop its Noise session, once. */
 	close: () => void;
 	/** Send one message once the last is out: two at once would interleave their Noise frames. */
 	send: (json: string) => Promise<void>;
@@ -237,7 +237,8 @@ export function reapRevoked(
 }
 
 /** Send every authenticated peer our envelope if it changed since it last got one, and a
- * heartbeat if not (closed channels no-op). */
+ * heartbeat if not (closed channels no-op). A peer whose send fails is let go, so it can connect
+ * again, and the others still get theirs. */
 async function broadcast(opts: RosterSyncOptions, peers: Map<string, AuthedPeer>): Promise<void> {
 	if (peers.size === 0) return;
 	// Enforce revocation on the live session before sending: a device revoked since the session
@@ -248,13 +249,19 @@ async function broadcast(opts: RosterSyncOptions, peers: Map<string, AuthedPeer>
 	// one (desktop, mobile) and a merge that changed the vault for the other peers.
 	const envelope = await localEnvelope(opts);
 	const now = Date.now();
-	for (const peer of peers.values()) {
+	for (const [pub, peer] of [...peers]) {
 		const whole = peer.lastSent !== envelope || now - peer.lastFullAt >= FULL_RESEND_MS;
 		if (whole) {
 			peer.lastSent = envelope;
 			peer.lastFullAt = now;
 		}
-		await peer.send(whole ? envelope : HEARTBEAT);
+		try {
+			await peer.send(whole ? envelope : HEARTBEAT);
+		} catch (e) {
+			opts.report(`sending to ${pub.slice(0, 8)} failed, dropping: ${String(e)}`);
+			peer.close();
+			if (peers.get(pub) === peer) peers.delete(pub);
+		}
 	}
 }
 
@@ -307,13 +314,19 @@ async function syncPeer(
 		wakeAbort = () => resolve(null);
 	});
 	let sendTail: Promise<void> = Promise.resolve();
+	let closed = false;
 	const entry: AuthedPeer = {
 		channel,
 		sessionId: sess.sessionId,
 		lastSeen: Date.now(),
+		// Its Noise session goes with it: the host keeps a bounded number, the oldest going first, and
+		// one left open would in time push out a live peer's.
 		close: () => {
+			if (closed) return;
+			closed = true;
 			wakeAbort?.();
 			peer.close();
+			void Promise.resolve(wasm.handshake_close?.(sess.sessionId)).catch(() => {});
 		},
 		send: (json) => {
 			const run = sendTail.then(() => sendSecure(channel, wasm, sess.sessionId, json));
@@ -323,12 +336,37 @@ async function syncPeer(
 		lastSent: null,
 		lastFullAt: 0,
 	};
+	// A peer that connects again replaces the one before, which nothing would reap.
+	peers.get(peerPub)?.close();
 	peers.set(peerPub, entry);
 	peer.onGone?.(() => {
 		if (peers.get(peerPub) === entry) peers.delete(peerPub);
 		entry.close();
 	});
 
+	try {
+		await receive(opts, peer, peerPub, entry, aborted, peers);
+	} catch (e) {
+		opts.report(`sync with ${peerPub.slice(0, 8)} failed, dropping: ${String(e)}`);
+	} finally {
+		// However its loop ended, the peer goes, and its Noise session with it.
+		if (peers.get(peerPub) === entry) peers.delete(peerPub);
+		entry.close();
+	}
+}
+
+/** Send a member peer our envelope, then merge what it sends until it goes. */
+async function receive(
+	opts: RosterSyncOptions,
+	peer: PeerSession,
+	peerPub: string,
+	entry: AuthedPeer,
+	aborted: Promise<null>,
+	peers: Map<string, AuthedPeer>,
+): Promise<void> {
+	const { wasm } = opts;
+	const { channel } = entry;
+	const sess = { sessionId: entry.sessionId };
 	const first = await localEnvelope(opts);
 	entry.lastSent = first;
 	entry.lastFullAt = Date.now();
@@ -344,11 +382,7 @@ async function syncPeer(
 		entry.lastSeen = Date.now();
 		// Refuse inbound from a peer revoked since the handshake: don't apply its data.
 		const roster = await currentRoster(opts);
-		if (!inRoster(roster, peerPub)) {
-			entry.close();
-			peers.delete(peerPub);
-			break;
-		}
+		if (!inRoster(roster, peerPub)) break;
 		// Only now does it count as synced: a device that holds this one in no roster only hears it
 		// out, and sends nothing.
 		if (!proven) {
