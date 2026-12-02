@@ -45,6 +45,7 @@ import { OpenWebsiteLink } from "../components/OpenWebsiteLink";
 import { PasswordGeneratorModal } from "../components/PasswordGeneratorModal";
 import { TotpCode } from "../components/TotpCode";
 import { AdvancedDisclosure } from "../components/ui/advanced-disclosure";
+import { breakable } from "../components/ui/breakable";
 import { Button } from "../components/ui/button";
 import { NotesField } from "../components/ui/notes-field";
 import { PasswordStrengthMeter } from "../components/ui/password-strength-meter";
@@ -705,7 +706,7 @@ function LoginDetail({ entry, copied, copy, passwordReport: report }: EntryDetai
 							>
 								<div className="flex items-center gap-2 text-sm">
 									<Globe className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
-									<span className="truncate">{url}</span>
+									<span className="truncate">{breakable(url)}</span>
 								</div>
 							</DetailField.Item>
 						);
@@ -719,7 +720,7 @@ function LoginDetail({ entry, copied, copy, passwordReport: report }: EntryDetai
 				copyName="username"
 				onCopy={() => copy("username", login.username)}
 			>
-				<DetailValue>{login.username || "-"}</DetailValue>
+				<DetailValue>{login.username ? breakable(login.username) : "-"}</DetailValue>
 			</DetailField>
 
 			<div className="space-y-1.5">

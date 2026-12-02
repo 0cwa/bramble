@@ -34,7 +34,7 @@
 
 /* Above the default size nothing is cut off with an ellipsis: an entry whose name is cut to
    "Royal Ba…" can't be told from the next one. Text that has to stay on one line (a floating
-   label, the header's vault name) says so with whitespace-nowrap. */
+   label) says so with whitespace-nowrap. */
 @layer utilities {
   [data-text-large] .truncate:not(.whitespace-nowrap) {
     white-space: normal;

@@ -77,6 +77,10 @@ function layoutProblems(page: Page, namesInFull: boolean): Promise<string[]> {
 				}
 			}
 			if (namesInFull) {
+				const vault = document.querySelector('[data-testid="active-vault-label"]');
+				if (vault && shown(vault) && vault.scrollWidth > vault.clientWidth + 1) {
+					problems.push("cut off: the vault's name");
+				}
 				for (const el of document.querySelectorAll("body *")) {
 					if (el.children.length > 0 || el.textContent?.trim() !== long || !shown(el)) continue;
 					if (el.scrollWidth > el.clientWidth + 1) problems.push(`cut off: ${long}`);

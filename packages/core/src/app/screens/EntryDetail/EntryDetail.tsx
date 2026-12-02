@@ -13,6 +13,7 @@ import { usePlatform } from "../../../context/PlatformContext";
 import type { ConflictChoice, ConflictVersion, Entry } from "../../../hooks/useVault";
 import type { EntryConflict } from "../../../sync";
 import { formatDateTime } from "../../../util/format-date";
+import { breakable } from "../../components/ui/breakable";
 import { Button } from "../../components/ui/button";
 import { getEntryMode } from "../../entry-modes";
 import { AttachmentsDetail } from "../../entry-modes/attachments";
@@ -167,7 +168,9 @@ export function EntryDetail({
 						</div>
 						<div className="min-w-0 flex-1 @max-[17rem]:basis-full">
 							<h2 className="text-base truncate">{entry.name}</h2>
-							{subtitle && <p className="text-xs text-muted-foreground truncate">{subtitle}</p>}
+							{subtitle && (
+								<p className="text-xs text-muted-foreground truncate">{breakable(subtitle)}</p>
+							)}
 						</div>
 						<Button
 							variant="secondary"

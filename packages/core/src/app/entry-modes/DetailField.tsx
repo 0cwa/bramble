@@ -73,22 +73,26 @@ function DetailFieldItem({
 	const { t } = useLingui();
 	const matched = copyName ? copied === copyName : false;
 	return (
-		<div className="flex items-center gap-2 px-3 py-2.5">
-			<div className="flex-1 min-w-0">{children}</div>
-			{extraAction}
-			<Button
-				variant="ghost"
-				size="none"
-				onClick={onCopy}
-				className="p-1.5 rounded-md"
-				aria-label={t`Copy ${label.toLowerCase()}`}
-			>
-				{matched ? (
-					<Check className="w-3.5 h-3.5 text-primary" />
-				) : (
-					<Copy className="w-3.5 h-3.5" />
-				)}
-			</Button>
+		// The value keeps 12rem, which grows with the text: with less beside them, the buttons go
+		// under it rather than leave it a few letters a line.
+		<div className="flex flex-wrap items-center gap-2 px-3 py-2.5">
+			<div className="flex-1 min-w-[min(100%,12rem)]">{children}</div>
+			<div className="ml-auto flex items-center gap-2">
+				{extraAction}
+				<Button
+					variant="ghost"
+					size="none"
+					onClick={onCopy}
+					className="p-1.5 rounded-md"
+					aria-label={t`Copy ${label.toLowerCase()}`}
+				>
+					{matched ? (
+						<Check className="w-3.5 h-3.5 text-primary" />
+					) : (
+						<Copy className="w-3.5 h-3.5" />
+					)}
+				</Button>
+			</div>
 		</div>
 	);
 }

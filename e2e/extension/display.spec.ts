@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { expect, launchExtensionContext, test } from "./fixtures";
 import { createVault, expectUnlocked, openPopup, seedExampleLogin } from "./helpers";
-import { walkScreensAtEverySize } from "./text-size-walk";
+import { setTextSize, walkScreensAtEverySize } from "./text-size-walk";
 
 // Display settings (docs/display-accessibility.md) in the extension popup: Text size, and the OS's
 // contrast, contrast themes and motion settings.
@@ -42,6 +42,26 @@ test("the popup reflows at every text size, with entry names in full", async ({
 	await openPopup(page, extensionId);
 	await expectUnlocked(page);
 	expect(await walkScreensAtEverySize(page)).toEqual([]);
+});
+
+test("above the default size the overview starts folded, and stays as the user leaves it", async ({
+	context,
+	extensionId,
+}) => {
+	const page = await context.newPage();
+	await createVault(page, extensionId);
+	await openPopup(page, extensionId);
+	await expectUnlocked(page);
+	const overview = page.getByRole("button", { name: "Overview" });
+	await expect(overview).toHaveAttribute("aria-expanded", "true");
+	// Its cards would fill a phone's first screen, ahead of the entries.
+	await setTextSize(page, 2);
+	await expect(overview).toHaveAttribute("aria-expanded", "false");
+	await overview.click();
+	await expect(overview).toHaveAttribute("aria-expanded", "true");
+	await setTextSize(page, 1);
+	await setTextSize(page, 2);
+	await expect(overview).toHaveAttribute("aria-expanded", "true");
 });
 
 test("System follows the browser's font size", async () => {

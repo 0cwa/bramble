@@ -19,6 +19,7 @@ import { useLongPress } from "../../hooks/useLongPress";
 import type { CopyItem } from "../entry-modes/types";
 import { useTextLarge } from "../hooks/useDisplay";
 import { OpenWebsiteLink } from "./OpenWebsiteLink";
+import { breakable } from "./ui/breakable";
 import { Button } from "./ui/button";
 import { Checkbox } from "./ui/checkbox";
 import { InlineConfirm } from "./ui/inline-confirm";
@@ -298,10 +299,14 @@ export const EntryRow = memo(function EntryRow({
 							// at the default text size, so rows there stay 60px.
 							<div className="flex items-center gap-1.5 mt-0.5 h-4 min-w-0 text-large:h-auto text-large:flex-wrap">
 								{badge}
-								<p className="text-xs text-muted-foreground truncate min-w-0">{secondary}</p>
+								<p className="text-xs text-muted-foreground truncate min-w-0">
+									{breakable(secondary)}
+								</p>
 							</div>
 						) : (
-							<p className="text-xs text-muted-foreground truncate mt-0.5">{secondary}</p>
+							<p className="text-xs text-muted-foreground truncate mt-0.5">
+								{breakable(secondary)}
+							</p>
 						)}
 					</div>
 				</button>

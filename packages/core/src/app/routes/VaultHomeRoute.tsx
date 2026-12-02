@@ -19,6 +19,7 @@ import { VaultListCard } from "../components/VaultListCard";
 import { useAppUpdate } from "../hooks/useAppUpdate";
 import { useCardSlot } from "../hooks/useCardSlot";
 import { useDefaultPasswordManager } from "../hooks/useDefaultPasswordManager";
+import { useTextLarge } from "../hooks/useDisplay";
 import { useDuplicateEntry } from "../hooks/useDuplicateEntry";
 import { useListAttach } from "../hooks/useListAttach";
 import { useMailboxExpiry } from "../hooks/useMailboxExpiry";
@@ -49,6 +50,8 @@ export function VaultHomeRoute() {
 	const { activeId } = useVaultRegistry();
 	const scrollEntry = useElementScrollRestoration({ id: VAULT_LIST_SCROLL_ID });
 	const { prefs, loaded: prefsLoaded, update } = usePrefs();
+	const textLarge = useTextLarge();
+	const statsCollapsed = prefs.statsCollapsed ?? textLarge;
 	// Per-field `??` (not spread): a `.catch`ed param can be present-but-undefined.
 	const raw = useSearch({ from: "/_app/vault" });
 	const search = useMemo<VaultSearch>(
@@ -239,8 +242,8 @@ export function VaultHomeRoute() {
 			onUseEntry={onUseEntry}
 			onFillEntry={onFillEntry}
 			tags={tags}
-			statsCollapsed={prefs.statsCollapsed}
-			onToggleStats={() => void update("statsCollapsed", !prefs.statsCollapsed)}
+			statsCollapsed={statsCollapsed}
+			onToggleStats={() => void update("statsCollapsed", !statsCollapsed)}
 			initialScrollOffset={
 				lockedAt && lockedAt.vault === activeId && lockedAt.href === href
 					? lockedAt.offset
