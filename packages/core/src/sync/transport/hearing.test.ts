@@ -708,6 +708,26 @@ describe("someone holding only the group key", () => {
 		expect(y.log).toContain("⚠ I2u3ertS not in roster, waiting to be let in");
 	});
 
+	it("gets nothing kept when this device's admission state can't be read", async () => {
+		// A failed read isn't "no key yet", which would keep every record it sent.
+		const y = device("yWkabXxI", { devices: [Y], revoked: [], records: [admit(K, Y)] }, K);
+		await runWith(y, wasm(), {
+			fetchAdmission: async () => {
+				throw new Error("storage unavailable");
+			},
+		});
+		const J = entry("j0", "JunkDev0");
+		const j = device(
+			"JunkDev0",
+			{ devices: [J, Y], revoked: [], records: [admit("MadeUp", J)] },
+			null,
+		);
+		await onRelay(j);
+		connect(y, j);
+		await vi.advanceTimersByTimeAsync(TICK);
+		expect(await y.store.waiting()).toEqual([]);
+	});
+
 	it("can't hold a hearing by sending slowly", async () => {
 		const { y, a } = pair();
 		await onRelay(y);

@@ -41,10 +41,12 @@ const chromeBridge: SyncBridge = {
 		});
 		if (!r?.ok) throw new Error(r?.error ?? "roster merge failed");
 	},
+	// A read that failed isn't "no key yet": with no key a hearing keeps every record a stranger
+	// sends, to check once the password is typed. It throws, so the hearing keeps nothing.
 	fetchAdmission: async (vaultId) => {
 		const r = await api.runtime.sendMessage({ type: "SYNC_ADMISSION_STATE", payload: { vaultId } });
-		const parsed = AdmissionStateSchema.safeParse(r?.ok ? r.data : null);
-		return parsed.success ? parsed.data : null;
+		if (!r?.ok) throw new Error(r?.error ?? "admission state unavailable");
+		return r.data === null ? null : AdmissionStateSchema.parse(r.data);
 	},
 	pushWaiting: async (vaultId, waitingJson) => {
 		const r = await api.runtime.sendMessage({
