@@ -706,6 +706,27 @@ describe("what each device needs", () => {
 		expect(screen.queryByText(/different master password/)).toBeNull();
 	});
 
+	it("turns away a device that can't show it was added, here alone", async () => {
+		// The review's proof: eight such rows, from knocks under keys made up for them, offered nothing.
+		const bare = [{ entry: tablet, records: [], at: Date.now(), introduced: true }];
+		mount({
+			group: group(),
+			meta: { ...keyed, "sync.introduced": { devices: bare, declined: [] } },
+		});
+		await screen.findByText("A device is trying to sync with this one.");
+		fireEvent.click(screen.getByRole("button", { name: "Remove A device" }));
+		await waitFor(() =>
+			expect(h.removeWaitingDevice).toHaveBeenCalledWith({ entry: tablet, introduced: true }),
+		);
+		cleanup();
+		// And one whose records are under a key this device doesn't trust.
+		h.removeWaitingDevice.mockResolvedValueOnce(false);
+		mount({ group: group(), meta: { ...keyed, "sync.waiting": introduced("J") } });
+		await screen.findByText("A device is trying to sync with this one.");
+		fireEvent.click(screen.getByRole("button", { name: "Remove A device" }));
+		await screen.findByText("Couldn't remove it. It changed: look again.");
+	});
+
 	it("shows a waiting device's key and when it was added, as a member's roster gave them", async () => {
 		const named = [{ entry: tablet, records: [], at: Date.now() }];
 		mount({ group: group(), meta: { ...keyed, "sync.waiting": named } });
