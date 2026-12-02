@@ -21,16 +21,8 @@ import {
 // The rotating device leaves its sync group, so nothing passes between it and the others until each
 // pairs again; pairing again keeps what that device changed in the meantime.
 
-/** TEMPORARY until the flag is on: tick its override in the dev panel. */
-async function allowRotation(page: Page): Promise<void> {
-	await page.keyboard.press("Control+Shift+Alt+KeyF");
-	await page.getByRole("checkbox").first().check();
-	await page.getByRole("button", { name: "Close", exact: true }).last().click();
-}
-
 /** Rotate from Settings > Security, returning the new emergency code. */
 async function rotate(page: Page): Promise<string> {
-	await allowRotation(page);
 	await page.getByRole("button", { name: "Settings" }).click();
 	await page.getByRole("button", { name: "Security", exact: true }).click();
 	await page.getByRole("button", { name: /Rotate this vault's secret/i }).click();
@@ -43,7 +35,6 @@ async function rotate(page: Page): Promise<string> {
 
 /** Settings > Sync > Pair again, with a code from the device that rotated. */
 async function pairAgain(page: Page, code: string): Promise<void> {
-	await allowRotation(page);
 	await gotoSync(page);
 	await page.getByRole("button", { name: "Pair again" }).click();
 	const dialog = page.getByRole("dialog");

@@ -21,17 +21,10 @@ test.skip(
 );
 test.use({ ownApp: true });
 
-/** Settings > Security > Rotate secret in the desktop window, past the flag (TEMPORARY until it's on). */
+/** Settings > Security > Rotate secret in the desktop window. */
 async function desktopRotate(): Promise<void> {
 	await desk(`
 		await front();
-		window.dispatchEvent(new KeyboardEvent("keydown", {
-			key: "F", code: "KeyF", metaKey: true, shiftKey: true, altKey: true, bubbles: true,
-		}));
-		const box = await waitFor(() => [...document.querySelectorAll("input[type=checkbox]")].find(visible));
-		if (!box.checked) box.click();
-		await sleep(200);
-		await click(/^Close$/, "button");
 		await click(/^Settings$/);
 		await click(/^Security$/);
 		await click(/Rotate this vault's secret/);
