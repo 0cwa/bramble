@@ -64,8 +64,9 @@ async function serve(page: Page, routes: Record<string, string>, headers = COEP)
 	);
 }
 
-/** Focus `field` from script, as a page can, until the shadow fallback is up. */
-async function openFallback(page: Page, field: string): Promise<void> {
+/** Focus `field` from script, as a page can, until the shadow fallback shows `row`. Right after
+ *  the popup closes the picker can still answer with its locked row; focusing again asks again. */
+async function openFallback(page: Page, field: string, row: string): Promise<void> {
 	const host = page.locator("#bramble-autofill-dropdown");
 	await expect(async () => {
 		await page.evaluate((sel) => {
@@ -73,6 +74,7 @@ async function openFallback(page: Page, field: string): Promise<void> {
 			document.querySelector<HTMLElement>(sel)?.focus();
 		}, field);
 		await expect(host).toBeAttached({ timeout: 2000 });
+		await expect.poll(() => accessibleNames(page), { timeout: 2000 }).toContain(row);
 	}).toPass({ timeout: 25_000 });
 }
 
@@ -129,14 +131,12 @@ test("the fallback picker's rows are read out, and the page's text search finds 
 	await serve(page, { "/checkout": CHECKOUT, "/login": LOGIN });
 
 	await page.goto("https://example.com/checkout");
-	await openFallback(page, "#num");
-	await expect.poll(() => accessibleNames(page)).toContain("•••• 4242");
+	await openFallback(page, "#num", "•••• 4242");
 	expect(await accessibleNames(page)).toContain("Personal Visa");
 	expect(await pageFinds(page, ["Personal Visa", "4242"])).toEqual([]);
 
 	await page.goto("https://example.com/login");
-	await openFallback(page, "#user");
-	await expect.poll(() => accessibleNames(page)).toContain("alice@example.com");
+	await openFallback(page, "#user", "alice@example.com");
 	expect(await accessibleNames(page)).toContain("Example Login");
 	expect(await pageFinds(page, ["Example Login", "alice@example.com", "New login"])).toEqual([
 		"New login",
@@ -314,14 +314,12 @@ test("the page's own fonts draw none of the fallback picker or the save card", a
 	});
 
 	await page.goto("https://example.com/checkout");
-	await openFallback(page, "#num");
-	await expect.poll(() => accessibleNames(page)).toContain("•••• 4242");
+	await openFallback(page, "#num", "•••• 4242");
 	await page.waitForTimeout(500);
 	expect(await fontsDrawn(page)).toEqual([]);
 
 	await page.goto("https://example.com/signup");
-	await openFallback(page, "#pass");
-	await expect.poll(() => accessibleNames(page)).toContain("Use suggested password");
+	await openFallback(page, "#pass", "Use suggested password");
 	await page.waitForTimeout(500);
 	expect(await fontsDrawn(page)).toEqual([]);
 
