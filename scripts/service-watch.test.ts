@@ -388,26 +388,25 @@ describe("auditFindings", () => {
 		});
 	const script = `/accounts/${ACCOUNT}/workers/scripts/bramble-mailbox`;
 
-	it("lets the deploy token through inside a deploy run, and only there", () => {
-		const deploy = {
-			type: "account",
-			context: "api_token",
-			token_id: DEPLOY,
-			token_name: "service-deploy",
-		};
+	it("lets an account token through inside a deploy run, and only there", () => {
+		const account = { type: "account", context: "api_token" };
+		const other = { ...account, token_id: "another-token", token_name: "other" };
+		const inRun = "2026-12-01T09:10:00Z";
 		assert.deepEqual(
-			find([entry(`${script}/deployments`, { actor: deploy, time: "2026-12-01T09:10:00Z" })]),
-			[],
-		);
-		const byActorId = { type: "account", context: "api_token", id: DEPLOY };
-		assert.deepEqual(
-			find([entry(`${script}/deployments`, { actor: byActorId, time: "2026-12-01T09:10:00Z" })]),
+			find([
+				entry(`${script}/deployments`, { actor: account, time: inRun }),
+				entry(`${script}/deployments`, { actor: { ...account, token_id: DEPLOY }, time: inRun }),
+			]),
 			[],
 		);
 		assert.deepEqual(
-			find([entry(`${script}/deployments`, { actor: deploy, time: "2026-12-01T11:00:00Z" })]),
+			find([
+				entry(`${script}/deployments`, { actor: account, time: "2026-12-01T11:00:00Z" }),
+				entry(`${script}/deployments`, { actor: other, time: inRun }),
+			]),
 			[
-				"2026-12-01T11:00:00Z the deploy token, outside a deploy run: update PUT /accounts/<account>/workers/scripts/bramble-mailbox/deployments",
+				"2026-12-01T11:00:00Z an account token, outside a deploy run: update PUT /accounts/<account>/workers/scripts/bramble-mailbox/deployments",
+				`${inRun} account token "other": update PUT /accounts/<account>/workers/scripts/bramble-mailbox/deployments`,
 			],
 		);
 	});

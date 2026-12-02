@@ -90,7 +90,7 @@ instead (`SERVICES` in the script): a route or a required secret there would bre
   lists those features too. (It reads the plan instead of listing Logpush jobs because listing them
   takes a token that can also create them.)
 - In the audit log for the last 25 hours, nothing that reaches the service was changed except by
-  the deploy token during a `service-deploy.yml` run. What reaches it: the Worker (code, settings,
+  an account-owned token during a `service-deploy.yml` run. What reaches it: the Worker (code, settings,
   secrets, deployments, live tails), its stored data (the mailbox's D1 database, where a query run
   directly reads the metadata without going through the code, and its R2 bucket; the relay's
   Durable Objects), its address, any Logpush job, and `bramble.sh`'s rules, Snippets and Workers
@@ -131,6 +131,10 @@ built and attested exactly that file.
 - **Only what is listed.** The check reads the things above and nothing else on the account. A way
   to reach the services' requests that isn't on the list is a gap; when one is found, it goes on
   the list.
+- **Which account token.** The audit log records an account-owned token's change as the
+  account's, naming no token. So a change by another account-owned token during a deploy run
+  would pass as the deploy's. No account-owned token but the deploy token may write to Workers,
+  D1 or `bramble.sh`'s rules (see "Setting it up").
 - **R2's S3 API.** Reading the mailbox's bodies through it is not in the audit log (creating the
   key to do it is). The bodies are ciphertext.
 - **Billing** is a separate, closed-source Worker. The mailbox's code, checked here, decides what
@@ -154,8 +158,9 @@ built and attested exactly that file.
 
 Two account-owned API tokens (Manage Account > Account API Tokens), each for both services, using
 Cloudflare's Workers roles rather than the legacy Workers Scripts permissions. The audit log records
-an account-owned token as the account, with the token's id, which is how the check tells a deploy
-from a person.
+an account-owned token's change as the account's, naming no token, which is how the check tells a
+deploy from a person; it counts one as the deploy only during a `service-deploy.yml` run. So no
+other account-owned token may write to Workers, D1 or the zone's rules.
 
 | Token | Secret | Permissions |
 |-------|--------|-------------|
