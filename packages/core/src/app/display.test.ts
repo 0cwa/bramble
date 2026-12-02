@@ -49,7 +49,12 @@ describe("stepTextSize, for Ctrl/Cmd with plus, minus and 0", () => {
 });
 
 describe("applyDisplay", () => {
-	const off = { contrastMore: false, boldText: false, reduceTransparency: false };
+	const off = {
+		contrastMore: false,
+		boldText: false,
+		reduceTransparency: false,
+		reduceMotion: false,
+	};
 
 	it("sets the scale, and marks the page as large text only above the default", () => {
 		const root = document.documentElement;
@@ -65,14 +70,22 @@ describe("applyDisplay", () => {
 
 	it("marks each OS setting the page follows", () => {
 		const root = document.documentElement;
-		applyDisplay({ scale: 1, contrastMore: true, boldText: true, reduceTransparency: true });
+		applyDisplay({
+			scale: 1,
+			contrastMore: true,
+			boldText: true,
+			reduceTransparency: true,
+			reduceMotion: true,
+		});
 		expect(root.hasAttribute("data-contrast-more")).toBe(true);
 		expect(root.hasAttribute("data-bold-text")).toBe(true);
 		expect(root.hasAttribute("data-reduce-transparency")).toBe(true);
+		expect(root.hasAttribute("data-reduce-motion")).toBe(true);
 		applyDisplay({ ...off, scale: 1 });
 		expect(root.hasAttribute("data-contrast-more")).toBe(false);
 		expect(root.hasAttribute("data-bold-text")).toBe(false);
 		expect(root.hasAttribute("data-reduce-transparency")).toBe(false);
+		expect(root.hasAttribute("data-reduce-motion")).toBe(false);
 	});
 
 	it("keeps an OS value it can't use within bounds", () => {
@@ -95,6 +108,13 @@ describe("resolveDisplay", () => {
 		expect(resolveDisplay(2, "on", system)).toMatchObject({ scale: 2, contrastMore: true });
 		expect(
 			resolveDisplay("system", "system", { ...system, increaseContrast: true }).contrastMore,
+		).toBe(true);
+	});
+
+	it("reduces motion when the OS says so, where the webview's query wouldn't follow it", () => {
+		expect(resolveDisplay("system", "system", { textScale: 1 }).reduceMotion).toBe(false);
+		expect(
+			resolveDisplay("system", "system", { textScale: 1, reduceMotion: true }).reduceMotion,
 		).toBe(true);
 	});
 

@@ -90,7 +90,8 @@ html[data-bold-text] {
 }
 
 /* Reduce Motion: animations and transitions end as they start. Every webview maps the OS setting
-   to this query. */
+   to the query, but Android's only as it starts, so display.ts also marks the page when the OS
+   reports it. */
 @media (prefers-reduced-motion: reduce) {
   *,
   ::before,
@@ -100,6 +101,12 @@ html[data-bold-text] {
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
+}
+html[data-reduce-motion] :is(*, ::before, ::after) {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  scroll-behavior: auto !important;
 }
 
 /* A box sized to hold an icon (an avatar tile, a badge) grows with the icons, not the text. */

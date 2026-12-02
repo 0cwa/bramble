@@ -81,6 +81,9 @@ export interface DisplaySettings {
 	increaseContrast?: boolean;
 	/** Reduce Transparency, where the webview doesn't map it to `prefers-reduced-transparency`. */
 	reduceTransparency?: boolean;
+	/** Reduce Motion, where the webview maps it to `prefers-reduced-motion` only as it starts
+	 * (Android's Remove animations). */
+	reduceMotion?: boolean;
 }
 
 /** The native side of "Block screenshots". It reads the stored pref itself at launch. */

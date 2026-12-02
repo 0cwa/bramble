@@ -91,6 +91,7 @@ export interface DisplayState {
 	contrastMore: boolean;
 	boldText: boolean;
 	reduceTransparency: boolean;
+	reduceMotion: boolean;
 }
 
 export function applyDisplay(state: DisplayState): void {
@@ -100,10 +101,19 @@ export function applyDisplay(state: DisplayState): void {
 	root.toggleAttribute("data-contrast-more", state.contrastMore);
 	root.toggleAttribute("data-bold-text", state.boldText);
 	root.toggleAttribute("data-reduce-transparency", state.reduceTransparency);
+	root.toggleAttribute("data-reduce-motion", state.reduceMotion);
 }
 
 const matches = (query: string) =>
 	typeof window.matchMedia === "function" && window.matchMedia(query).matches;
+
+/** Whether to skip motion a script makes itself, such as a smooth scroll: CSS covers the rest. */
+export function reducedMotion(): boolean {
+	return (
+		document.documentElement.hasAttribute("data-reduce-motion") ||
+		matches("(prefers-reduced-motion: reduce)")
+	);
+}
 
 /** The display state from the settings and the system, as both stand now. */
 export function resolveDisplay(
@@ -118,6 +128,7 @@ export function resolveDisplay(
 		boldText: !!system.boldText,
 		reduceTransparency:
 			!!system.reduceTransparency || matches("(prefers-reduced-transparency: reduce)"),
+		reduceMotion: !!system.reduceMotion || matches("(prefers-reduced-motion: reduce)"),
 	};
 }
 

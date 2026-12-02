@@ -3,7 +3,11 @@ package app.bramble.mobile
 import android.app.UiModeManager
 import android.content.Context
 import android.content.res.Configuration
+import android.database.ContentObserver
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.provider.Settings
 import android.util.TypedValue
 import com.getcapacitor.JSObject
 import com.getcapacitor.Plugin
@@ -11,13 +15,15 @@ import com.getcapacitor.PluginCall
 import com.getcapacitor.PluginMethod
 import com.getcapacitor.annotation.CapacitorPlugin
 
-// The Android display settings the app follows: the font size, bold text and (14+) the contrast
-// level. Reported when asked and again on every change; MainActivity's configChanges keep a font
-// change from restarting the activity, which would reload the page and lock the vault. See
-// docs/display-accessibility.md.
+// The Android display settings the app follows: the font size, bold text, Remove animations and
+// (14+) the contrast level. Reported when asked and again on every change. MainActivity's
+// configChanges keep each from restarting the activity, which would reload the page and lose
+// whatever was open on it; a contrast change arrives as new theme overlays (assetsPaths, Android
+// 16+). See docs/display-accessibility.md.
 @CapacitorPlugin(name = "DisplaySettings")
 class DisplaySettingsPlugin : Plugin() {
     private var contrastListener: UiModeManager.ContrastChangeListener? = null
+    private var motionObserver: ContentObserver? = null
 
     override fun load() {
         // The WebView scales text by the font size itself, as it stood when the WebView was made,
@@ -28,12 +34,22 @@ class DisplaySettingsPlugin : Plugin() {
             uiModeManager()?.addContrastChangeListener(context.mainExecutor, listener)
             contrastListener = listener
         }
+        // Remove animations is no configuration change, and the WebView reads it only as it
+        // starts, so the setting itself is watched.
+        val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
+            override fun onChange(selfChange: Boolean) = report()
+        }
+        context.contentResolver.registerContentObserver(
+            Settings.Global.getUriFor(Settings.Global.ANIMATOR_DURATION_SCALE), false, observer,
+        )
+        motionObserver = observer
     }
 
     override fun handleOnDestroy() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             contrastListener?.let { uiModeManager()?.removeContrastChangeListener(it) }
         }
+        motionObserver?.let { context.contentResolver.unregisterContentObserver(it) }
     }
 
     override fun handleOnConfigurationChanged(newConfig: Configuration) = report()
@@ -62,6 +78,10 @@ class DisplaySettingsPlugin : Plugin() {
         val sp = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 16f, metrics)
         val dp = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, 16f, metrics)
         val settings = JSObject().put("textScale", (sp / dp).toDouble())
+        val animators = Settings.Global.getFloat(
+            context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f,
+        )
+        settings.put("reduceMotion", animators == 0f)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             settings.put("boldText", resources.configuration.fontWeightAdjustment > 0)
         }

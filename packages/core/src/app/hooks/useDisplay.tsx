@@ -43,7 +43,11 @@ interface DisplayContextValue {
 const DisplayContext = createContext<DisplayContextValue | null>(null);
 
 // The media queries the page follows as well as the OS's report.
-const QUERIES = ["(prefers-contrast: more)", "(prefers-reduced-transparency: reduce)"];
+const QUERIES = [
+	"(prefers-contrast: more)",
+	"(prefers-reduced-transparency: reduce)",
+	"(prefers-reduced-motion: reduce)",
+];
 
 /** Applies the Text size and Increase contrast settings, and the OS's display settings, to every
  * screen under it. Mount above anything that paints. */
@@ -57,14 +61,14 @@ export function DisplayProvider({ children }: { children: ReactNode }) {
 	const [mediaVersion, mediaChanged] = useReducer((n: number) => n + 1, 0);
 
 	const state = resolveDisplay(textSize, contrast, system);
-	const { scale, contrastMore, boldText, reduceTransparency } = state;
+	const { scale, contrastMore, boldText, reduceTransparency, reduceMotion } = state;
 	const systemContrast = resolveDisplay(textSize, "system", system).contrastMore;
 
 	// Before paint, so the first frame is already right.
 	// biome-ignore lint/correctness/useExhaustiveDependencies: mediaVersion re-reads the queries.
 	useLayoutEffect(
-		() => applyDisplay({ scale, contrastMore, boldText, reduceTransparency }),
-		[scale, contrastMore, boldText, reduceTransparency, mediaVersion],
+		() => applyDisplay({ scale, contrastMore, boldText, reduceTransparency, reduceMotion }),
+		[scale, contrastMore, boldText, reduceTransparency, reduceMotion, mediaVersion],
 	);
 
 	useEffect(() => {
