@@ -17,6 +17,8 @@ export const cornerStyles = html`
 					0 0 0 1px rgba(0, 0, 0, 0.3);
 				font-family: system-ui, sans-serif;
 				font-size: calc(13px * var(--tp-text-scale, 1));
+				/* A long unbroken username wraps rather than running off the card. */
+				overflow-wrap: anywhere;
 				color: #fff;
 				text-align: left;
 				letter-spacing: normal;

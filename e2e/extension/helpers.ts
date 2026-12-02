@@ -269,6 +269,25 @@ export async function cornerBox(
 	});
 }
 
+/** What on the corner prompt's card reaches past the card's right edge, by class or tag. */
+export async function cornerSpills(page: Page): Promise<string[]> {
+	return withCornerNode(page, ".tp-card", async (cdp, nodeId) => {
+		if (!nodeId) throw new Error("corner prompt has no card");
+		const { object } = await cdp.send("DOM.resolveNode", { nodeId });
+		const { result } = await cdp.send("Runtime.callFunctionOn", {
+			objectId: object.objectId,
+			functionDeclaration: `function () {
+				const edge = this.getBoundingClientRect().right;
+				return [...this.querySelectorAll("*")]
+					.filter((el) => [...el.getClientRects()].some((r) => r.right > edge + 0.5))
+					.map((el) => el.getAttribute("class") || el.tagName.toLowerCase());
+			}`,
+			returnByValue: true,
+		});
+		return result.value as string[];
+	});
+}
+
 /** Click a corner-prompt button by its `data-tp-action`. */
 export async function clickCornerAction(page: Page, action: string) {
 	await clickCornerElement(page, `[data-tp-action="${action}"]`);
