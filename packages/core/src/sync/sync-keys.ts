@@ -41,6 +41,36 @@ export function leaveGroup(
 	});
 }
 
+/** What `holdGroup` took out of storage, to put back. */
+export type HeldGroup = [flatKey: string, value: unknown][];
+
+/** Leave the group for now, keeping what it was: while a vault's key changes, no host may start
+ * syncing it with the group it is in. `returnGroup` undoes it. */
+export function holdGroup(
+	storage: Pick<StorageAdapter, "getMeta" | "removeMeta">,
+	key: (flatKey: string) => string,
+): Promise<HeldGroup> {
+	return withSyncGroupLock(async () => {
+		const held: HeldGroup = [];
+		for (const k of GROUP_SYNC_KEYS) {
+			const value = await storage.getMeta(key(k));
+			if (value !== undefined && value !== null) held.push([k, value]);
+			await storage.removeMeta(key(k));
+		}
+		return held;
+	});
+}
+
+export function returnGroup(
+	storage: Pick<StorageAdapter, "setMeta">,
+	key: (flatKey: string) => string,
+	held: HeldGroup,
+): Promise<void> {
+	return withSyncGroupLock(async () => {
+		for (const [k, value] of held) await storage.setMeta(key(k), value);
+	});
+}
+
 /**
  * The storage key for a per-vault sync value: `<flatKey>:<vaultId>`. `flatKey` is one of the base
  * constants (e.g. `"sync.group"`), so call sites keep their current key names.

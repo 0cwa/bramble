@@ -1260,6 +1260,10 @@ msgstr "Change your master password"
 msgid "Changed on two devices before they synced"
 msgstr "Changed on two devices before they synced"
 
+#: packages/core/src/hooks/useVault.tsx
+msgid "Changing the key isn't available here for a vault with attachments."
+msgstr "Changing the key isn't available here for a vault with attachments."
+
 #: packages/core/src/app/screens/Settings/components/UpdatesSection.tsx
 msgid "Check"
 msgstr "Check"
@@ -1298,6 +1302,7 @@ msgstr "Check these match {0}"
 msgid "Check these match your desktop app"
 msgstr "Check these match your desktop app"
 
+#: packages/core/src/app/screens/Settings/components/PairAgain.tsx
 #: packages/core/src/app/screens/VaultSetup/components/DesktopLinkCard.tsx
 #: packages/core/src/app/screens/VaultSetup/VaultSetup.tsx
 msgid "Check this matches"
@@ -3114,6 +3119,10 @@ msgstr "Login saved for {0}"
 #~ msgid "Look up a site"
 #~ msgstr "Look up a site"
 
+#: packages/core/src/app/screens/Settings/components/RotateSecretSection.tsx
+msgid "Lost a device? A new key keeps it, and any copy of this vault taken so far, from opening what you save from now on."
+msgstr "Lost a device? A new key keeps it, and any copy of this vault taken so far, from opening what you save from now on."
+
 #: packages/core/src/app/screens/Settings/components/MailboxSection.tsx
 msgid "Mailbox"
 msgstr "Mailbox"
@@ -3686,9 +3695,19 @@ msgstr "Paid time ended {date}"
 msgid "Paid time ends {date}"
 msgstr "Paid time ends {date}"
 
+#: packages/core/src/app/screens/Settings/components/DesktopLinkSection.tsx
+#: packages/core/src/app/screens/Settings/components/PairAgain.tsx
+#: packages/core/src/app/screens/VaultSetup/components/JoinCard.tsx
+msgid "Pair again"
+msgstr "Pair again"
+
 #: packages/core/src/app/screens/VaultSetup/components/JoinCard.tsx
 msgid "Pair with another device"
 msgstr "Pair with another device"
+
+#: packages/core/src/hooks/useVault.tsx
+msgid "Pairing again failed and nothing was changed. Unlock and try again."
+msgstr "Pairing again failed and nothing was changed. Unlock and try again."
 
 #: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
 #: packages/core/src/app/screens/VaultSetup/components/JoinCard.tsx
@@ -4141,8 +4160,8 @@ msgstr "Replaced {0}"
 #~ msgstr "Replaces code"
 
 #: packages/core/src/app/screens/Settings/components/RotateSecretSection.tsx
-msgid "Replaces the key everything in this vault is encrypted with. Worth doing if you believe a copy of the vault file has been exposed, since anything taken before cannot be opened with the new key."
-msgstr "Replaces the key everything in this vault is encrypted with. Worth doing if you believe a copy of the vault file has been exposed, since anything taken before cannot be opened with the new key."
+#~ msgid "Replaces the key everything in this vault is encrypted with. Worth doing if you believe a copy of the vault file has been exposed, since anything taken before cannot be opened with the new key."
+#~ msgstr "Replaces the key everything in this vault is encrypted with. Worth doing if you believe a copy of the vault file has been exposed, since anything taken before cannot be opened with the new key."
 
 #: packages/core/src/app/screens/TotpSetup/TotpSetup.tsx
 msgid "Replacing…"
@@ -4250,8 +4269,8 @@ msgid "Rotate this vault's secret"
 msgstr "Rotate this vault's secret"
 
 #: packages/core/src/hooks/useVault.tsx
-msgid "Rotating the key isn't available yet for a vault with attachments."
-msgstr "Rotating the key isn't available yet for a vault with attachments."
+#~ msgid "Rotating the key isn't available yet for a vault with attachments."
+#~ msgstr "Rotating the key isn't available yet for a vault with attachments."
 
 #: packages/core/src/app/screens/Settings/components/RotateSecretSection.tsx
 msgid "Rotating…"
@@ -4462,6 +4481,10 @@ msgstr "Security key"
 #: packages/core/src/app/screens/Settings/components/TapToUnlockSection.tsx
 #~ msgid "Security keys"
 #~ msgstr "Security keys"
+
+#: packages/core/src/app/screens/Settings/components/RotateSecretSection.tsx
+msgid "Security keys and biometric unlock are turned off. Your master password keeps working."
+msgstr "Security keys and biometric unlock are turned off. Your master password keeps working."
 
 #: packages/core/src/app/screens/Settings/components/RotateSecretSection.tsx
 #~ msgid "Security keys are removed from this vault and have to be added again. Your master password keeps working."
@@ -4929,8 +4952,8 @@ msgid "Tap your key…"
 msgstr "Tap your key…"
 
 #: packages/core/src/app/screens/Settings/components/RotateSecretSection.tsx
-msgid "Tap-to-unlock keys are removed from this vault and have to be added again. Your master password keeps working."
-msgstr "Tap-to-unlock keys are removed from this vault and have to be added again. Your master password keeps working."
+#~ msgid "Tap-to-unlock keys are removed from this vault and have to be added again. Your master password keeps working."
+#~ msgstr "Tap-to-unlock keys are removed from this vault and have to be added again. Your master password keeps working."
 
 #: packages/core/src/app/components/VaultColorPicker.tsx
 msgid "Teal"
@@ -4955,6 +4978,14 @@ msgstr "Text size"
 #: packages/core/src/app/screens/Settings/components/BrowserUnlockKeysSection.tsx
 msgid "That browser asks for its master password next time. Remove the key in that browser too."
 msgstr "That browser asks for its master password next time. Remove the key in that browser too."
+
+#: packages/core/src/hooks/useVault.tsx
+msgid "That code is for {name}, whose key was changed on another device. Open {name}, then choose Pair again in Settings > Sync."
+msgstr "That code is for {name}, whose key was changed on another device. Open {name}, then choose Pair again in Settings > Sync."
+
+#: packages/core/src/hooks/useVault.tsx
+msgid "That code is for a different vault. To add that vault here, add a vault and choose Join a device."
+msgstr "That code is for a different vault. To add that vault here, add a vault and choose Join a device."
 
 #: packages/core/src/app/screens/Settings/components/AliasSection.tsx
 msgid "That does not look like a domain. Enter it on its own, like example.com, with no @ and no https://"
@@ -5355,6 +5386,18 @@ msgstr "This device can't check new devices."
 msgid "This device doesn't trust the mailbox's certificate"
 msgstr "This device doesn't trust the mailbox's certificate"
 
+#: packages/core/src/app/screens/Settings/components/RotateSecretSection.tsx
+msgid "This device has left sync. To bring another device back, add it here from Device sync, then choose Pair again on it."
+msgstr "This device has left sync. To bring another device back, add it here from Device sync, then choose Pair again on it."
+
+#: packages/core/src/hooks/useVault.tsx
+msgid "This device is already in that sync group."
+msgstr "This device is already in that sync group."
+
+#: packages/core/src/app/screens/Settings/components/RotateSecretSection.tsx
+msgid "This device leaves sync. Pair your other devices again from Device sync: what they changed meanwhile comes along. A lost device stays out."
+msgstr "This device leaves sync. Pair your other devices again from Device sync: what they changed meanwhile comes along. A lost device stays out."
+
 #: packages/core/src/app/screens/Settings/components/MailboxSection.tsx
 msgid "This device needs an https:// address for the mailbox"
 msgstr "This device needs an https:// address for the mailbox"
@@ -5456,6 +5499,10 @@ msgstr "This vault's entries didn't copy into the desktop's vault. They are stil
 #: packages/core/src/app/screens/Settings/components/BackupSection.tsx
 msgid "This vault's folder: {folder}"
 msgstr "This vault's folder: {folder}"
+
+#: packages/core/src/app/screens/Settings/components/DesktopLinkSection.tsx
+msgid "This vault's key was changed in the desktop app. What changed here comes along."
+msgstr "This vault's key was changed in the desktop app. What changed here comes along."
 
 #: packages/core/src/app/screens/Settings/components/DesktopLinkSection.tsx
 #: packages/core/src/app/screens/VaultSetup/components/DesktopLinkCard.tsx
@@ -5707,6 +5754,10 @@ msgid "Unlock the vault before generating an emergency code."
 msgstr "Unlock the vault before generating an emergency code."
 
 #: packages/core/src/hooks/useVault.tsx
+msgid "Unlock the vault before pairing it again."
+msgstr "Unlock the vault before pairing it again."
+
+#: packages/core/src/hooks/useVault.tsx
 msgid "Unlock the vault before rotating."
 msgstr "Unlock the vault before rotating."
 
@@ -5880,6 +5931,10 @@ msgstr "Updates"
 #: packages/core/src/app/entry-modes/login.tsx
 msgid "Use {currentSite}"
 msgstr "Use {currentSite}"
+
+#: packages/core/src/app/screens/VaultSetup/components/JoinCard.tsx
+msgid "Use a code from the device where this vault's key was changed. What changed here comes along."
+msgstr "Use a code from the device where this vault's key was changed. What changed here comes along."
 
 #: packages/core/src/app/screens/Settings/components/AppearanceSection.tsx
 msgid "Use a different language from your system"
@@ -6292,13 +6347,14 @@ msgstr "Your new emergency code"
 #~ msgid "Your other device is showing a number. Confirm it there only if it matches this one."
 #~ msgstr "Your other device is showing a number. Confirm it there only if it matches this one."
 
+#: packages/core/src/app/screens/Settings/components/PairAgain.tsx
 #: packages/core/src/app/screens/VaultSetup/VaultSetup.tsx
 msgid "Your other device is showing the same symbols. Confirm it there only if they match these."
 msgstr "Your other device is showing the same symbols. Confirm it there only if they match these."
 
 #: packages/core/src/app/screens/Settings/components/RotateSecretSection.tsx
-msgid "Your other devices can no longer read this vault. Pair each of them again from Device sync."
-msgstr "Your other devices can no longer read this vault. Pair each of them again from Device sync."
+#~ msgid "Your other devices can no longer read this vault. Pair each of them again from Device sync."
+#~ msgstr "Your other devices can no longer read this vault. Pair each of them again from Device sync."
 
 #: packages/core/src/app/screens/Settings/components/MailboxSection.tsx
 msgid "Your other devices keep using it. Off here, this device syncs only when it's online with them."
@@ -6309,8 +6365,8 @@ msgid "Your other devices still use the old master password. Change it there too
 msgstr "Your other devices still use the old master password. Change it there too."
 
 #: packages/core/src/app/screens/Settings/components/RotateSecretSection.tsx
-msgid "Your other devices stop being able to read this vault. They all share the key being replaced, so each one has to be paired again from Device sync."
-msgstr "Your other devices stop being able to read this vault. They all share the key being replaced, so each one has to be paired again from Device sync."
+#~ msgid "Your other devices stop being able to read this vault. They all share the key being replaced, so each one has to be paired again from Device sync."
+#~ msgstr "Your other devices stop being able to read this vault. They all share the key being replaced, so each one has to be paired again from Device sync."
 
 #: packages/core/src/app/screens/Settings/components/BiometricSection.tsx
 #~ msgid "your passcode"

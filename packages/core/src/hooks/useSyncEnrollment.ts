@@ -14,6 +14,7 @@ import {
 	INVITE_TTL_MS,
 	mayEnroll,
 	mergeRosters,
+	type PairingCode,
 	pairingCodeExpired,
 	type RosterEntry,
 	type RosterPayload,
@@ -40,12 +41,19 @@ import {
 	admitWaiting,
 	sameDevice as sameWaitingDevice,
 } from "../sync/admission-store";
+import { formerGroups } from "../sync/former-groups";
 import { RosterIdSchema } from "../sync/roster-limits";
+import { leaveGroup } from "../sync/sync-keys";
 import { type InviteAdmission, joinerRoster } from "../sync/transport/enroll-judge";
 import { base64ToBytes, bytesToBase64 } from "../util/bytes";
 import { defaultDeviceLabel } from "../util/device-label";
 import { withTimeout } from "../util/with-timeout";
-import { findPasswordSlot, findRecoverySlots, type VaultBlob } from "../vault-format";
+import {
+	findPasswordSlot,
+	findRecoverySlots,
+	type PasswordSlot,
+	type VaultBlob,
+} from "../vault-format";
 import type { JoinUnlock, UseVault } from "./useVault";
 
 /** How long the host may take to hear the roster changed: the change stands either way, and the host
@@ -108,6 +116,16 @@ export interface GroupPasswordChange {
 	revert: () => Promise<void>;
 }
 
+/** A join's handshake done, nothing written yet: what the inviter sent and this device's place. */
+export interface JoinedGroup {
+	code: PairingCode;
+	/** The inviter's vault, rebuilt around the group's key with this device's password slot. */
+	vaultBlobB64: string;
+	roster: RosterPayload;
+	ownEntry: RosterEntry;
+	ownRecord?: AdmissionRecord;
+}
+
 /** Shared vault internals the enrollment ops need from VaultProvider. */
 export interface SyncEnrollmentDeps {
 	/** Storage bound to the active vault: its blob methods address the active vault, and its
@@ -137,6 +155,14 @@ type SyncEnrollment = Pick<
 	ensureOwnEntrySigned: () => Promise<void>;
 	/** Derive this device's group admission key from a typed master password. Internal. */
 	ensureGroupAdmission: (password: string) => Promise<GroupAdmission>;
+	/** A join's handshake, nothing written. Internal: pairing again writes its own vault. */
+	joinHandshake: (
+		pairingCode: string,
+		method: JoinUnlock,
+		opts?: { viaLink?: boolean },
+	) => Promise<JoinedGroup>;
+	/** Take this device's place in the group a handshake joined. Internal. */
+	adoptGroup: (joined: JoinedGroup, slot: PasswordSlot | null) => Promise<void>;
 	/** Carry the group admission to a new master password; publish once the slot is saved. Internal. */
 	changeGroupPassword: (
 		current: string | null,
@@ -621,6 +647,8 @@ export function useSyncEnrollment(deps: SyncEnrollmentDeps): SyncEnrollment {
 				admission,
 				viaLink: opts?.viaLink,
 			});
+			// Lets a device still in a group this vault left pair again in place.
+			const was = formerGroups(entries.settings);
 			// Omit iceUrl from the code when empty (the joiner then derives it from the relay).
 			return encodePairingCode({
 				v: 1,
@@ -630,6 +658,7 @@ export function useSyncEnrollment(deps: SyncEnrollmentDeps): SyncEnrollment {
 				relay: relayUrl,
 				iceUrl: iceUrl || undefined,
 				exp,
+				...(was.length > 0 ? { was } : {}),
 			});
 		},
 		[
@@ -644,22 +673,20 @@ export function useSyncEnrollment(deps: SyncEnrollmentDeps): SyncEnrollment {
 		],
 	);
 
-	// Join from a pairing code: the offscreen runs the handshake and rebuilds the
-	// vault around the shared VEK, then hands back the (VEK-wrapped) blob. We add
-	// this device to the roster, write the blob, and unlock with the new password.
-	const joinGroup = useCallback(
+	// A join's handshake: only the new device id is stored. Once the vault has arrived the host may
+	// hold the group's key, whatever vault this view has open.
+	const joinHandshake = useCallback(
 		async (
 			pairingCode: string,
 			method: JoinUnlock,
 			opts?: { viaLink?: boolean },
-		): Promise<void> => {
+		): Promise<JoinedGroup> => {
 			const code = decodePairingCode(pairingCode.trim()); // validate before any prompt
 			// Refuse a stale code up front, before a security-key tap or a device-id rotation. The
 			// inviter has already torn its side down by now, so proceeding would just hang.
 			if (pairingCodeExpired(code)) {
 				throw new Error("That pairing code has expired. Generate a new one and try again.");
 			}
-			// Security-key path: run the PRF create() ceremony FIRST, on this click's
 			// Enter the group as a fresh device: mint a new id first, so a device re-added after being
 			// revoked doesn't reuse its old (now-tombstoned) id, which would be dropped everywhere.
 			await rotateDeviceId();
@@ -717,18 +744,24 @@ export function useSyncEnrollment(deps: SyncEnrollmentDeps): SyncEnrollment {
 				password: method.password,
 				viaLink: opts?.viaLink,
 			});
-			let vaultBlobB64: string;
-			let roster: RosterPayload;
 			try {
-				({ vaultBlobB64, roster } = await joined);
+				return { code, ownEntry, ownRecord, ...(await joined) };
 			} catch (e) {
 				// A recoverable failure (e.g. password mismatch): halt the enrollment host so a
 				// retry starts clean, then surface the reason to the caller.
 				await shell.stopSyncSpike().catch(() => {});
 				throw e;
 			}
-			await storage.writeVaultBlob(base64ToBytes(vaultBlobB64));
-			const slot = findPasswordSlot((await readDecodedBlob()).blob);
+		},
+		[shell, ensureClock, rotateDeviceId],
+	);
+
+	// Take this device's place in the group joined, replacing any the vault was in, once the vault
+	// the handshake brought is written. `slot` is its password slot.
+	const adoptGroup = useCallback(
+		async (joined: JoinedGroup, slot: PasswordSlot | null): Promise<void> => {
+			const { code, roster, ownEntry, ownRecord } = joined;
+			await leaveGroup(storage, syncKey);
 			await oneGroupWriteAtATime(async () => {
 				await storage.setMeta(syncKey("sync.group"), {
 					groupKey: code.groupKey,
@@ -749,19 +782,19 @@ export function useSyncEnrollment(deps: SyncEnrollmentDeps): SyncEnrollment {
 			await storage.setMeta("sync.relay", code.relay); // background uses this for ongoing sync
 			await storage.setMeta("sync.iceUrl", code.iceUrl ?? ""); // adopt the inviter's TURN endpoint
 			await shell.stopSyncSpike();
+		},
+		[shell, storage, syncKey, oneGroupWriteAtATime],
+	);
 
+	// Join into the fresh vault the setup flow made, then unlock it.
+	const joinGroup = useCallback(
+		async (pairingCode: string, method: JoinUnlock, opts?: { viaLink?: boolean }) => {
+			const joined = await joinHandshake(pairingCode, method, opts);
+			await storage.writeVaultBlob(base64ToBytes(joined.vaultBlobB64));
+			await adoptGroup(joined, findPasswordSlot((await readDecodedBlob()).blob));
 			await unlock(method.password);
 		},
-		[
-			shell,
-			storage,
-			syncKey,
-			ensureClock,
-			rotateDeviceId,
-			unlock,
-			readDecodedBlob,
-			oneGroupWriteAtATime,
-		],
+		[joinHandshake, adoptGroup, storage, readDecodedBlob, unlock],
 	);
 
 	// Revoke a device: a roster tombstone that ongoing sync gossips to peers (so it
@@ -854,6 +887,8 @@ export function useSyncEnrollment(deps: SyncEnrollmentDeps): SyncEnrollment {
 	return {
 		inviteDevice,
 		joinGroup,
+		joinHandshake,
+		adoptGroup,
 		removeDevice,
 		removeWaitingDevice,
 		letInWaitingDevice,

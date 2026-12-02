@@ -37,6 +37,7 @@ import { PasswordField } from "../../../components/ui/password-field";
 import { TextField } from "../../../components/ui/text-field";
 import { useDeviceNames } from "../../../hooks/useDeviceNames";
 import { MailboxCheckIn, MailboxSection, useMailboxCheckIns } from "./MailboxSection";
+import { PairAgain } from "./PairAgain";
 import { Row, Section } from "./primitives";
 import { deviceNamer, fingerprint, fullStamp, shortStamp } from "./sync-log";
 
@@ -849,6 +850,7 @@ export function SyncConnectSection() {
 							>
 								<Plus className="w-3.5 h-3.5" /> <Trans>Add another device</Trans>
 							</Button>
+							<PairAgain onPaired={() => void refreshGroup()} />
 							<InlineConfirm
 								variant="destructiveOutline"
 								armed={confirmDisconnect}
