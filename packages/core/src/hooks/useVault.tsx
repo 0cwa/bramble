@@ -2354,9 +2354,9 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 	const {
 		inviteDevice,
 		joinGroup,
-		removeDevice: removeDeviceNow,
-		removeWaitingDevice: removeWaitingNow,
-		letInWaitingDevice: letInChosen,
+		removeDevice,
+		removeWaitingDevice,
+		letInWaitingDevice,
 		ensureOwnEntrySigned,
 		ensureGroupAdmission,
 		changeGroupPassword,
@@ -2371,29 +2371,7 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 		oneGroupWriteAtATime,
 	});
 
-	groupPasswordChange.current = async (current, next, slotId) => {
-		const change = await changeGroupPassword(current, next, slotId);
-		return (
-			change && {
-				...change,
-				publish: () => oneGroupWriteAtATime(change.publish),
-				revert: () => oneGroupWriteAtATime(change.revert),
-			}
-		);
-	};
-	const letInWaitingDevice = useCallback(
-		(seen: RosterEntry) => oneGroupWriteAtATime(() => letInChosen(seen)),
-		[oneGroupWriteAtATime, letInChosen],
-	);
-	const removeDevice = useCallback(
-		(deviceId: string) => oneGroupWriteAtATime(() => removeDeviceNow(deviceId)),
-		[oneGroupWriteAtATime, removeDeviceNow],
-	);
-	const removeWaitingDevice = useCallback(
-		(seen: { entry: RosterEntry; introduced: boolean }) =>
-			oneGroupWriteAtATime(() => removeWaitingNow(seen)),
-		[oneGroupWriteAtATime, removeWaitingNow],
-	);
+	groupPasswordChange.current = changeGroupPassword;
 	const confirmSyncPassword = useCallback(
 		async (password: string): Promise<"wrong" | GroupAdmission> => {
 			if (!(await verifyMasterPassword(password))) return "wrong";

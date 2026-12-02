@@ -188,6 +188,31 @@ async function unlocked(
 	return { ...p, ...vault };
 }
 
+/** Whether the group lock is free right now: a holder awaiting the caller keeps it. */
+const lockNow = (): Promise<"free" | "held"> =>
+	Promise.race([
+		withSyncGroupLock(async () => "free" as const),
+		new Promise<"held">((resolve) => setTimeout(() => resolve("held"), 0)),
+	]);
+
+/** `unlocked`, noting whether the group lock was free at each native call the lock mustn't wait on. */
+async function unlockedWatchingLock(group: { groupKey: string; roster: RosterPayload }) {
+	const calls: [string, "free" | "held"][] = [];
+	const v = await unlocked(group, (platform) => {
+		const shell = platform.shell as unknown as Record<string, (...a: unknown[]) => unknown>;
+		for (const name of ["syncDevicePublicKey", "syncRosterChanged"]) {
+			const real = shell[name] as (...a: unknown[]) => unknown;
+			shell[name] = async (...a: unknown[]) => {
+				calls.push([name, await lockNow()]);
+				return real(...a);
+			};
+		}
+	});
+	await waitFor(() => expect(v.meta.get("sync.admission:v1")).toBeDefined());
+	await act(async () => {});
+	return { ...v, calls };
+}
+
 const records = (meta: Map<string, unknown>) =>
 	((meta.get("sync.group:v1") as { roster: RosterPayload }).roster.records ??
 		[]) as AdmissionRecord[];
@@ -256,6 +281,18 @@ describe("the group admission key", () => {
 		const v = await unlocked(null);
 		expect(v.syncAdmissionPublicKey).not.toHaveBeenCalled();
 		expect(v.syncDevicePublicKey).not.toHaveBeenCalled();
+	});
+
+	it("reads this device's key and tells the host only outside the group lock", async () => {
+		// Both are native calls on the desktop, a credential-store read and an IPC per browser link,
+		// and the sync host waits on the lock.
+		const { calls } = await unlockedWatchingLock({
+			groupKey: "Z2s=",
+			roster: { devices: [own, peer], revoked: [] },
+		});
+		expect(calls).toContainEqual(["syncDevicePublicKey", "free"]);
+		expect(calls).toContainEqual(["syncRosterChanged", "free"]);
+		expect(calls.filter(([, lock]) => lock === "held")).toEqual([]);
 	});
 
 	it("deriving the key drops the untrusted records it was holding", async () => {
@@ -771,6 +808,33 @@ describe("devices waiting to be checked", () => {
 		const [w] = await store.waiting();
 		expect(w?.entry.id).toBe(tablet.id);
 		expect(w?.records).toEqual([]);
+	});
+
+	it("Let in and Remove tell the host only outside the group lock", async () => {
+		const p = makePlatform({ groupKey: "Z2s=", roster: { devices: [own, peer], revoked: [] } });
+		p.meta.set("sync.waiting:v1", [
+			{ entry: tablet, records: [recordFor("adm-master")], at: Date.now(), introduced: true },
+		]);
+		const calls: ("free" | "held")[] = [];
+		(p.platform.shell as unknown as Record<string, unknown>).syncRosterChanged = async () => {
+			calls.push(await lockNow());
+		};
+		const v = { ...p, ...mountVault(p.platform) };
+		await waitFor(() => expect(v.state().ready).toBe(true));
+		await act(() => v.actions().unlock("master"));
+		await waitFor(() => expect(v.meta.get("sync.admission:v1")).toBeDefined());
+		await act(async () => {});
+		await act(async () => {
+			expect(await v.actions().letInWaitingDevice(tablet)).toBe(true);
+		});
+		await act(() => v.actions().removeDevice(tablet.id));
+		const named = { ...tablet, id: "device-4", publicKey: "bmFtZWQ=" };
+		v.meta.set("sync.waiting:v1", [{ entry: named, records: [], at: Date.now() }]);
+		await act(async () => {
+			expect(await v.actions().removeWaitingDevice({ entry: named, introduced: false })).toBe(true);
+		});
+		expect(calls.length).toBeGreaterThanOrEqual(3);
+		expect(calls.filter((lock) => lock === "held")).toEqual([]);
 	});
 
 	it("letting in one no record this device trusts names changes nothing", async () => {

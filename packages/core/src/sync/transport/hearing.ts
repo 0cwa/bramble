@@ -32,6 +32,9 @@ const FAILED_AGAIN_MS = 10 * 60_000;
 const FIRST_FRAME_MS = 10_000;
 const MIN_CHARS_PER_MS = 16;
 const HEARING_MS = 120_000;
+/** How long reading the hearing log, and whether the user declined a stranger, may take before the
+ * handshake: a read that never answers would hold that stranger's connection open for good. */
+const GATE_READ_MS = 5_000;
 /** How long judging the roster it sent, and keeping its device, may take. */
 const JUDGE_MS = 30_000;
 const KEEP_MS = 30_000;
@@ -107,8 +110,10 @@ export function hearings(
 	const line: { key: string; seen: number }[] = [];
 	let turn: { peerPub: string; at: number; heard: boolean } | null = null;
 	let stopped = false;
+	// A log that can't be read, or isn't read in time, is an empty one.
 	const loaded = (async () => {
-		const parsed = HearingLogSchema.safeParse(await log?.load().catch(() => undefined));
+		const read = log ? withTimeout(log.load(), GATE_READ_MS, "hearing log") : undefined;
+		const parsed = HearingLogSchema.safeParse(await read?.catch(() => undefined));
 		if (!parsed.success) return;
 		for (const { key, ...wait } of parsed.data.after) if (!after.has(key)) after.set(key, wait);
 	})();
@@ -140,7 +145,11 @@ export function hearings(
 			await loaded;
 			if (stopped || roster.revokedKeys?.includes(peerPub) || waits(peerPub, roster, Date.now()))
 				return false;
-			if (await isDeclined?.(peerPub).catch(() => false)) return false;
+			// The user's own word, unread or not read in time: not heard this time, asked again next.
+			const declined = isDeclined
+				? await withTimeout(isDeclined(peerPub), GATE_READ_MS, "declined").catch(() => true)
+				: false;
+			if (declined) return false;
 			const now = Date.now();
 			if (stopped || !window(now)) return false;
 			// Busy, or kept for the one first in line: wait in line, while there's room.

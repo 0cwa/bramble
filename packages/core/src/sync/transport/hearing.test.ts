@@ -862,6 +862,26 @@ describe("when a device is heard again", () => {
 });
 
 describe("a hearing that hangs", () => {
+	/** What `mayHear` answers within ten seconds, or undefined while it hasn't. */
+	async function answerOf(policy: ReturnType<typeof hearings>): Promise<boolean | undefined> {
+		let answer: boolean | undefined;
+		void Promise.resolve(policy.mayHear("Strang01", { devices: [Y], revoked: [] })).then((a) => {
+			answer = a;
+		});
+		await vi.advanceTimersByTimeAsync(10_000);
+		return answer;
+	}
+
+	it("doesn't wait on a declined check that never answers: it isn't heard this time", async () => {
+		const policy = hearings({ isDeclined: () => new Promise<boolean>(() => {}) });
+		expect(await answerOf(policy)).toBe(false);
+	});
+
+	it("doesn't wait on a hearing log that never loads", async () => {
+		const hung = { load: () => new Promise<unknown>(() => {}), save: async () => {} };
+		expect(await answerOf(hearings({ log: hung, isDeclined: async () => false }))).toBe(true);
+	});
+
 	it("gives the turn back when keeping its device never answers", async () => {
 		const y = device("yWkabXxI", { devices: [Y], revoked: [], records: [admit(K, Y)] }, K);
 		const { a } = pair();
