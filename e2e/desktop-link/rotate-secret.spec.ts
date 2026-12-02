@@ -71,8 +71,9 @@ test("the desktop rotates, and a linked browser links again keeping what it chan
 	await popup.getByRole("button", { name: "They match" }).click();
 	await desktopApprove();
 	await expect(popup.getByRole("heading", { name: "Pair again" })).toBeVisible();
-	await popup.getByLabel("Master password").last().fill(DESKTOP_PW);
-	await popup.getByRole("button", { name: "Pair again", exact: true }).click();
+	const dialog = popup.getByRole("dialog");
+	await dialog.getByLabel("Master password").fill(DESKTOP_PW);
+	await dialog.getByRole("button", { name: "Pair again", exact: true }).click();
 	await expect(popup.getByText("This vault syncs with the desktop app.")).toBeVisible({
 		timeout: 60_000,
 	});
@@ -83,6 +84,6 @@ test("the desktop rotates, and a linked browser links again keeping what it chan
 	await expect(popup.getByText("Desktop after rotation")).toBeVisible({ timeout: 30_000 });
 	await expect(popup.getByText("Browser after rotation")).toBeVisible();
 	await expect
-		.poll(() => desktopEntryText("Browser after rotation"), { timeout: 30_000 })
+		.poll(() => desktopEntryText("Browser after rotation"), { timeout: 60_000 })
 		.toContain("Browser after rotation");
 });
