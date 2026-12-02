@@ -11,10 +11,10 @@ could follow iOS's text size and contrast settings. Until then it followed neith
 **Status (2026-12-01):** steps 1 to 4 of "Order of work" are built: the Text size and Increase
 contrast settings, every OS signal below, contrast themes, Bold Text, Reduce Motion and
 Transparency, and the native and in-page screens. The help article is `make-text-larger.mdx`.
-Android was checked on a Pixel 8 the same day (below). Still owed: the other checks in "Device
-checks owed" (iOS, macOS, Windows and Linux were built and tested in Chromium only, with their
-native code typechecked against each SDK), the App Store accessibility labels, and the screen
-reader round.
+Android was checked on a Pixel 8 the same day, and iOS in the simulator (below). Still owed: an
+iPhone and the AutoFill sheet presented from Safari, macOS, Windows and Linux (built and tested in
+Chromium only, with their native code typechecked against each SDK), the App Store accessibility
+labels, and the screen reader round.
 
 ## Where things stood
 
@@ -261,9 +261,13 @@ VoiceOver and TalkBack pass.
 
 The spike ran in Chromium only. Before calling each phase done:
 
-- **iOS (WKWebView):** the plugin's scale at every Dynamic Type size including AX5; whether
-  `prefers-contrast: more` follows Increase Contrast and `prefers-reduced-motion` follows Reduce
-  Motion; rem container queries in WebKit.
+- **iOS (WKWebView): done in the simulator** (iPhone 17, iOS 26.4). Every Dynamic Type size
+  reaches the open app with the vault unlocked and the page not reloaded. The plugin had read
+  `UIFontMetrics.scaledValue`, a gentler curve than the type itself (48pt at AX5, where body text
+  is 53pt), so the app ran small at every large size; it now reads the body font's size, 312% at
+  AX5. WebKit follows Increase Contrast (`prefers-contrast: more`) and Reduce Motion live, and the
+  plugin brings Bold Text and Reduce Transparency, also live. The walk of every screen at 100%,
+  200% and 310% is clean in WebKit. Still owed: an iPhone.
 - **Android WebView: done** on a Pixel 8 (Android 17, WebView 158), and repeatable with
   `e2e/android/text-size.spec.ts`. At Android's largest font size, 16sp body text is 175%, as
   Android grows large text less than small. Bramble follows a change while it is open, with the
@@ -277,12 +281,22 @@ The spike ran in Chromium only. Before calling each phase done:
   so the plugin reports that too and the page follows a change at once.
 - **Windows:** `TextScaleFactor` and forced colours in WebView2.
 - **Linux:** the portal value under GNOME and KDE.
-- **The AutoFill sheets** at the largest sizes on iOS and macOS. Android's is done: its unlock
+- **The AutoFill sheets** at the largest sizes on macOS, and iOS's presented from Safari (the
+  simulator can't be tapped from a script). iOS's views were drawn at AX5 by a throwaway app that
+  compiles the extension's sources: the title rows broke "Bram- / ble" and "Can- / cel", emails
+  hyphenated mid-word and the password placeholder was cut. The title rows now stop growing at
+  the first accessibility size, addresses break at "@" and dots, buttons stack the icon over the
+  label, and the field gets a label over it. Android's is done: its unlock
   screen and login picker follow Text size, and above the default size names wrap rather than
   being cut, the initials grow at the icon rate, headings at 60% of the text rate, and the
   password field gets a label over it, as a hint would be cut short at 310%.
 
 ## Left to the builder, and what was chosen
+
+- **What large text gives up first:** the header's buttons take a row of their own before the
+  vault's name is cut (it keeps 9rem); a detail row's buttons go under the value (it keeps
+  12rem); a full-width button's icon goes over its label; the Overview starts folded until the
+  user opens or folds it themselves; addresses break at "@", "//" and dots (`breakable`).
 
 - **Icon sizes:** no codemod. `svg.lucide` sets `--spacing` to the icon rate, so every size
   utility on an icon grows with it, and `icon-sized` does the same for the tiles that hold them.
