@@ -12,13 +12,10 @@ any other way. When anything differs, the check fails in public.
 
 It detects; it does not prevent. And Cloudflare stays trusted: see "What it does not cover".
 
-**Status:** built 2026-12-01. Neither workflow has run yet: both wait for the tokens in "Setting it
-up". Until each service's first deploy through the workflow, its check fails, because the version
-live now was deployed by hand and names no commit. Both were checked by hand the same way, and are
-builds of this repository byte for byte: the mailbox of `86c3012d` (`index.js` SHA-256
-`c40488c7…`), the relay of `72a8244f` (`ae1d0f36…`). The relay's first deploy through the workflow
-also changes its NIP-11 document's `software` link to `bramble-sh/bramble` (`30a62be5`) and turns
-off its preview URLs.
+**Status:** running since 2026-12-02. Both services were first deployed through the workflow from
+`dc235136`: the mailbox as version `241fbec6` (`index.js` SHA-256 `9108db3c…`), the relay as
+`99b2ac26` (`1bde7f19…`). Before that, each was deployed by hand, and checked by hand to be a build
+of this repository byte for byte: the mailbox of `86c3012d`, the relay of `72a8244f`.
 
 ## What is at stake
 
@@ -45,7 +42,8 @@ file, forge a message or add a device. What rests on trust is how each treats me
    builds again (no cache), attests the bundle's provenance (a GitHub attestation, so the digest is
    also in Sigstore's public log), applies the mailbox's D1 migrations, and deploys with the
    commit as the version's tag and the run as its message;
-4. reads back what Cloudflare now serves and requires it to be the attested bundle.
+4. reads back, with the watch's read-only token, what Cloudflare now serves and requires it to be
+   the attested bundle.
 
 Both builds are reproducible. For the mailbox, builds in two checkouts on a Mac and in a clean
 Linux container that installed only its dependencies gave the same `index.js`; for the relay, a
