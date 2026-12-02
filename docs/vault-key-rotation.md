@@ -86,8 +86,13 @@ A failure before the write returns the old group and device id and restarts sync
 group's key may already be loaded. A failure after it restores the file and locks.
 
 Joining from the vault picker with such a code is refused with the name of the vault to open
-instead, since a new vault would strand this one's changes. Joining from the vault that is open (the
-desktop link's join runs there) pairs it again in place.
+instead, since a new vault would strand this one's changes.
+
+A browser linked to the desktop app pairs again over the link, since a vault never travels between
+the two over the relay ([desktop-link-onboarding.md](desktop-link-onboarding.md)): in its Desktop
+app settings, Disconnect, then Link. Once the emoji match, the link flow sees that the app's invite
+replaces this vault's group and asks only for the master password ("Pair again", the link's `again`
+outcome), then pairs the open vault again in place. The desktop's own rotation screen says so.
 
 ## Costs
 
@@ -109,3 +114,6 @@ desktop link's join runs there) pairs it again in place.
 - `e2e/sync/rotate-secret.spec.ts`: a phone cut off by a rotation pairs again and keeps what it
   changed before and after it; the picker refuses the code; attachments open after a rotation and
   on a device that pairs again.
+- `e2e/desktop-link/rotate-secret.spec.ts`: the desktop app rotates, nothing passes to or from the
+  linked browser, and the browser links again keeping what it changed.
+- `e2e/android/rotate-secret.spec.ts`: the same with the app on a device, in both directions.

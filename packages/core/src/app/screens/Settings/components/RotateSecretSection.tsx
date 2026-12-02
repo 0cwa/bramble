@@ -23,7 +23,8 @@ export function RotateSecretSection() {
 	// Through the hook, not a direct flags import: the dev panel can flip this at runtime and a
 	// captured value would leave the section hidden after the box was ticked.
 	const enabled = useFlag("rotateVaultSecret");
-	const { clipboard } = usePlatform();
+	// Browsers link to the desktop app rather than pairing with a code.
+	const { clipboard, pairing } = usePlatform();
 	const { t } = useLingui();
 	const [confirming, setConfirming] = useState(false);
 	const [password, setPassword] = useState("");
@@ -88,6 +89,15 @@ export function RotateSecretSection() {
 							This device has left sync. To bring another device back, add it here from Device sync,
 							then choose Pair again on it.
 						</Trans>
+						{pairing && (
+							<>
+								{" "}
+								<Trans>
+									A browser linked to this app: in its Desktop app settings, choose Disconnect, then
+									Link.
+								</Trans>
+							</>
+						)}
 					</p>
 				</div>
 			</Section>

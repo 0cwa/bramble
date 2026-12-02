@@ -414,6 +414,10 @@ msgstr "30 segundos"
 msgid "5 minutes"
 msgstr "5 minutos"
 
+#: packages/core/src/app/screens/Settings/components/RotateSecretSection.tsx
+msgid "A browser linked to this app: in its Desktop app settings, choose Disconnect, then Link."
+msgstr "Un navegador vinculado a esta aplicación: en los ajustes de la aplicación de escritorio, seleccione Desconectar y, a continuación, Vincular."
+
 #: packages/core/src/app/entry-modes/card.tsx
 msgid "A card number is 12 to 19 digits."
 msgstr "El número de tarjeta consta de 12 a 19 dígitos."
