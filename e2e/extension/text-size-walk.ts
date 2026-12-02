@@ -3,8 +3,10 @@ import { addLogin, lock, unlock } from "./helpers";
 
 // Text size (docs/display-accessibility.md): text grows and the layout reflows around it. At every
 // size the app must not scroll sideways, must keep every control on screen (bar the tab strips,
-// which scroll), and above the default size must show entry names in full. Shared by the popup's
-// spec and the phone's (e2e/sync/text-size-phone.spec.ts), which render the same screens.
+// which scroll), must not squeeze a box smaller than what it holds, and above the default size
+// must show entry names in full. Shared by the popup's spec, the phone's
+// (e2e/sync/text-size-phone.spec.ts) and the Android device's (e2e/android/text-size.spec.ts),
+// which render the same screens.
 
 const LONG = "Royal Bank of Canada online banking";
 const SIZES = [1, 2, 3.1];
@@ -52,6 +54,26 @@ function layoutProblems(page: Page, namesInFull: boolean): Promise<string[]> {
 				const r = el.getBoundingClientRect();
 				if (r.right > width + 1 || r.left < -1) {
 					problems.push(`off screen: ${name(el)} (${Math.round(r.left)}..${Math.round(r.right)})`);
+				}
+			}
+			// A bordered box squeezed below what it holds, so a child spills out past its border.
+			// Children rather than text: a line set solid (leading-none) overflows its line box
+			// without anything showing outside.
+			for (const el of document.querySelectorAll("body *")) {
+				const style = getComputedStyle(el);
+				const top = Number.parseFloat(style.borderTopWidth);
+				const bottom = Number.parseFloat(style.borderBottomWidth);
+				if (style.overflowY !== "visible" || !(top > 0 && bottom > 0) || !shown(el)) continue;
+				const box = el.getBoundingClientRect();
+				for (const child of el.children) {
+					const position = getComputedStyle(child).position;
+					if (position === "absolute" || position === "fixed" || !shown(child)) continue;
+					const r = child.getBoundingClientRect();
+					const spill = Math.max(box.top + top - r.top, r.bottom - (box.bottom - bottom));
+					if (spill > 1) {
+						problems.push(`squeezed: ${name(el)} (${Math.round(spill)}px out)`);
+						break;
+					}
 				}
 			}
 			if (namesInFull) {
