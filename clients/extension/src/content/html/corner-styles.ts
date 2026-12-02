@@ -63,6 +63,10 @@ export const cornerStyles = html`
 				-webkit-mask: url(${[brambleGlyphDataUrl]}) center / contain no-repeat;
 				mask: url(${[brambleGlyphDataUrl]}) center / contain no-repeat;
 			}
+			/* Vault text is generated content, which the page's find and selection don't reach. */
+			[data-tp-text]::before {
+				content: attr(data-tp-text);
+			}
 			.tp-choices {
 				display: flex;
 				flex-direction: column;
@@ -251,11 +255,14 @@ export const cornerStyles = html`
 			.tp-candidate input[type="radio"] {
 				accent-color: #fff;
 			}
+			/* Spans, not divs: Firefox runs a label's generated text together across divs. */
 			.tp-candidate .tp-cand-name {
+				display: block;
 				font-weight: 600;
 				font-size: calc(13px * var(--tp-text-scale, 1));
 			}
 			.tp-candidate .tp-cand-user {
+				display: block;
 				color: rgba(235, 235, 245, 0.7);
 				font-size: calc(12px * var(--tp-text-scale, 1));
 				margin-top: 2px;

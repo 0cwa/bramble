@@ -46,12 +46,10 @@ export function dropdownItem({
 	const badge = carried ? html`<span class="tp-badge">${t("cardUsedHere")}</span>` : "";
 	return html`
     <div class="tp-item" data-entry-id="${id}">
-  		<div class="tp-avatar" style="background: ${colorForName(name)};">
-        ${initials(name)}
-  		</div>
+  		<div class="tp-avatar" style="background: ${colorForName(name)};" data-tp-text="${initials(name)}"></div>
   		<div class="tp-text">
-        <span class="tp-name">${name}</span>
-        <span class="tp-user">${secondary}</span>
+        <span class="tp-name" data-tp-text="${name}"></span>
+        <span class="tp-user" data-tp-text="${secondary}"></span>
   		</div>
       ${[badge]}
    	</div>

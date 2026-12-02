@@ -80,6 +80,10 @@ export const dropdownStyles = html`
 				width: 20px;
 				height: 20px;
 			}
+			/* Vault text is generated content, which the page's find and selection don't reach. */
+			[data-tp-text]::before {
+				content: attr(data-tp-text);
+			}
 			.tp-text {
 				display: flex;
 				flex-direction: column;

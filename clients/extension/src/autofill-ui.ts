@@ -180,6 +180,7 @@ const STYLE = `
 		color: var(--tp-muted);
 	}
 	.tp-avatar-locked svg { width: 20px; height: 20px; }
+	[data-tp-text]::before { content: attr(data-tp-text); }
 	.tp-text { display: flex; flex-direction: column; min-width: 0; flex: 1; }
 	.tp-name {
 		font-weight: 600;
@@ -300,7 +301,7 @@ function aliasRow(row: AliasRowState): string {
 			</div>
 			<div class="tp-text">
 				<span class="tp-name">${t("aliasFailed")}</span>
-				<span class="tp-user">${row.message ?? t("aliasRetry")}</span>
+				<span class="tp-user" data-tp-text="${row.message ?? t("aliasRetry")}"></span>
 			</div>
 		</div>
 	`;
