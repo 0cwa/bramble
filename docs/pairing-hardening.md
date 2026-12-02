@@ -1,7 +1,8 @@
 # Pairing hardening (design note)
 
 Status (2026-12-02): **1 and 3 done. 2 and 4 overtaken by the emoji link**, apart from the
-extension's code fallback for desktop apps older than it (under 2). **5 and 6 open.** Scoped
+extension's code fallback for desktop apps older than it (under 2). **6 mostly done** (the text;
+the release versions and a CVE remain). **5 open.** Scoped
 2026-10-23. Follow-up to GHSA-x4f5-4wq4-c6c8 and
 [sec-audit-ghsa-x4f5.md](sec-audit-ghsa-x4f5.md). Assumes the reader knows "Pairing code" in
 [p2p-sync.md](p2p-sync.md) and "The pairing" in [desktop-port.md](desktop-port.md).
@@ -41,10 +42,11 @@ No action needed. Listed so the next recheck has a baseline.
 | 3 | Sync enrollment: check the inviter's key before message 3 | Planned in `core-rust` and every binding; done in TypeScript only | ~2 hours as built | Advisory item 5 (joiner key disclosure) | Done 2026-12-02 |
 | 4 | Browser link: make the code impossible to guess offline | Code format, or a PAKE | ~half a day (long code) to ~2 days (PAKE) | Recovering the link code from one transcript | Overtaken by the emoji link, except the code fallback |
 | 5 | Approval prompt polish | Copy, and display truncation of the label | ~1 hour | Nothing structural. Makes the SAS gate harder to talk past | Open |
-| 6 | Correct the published advisory | GitHub, not this repo | ~30 minutes, after 1 and 3 ship | Advisory text that contradicts the code | Open |
+| 6 | Correct the published advisory | GitHub, not this repo | ~30 minutes, after 1 and 3 ship | Advisory text that contradicts the code | Text corrected 2026-12-02; versions after the release |
 
-What is left: 5, then 6 once 1 and 3 are in a release on every app, and removing the extension's
-code fallback when no supported desktop app needs it (under 2).
+What is left: 5; naming the releases that carry 1 and 3 in the advisory once they ship on every
+app; a CVE; and removing the extension's code fallback when no supported desktop app needs it
+(under 2).
 
 ## 1. Correct the in-app pairing copy
 
@@ -248,7 +250,14 @@ than proof. Two small additions:
 
 ## 6. Correct the published advisory
 
-Edits on GHSA-x4f5-4wq4-c6c8 itself:
+**Text corrected 2026-12-02**, before 1 and 3 shipped, so it says they ship "in the next release of
+each app": the title, the "Fixed in" column, the renamed section, items 1, 5 and 6 of the fix (5
+now notes the symbols), the "Two further issues" lead (issue 5 was not fixed in the same release),
+CWE-322 in the text, the `e32330c8^` line-number note and a References link. Still to do: name the
+releases carrying `d51ec4ef` and `813185be` (desktop included) in items 1 and 6 once they ship, and
+request a CVE. The severity was left as it is.
+
+The October list of edits:
 
 - **Title.** It starts with a tab character and names the component rather than the bug. Suggested:
   "P2P sync pairing code gives anyone who holds it the whole vault while an invite is open".
