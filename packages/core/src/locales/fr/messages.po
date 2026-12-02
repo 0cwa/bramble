@@ -1880,7 +1880,6 @@ msgstr "Quotidiennement"
 msgid "Dark"
 msgstr "Mode sombre"
 
-
 #: packages/core/src/app/screens/Settings/components/GeneralSection.tsx
 msgid "Default password manager"
 msgstr "Gestionnaire de mots de passe par défaut"
@@ -2449,8 +2448,12 @@ msgid "Generate a new code"
 msgstr "Générer un nouveau code"
 
 #: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
-msgid "Generate a one-time pairing code and listen for a device to join. No vault secrets in the code."
-msgstr "Générer un code d'appairage unique et écouter un appareil pour qu'il rejoigne. Aucun secret de coffre dans le code."
+#~ msgid "Generate a one-time pairing code and listen for a device to join. No vault secrets in the code."
+#~ msgstr "Générer un code d'appairage unique et écouter un appareil pour qu'il rejoigne. Aucun secret de coffre dans le code."
+
+#: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
+msgid "Generate a one-time pairing code for a new device. Keep it private while it's on screen."
+msgstr "Générez un code d'appairage à usage unique pour un nouvel appareil. Gardez-le confidentiel tant qu'il est affiché à l'écran."
 
 #: packages/core/src/app/components/PasswordGenerator.tsx
 msgid "Generate another"
@@ -4364,8 +4367,12 @@ msgid "Scan the QR on a site's 2FA page, or paste an otpauth:// URI or setup key
 msgstr "Scannez le QR sur la page de double authentification (2FA) d'un site, ou collez une URI otpauth:// ou la clé de configuration."
 
 #: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
-msgid "Scan this on your other device, or copy the code below. Keep it private: anyone who sees it while this window is open could try to join. You'll confirm a matching number on both devices before anything is sent."
-msgstr "Scannez ceci sur votre autre appareil, ou copiez le code ci-dessous. Gardez-le confidentiel : toute personne qui le verrait tant que cette fenêtre est ouverte pourrait tenter de se connecter. Vous confirmerez un numéro identique sur les deux appareils avant tout envoi."
+#~ msgid "Scan this on your other device, or copy the code below. Keep it private: anyone who sees it while this window is open could try to join. You'll confirm a matching number on both devices before anything is sent."
+#~ msgstr "Scannez ceci sur votre autre appareil, ou copiez le code ci-dessous. Gardez-le confidentiel : toute personne qui le verrait tant que cette fenêtre est ouverte pourrait tenter de se connecter. Vous confirmerez un numéro identique sur les deux appareils avant tout envoi."
+
+#: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
+msgid "Scan this on your other device, or copy the code below. Keep it private: anyone who sees it while this window is open could try to join. You'll confirm matching symbols on both devices before your vault is sent."
+msgstr "Scannez ceci sur votre autre appareil, ou copiez le code ci-dessous. Gardez-le confidentiel : toute personne qui le verrait pendant que cette fenêtre est ouverte pourrait essayer de rejoindre. Vous confirmerez la correspondance des symboles sur les deux appareils avant l'envoi de votre coffre."
 
 #: packages/core/src/app/screens/VaultSetup/components/JoinCard.tsx
 msgid "Scanning…"

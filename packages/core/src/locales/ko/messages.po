@@ -1752,7 +1752,6 @@ msgstr "매일"
 msgid "Dark"
 msgstr "다크"
 
-
 #: packages/core/src/app/screens/Settings/components/GeneralSection.tsx
 msgid "Default password manager"
 msgstr "기본 비밀번호 관리자"
@@ -2285,8 +2284,12 @@ msgid "Generate a new code"
 msgstr "새 코드 생성"
 
 #: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
-msgid "Generate a one-time pairing code and listen for a device to join. No vault secrets in the code."
-msgstr "일회용 페어링 코드를 생성하고 기기가 페어링에 참여할 때까지 대기합니다. 코드에는 보관함 기밀이 포함되지 않습니다."
+#~ msgid "Generate a one-time pairing code and listen for a device to join. No vault secrets in the code."
+#~ msgstr "일회용 페어링 코드를 생성하고 기기가 페어링에 참여할 때까지 대기합니다. 코드에는 보관함 기밀이 포함되지 않습니다."
+
+#: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
+msgid "Generate a one-time pairing code for a new device. Keep it private while it's on screen."
+msgstr "새 기기를 위한 일회용 페어링 코드를 생성합니다. 화면에 표시되어 있는 동안 비공개로 유지하십시오."
 
 #: packages/core/src/app/components/PasswordGenerator.tsx
 msgid "Generate another"
@@ -4059,8 +4062,12 @@ msgid "Scan the QR on a site's 2FA page, or paste an otpauth:// URI or setup key
 msgstr "사이트의 2FA 페이지에서 QR을 스캔하거나 otpauth:// URI 또는 설정 키를 붙여넣으세요."
 
 #: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
-msgid "Scan this on your other device, or copy the code below. Keep it private: anyone who sees it while this window is open could try to join. You'll confirm a matching number on both devices before anything is sent."
-msgstr "다른 기기에서 이 코드를 스캔하거나 아래 코드를 복사하세요. 비밀로 유지하세요. 이 창이 열려 있는 동안 코드를 본 사람은 누구나 참여를 시도할 수 있습니다. 전송 전에 두 기기에서 일치하는 번호를 확인하게 됩니다."
+#~ msgid "Scan this on your other device, or copy the code below. Keep it private: anyone who sees it while this window is open could try to join. You'll confirm a matching number on both devices before anything is sent."
+#~ msgstr "다른 기기에서 이 코드를 스캔하거나 아래 코드를 복사하세요. 비밀로 유지하세요. 이 창이 열려 있는 동안 코드를 본 사람은 누구나 참여를 시도할 수 있습니다. 전송 전에 두 기기에서 일치하는 번호를 확인하게 됩니다."
+
+#: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
+msgid "Scan this on your other device, or copy the code below. Keep it private: anyone who sees it while this window is open could try to join. You'll confirm matching symbols on both devices before your vault is sent."
+msgstr "다른 기기에서 이 코드를 스캔하거나 아래 코드를 복사하십시오. 비공개로 유지하십시오. 이 창이 열려 있는 동안 이 코드를 보는 사람은 누구나 참여를 시도할 수 있습니다. 보관함이 전송되기 전에 두 기기에서 일치하는 기호를 확인하게 됩니다."
 
 #: packages/core/src/app/screens/VaultSetup/components/JoinCard.tsx
 msgid "Scanning…"

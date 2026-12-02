@@ -1876,7 +1876,6 @@ msgstr "প্রতিদিন"
 msgid "Dark"
 msgstr "ডার্ক"
 
-
 #: packages/core/src/app/screens/Settings/components/GeneralSection.tsx
 msgid "Default password manager"
 msgstr "ডিফল্ট পাসওয়ার্ড ম্যানেজার"
@@ -2449,8 +2448,12 @@ msgid "Generate a new code"
 msgstr "নতুন কোড তৈরি করুন"
 
 #: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
-msgid "Generate a one-time pairing code and listen for a device to join. No vault secrets in the code."
-msgstr "ডিভাইস যুক্ত করার জন্য একবার ব্যবহারযোগ্য একটি কোড তৈরি করুন এবং অন্য ডিভাইস যুক্ত হওয়ার অপেক্ষা করুন। কোডে ভল্টের কোনো গোপন তথ্য থাকে না।"
+#~ msgid "Generate a one-time pairing code and listen for a device to join. No vault secrets in the code."
+#~ msgstr "ডিভাইস যুক্ত করার জন্য একবার ব্যবহারযোগ্য একটি কোড তৈরি করুন এবং অন্য ডিভাইস যুক্ত হওয়ার অপেক্ষা করুন। কোডে ভল্টের কোনো গোপন তথ্য থাকে না।"
+
+#: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
+msgid "Generate a one-time pairing code for a new device. Keep it private while it's on screen."
+msgstr "নতুন ডিভাইসের জন্য একটি এককালীন পেয়ারিং কোড তৈরি করুন। স্ক্রিনে থাকাকালীন এটি গোপন রাখুন।"
 
 #: packages/core/src/app/components/PasswordGenerator.tsx
 msgid "Generate another"
@@ -4356,8 +4359,12 @@ msgid "Scan the QR on a site's 2FA page, or paste an otpauth:// URI or setup key
 msgstr "সাইটের 2FA পেজের QR কোড স্ক্যান করুন, অথবা otpauth:// URI বা সেটআপ কি পেস্ট করুন।"
 
 #: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
-msgid "Scan this on your other device, or copy the code below. Keep it private: anyone who sees it while this window is open could try to join. You'll confirm a matching number on both devices before anything is sent."
-msgstr "আপনার অন্য ডিভাইসে এটি স্ক্যান করুন, অথবা নিচের কোডটি কপি করুন। এটি গোপন রাখুন: এই উইন্ডো খোলা থাকা অবস্থায় যে কেউ এটি দেখলে যুক্ত হওয়ার চেষ্টা করতে পারে। কিছু পাঠানোর আগে দুই ডিভাইসেই একই নম্বর মিলিয়ে নিশ্চিত করবেন।"
+#~ msgid "Scan this on your other device, or copy the code below. Keep it private: anyone who sees it while this window is open could try to join. You'll confirm a matching number on both devices before anything is sent."
+#~ msgstr "আপনার অন্য ডিভাইসে এটি স্ক্যান করুন, অথবা নিচের কোডটি কপি করুন। এটি গোপন রাখুন: এই উইন্ডো খোলা থাকা অবস্থায় যে কেউ এটি দেখলে যুক্ত হওয়ার চেষ্টা করতে পারে। কিছু পাঠানোর আগে দুই ডিভাইসেই একই নম্বর মিলিয়ে নিশ্চিত করবেন।"
+
+#: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
+msgid "Scan this on your other device, or copy the code below. Keep it private: anyone who sees it while this window is open could try to join. You'll confirm matching symbols on both devices before your vault is sent."
+msgstr "আপনার অন্য ডিভাইসে এটি স্ক্যান করুন, অথবা নিচের কোডটি কপি করুন। এটি গোপন রাখুন: এই উইন্ডোটি খোলা থাকাকালীন যে কেউ এটি দেখলে যোগ দেওয়ার চেষ্টা করতে পারে। আপনার ভল্ট পাঠানোর আগে আপনি উভয় ডিভাইসে মিলে যাওয়া চিহ্ন নিশ্চিত করবেন।"
 
 #: packages/core/src/app/screens/VaultSetup/components/JoinCard.tsx
 msgid "Scanning…"
