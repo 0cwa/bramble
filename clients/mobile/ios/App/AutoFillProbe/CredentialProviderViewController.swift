@@ -83,6 +83,29 @@ extension View {
 
 // --- list (shown only after auth) ---
 
+/// A button's icon beside its label, or over it at the accessibility sizes, where beside it would
+/// leave the label a word a line.
+private struct IconAndLabel<Content: View>: View {
+	@Environment(\.dynamicTypeSize) private var typeSize
+	@ViewBuilder let content: () -> Content
+	var body: some View {
+		if typeSize.isAccessibilitySize {
+			VStack(spacing: 6, content: content).multilineTextAlignment(.center)
+		} else {
+			HStack(spacing: 8, content: content)
+		}
+	}
+}
+
+extension View {
+	/// A sheet's title beside its Cancel button: shrinks to fit rather than break a word.
+	fileprivate func sheetTitle() -> some View { lineLimit(1).minimumScaleFactor(0.6) }
+
+	/// The title row stops growing at the first accessibility size, as the app's headings grow
+	/// less than its text: past it "Bramble" and "Cancel" broke mid-word.
+	fileprivate func sheetTitleRow() -> some View { dynamicTypeSize(...DynamicTypeSize.accessibility1) }
+}
+
 private struct RowView: View {
 	let cred: Cred
 	@ScaledMetric private var avatar: CGFloat = 40
@@ -100,7 +123,7 @@ private struct RowView: View {
 			}
 			VStack(alignment: .leading, spacing: 2) {
 				Text(cred.name).font(.callout.weight(.semibold)).foregroundColor(Theme.foreground)
-				Text(cred.username).font(.subheadline).foregroundColor(Theme.muted)
+				Text(breakable(cred.username)).font(.subheadline).foregroundColor(Theme.muted)
 					.lineLimit(typeSize.isAccessibilitySize ? nil : 1)
 			}
 			Spacer(minLength: 0)
@@ -199,9 +222,11 @@ private struct CredentialListView: View {
 			HStack(spacing: 10) {
 				Glyph(size: 26)
 				Text("Bramble").font(.title3.weight(.semibold)).foregroundColor(Theme.foreground)
+					.sheetTitle()
 				Spacer()
 				Button("Cancel", action: onCancel).foregroundColor(Theme.muted)
 			}
+			.sheetTitleRow()
 			.padding(.horizontal, 20)
 			.padding(.top, 16)
 			.padding(.bottom, 12)
@@ -339,9 +364,11 @@ private struct NewLoginView: View {
 			HStack(spacing: 10) {
 				Glyph(size: 26)
 				Text("New login").font(.title3.weight(.semibold)).foregroundColor(Theme.foreground)
+					.sheetTitle()
 				Spacer()
 				Button("Cancel", action: onCancel).foregroundColor(Theme.muted)
 			}
+			.sheetTitleRow()
 			.padding(.horizontal, 20).padding(.top, 16).padding(.bottom, 12)
 			Rectangle().fill(Theme.border).frame(height: 1).opacity(0.6)
 			ScrollView {
@@ -461,9 +488,11 @@ private struct PasskeyPickerView: View {
 				Glyph(size: 26)
 				Text("Choose a passkey").font(.title3.weight(.semibold))
 					.foregroundColor(Theme.foreground)
+					.sheetTitle()
 				Spacer()
 				Button("Cancel", action: onCancel).foregroundColor(Theme.muted)
 			}
+			.sheetTitleRow()
 			.padding(.horizontal, 20).padding(.top, 16).padding(.bottom, 12)
 			Rectangle().fill(Theme.border).frame(height: 1).opacity(0.6)
 			ScrollView {
@@ -478,7 +507,7 @@ private struct PasskeyPickerView: View {
 								VStack(alignment: .leading, spacing: 2) {
 									Text(pk.userName.isEmpty ? pk.rpId : pk.userName)
 										.font(.callout.weight(.semibold)).foregroundColor(Theme.foreground)
-									Text(pk.rpId).font(.subheadline).foregroundColor(Theme.muted)
+									Text(breakable(pk.rpId)).font(.subheadline).foregroundColor(Theme.muted)
 										.lineLimit(typeSize.isAccessibilitySize ? nil : 1)
 								}
 								Spacer(minLength: 0)
@@ -528,6 +557,7 @@ private final class UnlockModel: ObservableObject {
 // exists) a Face ID / passcode button and the master-password field + Unlock button.
 private struct UnlockView: View {
 	@ObservedObject var model: UnlockModel
+	@Environment(\.dynamicTypeSize) private var typeSize
 	@State private var password = ""
 	@State private var showPassword = false
 	@FocusState private var focused: Bool
@@ -556,7 +586,7 @@ private struct UnlockView: View {
 								model.busy = true
 								model.onBiometric()
 							} label: {
-								HStack(spacing: 8) {
+								IconAndLabel {
 									Image(systemName: model.biometricSymbol).font(.subheadline)
 									Text("Unlock with \(model.biometricLabel)").font(.subheadline.weight(.semibold))
 								}
@@ -567,30 +597,39 @@ private struct UnlockView: View {
 							.disabled(model.busy)
 						}
 
-						HStack(spacing: 8) {
-							Group {
-								if showPassword {
-									TextField("Master password", text: $password)
-								} else {
-									SecureField("Master password", text: $password)
+						// At the accessibility sizes a placeholder would be cut short, so the field gets
+						// a label over it instead.
+						VStack(alignment: .leading, spacing: 6) {
+							if typeSize.isAccessibilitySize {
+								Text("Master password").font(.footnote).foregroundColor(Theme.muted)
+									.accessibilityHidden(true)
+							}
+							HStack(spacing: 8) {
+								Group {
+									if showPassword {
+										TextField(placeholder, text: $password)
+									} else {
+										SecureField(placeholder, text: $password)
+									}
+								}
+								.accessibilityLabel(Text("Master password"))
+								.textContentType(.password)
+								.autocorrectionDisabled()
+								.textInputAutocapitalization(.never)
+								.focused($focused)
+								.foregroundColor(Theme.foreground)
+								.onSubmit(submit)
+								Button { showPassword.toggle() } label: {
+									Image(systemName: showPassword ? "eye.slash" : "eye")
+										.font(.subheadline).foregroundColor(Theme.muted)
 								}
 							}
-							.textContentType(.password)
-							.autocorrectionDisabled()
-							.textInputAutocapitalization(.never)
-							.focused($focused)
-							.foregroundColor(Theme.foreground)
-							.onSubmit(submit)
-							Button { showPassword.toggle() } label: {
-								Image(systemName: showPassword ? "eye.slash" : "eye")
-									.font(.subheadline).foregroundColor(Theme.muted)
-							}
+							.padding(12)
+							.background(Theme.input)
+							.clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+							.overlay(
+								RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(Theme.border, lineWidth: 1))
 						}
-						.padding(12)
-						.background(Theme.input)
-						.clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-						.overlay(
-							RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(Theme.border, lineWidth: 1))
 
 						if let error = model.error {
 							Text(error).font(.footnote).foregroundColor(Theme.destructive)
@@ -598,7 +637,7 @@ private struct UnlockView: View {
 						}
 
 						Button(action: submit) {
-							HStack(spacing: 8) {
+							IconAndLabel {
 								if model.busy {
 									ProgressView().tint(model.hasBiometric ? Theme.foreground : .black)
 								} else {
@@ -634,6 +673,10 @@ private struct UnlockView: View {
 			// viewDidAppear, not here: .onAppear is too early for the Keychain to present it.
 			if !model.hasBiometric { focused = true }
 		}
+	}
+
+	private var placeholder: LocalizedStringKey {
+		typeSize.isAccessibilitySize ? "" : "Master password"
 	}
 
 	private func submit() {
