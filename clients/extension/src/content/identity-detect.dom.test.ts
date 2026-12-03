@@ -272,6 +272,24 @@ describe("classifyFields", () => {
 		).toEqual({ a: "street.line1", h: null, t: null });
 	});
 
+	it("reads a select a dropdown widget hid behind its own control", () => {
+		expect(
+			slotsOf(
+				'<label for="a">Address</label><input id="a" autocomplete="address-line1">' +
+					'<span><select id="s" aria-hidden="true" tabindex="-1" class="select2-hidden-accessible" autocomplete="address-level1"><option value="">Province</option><option value="ON">Ontario</option></select>' +
+					'<span class="select2-container"><span role="combobox" aria-expanded="false">Province</span></span></span>',
+			),
+		).toEqual({ a: "street.line1", s: "region" });
+	});
+
+	it("takes a calling-code token on a select", () => {
+		expect(
+			slotsOf(
+				'<select id="dial" autocomplete="tel-country-code"><option>+1</option><option>+44</option></select>',
+			),
+		).toEqual({ dial: "phone.countryCode" });
+	});
+
 	it("reads an unlabelled email box by its type", () => {
 		expect(slotsOf('<input id="e" type="email">')).toEqual({ e: "email" });
 	});

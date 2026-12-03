@@ -15,9 +15,11 @@ import type { CustomFieldData, FillPayload } from "./types";
 const BUBBLES = { bubbles: true, composed: true } as const;
 const CANCELABLE = { ...BUBBLES, cancelable: true } as const;
 
-/** Sets an input's value via the native setter so frameworks (React) observe the change. */
-function setNativeValue(el: HTMLInputElement, value: string): void {
-	const desc = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value");
+/** Sets a box's value via the native setter so frameworks (React) observe the change. */
+function setNativeValue(el: HTMLInputElement | HTMLTextAreaElement, value: string): void {
+	const proto =
+		el instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+	const desc = Object.getOwnPropertyDescriptor(proto, "value");
 	desc?.set?.call(el, value);
 }
 
@@ -28,7 +30,11 @@ function setNativeValue(el: HTMLInputElement, value: string): void {
  * widgets that read `event.nativeEvent.data` rather than the field's value
  * (segmented code boxes, most formatted inputs) ignore it entirely.
  */
-function insertValue(el: HTMLInputElement, value: string, inputType: string): void {
+function insertValue(
+	el: HTMLInputElement | HTMLTextAreaElement,
+	value: string,
+	inputType: string,
+): void {
 	const key = value.length === 1 ? value : null;
 	if (key) el.dispatchEvent(new KeyboardEvent("keydown", { key, ...CANCELABLE }));
 	el.dispatchEvent(new InputEvent("beforeinput", { data: value, inputType, ...CANCELABLE }));
@@ -37,7 +43,8 @@ function insertValue(el: HTMLInputElement, value: string, inputType: string): vo
 	if (key) el.dispatchEvent(new KeyboardEvent("keyup", { key, ...CANCELABLE }));
 }
 
-function fillField(el: HTMLInputElement, value: string): void {
+/** Writes `value` as typed text, then `change`: inputs and textareas alike. Focus doesn't move. */
+export function fillField(el: HTMLInputElement | HTMLTextAreaElement, value: string): void {
 	insertValue(el, value, "insertText");
 	el.dispatchEvent(new Event("change", { bubbles: true }));
 }

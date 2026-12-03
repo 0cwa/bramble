@@ -124,8 +124,24 @@ function isCandidate(el: FormField): boolean {
 	if (el instanceof HTMLInputElement) {
 		if (el.readOnly || !TEXT_TYPES.has(el.type)) return false;
 	}
-	// A box hidden from people (Shopify's autofill honeypots) is no one's to fill.
-	return closestAcrossShadow(el, '[role=search], [aria-hidden="true"]') === null;
+	if (closestAcrossShadow(el, "[role=search]") !== null) return false;
+	// A box hidden from people (Shopify's autofill honeypots) is no one's to fill; a select a
+	// dropdown widget hid and drew its own control over is still the field.
+	const hidden = closestAcrossShadow(el, '[aria-hidden="true"]');
+	return hidden === null || (hidden === el && selectWidget(el) !== null);
+}
+
+const WIDGET = '[role="combobox"], .select2-container, .chosen-container';
+
+/** The control a dropdown widget (Select2, Chosen) drew beside a select it hid, or null. The widget
+ *  follows the select's change event, so writing the select is how it is filled. */
+export function selectWidget(el: Element): Element | null {
+	if (!(el instanceof HTMLSelectElement) || !el.parentElement) return null;
+	for (const sibling of el.parentElement.children) {
+		if (sibling !== el && (sibling.matches(WIDGET) || sibling.querySelector('[role="combobox"]')))
+			return sibling;
+	}
+	return null;
 }
 
 /** Where a field's words come from, most telling first: the label people read, the hints in the
@@ -403,9 +419,11 @@ function readField(el: FormField, scan: PageScan, cards?: Set<Element>): Reading
 			if (token.field.startsWith("cc-")) cards?.add(el);
 			return null;
 		}
-		// An email token on a dropdown contradicts the element; read it without the token.
+		// An email or phone token on a dropdown contradicts the element (a calling-code list aside);
+		// read it without the token.
 		const contradicts =
-			el instanceof HTMLSelectElement && (slot === "email" || slot.startsWith("phone"));
+			el instanceof HTMLSelectElement &&
+			(slot === "email" || (slot.startsWith("phone") && slot !== "phone.countryCode"));
 		if (!contradicts) return { slot, strong: true, token, shape };
 	}
 
