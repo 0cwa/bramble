@@ -1,11 +1,12 @@
 ---
-version: 0.36.0
+version: 0.37.0
 ---
 
-L'aggiunta di un dispositivo ora verifica la password principale prima che venga inviato qualsiasi dato della cassaforte.
+È possibile ingrandire o ridurre il testo di Bramble, cambiare cassaforte dalla parte superiore dello schermo e formattare le note.
 
-- L'aggiunta di un dispositivo ora verifica che entrambi i dispositivi conoscano la password principale prima che venga inviato qualsiasi dato della cassaforte.
-- Un nuovo dispositivo si sincronizza solo quando gli altri dispositivi confermano che è stato aggiunto con la password principale. Impostazioni → Sincronizzazione mostra quali dispositivi sono confermati e consente di rimuovere quello in attesa.
-- Un dispositivo che si sblocca senza la password principale la richiede una volta, in Impostazioni → Sincronizzazione, per poter verificare i nuovi dispositivi.
-- Il codice di recupero ora si chiama codice di emergenza.
-- Quando il server della casella autogestito non accetta il token di accesso, Bramble ora lo segnala.
+- Dimensione testo in Impostazioni → Generale ingrandisce o riduce il testo di Bramble, e Bramble ora segue le impostazioni del dispositivo per dimensione del testo, contrasto e riduzione del movimento.
+- Cambi cassaforte dal menu in alto, assegni un colore a ogni cassaforte e sposti o copi le voci in un'altra cassaforte.
+- Ora le note si possono formattare, con una barra degli strumenti e un'anteprima.
+- Bramble ora rimuove i dettagli nascosti, come il luogo in cui è stata scattata una foto, dalle foto e dai documenti che allega. Può disattivarlo con Rimuovere metadati in Impostazioni → Sicurezza.
+- Se perde un dispositivo, Ruotare segreto in Impostazioni → Sicurezza cambia la chiave della cassaforte, così il dispositivo smarrito non può aprire nulla di ciò che salva in seguito.
+- Le password e i codici copiati vengono ora contrassegnati come sensibili, in modo che le tastiere non li conservino nella cronologia degli appunti.

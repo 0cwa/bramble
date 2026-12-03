@@ -1,11 +1,11 @@
 ---
-version: 1.31.0
+version: 1.32.0
 ---
 
-Al añadir un dispositivo, ahora se comprueba su contraseña maestra antes de enviar ningún dato de su bóveda.
+Aumente o reduzca el texto de Bramble, cambie de bóveda desde la parte superior de la pantalla y dé formato a sus notas.
 
-- Al añadir un dispositivo, ahora se comprueba que ambos conocen su contraseña maestra antes de enviar ningún dato de su bóveda.
-- Un dispositivo nuevo solo se sincroniza cuando sus otros dispositivos confirman que se añadió con su contraseña maestra. Configuración → Sincronización muestra qué dispositivos están confirmados y le permite eliminar uno que está en espera.
-- Un dispositivo que se desbloquea sin su contraseña maestra la pide una vez, en Configuración → Sincronización, para poder comprobar los dispositivos nuevos.
-- El código de recuperación ahora se llama código de emergencia.
-- Cuando su propio servidor de buzón no acepta el token de acceso, Bramble ahora lo indica.
+- El tamaño del texto en Configuración → General hace el texto de Bramble más grande o más pequeño, y Bramble ahora sigue las preferencias de tamaño del texto, contraste y reducción de movimiento de su dispositivo.
+- Cambie de bóveda desde el menú de la parte superior, asigne un color a cada bóveda y mueva o copie entradas a otra bóveda.
+- Las notas ahora se pueden formatear, con una barra de herramientas y una vista previa.
+- Bramble ahora elimina detalles ocultos, como dónde se tomó una foto, de las fotos y documentos que adjunte. Desactívelo con Limpiar metadatos en Configuración → Seguridad.
+- Si pierde un dispositivo, Rotar secreto en Configuración → Seguridad cambia la clave de su bóveda, de modo que el dispositivo perdido no pueda abrir nada de lo que guarde después.

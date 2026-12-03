@@ -1,11 +1,13 @@
 ---
-version: 1.42.0
+version: 1.43.0
 ---
 
-L'aggiunta di un dispositivo ora verifica la password principale prima che venga inviato qualsiasi dato della cassaforte.
+L'icona di Bramble ora si trova nei campi di accesso: faccia clic per vedere gli accessi salvati per il sito.
 
-- L'aggiunta di un dispositivo ora verifica che entrambi i dispositivi conoscano la password principale prima che venga inviato qualsiasi dato della cassaforte.
-- Un nuovo dispositivo si sincronizza solo quando gli altri dispositivi confermano che è stato aggiunto con la password principale. Impostazioni → Sincronizzazione mostra quali dispositivi sono confermati e consente di rimuovere quello in attesa.
-- Un dispositivo che si sblocca senza la password principale la richiede una volta, in Impostazioni → Sincronizzazione, per poter verificare i nuovi dispositivi.
-- Il codice di recupero ora si chiama codice di emergenza.
-- Quando il server della casella autogestito non accetta il token di accesso, Bramble ora lo segnala.
+- L'icona di Bramble ora si trova nei campi di accesso, con il numero di accessi salvati per il sito. Faccia clic per vederli, oppure scelga quando aprire l'elenco in Impostazioni → Generale.
+- Dimensione testo in Impostazioni → Generale ingrandisce o riduce il testo di Bramble, e Bramble ora segue le impostazioni del dispositivo per dimensione del testo, contrasto e riduzione del movimento.
+- Cambi cassaforte dal menu in alto, assegni un colore a ogni cassaforte e sposti o copi le voci in un'altra cassaforte.
+- Ora le note si possono formattare, con una barra degli strumenti e un'anteprima.
+- Bramble ora rimuove i dettagli nascosti, come il luogo in cui è stata scattata una foto, dalle foto e dai documenti che allega. Può disattivarlo con Rimuovere metadati in Impostazioni → Sicurezza.
+- Se perde un dispositivo, Ruotare segreto in Impostazioni → Sicurezza cambia la chiave della cassaforte, così il dispositivo smarrito non può aprire nulla di ciò che salva in seguito.
+- Usare un nuovo alias email ora compare nelle caselle email di più moduli di registrazione.

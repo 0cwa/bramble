@@ -1,11 +1,13 @@
 ---
-version: 1.45.0
+version: 1.46.0
 ---
 
-Beim Hinzufügen eines Geräts wird jetzt Ihr Master-Passwort geprüft, bevor Daten Ihres Tresors gesendet werden.
+Das Bramble-Symbol befindet sich jetzt in den Anmeldefeldern: Klicken Sie darauf, um die für die Website gespeicherten Logins anzuzeigen.
 
-- Beim Hinzufügen eines Geräts wird jetzt geprüft, ob beide Geräte Ihr Master-Passwort kennen, bevor Daten Ihres Tresors gesendet werden.
-- Ein neues Gerät synchronisiert erst, wenn Ihre anderen Geräte bestätigen, dass es mit Ihrem Master-Passwort hinzugefügt wurde. Unter „Einstellungen → Synchronisierung“ sehen Sie, welche Geräte bestätigt sind, und können ein wartendes Gerät entfernen.
-- Ein Gerät, das ohne Ihr Master-Passwort entsperrt wird, fragt einmal danach, unter „Einstellungen → Synchronisierung“, damit es neue Geräte prüfen kann.
-- Der Wiederherstellungscode heißt jetzt Notfallcode.
-- Wenn Ihr eigener Postfach-Server das Zugriffstoken nicht akzeptiert, meldet Bramble das jetzt.
+- Das Bramble-Symbol befindet sich jetzt in den Anmeldefeldern und zeigt die Anzahl der für die Website gespeicherten Logins an. Klicken Sie darauf, um sie anzuzeigen, oder legen Sie unter Einstellungen → Allgemein fest, wann die Liste geöffnet wird.
+- Mit der Textgröße in Einstellungen → Allgemein machen Sie den Text von Bramble größer oder kleiner, und Bramble folgt jetzt den Einstellungen Ihres Geräts für Textgröße, Kontrast und reduzierte Bewegung.
+- Wechseln Sie Tresore über das Menü oben, geben Sie jedem Tresor eine Farbe und verschieben oder kopieren Sie Einträge in einen anderen Tresor.
+- Notizen lassen sich jetzt formatieren, mit einer Symbolleiste und einer Vorschau.
+- Bramble entfernt jetzt verborgene Details wie den Aufnahmeort aus Fotos und Dokumenten, die Sie anhängen. Ausschalten können Sie das mit „Metadaten bereinigen“ in Einstellungen → Sicherheit.
+- Wenn Sie ein Gerät verlieren, ändert „Geheimnis rotieren“ in Einstellungen → Sicherheit den Schlüssel Ihres Tresors, sodass das verlorene Gerät nichts mehr öffnen kann, was Sie danach speichern.
+- „Neuen E-Mail-Alias verwenden“ wird jetzt in den E-Mail-Feldern von mehr Registrierungsformularen angezeigt.

@@ -1,11 +1,11 @@
 ---
-version: 1.31.0
+version: 1.32.0
 ---
 
-Beim Hinzufügen eines Geräts wird jetzt Ihr Master-Passwort geprüft, bevor Daten Ihres Tresors gesendet werden.
+Vergrößern oder verkleinern Sie die Bramble-Texte, wechseln Sie Tresore oben am Bildschirm und formatieren Sie Ihre Notizen.
 
-- Beim Hinzufügen eines Geräts wird jetzt geprüft, ob beide Geräte Ihr Master-Passwort kennen, bevor Daten Ihres Tresors gesendet werden.
-- Ein neues Gerät synchronisiert erst, wenn Ihre anderen Geräte bestätigen, dass es mit Ihrem Master-Passwort hinzugefügt wurde. Unter „Einstellungen → Synchronisierung“ sehen Sie, welche Geräte bestätigt sind, und können ein wartendes Gerät entfernen.
-- Ein Gerät, das ohne Ihr Master-Passwort entsperrt wird, fragt einmal danach, unter „Einstellungen → Synchronisierung“, damit es neue Geräte prüfen kann.
-- Der Wiederherstellungscode heißt jetzt Notfallcode.
-- Wenn Ihr eigener Postfach-Server das Zugriffstoken nicht akzeptiert, meldet Bramble das jetzt.
+- Mit der Textgröße in Einstellungen → Allgemein machen Sie den Text von Bramble größer oder kleiner, und Bramble folgt jetzt den Einstellungen Ihres Geräts für Textgröße, Kontrast und reduzierte Bewegung.
+- Wechseln Sie Tresore über das Menü oben, geben Sie jedem Tresor eine Farbe und verschieben oder kopieren Sie Einträge in einen anderen Tresor.
+- Notizen lassen sich jetzt formatieren, mit einer Symbolleiste und einer Vorschau.
+- Bramble entfernt jetzt verborgene Details wie den Aufnahmeort aus Fotos und Dokumenten, die Sie anhängen. Ausschalten können Sie das mit „Metadaten bereinigen“ in Einstellungen → Sicherheit.
+- Wenn Sie ein Gerät verlieren, ändert „Geheimnis rotieren“ in Einstellungen → Sicherheit den Schlüssel Ihres Tresors, sodass das verlorene Gerät nichts mehr öffnen kann, was Sie danach speichern.

@@ -1,11 +1,13 @@
 ---
-version: 1.45.0
+version: 1.46.0
 ---
 
-Adicionar um dispositivo agora verifica sua senha mestra antes de enviar qualquer dado do seu cofre.
+O ícone do Bramble agora aparece dentro dos campos de login: clique nele para ver os logins salvos para o site.
 
-- Adicionar um dispositivo agora verifica se os dois dispositivos conhecem sua senha mestra antes de enviar qualquer dado do seu cofre.
-- Um novo dispositivo só sincroniza depois que seus outros dispositivos confirmam que ele foi adicionado com sua senha mestra. Configurações → Sincronização mostra quais dispositivos estão confirmados, e você pode remover um que esteja aguardando.
-- Um dispositivo que é desbloqueado sem sua senha mestra a pede uma vez, em Configurações → Sincronização, para poder verificar novos dispositivos.
-- O código de recuperação agora se chama código de emergência.
-- Quando seu próprio servidor de caixa de correio não aceita o token de acesso, o Bramble agora informa isso.
+- O ícone do Bramble agora aparece dentro dos campos de login, com o número de logins salvos para o site. Clique nele para vê-los ou escolha quando a lista deve abrir em Configurações → Geral.
+- O Tamanho do texto em Configurações → Geral aumenta ou diminui o texto do Bramble, e o Bramble agora segue as configurações de tamanho do texto, contraste e redução de movimento do seu dispositivo.
+- Troque de cofre pelo menu no topo, dê uma cor a cada cofre e mova ou copie itens para outro cofre.
+- Agora as notas podem ser formatadas, com uma barra de ferramentas e uma pré-visualização.
+- O Bramble agora remove detalhes ocultos, como o local onde uma foto foi tirada, das fotos e documentos que você anexa. Desative com Remover metadados em Configurações → Segurança.
+- Se você perder um dispositivo, Rotacionar segredo em Configurações → Segurança muda a chave do seu cofre, para que o dispositivo perdido não consiga abrir nada que você salvar depois.
+- A opção “Usar um novo alias de e-mail” agora aparece em mais campos de e-mail de formulários de cadastro.
