@@ -132,11 +132,11 @@ describe("AppearanceSection colors", () => {
 		expect(colors().value).toBe("bramble");
 		expect(background()).toBe("");
 
-		fireEvent.change(colors(), { target: { value: "catppuccin" } });
+		fireEvent.change(colors(), { target: { value: "catppuccin-mocha" } });
 		expect(background()).toBe("#eff1f5");
 		cleanup();
 		mount();
-		expect(colors().value).toBe("catppuccin");
+		expect(colors().value).toBe("catppuccin-mocha");
 
 		fireEvent.change(screen.getByLabelText("Mode"), { target: { value: "dark" } });
 		expect(background()).toBe("#1e1e2e");

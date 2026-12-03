@@ -1,5 +1,6 @@
 {
-	"name": "Catppuccin",
+	"family": "Catppuccin",
+	"name": "Mocha",
 	"light": {
 		"background": "#eff1f5",
 		"foreground": "#4c4f69",

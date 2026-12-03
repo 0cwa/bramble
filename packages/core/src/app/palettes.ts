@@ -1,7 +1,9 @@
 // Color palettes for Settings > Appearance > Theme: a palette replaces the theme tokens it names
 // for light, dark or both. The format is plain JSON so palettes can be shared; see docs/themes.md.
 
-import catppuccin from "@vault/theme/palettes/catppuccin.json";
+import catppuccinFrappe from "@vault/theme/palettes/catppuccin-frappe.json";
+import catppuccinMacchiato from "@vault/theme/palettes/catppuccin-macchiato.json";
+import catppuccinMocha from "@vault/theme/palettes/catppuccin-mocha.json";
 import { z } from "zod";
 
 /** The tokens a palette may set: the theme.css colors the UI actually draws with. */
@@ -37,6 +39,8 @@ const colors = z.strictObject(
 );
 
 export const paletteSchema = z.strictObject({
+	/** Palettes that share a family are listed under it, by their own name. */
+	family: z.string().trim().min(1).max(40).optional(),
 	name: z.string().trim().min(1).max(40),
 	light: colors.optional(),
 	dark: colors.optional(),
@@ -46,12 +50,26 @@ export type Palette = z.infer<typeof paletteSchema>;
 
 export const PALETTES = {
 	bramble: { name: "Bramble" },
-	catppuccin,
+	"catppuccin-frappe": catppuccinFrappe,
+	"catppuccin-macchiato": catppuccinMacchiato,
+	"catppuccin-mocha": catppuccinMocha,
 } satisfies Record<string, Palette>;
 
 export type PaletteId = keyof typeof PALETTES;
 
 export const PALETTE_KEY = "vault-palette";
+
+/** The palettes in menu order, a family's together under its name. */
+export function paletteGroups(): { family?: string; ids: PaletteId[] }[] {
+	const groups: { family?: string; ids: PaletteId[] }[] = [];
+	for (const id of Object.keys(PALETTES) as PaletteId[]) {
+		const { family }: Palette = PALETTES[id];
+		const last = groups.at(-1);
+		if (family && last?.family === family) last.ids.push(id);
+		else groups.push({ family, ids: [id] });
+	}
+	return groups;
+}
 
 export function readPalette(): PaletteId {
 	const stored = localStorage.getItem(PALETTE_KEY);

@@ -16,7 +16,7 @@ import { SelectField } from "../../../components/ui/select-field";
 import { TEXT_SIZE_STEPS } from "../../../display";
 import { useDisplay } from "../../../hooks/useDisplay";
 import { type ThemeMode, useTheme } from "../../../hooks/useTheme";
-import { PALETTES, type PaletteId } from "../../../palettes";
+import { PALETTES, type PaletteId, paletteGroups } from "../../../palettes";
 import { Row, Section } from "./primitives";
 
 /** Appearance (theme, text size, contrast, language, and the in-page menu's row density). Shown
@@ -63,11 +63,20 @@ export function AppearanceSection() {
 						value={palette}
 						onChange={(e) => setPalette(e.target.value as PaletteId)}
 					>
-						{(Object.keys(PALETTES) as PaletteId[]).map((id) => (
-							<option key={id} value={id}>
-								{PALETTES[id].name}
-							</option>
-						))}
+						{paletteGroups().flatMap(({ family, ids }) => {
+							const options = ids.map((id) => (
+								<option key={id} value={id}>
+									{PALETTES[id].name}
+								</option>
+							));
+							return family ? (
+								<optgroup key={family} label={family}>
+									{options}
+								</optgroup>
+							) : (
+								options
+							);
+						})}
 					</SelectField>
 				</div>
 			</Row>

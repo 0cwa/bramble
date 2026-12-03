@@ -1,0 +1,42 @@
+{
+	"family": "Catppuccin",
+	"name": "Macchiato",
+	"light": {
+		"background": "#eff1f5",
+		"foreground": "#4c4f69",
+		"card": "#eff1f5",
+		"card-foreground": "#4c4f69",
+		"primary": "#8839ef",
+		"primary-foreground": "#eff1f5",
+		"muted": "#e6e9ef",
+		"muted-foreground": "#5c5f77",
+		"accent": "#8839ef",
+		"accent-foreground": "#eff1f5",
+		"destructive": "#d20f39",
+		"destructive-foreground": "#eff1f5",
+		"border": "#ccd0da",
+		"input-border": "#7c7f93",
+		"ring": "#1e66f5",
+		"warning": "#9f5200",
+		"success": "#0c7900"
+	},
+	"dark": {
+		"background": "#24273a",
+		"foreground": "#cad3f5",
+		"card": "#363a4f",
+		"card-foreground": "#cad3f5",
+		"primary": "#c6a0f6",
+		"primary-foreground": "#24273a",
+		"muted": "#363a4f",
+		"muted-foreground": "#a5adcb",
+		"accent": "#c6a0f6",
+		"accent-foreground": "#24273a",
+		"destructive": "#ed8796",
+		"destructive-foreground": "#24273a",
+		"border": "#494d64",
+		"input-border": "#8087a2",
+		"ring": "#b7bdf8",
+		"warning": "#eed49f",
+		"success": "#a6da95"
+	}
+}

@@ -6,6 +6,7 @@ import {
 	PALETTES,
 	type Palette,
 	type PaletteToken,
+	paletteGroups,
 	paletteSchema,
 	readPalette,
 	writePalette,
@@ -90,18 +91,29 @@ describe("the palette format", () => {
 describe("the palette setting", () => {
 	it("is Bramble until one is chosen, and reads an unknown id as Bramble", () => {
 		expect(readPalette()).toBe("bramble");
-		writePalette("catppuccin");
-		expect(readPalette()).toBe("catppuccin");
+		writePalette("catppuccin-mocha");
+		expect(readPalette()).toBe("catppuccin-mocha");
 		localStorage.setItem("vault-palette", "toString");
 		expect(readPalette()).toBe("bramble");
 	});
 
+	it("lists Catppuccin's flavors under one heading", () => {
+		expect(paletteGroups()).toEqual([
+			{ ids: ["bramble"] },
+			{
+				family: "Catppuccin",
+				ids: ["catppuccin-frappe", "catppuccin-macchiato", "catppuccin-mocha"],
+			},
+		]);
+	});
+
 	it("sets the scheme's colors on <html> and clears them for Bramble", () => {
 		const style = document.documentElement.style;
-		applyPalette("catppuccin", true);
-		expect(style.getPropertyValue("--background")).toBe(PALETTES.catppuccin.dark.background);
-		applyPalette("catppuccin", false);
-		expect(style.getPropertyValue("--background")).toBe(PALETTES.catppuccin.light.background);
+		const mocha = PALETTES["catppuccin-mocha"];
+		applyPalette("catppuccin-mocha", true);
+		expect(style.getPropertyValue("--background")).toBe(mocha.dark.background);
+		applyPalette("catppuccin-mocha", false);
+		expect(style.getPropertyValue("--background")).toBe(mocha.light.background);
 		applyPalette("bramble", false);
 		expect(style.getPropertyValue("--background")).toBe("");
 	});

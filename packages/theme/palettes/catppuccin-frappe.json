@@ -1,0 +1,42 @@
+{
+	"family": "Catppuccin",
+	"name": "Frappé",
+	"light": {
+		"background": "#eff1f5",
+		"foreground": "#4c4f69",
+		"card": "#eff1f5",
+		"card-foreground": "#4c4f69",
+		"primary": "#8839ef",
+		"primary-foreground": "#eff1f5",
+		"muted": "#e6e9ef",
+		"muted-foreground": "#5c5f77",
+		"accent": "#8839ef",
+		"accent-foreground": "#eff1f5",
+		"destructive": "#d20f39",
+		"destructive-foreground": "#eff1f5",
+		"border": "#ccd0da",
+		"input-border": "#7c7f93",
+		"ring": "#1e66f5",
+		"warning": "#9f5200",
+		"success": "#0c7900"
+	},
+	"dark": {
+		"background": "#292c3c",
+		"foreground": "#c6d0f5",
+		"card": "#303446",
+		"card-foreground": "#c6d0f5",
+		"primary": "#ca9ee6",
+		"primary-foreground": "#303446",
+		"muted": "#303446",
+		"muted-foreground": "#a5adce",
+		"accent": "#ca9ee6",
+		"accent-foreground": "#303446",
+		"destructive": "#e78284",
+		"destructive-foreground": "#303446",
+		"border": "#414559",
+		"input-border": "#838ba7",
+		"ring": "#babbf1",
+		"warning": "#e5c890",
+		"success": "#a6d189"
+	}
+}
