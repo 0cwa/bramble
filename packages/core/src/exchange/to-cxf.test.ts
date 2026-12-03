@@ -279,6 +279,24 @@ describe("toCxf: other entry types", () => {
 		expect(field?.value).toBe("github.com\n10.0.0.5");
 	});
 
+	it("sends an entry of a type this build doesn't know as custom fields, and says so", () => {
+		const identity = {
+			id: "i1",
+			type: "identity",
+			name: "Personal",
+			person: { first: "Ada" },
+			email: "ada@example.com",
+		} as unknown as Entry;
+		const c = cred(identity, "custom-fields");
+		expect(c?.fields?.map((f) => [f.label, f.value])).toEqual([
+			["person.first", "Ada"],
+			["email", "ada@example.com"],
+		]);
+		expect(run(identity).warnings[0]).toBe(
+			'"Personal" is a kind of entry this Bramble doesn\'t know, and travels as custom fields.',
+		);
+	});
+
 	it("gives an otherwise empty entry a note credential, because CXF items need one", () => {
 		const note: Entry = { id: "n1", type: "note", name: "Empty" };
 		expect(creds(note)).toEqual([{ type: "note", content: { fieldType: "string", value: "" } }]);

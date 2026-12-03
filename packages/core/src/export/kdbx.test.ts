@@ -522,3 +522,19 @@ describe("toKdbxExport", () => {
 		]);
 	});
 });
+
+// An entry a newer Bramble made: a KDBX export must not drop what this build can't name.
+describe("toKdbxEntries: a type this build doesn't know", () => {
+	it("writes each of its fields as a string field", () => {
+		const identity = {
+			type: "identity",
+			name: "Personal",
+			person: { first: "Ada", last: "Lovelace" },
+			email: "ada@example.com",
+		} as unknown as EntryData;
+		expect(value(identity, "Title")).toBe("Personal");
+		expect(value(identity, "person.first")).toBe("Ada");
+		expect(value(identity, "person.last")).toBe("Lovelace");
+		expect(value(identity, "email")).toBe("ada@example.com");
+	});
+});

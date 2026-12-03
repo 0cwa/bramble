@@ -9,6 +9,8 @@ import type { CardEntryData, Entry, LoginEntryData, PasskeyCredential } from "..
 import { base64ToBase64Url, bytesToBase64Url } from "../util/bytes";
 import { parseTotp } from "../util/totp";
 import { withScheme } from "../util/url";
+import { KNOWN_ENTRY_TYPES } from "../vault/entry-normalize";
+import { flattenUnknownFields } from "../vault/flatten-fields";
 import { COSE_ES256, isPrfSecret, keptExtensions } from "../vault/passkey";
 import { visibleEntries } from "../vault/visible";
 import { pkcs8FromScalar } from "./passkey-key";
@@ -231,6 +233,12 @@ function credentialsFor(e: Entry, warnings: string[]): CxfCredential[] {
 			{ key: "Hosts", value: (e.hosts ?? []).join("\n") },
 			...extra,
 		]);
+	}
+	if (!KNOWN_ENTRY_TYPES.has(e.type)) {
+		warnings.push(
+			`"${e.name}" is a kind of entry this Bramble doesn't know, and travels as custom fields.`,
+		);
+		return customFieldsOrNothing([...flattenUnknownFields(e), ...extra]);
 	}
 	return customFieldsOrNothing(extra);
 }
