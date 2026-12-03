@@ -119,6 +119,9 @@ manager's CSV, the mSecure card names that manager.
   for files re-saved in a spreadsheet). Not read.
 - A real type 13 value. Converters accept base32 or `otpauth://`; both pass through.
 - What the Mac export option dialog changes, beyond "Only export field data".
+- Passkeys. mSecure 7 stores them since July 2026 (not on Windows), but neither its passkey nor
+  its export article mentions exporting them, no field type is a passkey, and no converter has
+  met one. If a passkey record does appear, its fields come in as text, not as a usable passkey.
 
 ## Provenance
 
