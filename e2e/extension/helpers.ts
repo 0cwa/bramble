@@ -6,6 +6,7 @@ import {
 	type Page,
 	type Worker,
 } from "@playwright/test";
+import { markMetrics } from "../../clients/extension/src/content/mark";
 
 export const optionsUrl = (id: string) => `chrome-extension://${id}/options.html`;
 export const popupUrl = (id: string) => `chrome-extension://${id}/popup.html`;
@@ -484,4 +485,17 @@ export async function downloadAttachment(popup: Page, entry: string, file: strin
 		.first()
 		.click();
 	return saved;
+}
+
+/** The centre of the in-field mark on a field whose viewport box is `box`, at its first inset.
+ *  The extension sizes and places the mark from the field's height (content/mark.ts). */
+export function markCenter(
+	box: { x: number; y: number; width: number; height: number },
+	rtl = false,
+): { x: number; y: number } {
+	const { inset, button } = markMetrics(box.height);
+	return {
+		x: rtl ? box.x + inset + button / 2 : box.x + box.width - inset - button / 2,
+		y: box.y + box.height / 2,
+	};
 }

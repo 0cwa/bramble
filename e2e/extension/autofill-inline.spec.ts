@@ -1,7 +1,9 @@
 import type { Frame, Page } from "@playwright/test";
+import { markMetrics } from "../../clients/extension/src/content/mark";
 import { expect, test } from "./fixtures";
 import {
 	createVault,
+	markCenter,
 	openPopup,
 	seedExampleCard,
 	seedExampleLogin,
@@ -147,8 +149,8 @@ async function clickMark(page: Page): Promise<void> {
 	const field = page.locator("#user");
 	const box = await field.boundingBox();
 	expect(box).not.toBeNull();
-	// Chromium reserves ~30px at the inline end for its own key/eye icons, so the mark sits there.
-	await page.mouse.click(box!.x + box!.width - 30 - 13, box!.y + box!.height / 2);
+	const at = markCenter(box!);
+	await page.mouse.click(at.x, at.y);
 }
 
 /** Click the mark inside an arbitrary field (the password field after a fill, for example). */
@@ -156,7 +158,8 @@ async function clickMarkIn(page: Page, selector: string): Promise<void> {
 	const field = page.locator(selector);
 	const box = await field.boundingBox();
 	expect(box).not.toBeNull();
-	await page.mouse.click(box!.x + box!.width - 30 - 13, box!.y + box!.height / 2);
+	const at = markCenter(box!);
+	await page.mouse.click(at.x, at.y);
 }
 
 /** Click the mark at the inset it was actually drawn at, after a site control may have moved it. */
@@ -167,11 +170,12 @@ async function clickMarkAt(page: Page, selector: string): Promise<void> {
 	await expect(markHost(page)).toHaveCount(1, { timeout: 10_000 });
 	const box = await field.boundingBox();
 	expect(box).not.toBeNull();
-	const inset = await markHost(page).evaluate(
-		(el) => Number.parseFloat(getComputedStyle(el).getPropertyValue("--mark-inset")) || 30,
+	const inset = await markHost(page).evaluate((el) =>
+		Number.parseFloat(getComputedStyle(el).getPropertyValue("--mark-inset")),
 	);
+	const half = markMetrics(box!.height).button / 2;
 	const rtl = await field.evaluate((el) => getComputedStyle(el).direction === "rtl");
-	const x = rtl ? box!.x + inset + 13 : box!.x + box!.width - inset - 13;
+	const x = rtl ? box!.x + inset + half : box!.x + box!.width - inset - half;
 	await page.mouse.click(x, box!.y + box!.height / 2);
 }
 

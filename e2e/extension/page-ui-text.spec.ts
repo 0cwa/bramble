@@ -5,9 +5,11 @@ import {
 	clickCornerAction,
 	cornerBox,
 	createVault,
+	markCenter,
 	openPopup,
 	seedExampleCard,
 	seedExampleLogin,
+	waitOutPickerClickGuard,
 } from "./helpers";
 
 // Vault text in the UI Bramble draws in a page's own document (the picker's shadow fallback and
@@ -337,4 +339,51 @@ test("the page's own fonts draw none of the fallback picker or the save card", a
 		document.getElementById("own")!.hidden = false;
 	});
 	await expect.poll(() => fontsDrawn(page)).toEqual(["Page Own"]);
+});
+
+test("the in-field mark's badge and pick chip are read out, and the page finds and draws none of them", async ({
+	context,
+	extensionId,
+}) => {
+	const popup = await context.newPage();
+	await createVault(popup, extensionId);
+	await openPopup(popup, extensionId);
+	await seedExampleLogin(popup);
+	await popup.evaluate(() => chrome.storage.local.set({ "pref.autofillTrigger": "icon" }));
+	await popup.close();
+
+	const page = await context.newPage();
+	// No COEP: the mark draws in the page's document whatever the picker's renderer.
+	await serve(
+		page,
+		{
+			"/login": withPageFonts(`<form>
+				<input id="user" name="username" type="text" autocomplete="username" style="width:320px;height:40px" />
+				<input id="pass" name="password" type="password" autocomplete="current-password" style="width:320px;height:40px" />
+			</form>`),
+		},
+		{ "content-type": "text/html" },
+	);
+	await page.goto("https://example.com/login");
+	const mark = page.locator('div[id^="bmk-"]');
+	await expect(async () => {
+		await page.locator("#user").click();
+		await expect(mark).toBeVisible({ timeout: 2000 });
+	}).toPass({ timeout: 20_000 });
+	// The badge's count rides the button's accessible name.
+	await expect.poll(() => accessibleNames(page)).toMatch(/\(1\)/);
+
+	const at = markCenter((await page.locator("#user").boundingBox())!);
+	await page.mouse.click(at.x, at.y);
+	const frame = () => page.frames().find((f) => f.url().includes("autofill-ui.html"));
+	await expect.poll(frame, { timeout: 10_000 }).toBeDefined();
+	await expect(frame()!.locator("[data-entry-id]")).toHaveCount(1, { timeout: 10_000 });
+	await waitOutPickerClickGuard(page);
+	await frame()!.locator("[data-entry-id]").click();
+	await expect(page.locator("#pass")).toHaveValue("s3cr3t-pw-01");
+
+	// The chip holds the entry name for 2s and the live region announces it.
+	await expect.poll(() => accessibleNames(page)).toContain("Example Login");
+	expect(await pageFinds(page, ["Example Login"])).toEqual([]);
+	expect(await fontsDrawn(page)).toEqual([]);
 });

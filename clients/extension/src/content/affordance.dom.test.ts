@@ -117,17 +117,49 @@ describe("affordance: the in-field mark", () => {
 		expect(mod.affordance.ownsNode(document.body)).toBe(false);
 	});
 
-	it("draws the number of entries inside the berry, capped at 9+", () => {
+	it("draws the number of entries on the badge, capped at 9+", () => {
 		const field = input();
 		mod.affordance.show(field, { count: 3 });
-		expect(part(".count").textContent).toBe("3");
+		expect(part(".count").getAttribute("data-tp-text")).toBe("3");
 
 		mod.affordance.show(field, { count: 12 });
-		expect(part(".count").textContent).toBe("9+");
+		expect(part(".count").getAttribute("data-tp-text")).toBe("9+");
 
-		// A suggestion/alias or a locked vault has no entry count, so the berry stays plain.
+		// A suggestion/alias or a locked vault has no entry count, so the icon has no badge.
 		mod.affordance.show(field, { count: 0 });
-		expect(part(".count").textContent).toBe("");
+		expect(part(".count").hasAttribute("data-tp-text")).toBe(false);
+	});
+
+	it("sizes the icon to the field and sits it as far from the edge as from the top", () => {
+		const field = input();
+		mod.affordance.show(field);
+		const host = root().host as HTMLElement;
+		// A 40px field: a 23px icon in a 29px button, 6px from the inline end.
+		expect(host.style.getPropertyValue("--glyph-size")).toBe("23px");
+		expect(host.style.getPropertyValue("--mark-size")).toBe("29px");
+		expect(host.style.getPropertyValue("--mark-inset")).toBe("6px");
+	});
+
+	it("names only generic font families, so a page's own faces never draw it", () => {
+		mod.affordance.show(input());
+		const css = root().querySelector("style")!.textContent ?? "";
+		const families = [...css.matchAll(/font-family:\s*([^;]+);/g)].flatMap((m) =>
+			(m[1] ?? "").split(",").map((f) => f.trim()),
+		);
+		expect(families.length).toBeGreaterThan(0);
+		expect(families.filter((f) => !["system-ui", "sans-serif", "inherit"].includes(f))).toEqual([]);
+		expect(css.replace(/\s+/g, " ")).toContain("button { font-family: inherit; }");
+	});
+
+	it("keeps the field's text in no text node of its own", () => {
+		const field = input();
+		mod.affordance.show(field, { count: 3 });
+		mod.affordance.flash(field, "Work account");
+		mod.affordance.announce("Work account");
+		vi.runAllTicks();
+		const drawn = root().querySelector(".wrap")!.textContent;
+		expect(drawn).not.toContain("Work account");
+		expect(drawn).not.toContain("3");
 	});
 
 	it("reports the mark's rect for the collapse animation, and null when it is not drawn", () => {
@@ -174,7 +206,7 @@ describe("affordance: the pick chip", () => {
 	it("shows the entry name", () => {
 		const field = input();
 		mod.affordance.flash(field, "Work account");
-		expect(part(".pick-name").textContent).toBe("Work account");
+		expect(part(".pick-name").getAttribute("data-tp-text")).toBe("Work account");
 	});
 
 	it("still shows the chip in shortcut-only mode, then tears the invisible host down", () => {
@@ -199,9 +231,7 @@ describe("RTL", () => {
 		const host = document.querySelector<HTMLElement>('div[id^="bmk-"]')!;
 		expect(host.style.getPropertyValue("--pick-shift")).toBe("-100%");
 		// The mark sits at the inline end: the left edge in RTL.
-		expect(mod.affordance.isMarkZone(el, FIELD_BOX.left + 30 + 13, FIELD_BOX.top + 20)).toBe(true);
-		expect(mod.affordance.isMarkZone(el, FIELD_BOX.right - 30 - 13, FIELD_BOX.top + 20)).toBe(
-			false,
-		);
+		expect(mod.affordance.isMarkZone(el, FIELD_BOX.left + 6 + 14, FIELD_BOX.top + 20)).toBe(true);
+		expect(mod.affordance.isMarkZone(el, FIELD_BOX.right - 6 - 14, FIELD_BOX.top + 20)).toBe(false);
 	});
 });

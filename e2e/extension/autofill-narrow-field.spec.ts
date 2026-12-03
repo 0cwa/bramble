@@ -1,4 +1,5 @@
 import type { Frame, Page } from "@playwright/test";
+import { markMetrics } from "../../clients/extension/src/content/mark";
 import { expect, test } from "./fixtures";
 import { createVault, openPopup } from "./helpers";
 
@@ -39,10 +40,11 @@ async function clickMarkAt(page: Page, selector: string): Promise<void> {
 	await expect(markHost(page)).toHaveCount(1, { timeout: 10_000 });
 	const box = await field.boundingBox();
 	expect(box).not.toBeNull();
-	const inset = await markHost(page).evaluate(
-		(el) => Number.parseFloat(getComputedStyle(el).getPropertyValue("--mark-inset")) || 30,
+	const inset = await markHost(page).evaluate((el) =>
+		Number.parseFloat(getComputedStyle(el).getPropertyValue("--mark-inset")),
 	);
-	await page.mouse.click(box!.x + box!.width - inset - 13, box!.y + box!.height / 2);
+	const half = markMetrics(box!.height).button / 2;
+	await page.mouse.click(box!.x + box!.width - inset - half, box!.y + box!.height / 2);
 }
 
 test("the mark opens and reopens on narrow user/password boxes", async ({

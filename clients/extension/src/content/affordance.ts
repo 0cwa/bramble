@@ -5,7 +5,7 @@ import { anchorIsLive } from "./detection";
 import { hostOffset } from "./host-offset";
 import { t } from "./i18n";
 import { onTeardown } from "./lifecycle";
-import { MARK_BUTTON, MARK_INSET } from "./mark";
+import { markMetrics } from "./mark";
 
 let host: HTMLElement | null = null;
 let root: ShadowRoot | null = null;
@@ -30,33 +30,37 @@ let hintTimer: ReturnType<typeof setTimeout> | null = null;
 let openCb: ((field: HTMLInputElement) => void) | null = null;
 let hintShownCb: (() => void) | null = null;
 
-// The Bramble berry, drawn rather than masked from the app PNG so it can take the field's own ink
-// and carry the match count. The outline stays legible at 19px, where the filled app glyph reads
-// as a plain dot; the count sits in the middle, so the mark says both "Bramble" and "how many".
-const BERRY_SVG = `<svg class="glyph" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.5A2.5 2.5 0 0 1 16.25 4.64 2.5 2.5 0 0 1 19.36 7.75 2.5 2.5 0 0 1 20.5 12 2.5 2.5 0 0 1 19.36 16.25 2.5 2.5 0 0 1 16.25 19.36 2.5 2.5 0 0 1 12 20.5 2.5 2.5 0 0 1 7.75 19.36 2.5 2.5 0 0 1 4.64 16.25 2.5 2.5 0 0 1 3.5 12 2.5 2.5 0 0 1 4.64 7.75 2.5 2.5 0 0 1 7.75 4.64 2.5 2.5 0 0 1 12 3.5Z"/><path fill="currentColor" stroke="none" d="M16.51 3.48 16.29 1.65 14.84 2.79ZM21.21 9.16 22.35 7.71 20.52 7.49ZM20.52 16.51 22.35 16.29 21.21 14.84ZM14.84 21.21 16.29 22.35 16.51 20.52ZM7.49 20.52 7.71 22.35 9.16 21.21ZM2.79 14.84 1.65 16.29 3.48 16.51ZM3.48 7.49 1.65 7.71 2.79 9.16ZM9.16 2.79 7.71 1.65 7.49 3.48Z"/></svg>`;
+// The Bramble app icon (disc, ring, thorns) as a vector, so it can take the field's own ink. The
+// count rides a badge at its bottom-right rather than inside the disc.
+const BERRY_SVG = `<svg class="glyph" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 3.73C13.22 3.73 14.42 3.33 14.78 3.45C15.14 3.57 15.87 4.59 16.86 5.31C17.85 6.03 19.05 6.41 19.27 6.72C19.5 7.02 19.49 8.28 19.86 9.44C20.24 10.6 20.99 11.62 20.99 12C20.99 12.38 20.24 13.4 19.86 14.56C19.49 15.72 19.5 16.98 19.27 17.28C19.05 17.59 17.85 17.97 16.86 18.69C15.87 19.41 15.14 20.43 14.78 20.55C14.42 20.67 13.22 20.27 12 20.27C10.78 20.27 9.58 20.67 9.22 20.55C8.86 20.43 8.13 19.41 7.14 18.69C6.15 17.97 4.95 17.59 4.73 17.28C4.5 16.98 4.51 15.72 4.14 14.56C3.76 13.4 3.01 12.38 3.01 12C3.01 11.62 3.76 10.6 4.14 9.44C4.51 8.28 4.5 7.02 4.73 6.72C4.95 6.41 6.15 6.03 7.14 5.31C8.13 4.59 8.86 3.57 9.22 3.45C9.58 3.33 10.78 3.73 12 3.73Z"/><path fill-rule="evenodd" d="M12 2.04C13.16 2.04 14.33 1.52 15.3 1.84C16.27 2.15 16.92 3.26 17.85 3.94C18.79 4.62 20.04 4.9 20.64 5.72C21.24 6.55 21.11 7.82 21.47 8.92C21.83 10.03 22.68 10.98 22.68 12C22.68 13.02 21.83 13.97 21.47 15.08C21.11 16.18 21.24 17.45 20.64 18.28C20.04 19.1 18.79 19.38 17.85 20.06C16.92 20.74 16.27 21.85 15.3 22.16C14.33 22.48 13.16 21.96 12 21.96C10.84 21.96 9.67 22.48 8.7 22.16C7.73 21.85 7.08 20.74 6.15 20.06C5.21 19.38 3.96 19.1 3.36 18.28C2.76 17.45 2.89 16.18 2.53 15.08C2.17 13.97 1.32 13.02 1.32 12C1.32 10.98 2.17 10.03 2.53 8.92C2.89 7.82 2.76 6.55 3.36 5.72C3.96 4.9 5.21 4.62 6.15 3.94C7.08 3.26 7.73 2.15 8.7 1.84C9.67 1.52 10.84 2.04 12 2.04ZM12 2.88C13.26 2.88 14.36 2.42 15.04 2.64C15.72 2.87 16.34 3.88 17.36 4.62C18.38 5.36 19.54 5.64 19.96 6.22C20.38 6.8 20.28 7.98 20.67 9.18C21.06 10.38 21.84 11.28 21.84 12C21.84 12.72 21.06 13.62 20.67 14.82C20.28 16.02 20.38 17.2 19.96 17.78C19.54 18.36 18.38 18.64 17.36 19.38C16.34 20.12 15.72 21.13 15.04 21.36C14.36 21.58 13.26 21.12 12 21.12C10.74 21.12 9.64 21.58 8.96 21.36C8.28 21.13 7.66 20.12 6.64 19.38C5.62 18.64 4.46 18.36 4.04 17.78C3.62 17.2 3.72 16.02 3.33 14.82C2.94 13.62 2.16 12.72 2.16 12C2.16 11.28 2.94 10.38 3.33 9.18C3.72 7.98 3.62 6.8 4.04 6.22C4.46 5.64 5.62 5.36 6.64 4.62C7.66 3.88 8.28 2.87 8.96 2.64C9.64 2.42 10.74 2.88 12 2.88Z"/><path d="M11.03 1.2L12 0.4L12.97 1.2ZM17.56 2.69L18.82 2.62L19.14 3.83ZM21.97 7.74L23.03 8.42L22.57 9.59ZM22.57 14.41L23.03 15.58L21.97 16.26ZM19.14 20.17L18.82 21.38L17.56 21.31ZM12.97 22.8L12 23.6L11.03 22.8ZM6.44 21.31L5.18 21.38L4.86 20.17ZM2.03 16.26L0.97 15.58L1.43 14.41ZM1.43 9.59L0.97 8.42L2.03 7.74ZM4.86 3.83L5.18 2.62L6.44 2.69Z"/></svg>`;
 
-/** More than this and the mark shows "9+"; a wider label would not fit the berry. */
+/** More than this and the badge shows "9+". */
 const COUNT_MAX = 9;
 
-// Right-edge insets tried in order. The first clears the browser's own key/eye icon; the next
-// two step left past a site's reveal-password eye or clear button that appears once the field has
-// a value. The 4px fallback is for fields narrower than the normal inset, where overlapping the
-// text is better than hiding the mark. A site control under the mark would eat the click, which
-// is what made the second pick on a filled Wells Fargo field do nothing.
-const MARK_INSETS = [MARK_INSET, MARK_INSET + MARK_BUTTON, MARK_INSET + 2 * MARK_BUTTON, 4];
+// Inline-end insets tried in order. The first sits the mark as far from the field's edge as from
+// its top and bottom; the next two step past a site's reveal-password eye or clear button that
+// appears once the field has a value. A site control under the mark would eat the click, which is
+// what made the second pick on a filled Wells Fargo field do nothing.
+function markInsets(rect: DOMRect): number[] {
+	const { inset, button } = markMetrics(rect.height);
+	return [inset, inset + button, inset + 2 * button];
+}
 const INSET_CHECK_MS = 150;
 let insetCache: { field: HTMLInputElement; inset: number; at: number } | null = null;
 
 /** The first inner-right spot that is not the site's own control. */
 function chooseInset(target: HTMLInputElement, rect: DOMRect): number {
 	const root = target.getRootNode() as (Node & Partial<DocumentOrShadowRoot>) | undefined;
-	if (!root || typeof root.elementFromPoint !== "function") return MARK_INSET;
+	const insets = markInsets(rect);
+	const base = insets[0]!;
+	const { button } = markMetrics(rect.height);
+	if (!root || typeof root.elementFromPoint !== "function") return base;
 	const rtl = getComputedStyle(target).direction === "rtl";
 	const y = rect.top + rect.height / 2;
-	for (const inset of MARK_INSETS) {
+	for (const inset of insets) {
 		// The mark sits at the inline end, which is the left edge in an RTL field. Step inward
 		// from that edge, not from the physical right one.
-		const x = rtl ? rect.left + inset + MARK_BUTTON / 2 : rect.right - inset - MARK_BUTTON / 2;
+		const x = rtl ? rect.left + inset + button / 2 : rect.right - inset - button / 2;
 		if (
 			(rtl ? x > rect.right - 4 : x < rect.left + 4) ||
 			y < 0 ||
@@ -71,7 +75,7 @@ function chooseInset(target: HTMLInputElement, rect: DOMRect): number {
 		if (!top || top === target || top === host) return inset;
 		if (top instanceof Element && top.contains(target)) return inset;
 	}
-	return MARK_INSET;
+	return base;
 }
 
 function insetFor(target: HTMLInputElement, rect: DOMRect, refresh = true): number {
@@ -103,17 +107,18 @@ const STYLE = `
 		position: relative;
 		width: 100%;
 		height: 100%;
-		font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+		font-family: system-ui, sans-serif;
 		--ease-out: cubic-bezier(0.23, 1, 0.32, 1);
 		container-type: inline-size;
 	}
+	button { font-family: inherit; }
 	.mark {
 		position: absolute;
 		inset-inline-end: var(--mark-inset, 8px);
 		top: 50%;
 		transform: translateY(-50%);
-		width: ${MARK_BUTTON}px;
-		height: ${MARK_BUTTON}px;
+		width: var(--mark-size, 26px);
+		height: var(--mark-size, 26px);
 		padding: 0;
 		border: 0;
 		border-radius: 7px;
@@ -128,40 +133,52 @@ const STYLE = `
 		-webkit-tap-highlight-color: transparent;
 	}
 	.mark:focus-visible { outline: none; }
-	/* The rest opacity is on the glyph, not the button: the 8.5px count inside it stays at full
-	   ink, where it can clear 4.5:1. A 0.55 button opacity put the count at ~2.6:1. */
-	.mark .glyph { opacity: 0.75; transition: opacity 120ms var(--ease-out); }
 	.mark:active { transform: translateY(-50%) scale(0.96); }
 	.no-mark .mark { display: none; }
+	.berry {
+		position: relative;
+		display: block;
+		width: var(--glyph-size, 19px);
+		height: var(--glyph-size, 19px);
+	}
 	.glyph {
 		display: block;
-		width: 19px;
-		height: 19px;
+		width: 100%;
+		height: 100%;
 	}
 	@media (hover: hover) and (pointer: fine) {
 		.mark:hover { background: color-mix(in oklab, currentColor 10%, transparent); }
-		.mark:hover .glyph { opacity: 1; }
 	}
-	/* The number of entries the mark would show, drawn inside the berry. */
+	/* The number of entries the field would list, on a badge at the icon's bottom-right. The ring
+	   around it is the field's side of the ink, so it reads apart from the icon on any field. */
 	.count {
+		--badge: max(10px, calc(var(--glyph-size, 19px) * 0.5));
 		position: absolute;
-		inset: 0;
+		right: -22%;
+		bottom: -18%;
+		box-sizing: border-box;
+		min-width: var(--badge);
+		height: var(--badge);
+		padding: 0 calc(var(--badge) * 0.18);
+		border-radius: 999px;
 		display: grid;
 		place-items: center;
 		pointer-events: none;
-		color: var(--mark-ink, #4b5563);
-		font-size: 8.5px;
+		background: var(--mark-ink, #000);
+		color: var(--mark-on-ink, #fff);
+		box-shadow: 0 0 0 1.5px var(--mark-on-ink, #fff);
+		font-size: calc(var(--badge) * 0.78);
 		font-weight: 700;
 		line-height: 1;
-		letter-spacing: -0.2px;
 		font-variant-numeric: tabular-nums;
 	}
-	.count:empty { display: none; }
+	.count:not([data-tp-text]) { display: none; }
+	[data-tp-text]::before { content: attr(data-tp-text); }
 	/* The entry name extends out of the mark, holds, then scrolls back into it. It sits to the
 	   left of the berry, inside the field's inline end, not in a tooltip under the input. */
 	.pick {
 		position: absolute;
-		inset-inline-end: calc(var(--mark-inset, 8px) + 28px);
+		inset-inline-end: calc(var(--mark-inset, 8px) + var(--mark-size, 26px) + 2px);
 		top: 50%;
 		transform: translateY(-50%);
 		display: none;
@@ -185,7 +202,6 @@ const STYLE = `
 		border-radius: 5px;
 		background: color-mix(in oklab, var(--mark-ink, #4b5563) 10%, transparent);
 		color: var(--mark-ink, #4b5563);
-		font-family: var(--pick-font, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif);
 		font-size: 11px;
 		font-weight: 600;
 		line-height: 1;
@@ -226,7 +242,7 @@ const STYLE = `
 	}
 	.hint.show { display: flex; animation: tp-hint-in 0.16s var(--ease-out) both; }
 	.above .hint { top: auto; bottom: calc(100% + 6px); }
-	.hint .glyph { width: 11px; height: 11px; color: #4b5563; flex: none; }
+	.hint .glyph { width: 12px; height: 12px; color: #17202b; flex: none; }
 	/* The one-time hint is a sentence, not a keycap: German runs to 245px, over the 205px the
 	   bubble has beside its icon, so let it wrap to two lines instead of overflowing. */
 	.hint { white-space: normal; }
@@ -243,7 +259,8 @@ const STYLE = `
 		.mark, .hint.show { animation: none; }
 	}
 	@media (forced-colors: active) {
-		.mark, .count, .pick-name, .hint { color: ButtonText; }
+		.mark, .pick-name, .hint { color: ButtonText; }
+		.count { background: ButtonText; color: ButtonFace; box-shadow: 0 0 0 1.5px ButtonFace; }
 		.pick-chip { background: ButtonFace; border-color: ButtonText; box-shadow: none; }
 		.hint { background: Canvas; color: CanvasText; border-color: ButtonText; }
 	}
@@ -266,7 +283,7 @@ function ensureHost(): ShadowRoot | null {
 	const shadow = el.attachShadow({ mode: "closed" });
 	shadow.innerHTML = `<style>${STYLE}</style>
 		<div class="wrap">
-			<button class="mark" type="button" tabindex="-1">${BERRY_SVG}<span class="count" aria-hidden="true"></span></button>
+			<button class="mark" type="button" tabindex="-1"><span class="berry">${BERRY_SVG}<span class="count" aria-hidden="true"></span></span></button>
 			<span class="pick" aria-hidden="true"><span class="pick-chip"><span class="pick-name"></span></span></span>
 			<span class="live" role="status" aria-live="polite" aria-atomic="true"></span>
 			<div class="hint" aria-hidden="true">${BERRY_SVG}<span class="hint-text"></span></div>
@@ -283,7 +300,6 @@ function ensureHost(): ShadowRoot | null {
 	liveEl = shadow.querySelector<HTMLElement>(".live");
 	hintEl = shadow.querySelector<HTMLElement>(".hint");
 	hintTextEl = shadow.querySelector<HTMLElement>(".hint-text");
-	el.style.setProperty("--mark-inset", `${MARK_INSET}px`);
 
 	// preventDefault on pointerdown keeps focus where it is; focusing the field explicitly is what
 	// makes the picker's arrow-key navigation work after a mark click on a hovered (unfocused)
@@ -355,12 +371,16 @@ function position(rectOverride?: DOMRect, liveKnown = false): boolean {
 	if (host.style.transform !== transform) host.style.transform = transform;
 	if (host.style.width !== width) host.style.width = width;
 	if (host.style.height !== height) host.style.height = height;
-	const markInset = `${insetFor(field, rect)}px`;
-	if (host.style.getPropertyValue("--mark-inset") !== markInset) {
-		host.style.setProperty("--mark-inset", markInset);
-	}
+	const { glyph, button } = markMetrics(rect.height);
+	setVar("--mark-inset", `${insetFor(field, rect)}px`);
+	setVar("--mark-size", `${button}px`);
+	setVar("--glyph-size", `${glyph}px`);
 	host.classList.toggle("above", rect.bottom + 64 > window.innerHeight);
 	return true;
+}
+
+function setVar(name: string, value: string): void {
+	if (host && host.style.getPropertyValue(name) !== value) host.style.setProperty(name, value);
 }
 
 /** The picker's tracker owns the field rect while a menu is open; feed it to the mark so there is
@@ -423,7 +443,7 @@ function clearPick(): void {
 	}
 	pickEl?.classList.remove("show");
 	if (pickChipEl) pickChipEl.style.transform = "";
-	if (pickNameEl) pickNameEl.textContent = "";
+	pickNameEl?.removeAttribute("data-tp-text");
 }
 
 function clearHint(): void {
@@ -445,11 +465,12 @@ function hide(): void {
 	setCount(0);
 }
 
-/** The count drawn inside the berry: how many entries this field would show. `0` draws nothing. */
+/** The badge on the icon: how many entries this field would show. `0` draws nothing. */
 function setCount(count: number | undefined): void {
 	if (!countEl) return;
 	const n = Math.floor(count ?? 0);
-	countEl.textContent = n > 0 ? (n > COUNT_MAX ? `${COUNT_MAX}+` : String(n)) : "";
+	if (n > 0) countEl.dataset.tpText = n > COUNT_MAX ? `${COUNT_MAX}+` : String(n);
+	else countEl.removeAttribute("data-tp-text");
 	// The count is `aria-hidden` inside the button, so put it in the accessible name too: a
 	// screen-reader user should know how many entries the mark offers before opening it.
 	markEl?.setAttribute(
@@ -467,9 +488,9 @@ function setCount(count: number | undefined): void {
  */
 function announce(text: string): void {
 	if (!liveEl || !text) return;
-	liveEl.textContent = "";
+	liveEl.removeAttribute("data-tp-text");
 	queueMicrotask(() => {
-		if (liveEl) liveEl.textContent = text;
+		if (liveEl) liveEl.dataset.tpText = text;
 	});
 }
 
@@ -521,17 +542,18 @@ function markZoneAt(
 	inset: number,
 	half: "full" | "switch",
 ): boolean {
+	const { button } = markMetrics(rect.height);
 	const edge = rtl ? rect.left + inset : rect.right - inset;
 	const centerY = rect.top + rect.height / 2;
 	const inX =
 		half === "full"
 			? rtl
-				? x >= edge && x <= edge + MARK_BUTTON
-				: x >= edge - MARK_BUTTON && x <= edge
+				? x >= edge && x <= edge + button
+				: x >= edge - button && x <= edge
 			: rtl
-				? x >= edge + MARK_BUTTON / 2 - 1 && x <= edge + MARK_BUTTON
-				: x >= edge - MARK_BUTTON && x <= edge - MARK_BUTTON / 2 + 1;
-	return inX && y >= centerY - MARK_BUTTON / 2 && y <= centerY + MARK_BUTTON / 2;
+				? x >= edge + button / 2 - 1 && x <= edge + button
+				: x >= edge - button && x <= edge - button / 2 + 1;
+	return inX && y >= centerY - button / 2 && y <= centerY + button / 2;
 }
 
 function isMarkZone(target: HTMLInputElement, x: number, y: number): boolean {
@@ -551,6 +573,14 @@ function isMarkSwitchZone(target: HTMLInputElement, x: number, y: number): boole
 	return markZoneAt(rect, rtl, x, y, insetFor(target, rect, false), "switch");
 }
 
+/** True for a light `rgb()`/`rgba()` colour: a field drawn in light text sits on a dark fill. */
+function isLightInk(color: string): boolean {
+	const m = color.match(/rgba?\(\s*([\d.]+)[\s,]+([\d.]+)[\s,]+([\d.]+)/);
+	if (!m) return false;
+	const [r, g, b] = [m[1], m[2], m[3]].map((v) => Number(v) / 255);
+	return 0.2126 * r! + 0.7152 * g! + 0.0722 * b! > 0.5;
+}
+
 /** Attach the host to `next` and start tracking it. Shared by the mark, the pick chip and the
  *  hint: all live in the same shadow root, so they need the same attach/position/track block. */
 function attach(next: HTMLInputElement): boolean {
@@ -568,18 +598,15 @@ function attach(next: HTMLInputElement): boolean {
 	}
 	try {
 		const cs = getComputedStyle(next);
-		host.style.setProperty(
-			"--mark-ink",
-			cs.color && cs.color !== "transparent" ? cs.color : "#4b5563",
-		);
-		// The entry-name chip borrows the field's font family, so it reads as part of the form.
-		if (cs.fontFamily) host.style.setProperty("--pick-font", cs.fontFamily);
-		else host.style.removeProperty("--pick-font");
+		const ink = cs.color && cs.color !== "transparent" ? cs.color : "#000";
+		host.style.setProperty("--mark-ink", ink);
+		host.style.setProperty("--mark-on-ink", isLightInk(ink) ? "#000" : "#fff");
 		// The mark sits at the inline end; the chip slides in from that end. In RTL the chip is
 		// on the other side of the berry, so the hidden offset is negative.
 		host.style.setProperty("--pick-shift", cs.direction === "rtl" ? "-100%" : "100%");
 	} catch {
-		host.style.setProperty("--mark-ink", "#4b5563");
+		host.style.setProperty("--mark-ink", "#000");
+		host.style.setProperty("--mark-on-ink", "#fff");
 		host.style.setProperty("--pick-shift", "100%");
 	}
 	host.classList.toggle("no-mark", !markAllowed);
@@ -589,7 +616,7 @@ function attach(next: HTMLInputElement): boolean {
 }
 
 /** Show the mark on `field`. `hint` is a one-time explanation, already localized; `count` is the
- *  number of entries the field would show, drawn inside the berry. */
+ *  number of entries the field would show, drawn on the badge. */
 function show(next: HTMLInputElement, opts?: { hint?: string; count?: number }): void {
 	if (!markAllowed) {
 		// Shortcut-only mode has no mark to extend from; a flash still draws the chip.
@@ -626,7 +653,7 @@ function flash(next: HTMLInputElement, name: string): void {
 	if (!pickEl || !pickChipEl || !pickNameEl) return;
 	clearHint();
 	clearPick();
-	pickNameEl.textContent = name;
+	pickNameEl.dataset.tpText = name;
 	pickEl.classList.add("show");
 	// The live region is the screen-reader confirmation; the chip is the visual one.
 	announce(name);

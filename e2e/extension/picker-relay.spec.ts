@@ -2,6 +2,7 @@ import type { Frame, Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
 import {
 	createVault,
+	markCenter,
 	onOrigin,
 	openPopup,
 	seedExampleCard,
@@ -769,7 +770,8 @@ test("the card mark reopens the relayed picker after a pick", async ({ context, 
 	await page.goto(`${MERCHANT}/`);
 	const field = cardFrame(page).locator("#number");
 	const box = (await field.boundingBox())!;
-	const clickMark = () => page.mouse.click(box.x + box.width - 43, box.y + box.height / 2);
+	const at = markCenter(box);
+	const clickMark = () => page.mouse.click(at.x, at.y);
 	await clickMark();
 	await expect(async () => {
 		expect(uiFrame(page)).toBeDefined();

@@ -1,17 +1,12 @@
-import { api } from "./content-api";
-
-// Chromium paints its own key/eye icon inside a recognised password field at the inline end; the
-// mark sits left of it. Firefox has no in-field icon.
-export const MARK_INSET = (() => {
-	try {
-		return new URL(api.runtime.getURL("autofill-ui.html")).protocol === "chrome-extension:"
-			? 30
-			: 8;
-	} catch {
-		return 8;
-	}
-})();
-
-/** The mark's button box, in page px. The relayed menu collapses into its centre and the click
- *  zones are its halves, so the one size lives here rather than in either caller. */
-export const MARK_BUTTON = 26;
+/** The in-field mark's geometry for a field `fieldHeight` px tall, in page px.
+ *
+ * The berry grows with the field (16px on a small field, 28px at most), the button around it is
+ * the click box, and the inset is the gap from the field's inline-end edge to that box: the same
+ * space on the side as above and below the berry. The relayed menu collapses into the button's
+ * centre and the click zones are its halves, so every caller takes the size from here. */
+export function markMetrics(fieldHeight: number): { glyph: number; button: number; inset: number } {
+	const glyph = Math.max(16, Math.min(28, Math.round(fieldHeight * 0.58)));
+	const button = glyph + 6;
+	const inset = Math.max(2, Math.round((fieldHeight - button) / 2));
+	return { glyph, button, inset };
+}

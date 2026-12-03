@@ -9,7 +9,7 @@ import type { RelayedAnchor, RelayRect } from "./frame-relay";
 import { hostOffset } from "./host-offset";
 import { hostIsTrustworthy } from "./legibility";
 import { onTeardown } from "./lifecycle";
-import { MARK_BUTTON, MARK_INSET } from "./mark";
+import { markMetrics } from "./mark";
 import { type MenuCollapse, startMenuCollapse } from "./menu-collapse";
 import { flipsAbove, maxMenuHeight, relayWidth } from "./placement";
 
@@ -187,10 +187,9 @@ export function closeRelayHost(relayId: string, collapse = false): void {
 /** The point the relayed menu collapses into: the in-field mark of the field this relay names.
  *  The mark lives in the field's frame, so its position is derived from the relayed rect. */
 function markOrigin(rect: RelayRect): { x: number; y: number } {
+	const { inset, button } = markMetrics(rect.height);
 	return {
-		x: rect.rtl
-			? rect.x + MARK_INSET + MARK_BUTTON / 2
-			: rect.x + rect.width - MARK_INSET - MARK_BUTTON / 2,
+		x: rect.rtl ? rect.x + inset + button / 2 : rect.x + rect.width - inset - button / 2,
 		y: rect.y + rect.height / 2,
 	};
 }

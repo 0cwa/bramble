@@ -226,7 +226,7 @@ while the vault is locked.
 
 | mode | on focus, hover, or typing | what is drawn |
 | --- | --- | --- |
-| `icon` (default) | nothing opens | a bramble berry inside the field, with the match count |
+| `icon` (default) | nothing opens | the Bramble icon inside the field, with a match-count badge |
 | `focus` | the list opens | nothing extra; the list opens as before |
 | `shortcut` | nothing | nothing; the browser command fills and the pick chip confirms it |
 
@@ -239,26 +239,30 @@ takes it, and the mark is the quiet mode's only affordance. A locked vault is
 the
 one branch: the mark opens the unlock pop-out directly instead of drawing the locked row, which is
 the focus-mode path. `pointer-events: none`
-on the host and `auto` on the 26px button keeps the rest of the field clickable. Chromium paints
-its own key/eye icons at the inline end, so the mark is inset 30px there; Firefox has no in-field
-icon and uses 8px. A site can add its own clear or reveal-password control at that same spot once
-the field has a value. The mark hit-tests its centre and steps left in 26px increments until the
-spot belongs to the field or to our own host, and the 26px click zone follows the same inset. A
-control sitting under the mark would otherwise take the click, which is what made the second pick
-on a filled field do nothing.
+on the host and `auto` on the button keeps the rest of the field clickable.
 
-The mark is the Bramble berry drawn in the field's own ink, not a fixed black: it stays legible on
-a light or a dark field. Its centre carries the number of entries the field would list (cards or
-one-time codes on those fields, logins otherwise), capped at `9+`; a generated password, an alias,
-or a locked vault has no entry count and leaves the centre plain. The number is drawn inside the
-closed shadow root, so the page cannot read how many accounts match it.
+The mark's size follows the field (`markMetrics` in `content/mark.ts`): the icon is 58% of the
+field's height, between 16 and 28px, in a button 6px larger, and it sits as far from the field's
+inline end as from its top and bottom. A site can add its own clear or reveal-password control at
+that same spot once the field has a value. The mark hit-tests its centre and steps inward one
+button width at a time until the spot belongs to the field or to our own host, and the click zone
+follows the same inset. A control sitting under the mark would otherwise take the click, which is
+what made the second pick on a filled field do nothing. Chromium's own key icon, drawn when its
+password manager has a login for the field, is not in the page and cannot be hit-tested, so the
+two can overlap there.
+
+The mark is the Bramble app icon drawn in the field's own ink at full strength, so it stays legible
+on a light or a dark field. A badge at its bottom-right carries the number of entries the field
+would list (cards or one-time codes on those fields, logins otherwise), capped at `9+`, in the
+opposite of the ink with a ring of it, so it reads apart from the icon. A generated password, an
+alias, or a locked vault has no entry count and draws no badge.
 
 The entry name is never a tooltip under the input. On a pick, the mark grows a small chip to its
 left with the entry name, holds it for 2s, then scrolls it into the berry over another 2s and hides.
-The chip borrows the field's ink and font, so it reads as part of the form. With
+The chip borrows the field's ink, so it reads as part of the form. With
 `prefers-reduced-motion` the 2s read is kept but the exit is a 200ms fade in place.
 
-The mark's 26px zone stays live on the field itself, not only on the host element. A click in
+The mark's click zone stays live on the field itself, not only on the host element. A click in
 that zone opens the field's list even when the host is not over it at that instant: the menu is
 collapsing over the field, or the pointer has just arrived. This is what makes the filled password
 field's mark work immediately after the username menu closes, instead of the click only focusing
@@ -852,8 +856,11 @@ from the keyboard.
 
 The **in-field mark** is deliberately not an iframe: it has to sit inside the field's own box, and
 it holds no rows, ids or secrets. It is a page-DOM host with a closed shadow root
-(`host.shadowRoot === null`), so the page cannot read the mark, the hint or the chip text. A page can cover it or remove it, which costs the user an affordance, never a fill: the mark
-only opens the list, and the list's own origin boundary and trusted-click gate are unchanged.
+(`host.shadowRoot === null`). The badge's count, the chip's entry name and the live region's
+announcements are drawn as generated content (below), and its stylesheet names only generic
+font families. A page can cover the mark or remove it, which costs the user an affordance, never
+a fill: the mark only opens the list, and the list's own origin boundary and trusted-click gate are
+unchanged.
 
 The closed-shadow fallback's rows and the corner cards draw vault text (entry
 names and their initials, usernames, a card's `•••• 1234`, a suggested
