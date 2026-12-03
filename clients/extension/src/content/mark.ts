@@ -6,7 +6,8 @@
  * centre and the click zones are its halves, so every caller takes the size from here. */
 export function markMetrics(fieldHeight: number): { glyph: number; button: number; inset: number } {
 	const glyph = Math.max(16, Math.min(28, Math.round(fieldHeight * 0.58)));
-	const button = glyph + 6;
+	// At least 24px, the smallest target WCAG 2.2 allows, however small the field.
+	const button = Math.max(24, glyph + 6);
 	const inset = Math.max(2, Math.round((fieldHeight - button) / 2));
 	return { glyph, button, inset };
 }

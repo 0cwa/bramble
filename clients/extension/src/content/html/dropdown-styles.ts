@@ -89,9 +89,12 @@ export const dropdownStyles = html`
 					background: color-mix(in oklab, var(--tp-foreground) 7%, transparent);
 				}
 			}
-			/* Keyboard navigation has no hover to lean on: the active row gets the same wash. */
+			/* Keyboard navigation has no hover to lean on: the active row gets the same wash and a ring
+			   in the menu's ink, which the skin holds at 4.5:1 or more against the surface. */
 			.tp-item.tp-active {
 				background: color-mix(in oklab, var(--tp-foreground) 7%, transparent);
+				outline: 2px solid var(--tp-foreground);
+				outline-offset: -2px;
 			}
 			/* One monogram treatment, tinted from the field's own ink: the avatar the vault list
 			   draws. A per-entry colour put nine fixed hues on a menu that otherwise borrows the

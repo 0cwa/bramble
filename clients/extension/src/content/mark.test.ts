@@ -17,6 +17,12 @@ describe("markMetrics", () => {
 		}
 	});
 
+	it("keeps the click area at least 24px on any field", () => {
+		for (let height = 12; height <= 80; height++) {
+			expect(markMetrics(height).button).toBeGreaterThanOrEqual(24);
+		}
+	});
+
 	it("never pushes the button past the field's edge on a small field", () => {
 		expect(markMetrics(14).inset).toBe(2);
 	});

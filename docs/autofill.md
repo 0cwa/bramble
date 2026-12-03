@@ -242,8 +242,8 @@ the focus-mode path. `pointer-events: none`
 on the host and `auto` on the button keeps the rest of the field clickable.
 
 The mark's size follows the field (`markMetrics` in `content/mark.ts`): the icon is 58% of the
-field's height, between 16 and 28px, in a button 6px larger, and it sits as far from the field's
-inline end as from its top and bottom. A site can add its own clear or reveal-password control at
+field's height, between 16 and 28px, in a button 6px larger and at least 24px (WCAG 2.2's minimum
+target), and it sits as far from the field's inline end as from its top and bottom. A site can add its own clear or reveal-password control at
 that same spot once the field has a value. The mark hit-tests its centre and steps inward one
 button width at a time until the spot belongs to the field or to our own host, and the click zone
 follows the same inset. A control sitting under the mark would otherwise take the click, which is
