@@ -365,3 +365,11 @@ describe("EntryRow open website", () => {
 		expect(screen.queryByRole("link", { name: "Open website" })).toBeNull();
 	});
 });
+
+describe("EntryRow without an edit action", () => {
+	it("leaves Edit out of the menu", () => {
+		renderRow({ onEdit: undefined });
+		fireEvent.click(screen.getByLabelText("More options"));
+		expect(screen.queryByRole("button", { name: "Edit" })).toBeNull();
+	});
+});

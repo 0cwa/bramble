@@ -43,13 +43,13 @@ function loginHealth(
 function project(entry: Entry) {
 	const mode = getEntryMode(entry.type);
 	try {
-		return { view: mode.row(entry), search: mode.searchText(entry) };
+		return { view: mode.row(entry), search: mode.searchText(entry), readOnly: mode.readOnly };
 	} catch {
 		// Shape only: a decrypted entry holds secrets.
 		console.error(
 			`[vault] can't list an entry (type=${entry.type}, keys=${Object.keys(entry).sort().join(",")})`,
 		);
-		return { view: brokenRow(), search: "" };
+		return { view: brokenRow(), search: "", readOnly: undefined };
 	}
 }
 
@@ -59,7 +59,7 @@ export function toListItem(
 	showBreaches: boolean,
 	{ conflict, hasFiles = false, reuseGroup, score }: ListItemContext = {},
 ): VaultListItem {
-	const { view: row, search } = project(entry);
+	const { view: row, search, readOnly } = project(entry);
 	const { leaked = false, ...view } = row;
 	// Ranked in this order while searching (vault-search.ts). Tags join the free text as well as
 	// driving the `#tag` filter, so a plain "work" finds the entries tagged work.
@@ -87,5 +87,6 @@ export function toListItem(
 		conflict: conflict !== undefined,
 		tagKeys: entry.tags?.map(tagKey),
 		hasFiles,
+		...(readOnly ? { readOnly } : {}),
 	};
 }

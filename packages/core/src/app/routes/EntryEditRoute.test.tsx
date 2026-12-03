@@ -22,10 +22,11 @@ const h = vi.hoisted(() => ({
 	draftGetter: null as null | (() => unknown),
 	form: null as null | FormProps,
 	back: vi.fn(),
+	navigate: vi.fn(),
 }));
 
 vi.mock("@tanstack/react-router", () => ({
-	useNavigate: () => () => {},
+	useNavigate: () => h.navigate,
 	useParams: () => ({ entryId: "e" }),
 }));
 vi.mock("../../hooks/useVault", () => ({
@@ -41,7 +42,10 @@ vi.mock("../hooks/usePopOut", () => ({
 	}),
 }));
 vi.mock("../hooks/useRouteBack", () => ({ useRouteBack: () => h.back }));
-vi.mock("../entry-modes", () => ({ getEntryMode: () => ({ label: "Login" }) }));
+vi.mock("../entry-modes", () => ({
+	getEntryMode: (type: string) =>
+		type === "identity" ? { label: "Item", readOnly: true } : { label: "Login" },
+}));
 vi.mock("../screens/CreateEntry/EntryForm", () => ({
 	EntryForm: (props: FormProps) => {
 		h.form = props;
@@ -169,4 +173,18 @@ it("cancel and save leave through the route's back, not a fresh push", () => {
 	h.entries = [login("p")];
 	render(<EntryEditRoute />);
 	expect(h.form!.onBack).toBe(h.back);
+});
+
+// Editing an entry a newer Bramble made would rewrite it as something this build understands.
+it("editing an entry of a type this build doesn't know goes back to its detail", () => {
+	h.form = null;
+	h.entries = [{ id: "e", type: "identity", name: "Personal" }];
+	h.openVersion.mockReturnValue(undefined);
+	render(<EntryEditRoute />);
+	expect(h.form).toBeNull();
+	expect(h.navigate).toHaveBeenCalledWith({
+		to: "/vault/$entryId",
+		params: { entryId: "e" },
+		replace: true,
+	});
 });

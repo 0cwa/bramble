@@ -223,3 +223,11 @@ describe("an entry the list can't project", () => {
 		expect(item.copyItems).toEqual([]);
 	});
 });
+
+describe("read-only rows", () => {
+	it("an identity's row is read-only, a login's isn't", () => {
+		const identity = { id: "i1", type: "identity", name: "Personal" };
+		expect(toListItem(identity as unknown as Entry, true).readOnly).toBe(true);
+		expect(toListItem(login(), true).readOnly).toBeUndefined();
+	});
+});

@@ -176,15 +176,17 @@ export function EntryDetail({
 								</p>
 							)}
 						</div>
-						<Button
-							variant="secondary"
-							onClick={onEdit}
-							aria-label={t`Edit entry`}
-							className="shrink-0 gap-1.5 px-3"
-						>
-							<Pencil className="w-4 h-4" />
-							<Trans>Edit</Trans>
-						</Button>
+						{!mode.readOnly && (
+							<Button
+								variant="secondary"
+								onClick={onEdit}
+								aria-label={t`Edit entry`}
+								className="shrink-0 gap-1.5 px-3"
+							>
+								<Pencil className="w-4 h-4" />
+								<Trans>Edit</Trans>
+							</Button>
+						)}
 					</div>
 
 					<Detail entry={entry} copied={copied} copy={copy} passwordReport={passwordReport} />
@@ -217,16 +219,18 @@ export function EntryDetail({
 
 				{/* Kept away from Edit so a slip on the header can't archive or delete. */}
 				<div className="px-4 py-2.5 border-t border-border/50 flex flex-wrap items-center justify-end gap-2">
-					<Button
-						variant="secondary"
-						size="sm"
-						onClick={onDuplicate}
-						aria-label={t`Duplicate entry`}
-						className="gap-1.5 mr-auto"
-					>
-						<CopyPlus className="w-3.5 h-3.5" />
-						<Trans>Duplicate</Trans>
-					</Button>
+					{!mode.readOnly && (
+						<Button
+							variant="secondary"
+							size="sm"
+							onClick={onDuplicate}
+							aria-label={t`Duplicate entry`}
+							className="gap-1.5 mr-auto"
+						>
+							<CopyPlus className="w-3.5 h-3.5" />
+							<Trans>Duplicate</Trans>
+						</Button>
+					)}
 					{onMove && (
 						<Button
 							variant="secondary"

@@ -92,6 +92,8 @@ export interface VaultListItem {
 	tagKeys?: string[];
 	/** Has at least one attachment, for the attachments filter. */
 	hasFiles?: boolean;
+	/** A type this build can only show: no edit, no duplicate. */
+	readOnly?: true;
 }
 
 interface VaultHomeProps {
@@ -465,9 +467,9 @@ export function VaultHome({
 											copyItems={item.copyItems}
 											launchUrl={item.launchUrl}
 											onSelect={onSelectEntry}
-											onEdit={onEditEntry}
+											onEdit={item.readOnly ? undefined : onEditEntry}
 											onDelete={onDeleteEntry}
-											onDuplicate={onDuplicateEntry}
+											onDuplicate={item.readOnly ? undefined : onDuplicateEntry}
 											onAttach={onAttachEntry}
 											onUse={onUseEntry}
 											onFill={

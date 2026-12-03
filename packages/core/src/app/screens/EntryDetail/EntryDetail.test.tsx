@@ -199,3 +199,17 @@ describe("EntryDetail conflict", () => {
 		expect(onUse).not.toHaveBeenCalled();
 	});
 });
+
+// An entry a newer Bramble made: editing it here would rewrite it as something this build
+// understands. See docs/identities.md, "Rolling out without breaking older apps".
+describe("an entry of a type this build doesn't know", () => {
+	const IDENTITY = { id: "i1", type: "identity", name: "Personal" } as unknown as Entry;
+
+	it("offers no Edit and no Duplicate, but can still be archived", () => {
+		show(IDENTITY);
+		expect(screen.queryByRole("button", { name: "Edit entry" })).toBeNull();
+		expect(screen.queryByRole("button", { name: "Duplicate entry" })).toBeNull();
+		expect(screen.getByRole("button", { name: /Archive/ })).toBeTruthy();
+		expect(screen.getByText("Update Bramble to open this")).toBeTruthy();
+	});
+});

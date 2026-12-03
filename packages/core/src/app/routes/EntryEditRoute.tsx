@@ -1,5 +1,5 @@
 import { useNavigate, useParams } from "@tanstack/react-router";
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { usePrefs } from "../../hooks/usePrefs";
 import { type EntryData, type OpenedVersion, useVault } from "../../hooks/useVault";
 import { checkPasswordBreach } from "../../util/pwned";
@@ -33,7 +33,12 @@ export function EntryEditRoute() {
 			registerDraftGetter(getter && ((): EditDraft => ({ values: getter(), opened }))),
 		[registerDraftGetter, opened],
 	);
-	if (!entry) return null;
+	const readOnly = entry !== undefined && getEntryMode(entry.type).readOnly === true;
+	// A type a newer build made: this build's form would rewrite it as something it understands.
+	useEffect(() => {
+		if (readOnly) navigate({ to: "/vault/$entryId", params: { entryId }, replace: true });
+	}, [readOnly, navigate, entryId]);
+	if (!entry || readOnly) return null;
 
 	const mode = getEntryMode(entry.type);
 

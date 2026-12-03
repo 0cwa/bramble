@@ -46,7 +46,8 @@ interface EntryRowProps {
 	/** Login-only: an http(s) URL from `launchableUrl`, shown as an open-website button. */
 	launchUrl?: string;
 	onSelect: (id: string) => void;
-	onEdit: (id: string) => void;
+	// Absent for an entry this build can only show (a type a newer build made).
+	onEdit?: (id: string) => void;
 	onDelete: (id: string) => Promise<void>;
 	/** Open a new entry seeded from this one (#259). */
 	onDuplicate?: (id: string) => void;
@@ -150,7 +151,7 @@ export const EntryRow = memo(function EntryRow({
 
 	const handleEdit = () => {
 		setMoreOpen(false);
-		onEdit(id);
+		onEdit?.(id);
 	};
 	const handleShowReused = () => {
 		setMoreOpen(false);
@@ -405,12 +406,14 @@ export const EntryRow = memo(function EntryRow({
 											onConfirm={handleDelete}
 											trigger={(arm) => (
 												<>
-													<MenuItem
-														icon={<Pencil className="w-3 h-3 text-muted-foreground" />}
-														onClick={handleEdit}
-													>
-														<Trans>Edit</Trans>
-													</MenuItem>
+													{onEdit && (
+														<MenuItem
+															icon={<Pencil className="w-3 h-3 text-muted-foreground" />}
+															onClick={handleEdit}
+														>
+															<Trans>Edit</Trans>
+														</MenuItem>
+													)}
 													{onShowReused && (
 														<MenuItem
 															icon={<ListFilter className="w-3 h-3 text-muted-foreground" />}
