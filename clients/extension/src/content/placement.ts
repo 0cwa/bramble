@@ -2,7 +2,8 @@
 
 /** The smallest menu worth drawing: roughly one and a half normal rows, scrollable. */
 export const MIN_MENU_HEIGHT = 96;
-/** The design's own cap. A taller viewport does not make a taller menu. */
+/** The design's own cap at the default text size. A taller viewport does not make a taller menu;
+ *  larger text does, so the rows it shows stay the same. */
 export const MAX_MENU_HEIGHT = 380;
 
 /**
@@ -13,8 +14,9 @@ export const MAX_MENU_HEIGHT = 380;
  * gap instead and let the list scroll inside itself, so the bottom border and the last row are
  * always reachable.
  */
-export function maxMenuHeight(spaceBelow: number, spaceAbove: number): number {
-	return Math.max(MIN_MENU_HEIGHT, Math.min(MAX_MENU_HEIGHT, Math.max(spaceBelow, spaceAbove) - 8));
+export function maxMenuHeight(spaceBelow: number, spaceAbove: number, textScale = 1): number {
+	const cap = MAX_MENU_HEIGHT * textScale;
+	return Math.max(MIN_MENU_HEIGHT, Math.min(cap, Math.max(spaceBelow, spaceAbove) - 8));
 }
 
 /**

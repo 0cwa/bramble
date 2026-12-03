@@ -774,7 +774,7 @@ function render(
 	// Clamp what the content script sends: this document is reachable by anything in the tab, so
 	// it treats its input as untrusted plumbing. The default stylesheet cap applies when absent.
 	if (typeof maxHeight === "number" && Number.isFinite(maxHeight)) {
-		list.style.maxHeight = `${Math.max(96, Math.min(380, maxHeight))}px`;
+		list.style.maxHeight = `${Math.max(96, Math.min(380 * textScale, maxHeight))}px`;
 	}
 	list.innerHTML = bodyHtml;
 	// The note is a description of the list, not an option: point the listbox at it instead of
@@ -817,6 +817,9 @@ type TextSizeStorage = {
 };
 const TEXT_SIZE_KEY = "display.textSize";
 
+/** The text scale this document draws at; the list's height cap grows with it. */
+let textScale = 1;
+
 function applyTextScale(chosen: unknown): void {
 	let scale = typeof chosen === "number" && chosen > 0 && chosen <= 3.5 ? chosen : null;
 	if (scale === null) {
@@ -827,6 +830,7 @@ function applyTextScale(chosen: unknown): void {
 		probe.remove();
 		scale = px > 0 ? Math.min(3.5, Math.max(0.75, px / 16)) : 1;
 	}
+	textScale = scale;
 	document.documentElement.style.setProperty("--tp-text-scale", String(scale));
 }
 
@@ -866,9 +870,11 @@ function reportHeight(): void {
 	// can have its animation frames throttled, so the report that gives it a height would never
 	// run. A 0ms timer runs after layout and gives the frame its first height.
 	setTimeout(() => {
-		const list = document.body.querySelector(".tp-list");
+		const list = document.body.querySelector<HTMLElement>(".tp-list");
 		if (!list) return;
-		const measured = Math.ceil(list.getBoundingClientRect().height);
+		// The layout height, not the painted box: the open animation starts the list at 98.5%
+		// scale, and a report taken then cut the bottom edge off for as long as the menu stayed open.
+		const measured = list.offsetHeight;
 		// The host can still be hidden for this first timer (a reopen, for example). A zero
 		// reading is not the menu's height: wait for the next frame instead of publishing the
 		// inset as a 2px menu. Stop after a few frames rather than retry forever on an empty list.
@@ -1091,7 +1097,7 @@ function handleInbound(msg: Inbound | undefined): void {
 			const list = document.body.querySelector<HTMLElement>(".tp-list");
 			const cap = Number(msg.maxHeight);
 			if (list && Number.isFinite(cap)) {
-				list.style.maxHeight = `${Math.max(96, Math.min(380, cap))}px`;
+				list.style.maxHeight = `${Math.max(96, Math.min(380 * textScale, cap))}px`;
 				reportHeight();
 			}
 			break;

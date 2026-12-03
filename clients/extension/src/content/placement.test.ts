@@ -38,6 +38,12 @@ describe("maxMenuHeight", () => {
 		expect(maxMenuHeight(2000, 2000)).toBe(MAX_MENU_HEIGHT);
 	});
 
+	it("grows the cap with the text size, so larger text shows the same rows", () => {
+		expect(maxMenuHeight(2000, 2000, 2)).toBe(MAX_MENU_HEIGHT * 2);
+		// Still held to the gap around the field.
+		expect(maxMenuHeight(500, 100, 2)).toBe(492);
+	});
+
 	it("uses the larger gap when the menu does not fit on either side", () => {
 		// A short viewport: 150px below, 120 above. The menu stays below but is capped to the
 		// better gap instead of clipping at its full height.

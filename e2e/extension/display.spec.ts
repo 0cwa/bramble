@@ -229,3 +229,52 @@ test("the picker on a page draws at the Text size chosen in Settings", async ({
 	const host = await page.locator('div[id^="tp-"]').boundingBox();
 	expect(host?.width).toBeGreaterThanOrEqual(600);
 });
+
+test("the picker grows with the Text size, its bottom edge inside its frame", async ({
+	context,
+	extensionId,
+}) => {
+	const popup = await openSettings(context, extensionId);
+	await popup.getByLabel("Size", { exact: true }).selectOption("2");
+	await popup.getByRole("button", { name: "Go to vault" }).click();
+	for (const [i, name] of ["Personal", "Work", "Bank", "Family", "Old"].entries()) {
+		await popup.getByRole("button", { name: /Add New/i }).click();
+		await popup.getByRole("button", { name: /Add a new login/i }).click();
+		await popup.getByLabel("Name", { exact: true }).fill(name);
+		await popup.getByRole("button", { name: /Add URL/i }).click();
+		await popup.getByLabel("Website URL", { exact: true }).fill("https://example.com");
+		await popup.getByLabel("Username or email", { exact: true }).fill(`user${i}@example.com`);
+		await popup.getByLabel("Password", { exact: true }).fill(`s3cr3t-pw-0${i}`);
+		await popup.getByRole("button", { name: /Save Login/i }).click();
+		await expect(popup.getByRole("button", { name: new RegExp(`Open ${name}`) })).toBeVisible();
+	}
+
+	const page = await context.newPage();
+	await page.setViewportSize({ width: 1280, height: 1400 });
+	await page.context().route(/example\.com/, (route) =>
+		route.request().resourceType() === "document"
+			? route.fulfill({
+					body: `<!doctype html><form><input id="user" name="username" autocomplete="username" />
+							<input id="pass" type="password" autocomplete="current-password" /></form>`,
+					headers: { "content-type": "text/html" },
+				})
+			: route.fulfill({ status: 200, body: "" }),
+	);
+	await page.goto("https://example.com/");
+	const picker = () => page.frames().find((f) => f.url().includes("autofill-ui.html"));
+	await expect(async () => {
+		await page.locator("#user").click();
+		expect(picker()).toBeDefined();
+	}).toPass({ timeout: 20_000 });
+	const frame = picker()!;
+	await expect(frame.locator("[data-entry-id]")).toHaveCount(5, { timeout: 10_000 });
+	// Five rows at 200% run past the 380px cap of the default size; the cap grows with the text,
+	// and the frame is sized to the whole list, border included, once the open animation is done.
+	await page.waitForTimeout(600);
+	const { list, view } = await frame.evaluate(() => ({
+		list: document.querySelector<HTMLElement>(".tp-list")!.getBoundingClientRect().height,
+		view: window.innerHeight,
+	}));
+	expect(list).toBeGreaterThan(380);
+	expect(view).toBeGreaterThanOrEqual(list);
+});

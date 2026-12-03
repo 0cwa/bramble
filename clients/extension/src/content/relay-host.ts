@@ -12,6 +12,7 @@ import { onTeardown } from "./lifecycle";
 import { markMetrics } from "./mark";
 import { type MenuCollapse, startMenuCollapse } from "./menu-collapse";
 import { flipsAbove, maxMenuHeight, relayWidth } from "./placement";
+import { currentTextScale, watchTextScale } from "./text-scale";
 
 const AUTOFILL_UI_URL = (() => {
 	try {
@@ -68,7 +69,8 @@ function position(h: Hosted): void {
 	// The UI cannot see this frame's viewport, so it cannot cap the list to the gap around the
 	// field by itself. Post the cap; the first post can land before the UI is ready, so the
 	// UI_RESIZE handler posts it again once the document exists.
-	h.cap = maxMenuHeight(spaceBelow, spaceAbove);
+	watchTextScale();
+	h.cap = maxMenuHeight(spaceBelow, spaceAbove, currentTextScale());
 	h.frame.contentWindow?.postMessage({ type: "UI_MAX_HEIGHT", maxHeight: h.cap }, "*");
 }
 
@@ -202,7 +204,7 @@ window.addEventListener("message", (e) => {
 	if (!isExtensionOrigin(e.origin)) return;
 	const msg = e.data as { type?: string; height?: unknown } | undefined;
 	if (msg?.type !== "UI_RESIZE") return;
-	const height = Math.max(0, Math.min(MAX_HEIGHT, Number(msg.height) || 0));
+	const height = Math.max(0, Math.min(MAX_HEIGHT * currentTextScale(), Number(msg.height) || 0));
 	hosted.frame.style.height = `${height}px`;
 	// The first placement ran while the frame was 0 tall; now that the menu has a height, choose
 	// above/below again so a field near the bottom does not leave the card cut off. This also

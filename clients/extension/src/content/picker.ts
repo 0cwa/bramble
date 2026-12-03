@@ -255,7 +255,7 @@ function computePlacement(
 	// Flip only when above is genuinely better; a menu taller than both sides stays below, capped
 	// to the larger gap and scrolling inside itself.
 	const above = flipsAbove(height, spaceBelow, spaceAbove);
-	const maxHeight = maxMenuHeight(spaceBelow, spaceAbove);
+	const maxHeight = maxMenuHeight(spaceBelow, spaceAbove, currentTextScale());
 	const y = above ? rect.top - height - 2 + offset.y : rect.bottom + offset.y + 2;
 	return { x, y, width, above, maxHeight };
 }
