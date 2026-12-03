@@ -9,7 +9,6 @@ import type { CardEntryData, Entry, LoginEntryData, PasskeyCredential } from "..
 import { base64ToBase64Url, bytesToBase64Url } from "../util/bytes";
 import { parseTotp } from "../util/totp";
 import { withScheme } from "../util/url";
-import { KNOWN_ENTRY_TYPES } from "../vault/entry-normalize";
 import { flattenUnknownFields } from "../vault/flatten-fields";
 import { COSE_ES256, isPrfSecret, keptExtensions } from "../vault/passkey";
 import { visibleEntries } from "../vault/visible";
@@ -234,7 +233,8 @@ function credentialsFor(e: Entry, warnings: string[]): CxfCredential[] {
 			...extra,
 		]);
 	}
-	if (!KNOWN_ENTRY_TYPES.has(e.type)) {
+	if (e.type !== "note") {
+		// A type with no mapping here, which in practice is one a newer build made.
 		warnings.push(
 			`"${e.name}" is a kind of entry this Bramble doesn't know, and travels as custom fields.`,
 		);

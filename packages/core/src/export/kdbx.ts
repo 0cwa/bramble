@@ -23,7 +23,6 @@ import type { EntryData, LoginEntryData, PasskeyCredential } from "../hooks/useV
 import { keepassPasskeyAttributes } from "../import/keepass-passkey";
 import type { FileRecord } from "../sync";
 import { parseTotp } from "../util/totp";
-import { KNOWN_ENTRY_TYPES } from "../vault/entry-normalize";
 import type { FileMeta } from "../vault/file-mutations";
 import { flattenUnknownFields } from "../vault/flatten-fields";
 
@@ -133,8 +132,8 @@ function toFields(e: EntryData): Pair[] {
 		f.add("Private Key", e.privateKey, true);
 		f.add("Passphrase", e.passphrase, true);
 		f.add("Hosts", e.hosts?.join("\n"));
-	} else if (!KNOWN_ENTRY_TYPES.has(e.type)) {
-		// A type a newer build made: its fields under the names it stores them by.
+	} else if (e.type !== "note" && e.type !== "unlock-key") {
+		// A type with no mapping here (one a newer build made): its fields under its own names.
 		for (const { key, value } of flattenUnknownFields(e)) f.add(key, value);
 	}
 

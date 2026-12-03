@@ -239,3 +239,24 @@ describe("withPartStamps", () => {
 		expect(next.partStamps?.notes).toEqual(at(6));
 	});
 });
+
+// docs/identities.md, "Why person and address are nested": each is one part on every build, so a
+// street and a city changed on two devices are never combined into an address that exists nowhere.
+describe("identity parts", () => {
+	it("the name and the address each move as one part", () => {
+		const parts = partsOf({
+			type: "identity",
+			name: "Personal",
+			person: { first: "Ada", last: "Lovelace" },
+			email: "a@b",
+			phone: "1",
+			company: "c",
+			address: { street: "s", city: "x" },
+			birthday: "1815-12-10",
+		} as unknown as EntryData);
+		expect([...parts.keys()].sort()).toEqual(
+			["address", "birthday", "company", "email", "name", "person", "phone"].sort(),
+		);
+		expect(parts.get("address")).toEqual({ city: "x", street: "s" });
+	});
+});

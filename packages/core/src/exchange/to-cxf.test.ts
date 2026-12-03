@@ -280,20 +280,20 @@ describe("toCxf: other entry types", () => {
 	});
 
 	it("sends an entry of a type this build doesn't know as custom fields, and says so", () => {
-		const identity = {
-			id: "i1",
-			type: "identity",
-			name: "Personal",
-			person: { first: "Ada" },
-			email: "ada@example.com",
+		const wifi = {
+			id: "w1",
+			type: "wifi",
+			name: "Home",
+			network: { ssid: "home-net" },
+			password: "pw",
 		} as unknown as Entry;
-		const c = cred(identity, "custom-fields");
+		const c = cred(wifi, "custom-fields");
 		expect(c?.fields?.map((f) => [f.label, f.value])).toEqual([
-			["person.first", "Ada"],
-			["email", "ada@example.com"],
+			["network.ssid", "home-net"],
+			["password", "pw"],
 		]);
-		expect(run(identity).warnings[0]).toBe(
-			'"Personal" is a kind of entry this Bramble doesn\'t know, and travels as custom fields.',
+		expect(run(wifi).warnings[0]).toBe(
+			'"Home" is a kind of entry this Bramble doesn\'t know, and travels as custom fields.',
 		);
 	});
 

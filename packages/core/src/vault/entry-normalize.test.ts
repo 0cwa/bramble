@@ -293,3 +293,37 @@ describe("entryDataSchema: SSH key fields", () => {
 		expect(entryDataSchema.safeParse({ ...key, hosts: [1] }).success).toBe(false);
 	});
 });
+
+describe("identity entries", () => {
+	const full = {
+		type: "identity",
+		name: "Personal",
+		person: { title: "Dr", first: "Ada", middle: "K", last: "Lovelace" },
+		email: "ada@example.com",
+		phone: "+44 20 7946 0000",
+		company: "Analytical Engines",
+		address: {
+			street: "12 St James's Square\nFlat 2",
+			city: "London",
+			region: "Greater London",
+			postalCode: "SW1Y 4JH",
+			country: "GB",
+		},
+		birthday: "1815-12-10",
+	};
+
+	it("validates every field", () => {
+		expect(entryDataSchema.safeParse(full).success).toBe(true);
+		expect(entryDataSchema.safeParse({ type: "identity", name: "Empty" }).success).toBe(true);
+	});
+
+	it("keeps a subfield a later build adds to the address or the name", () => {
+		const later = {
+			...full,
+			address: { ...full.address, district: "St James's" },
+			person: { ...full.person, suffix: "Jr" },
+		};
+		expect(entryDataSchema.safeParse(later).success).toBe(true);
+		expect(normalizeEntryData({ ...later })).toEqual(later);
+	});
+});

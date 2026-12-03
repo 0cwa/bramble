@@ -4,7 +4,7 @@ import { z } from "zod";
 import type { EntryType } from "../../../hooks/useVault";
 
 /** Type filter values; "all" disables the filter. */
-const TYPE_FILTERS = ["all", "login", "card", "note", "ssh-key"] as const;
+const TYPE_FILTERS = ["all", "login", "card", "note", "ssh-key", "identity"] as const;
 export type TypeFilter = (typeof TYPE_FILTERS)[number];
 
 const SORT_KEYS = [

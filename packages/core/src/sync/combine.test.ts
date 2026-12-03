@@ -4,6 +4,7 @@ import { withPartStamps } from "../vault/parts";
 import type { EncryptedEntry } from "../vault-format";
 import { isAncestor, nextCausal, type Versioned } from "./causal";
 import {
+	COMBINE_RULES_VERSION,
 	type CombineCrypto,
 	type Combined,
 	combinePayload,
@@ -522,5 +523,34 @@ describe("combinePayload", () => {
 		expect(only!.hlc.node.startsWith("~merge:")).toBe(true);
 		expect(JSON.parse(only!.ciphertext.slice(3))).toMatchObject({ password: "px", notes: "ny" });
 		expect(out.stamps).toEqual([only!.hlc]);
+	});
+});
+
+describe("identities", () => {
+	const identity = {
+		type: "identity",
+		name: "Personal",
+		email: "a@b",
+		address: { street: "1 Main St", city: "Toronto" },
+	} as unknown as EntryData;
+	const base = created(identity, at(10, "a"));
+
+	it("a street changed on one device and a city on another stay a conflict", async () => {
+		const x = edit(base, { address: { street: "2 Side St", city: "Toronto" } }, at(20, "a"));
+		const y = edit(base, { address: { street: "1 Main St", city: "Ottawa" } }, at(30, "b"));
+		expect(await combineSiblings([x, y])).toBeNull();
+	});
+
+	it("an email on one side and the address on the other combine", async () => {
+		const x = edit(base, { email: "x@b" }, at(20, "a"));
+		const y = edit(base, { address: { street: "1 Main St", city: "Ottawa" } }, at(30, "b"));
+		expect(as(await combineSiblings([x, y]))).toMatchObject({
+			email: "x@b",
+			address: { street: "1 Main St", city: "Ottawa" },
+		});
+	});
+
+	it("needed no change to the combine rules", () => {
+		expect(COMBINE_RULES_VERSION).toBe(1);
 	});
 });

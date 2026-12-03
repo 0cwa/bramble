@@ -101,6 +101,32 @@ const entryUnion = z.discriminatedUnion("type", [
 		hosts: z.array(z.string()).optional(),
 		agentDisabled: z.literal(true).optional(),
 	}),
+	z.object({
+		...baseEntryFields,
+		type: z.literal("identity"),
+		// Loose, so a subfield a later build adds survives this build's parse.
+		person: z
+			.looseObject({
+				title: z.string().optional(),
+				first: z.string().optional(),
+				middle: z.string().optional(),
+				last: z.string().optional(),
+			})
+			.optional(),
+		email: z.string().optional(),
+		phone: z.string().optional(),
+		company: z.string().optional(),
+		address: z
+			.looseObject({
+				street: z.string().optional(),
+				city: z.string().optional(),
+				region: z.string().optional(),
+				postalCode: z.string().optional(),
+				country: z.string().optional(),
+			})
+			.optional(),
+		birthday: z.string().optional(),
+	}),
 	z.object({ ...baseEntryFields, type: z.literal("unlock-key"), passkey: passkeyCredentialSchema }),
 ]);
 

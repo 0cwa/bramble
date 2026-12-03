@@ -58,7 +58,7 @@ async function passwordSlotId(
 	return slot ? bytesToBase64(slot.slotId) : undefined;
 }
 
-export type EntryType = "login" | "card" | "note" | "ssh-key" | "unlock-key";
+export type EntryType = "login" | "card" | "note" | "ssh-key" | "identity" | "unlock-key";
 /** The kinds a person ever sees; `unlock-key` is never listed, opened or offered. */
 export type VisibleEntryType = Exclude<EntryType, "unlock-key">;
 
@@ -183,6 +183,36 @@ export interface NoteEntryData extends BaseEntryData {
 	type: "note";
 }
 
+/** A person's name as forms ask for it; the full name is composed, never stored. */
+export interface IdentityPerson {
+	title?: string;
+	first?: string;
+	middle?: string;
+	last?: string;
+}
+
+/** A postal address. `street` holds one line per line; `country` is an ISO 3166-1 alpha-2 code
+ * when the app could resolve one, else the text as imported. */
+export interface IdentityAddress {
+	street?: string;
+	city?: string;
+	region?: string;
+	postalCode?: string;
+	country?: string;
+}
+
+/** Who you are when a form asks. See docs/identities.md. */
+export interface IdentityEntryData extends BaseEntryData {
+	type: "identity";
+	person?: IdentityPerson;
+	email?: string;
+	phone?: string;
+	company?: string;
+	address?: IdentityAddress;
+	/** YYYY-MM-DD. */
+	birthday?: string;
+}
+
 /** An SSH key pair. Stored and copied only, never autofilled. */
 export interface SshKeyEntryData extends BaseEntryData {
 	type: "ssh-key";
@@ -211,6 +241,7 @@ export type EntryData =
 	| CardEntryData
 	| NoteEntryData
 	| SshKeyEntryData
+	| IdentityEntryData
 	| UnlockKeyEntryData;
 
 export type Entry = EntryData & { id: string };
