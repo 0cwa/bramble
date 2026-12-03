@@ -107,3 +107,19 @@ describe("readPortableVaultFile", () => {
 		expect(readPortableVaultFile(new Uint8Array([1, 2, 3, 4]))).toBeNull();
 	});
 });
+
+describe("sealPortableVaultFile: identities", () => {
+	it("carries an identity whole, nested parts and all", async () => {
+		const crypto = fakeCrypto();
+		const identity = {
+			type: "identity",
+			name: "Personal",
+			person: { first: "Ada", suffix: "Jr" },
+			address: { street: "1 Main St\nApt 4", district: "Old Town" },
+			birthday: "1815-12-10",
+		} as unknown as EntryData;
+		await sealPortableVaultFile(crypto, [identity], "file-pw");
+		const arg = crypto.sealPortableVault.mock.calls[0]?.[0];
+		expect(JSON.parse(arg?.entriesJson ?? "{}").entries).toEqual([identity]);
+	});
+});

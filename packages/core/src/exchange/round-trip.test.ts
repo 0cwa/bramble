@@ -215,3 +215,38 @@ describe("CXF round trip", () => {
 		]);
 	});
 });
+
+describe("CXF round trip: identities", () => {
+	it("an identity comes back an identity, every detail in its place", async () => {
+		const identity = {
+			id: "i1",
+			type: "identity",
+			name: "Personal",
+			notes: "home",
+			person: { title: "Dr", first: "Ada", middle: "King", last: "Lovelace" },
+			email: "ada@example.com",
+			phone: "+44 20 7946 0000",
+			company: "Analytical Engines",
+			address: {
+				street: "12 St James's Square\nFlat 2",
+				city: "London",
+				region: "Greater London",
+				postalCode: "SW1Y 4JH",
+				country: "GB",
+			},
+			birthday: "1815-12-10",
+			customFields: [{ key: "Passport", value: "P123", hidden: true }],
+		} as unknown as Entry;
+		const out = toCxf([identity], OPTS);
+		const res = await parseCxf(JSON.stringify(out.payload), {
+			...testParserContext,
+			identities: true,
+		});
+		const { id: _id, ...data } = identity as unknown as Record<string, unknown>;
+		expect(res.imported[0]).toMatchObject(data);
+		expect(res.imported[0]?.customFields).toEqual([
+			{ key: "Passport", value: "P123", hidden: true },
+		]);
+		expect([...out.warnings, ...res.warnings]).toEqual([]);
+	});
+});

@@ -16,6 +16,8 @@
 // are held back for the user to confirm rather than dropped. See docs/encrypted-import.md.
 
 import type { EntryData } from "../hooks/useVault";
+import { fullName } from "../identity/names";
+import { streetLines } from "../identity/street";
 import { withScheme } from "../util/url";
 import { PART_STAMP_FIELDS } from "./parts";
 
@@ -106,6 +108,19 @@ function sameSite(a: Credential, b: Credential): boolean {
 const cardNumber = (entry: EntryData) =>
 	entry.type === "card" ? (entry.number ?? "").replace(/\D/g, "") : "";
 
+/** The same person at the same place: full name plus email, first street line and postal code,
+ *  when the name and at least one of the others are there. */
+function identityKey(entry: EntryData): string {
+	if (entry.type !== "identity") return "";
+	const name = fold(fullName(entry.person));
+	const rest = [
+		fold(entry.email),
+		fold(streetLines(entry.address?.street)[0]),
+		fold(entry.address?.postalCode),
+	];
+	return name && rest.some(Boolean) ? `identity:${name}|${rest.join("|")}` : "";
+}
+
 export interface ImportSplit {
 	/** New to the vault: import these. */
 	fresh: EntryData[];
@@ -134,6 +149,7 @@ export function splitAlreadyImported(
 	const seen = new Map<string, string | EntryData>();
 	const byUser = new Map<string, { cred: Credential; id?: string }[]>();
 	const cards = new Map<string, string | undefined>();
+	const identities = new Map<string, string | undefined>();
 	for (const entry of existing) {
 		const key = entryContentKey(entry);
 		if (!seen.has(key)) seen.set(key, entry.id ?? entry);
@@ -144,6 +160,8 @@ export function splitAlreadyImported(
 		}
 		const number = cardNumber(entry);
 		if (number.length >= 12 && !cards.has(number)) cards.set(number, entry.id);
+		const person = identityKey(entry);
+		if (person && !identities.has(person)) identities.set(person, entry.id);
 	}
 
 	const split: ImportSplit = {
@@ -183,6 +201,11 @@ export function splitAlreadyImported(
 		const number = cardNumber(entry);
 		if (number.length >= 12 && cards.has(number)) {
 			holdBack(entry, cards.get(number));
+			continue;
+		}
+		const person = identityKey(entry);
+		if (person && identities.has(person)) {
+			holdBack(entry, identities.get(person));
 			continue;
 		}
 		split.fresh.push(entry);

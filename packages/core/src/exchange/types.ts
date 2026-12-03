@@ -103,6 +103,29 @@ const customFieldsSchema = z.looseObject({
 	fields: z.array(cxfEditableFieldSchema).optional(),
 });
 
+// An identity: from-cxf.ts reads these field by field (with the identities flag), to-cxf.ts writes them.
+const personNameSchema = z.looseObject({
+	type: z.literal("person-name"),
+	title: cxfEditableFieldSchema.optional(),
+	given: cxfEditableFieldSchema.optional(),
+	givenInformal: cxfEditableFieldSchema.optional(),
+	given2: cxfEditableFieldSchema.optional(),
+	surnamePrefix: cxfEditableFieldSchema.optional(),
+	surname: cxfEditableFieldSchema.optional(),
+	surname2: cxfEditableFieldSchema.optional(),
+	credentials: cxfEditableFieldSchema.optional(),
+	generation: cxfEditableFieldSchema.optional(),
+});
+const addressSchema = z.looseObject({
+	type: z.literal("address"),
+	streetAddress: cxfEditableFieldSchema.optional(),
+	postalCode: cxfEditableFieldSchema.optional(),
+	city: cxfEditableFieldSchema.optional(),
+	territory: cxfEditableFieldSchema.optional(),
+	country: cxfEditableFieldSchema.optional(),
+	tel: cxfEditableFieldSchema.optional(),
+});
+
 /** The credential types we map. Also the emit-side type: `to-cxf.ts` produces only these. */
 export const cxfCredentialSchema = z.discriminatedUnion("type", [
 	basicAuthSchema,
@@ -112,6 +135,8 @@ export const cxfCredentialSchema = z.discriminatedUnion("type", [
 	creditCardSchema,
 	sshKeySchema,
 	customFieldsSchema,
+	personNameSchema,
+	addressSchema,
 ]);
 
 /**

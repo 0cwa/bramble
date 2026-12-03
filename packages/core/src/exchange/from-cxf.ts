@@ -329,14 +329,33 @@ async function entryFor(
 	}
 
 	if ((g.personName || g.address) && context.identities) {
-		const identity = toIdentity(identitySource(g), CXF_IDENTITY, { name, langs: ["en"] });
-		const customFields = [...(identity.customFields ?? []), ...(toCustomFields(g.fields) ?? [])];
-		return {
-			...identity,
-			notes,
-			...common,
-			customFields: customFields.length > 0 ? customFields : undefined,
+		// Custom fields join the source under their own keys, so the email, company and birthday
+		// Bramble writes there (to-cxf.ts) come back to their places; the rest stay custom fields.
+		const source = identitySource(g);
+		const labels = new Map<string, string>();
+		const hidden: string[] = [];
+		g.fields.forEach((f, i) => {
+			const key = `field:${i}`;
+			source[key] = f.value;
+			labels.set(key, f.key);
+			if (f.hidden) hidden.push(key);
+		});
+		const keyOf = (label: string) =>
+			[...labels].find(([, l]) => l.toLowerCase() === label.toLowerCase())?.[0];
+		const map: IdentityFieldMap = {
+			...CXF_IDENTITY,
+			email: [keyOf("Email") ?? ""],
+			company: [keyOf("Company") ?? ""],
+			birthday: keyOf("Birthday"),
+			country: source.country ? "country" : (keyOf("Country") ?? "country"),
+			hidden,
 		};
+		const identity = toIdentity(source, map, { name, langs: ["en"] });
+		const customFields = identity.customFields?.map((f) => ({
+			...f,
+			key: labels.get(f.key) ?? f.key,
+		}));
+		return { ...identity, notes, ...common, customFields };
 	}
 
 	if (g.basicAuth || g.totp || g.passkeys.length > 0) {

@@ -300,3 +300,40 @@ describe("splitAlreadyImported: the same login from another manager", () => {
 		expect(resembles.get(sameCard)).toBe("c1");
 	});
 });
+
+describe("splitAlreadyImported: identities", () => {
+	const ada = (over: Record<string, unknown> = {}) =>
+		({
+			type: "identity",
+			name: "Personal",
+			person: { first: "Ada", last: "Lovelace" },
+			email: "ada@example.com",
+			address: { street: "12 St James's Square\nFlat 2", postalCode: "SW1Y 4JH" },
+			...over,
+		}) as unknown as EntryData;
+
+	it("holds back the same person at the same address in another shape", () => {
+		const existing = [stored(ada())];
+		const { fresh, likelyDuplicates } = splitAlreadyImported(existing, [
+			ada({ name: "Me", notes: "imported", email: "ADA@example.com " }),
+		]);
+		expect(fresh).toEqual([]);
+		expect(likelyDuplicates).toHaveLength(1);
+	});
+
+	it("lets a different postal code through", () => {
+		const existing = [stored(ada())];
+		const { fresh } = splitAlreadyImported(existing, [
+			ada({ address: { street: "12 St James's Square", postalCode: "EC1A 1BB" } }),
+		]);
+		expect(fresh).toHaveLength(1);
+	});
+
+	it("needs a name and one more detail to call two identities alike", () => {
+		const existing = [stored(ada({ email: undefined, address: undefined }))];
+		const { fresh } = splitAlreadyImported(existing, [
+			ada({ email: undefined, address: undefined, notes: "x" }),
+		]);
+		expect(fresh).toHaveLength(1);
+	});
+});

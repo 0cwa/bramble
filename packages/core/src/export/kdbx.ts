@@ -20,6 +20,7 @@
 
 import type { KdbxSaveEntry, KdbxSaveFile } from "../adapters/crypto";
 import type { EntryData, LoginEntryData, PasskeyCredential } from "../hooks/useVault";
+import { newerSubfields } from "../identity/subfields";
 import { keepassPasskeyAttributes } from "../import/keepass-passkey";
 import type { FileRecord } from "../sync";
 import { parseTotp } from "../util/totp";
@@ -132,6 +133,24 @@ function toFields(e: EntryData): Pair[] {
 		f.add("Private Key", e.privateKey, true);
 		f.add("Passphrase", e.passphrase, true);
 		f.add("Hosts", e.hosts?.join("\n"));
+	} else if (e.type === "identity") {
+		const p = e.person;
+		const a = e.address;
+		f.add("Honorific", p?.title);
+		f.add("First name", p?.first);
+		f.add("Middle name", p?.middle);
+		f.add("Last name", p?.last);
+		f.add("Email", e.email);
+		f.add("Phone", e.phone);
+		f.add("Company", e.company);
+		f.add("Street", a?.street);
+		f.add("City", a?.city);
+		f.add("Region", a?.region);
+		f.add("Postal code", a?.postalCode);
+		f.add("Country", a?.country);
+		f.add("Birthday", e.birthday);
+		// A subfield a newer build added still travels, under the name it is stored by.
+		for (const { key, value } of newerSubfields(e)) f.add(key, value);
 	} else if (e.type !== "note" && e.type !== "unlock-key") {
 		// A type with no mapping here (one a newer build made): its fields under its own names.
 		for (const { key, value } of flattenUnknownFields(e)) f.add(key, value);

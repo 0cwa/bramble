@@ -5,7 +5,15 @@
 // passkey fields are stored as STANDARD base64 (see webauthn-proxy.ts), hence the conversion
 // at every passkey boundary below.
 
-import type { CardEntryData, Entry, LoginEntryData, PasskeyCredential } from "../hooks/useVault";
+import type {
+	CardEntryData,
+	CustomField,
+	Entry,
+	IdentityEntryData,
+	LoginEntryData,
+	PasskeyCredential,
+} from "../hooks/useVault";
+import { newerSubfields } from "../identity/subfields";
 import { base64ToBase64Url, bytesToBase64Url } from "../util/bytes";
 import { parseTotp } from "../util/totp";
 import { withScheme } from "../util/url";
@@ -213,11 +221,51 @@ function cardCredential(e: CardEntryData): CxfCredential {
 	};
 }
 
+/** An identity as CXF's person-name and address, with what neither holds as custom fields. */
+function identityCredentials(e: IdentityEntryData, extra: CustomField[]): CxfCredential[] {
+	const p = e.person;
+	const a = e.address;
+	const out: CxfCredential[] = [];
+	if (p?.title || p?.first || p?.middle || p?.last) {
+		out.push({
+			type: "person-name",
+			...(field(p.title) ? { title: field(p.title) } : {}),
+			...(field(p.first) ? { given: field(p.first) } : {}),
+			...(field(p.middle) ? { given2: field(p.middle) } : {}),
+			...(field(p.last) ? { surname: field(p.last) } : {}),
+		});
+	}
+	const code = a?.country && /^[A-Za-z]{2}$/.test(a.country) ? a.country.toUpperCase() : undefined;
+	if (a?.street || a?.city || a?.region || a?.postalCode || code || e.phone) {
+		out.push({
+			type: "address",
+			...(field(a?.street) ? { streetAddress: field(a?.street) } : {}),
+			...(field(a?.postalCode) ? { postalCode: field(a?.postalCode) } : {}),
+			...(field(a?.city) ? { city: field(a?.city) } : {}),
+			...(field(a?.region) ? { territory: field(a?.region) } : {}),
+			...(code ? { country: { fieldType: "country-code" as const, value: code } } : {}),
+			...(field(e.phone) ? { tel: field(e.phone) } : {}),
+		});
+	}
+	return [
+		...out,
+		...customFieldsOrNothing([
+			{ key: "Email", value: e.email ?? "" },
+			{ key: "Company", value: e.company ?? "" },
+			{ key: "Birthday", value: e.birthday ?? "" },
+			...(code ? [] : [{ key: "Country", value: a?.country ?? "" }]),
+			...newerSubfields(e),
+			...extra,
+		]),
+	];
+}
+
 function credentialsFor(e: Entry, warnings: string[]): CxfCredential[] {
 	if (e.type === "login") return loginCredentials(e, warnings);
 
 	const extra = [...(e.customFields ?? [])];
 	if (e.type === "card") return [cardCredential(e), ...customFieldsOrNothing(extra)];
+	if (e.type === "identity") return identityCredentials(e, extra);
 	if (e.type === "ssh-key") {
 		// CXF's SSHKey wants PKCS#8 DER; we store PEM in whichever flavour the user pasted
 		// (OpenSSH, PKCS#1, SEC1). Converting an OpenSSH container is real work for a type no
