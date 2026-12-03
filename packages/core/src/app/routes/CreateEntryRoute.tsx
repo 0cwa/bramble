@@ -4,6 +4,7 @@ import { usePlatform } from "../../context/PlatformContext";
 import { usePrefs } from "../../hooks/usePrefs";
 import { type EntryData, useVaultActions } from "../../hooks/useVault";
 import { checkPasswordBreach } from "../../util/pwned";
+import { withoutEmptyObjects } from "../../vault/merge-edit";
 import { isKnownEntryType } from "../entry-modes";
 import { usePopOut } from "../hooks/usePopOut";
 import { useRouteBack } from "../hooks/useRouteBack";
@@ -48,7 +49,8 @@ export function CreateEntryRoute() {
 
 	if (defaultUrl === null) return null;
 
-	const handleSave = async (data: EntryData) => {
+	const handleSave = async (values: EntryData) => {
+		const data = withoutEmptyObjects(values);
 		if (data.type === "login") {
 			const breach = prefs.breachCheckEnabled
 				? await checkPasswordBreach(data.password)

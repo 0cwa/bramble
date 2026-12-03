@@ -188,3 +188,22 @@ it("editing an entry of a type this build doesn't know goes back to its detail",
 		replace: true,
 	});
 });
+
+it("an edit keeps a subfield a newer build added to an identity's address", async () => {
+	const data = {
+		id: "e",
+		type: "identity",
+		name: "Personal",
+		address: { city: "Toronto", district: "Old Toronto" },
+	};
+	h.entries = [data];
+	h.openVersion.mockReturnValue({ ...version(1000, "p"), data });
+	render(<EntryEditRoute />);
+	await h.form!.onSave({
+		type: "identity",
+		name: "Personal",
+		address: { city: "Ottawa", street: undefined },
+	});
+	const saved = h.updateEntry.mock.calls.at(-1)?.[1] as Record<string, unknown>;
+	expect(saved.address).toEqual({ city: "Ottawa", district: "Old Toronto" });
+});
