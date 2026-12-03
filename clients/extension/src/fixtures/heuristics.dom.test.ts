@@ -163,6 +163,13 @@ function score(): Scores {
 let scores: Scores;
 
 beforeAll(() => {
+	// The corpus types every field, shown or not, and its saved pages hide whole forms with styles
+	// they no longer carry the state for (tabs, modals, mobile twins). Every field counts as
+	// rendered here; identity-sections.dom.test.ts covers the rendered-only rule.
+	Object.defineProperty(Element.prototype, "checkVisibility", {
+		value: () => true,
+		configurable: true,
+	});
 	scores = score();
 	const lines = Object.keys(scores.tallies)
 		.sort()

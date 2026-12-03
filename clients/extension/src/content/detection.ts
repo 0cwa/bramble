@@ -1105,7 +1105,7 @@ function parentAcrossShadow(el: Element): Element | null {
  * panel hides the box, never the field - and an element's own computed display stays whatever
  * it was declared as inside a display:none subtree.
  */
-function isVisibleCss(el: Element): boolean {
+export function isVisibleCss(el: Element): boolean {
 	if (typeof el.checkVisibility === "function") {
 		return el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true });
 	}
@@ -1267,19 +1267,63 @@ export function parsePageFields(doc: Document = document, identity?: IdentityPas
  * Login wins over card except for CVV-as-password (e.g. BMO's login id is a
  * debit card number, which login must still claim).
  */
+/** The identity section `el` is in, or null. */
+export function sectionOf(model: PageFieldModel, el: Element): IdentitySection | null {
+	return model.identity.find((section) => section.fields.some((f) => f.el === el)) ?? null;
+}
+
+export interface KindOptions {
+	/** The person has an identity to offer. Without one, no field is identity's. */
+	identities?: boolean;
+	/** Whether a field's form creates an account: signup-detect's isOnAccountCreationForm, handed
+	 *  in because that module imports this one. */
+	createsAccount?: (el: HTMLInputElement) => boolean;
+}
+
 export function kindOf(
 	model: PageFieldModel,
 	el: EventTarget | null,
-): "login" | "card" | "otp" | null {
+): "login" | "card" | "otp" | null;
+export function kindOf(
+	model: PageFieldModel,
+	el: EventTarget | null,
+	opts: KindOptions,
+): "login" | "card" | "otp" | "identity" | null;
+export function kindOf(
+	model: PageFieldModel,
+	el: EventTarget | null,
+	opts: KindOptions = {},
+): "login" | "card" | "otp" | "identity" | null {
 	if (!(el instanceof HTMLInputElement)) return null;
 	if (el.readOnly || el.disabled) return null;
 	const isCard = cardFieldsPresent(model.card) && isCardField(model.card, el);
 	if (isCard && el === model.card.cvv && el.type === "password") return "card";
-	if (el === model.login.username || el === model.login.password) return "login";
-	if (el.type === "password") return "login";
+	if (el === model.login.password || el.type === "password") return "login";
+	if (el === model.login.username) {
+		return opts.identities && usernameIsIdentity(model, el, opts) ? "identity" : "login";
+	}
 	if (isCard) return "card";
 	if (model.otp.includes(el)) return "otp";
+	if (opts.identities && sectionOf(model, el)) return "identity";
 	return null;
+}
+
+/** A username box is identity's when it sits in an identity section and its form has no password
+ *  (a guest checkout's email), or the form creates an account and the box is the email. */
+function usernameIsIdentity(
+	model: PageFieldModel,
+	el: HTMLInputElement,
+	opts: KindOptions,
+): boolean {
+	const section = sectionOf(model, el);
+	if (!section) return false;
+	const scope = closestAcrossShadow(el, "form") ?? el.ownerDocument;
+	const passwords = deepQueryAll<HTMLInputElement>('input[type="password"]', scope).filter(
+		isVisibleCss,
+	);
+	if (passwords.length === 0) return true;
+	const isEmail = section.fields.some((f) => f.el === el && f.slot === "email");
+	return isEmail && opts.createsAccount?.(el) === true;
 }
 
 /** True if `el` is any autofill candidate in the parsed model. */

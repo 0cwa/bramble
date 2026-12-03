@@ -1,7 +1,7 @@
 /**
  * @vitest-environment jsdom
  */
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	candidateKind,
 	cardFieldsPresent,
@@ -15,9 +15,15 @@ import {
 	isAutofillCandidate,
 	isCardField,
 	isOnScreen,
+	kindOf,
 	matchesField,
 	otpInputs,
+	parsePageFields,
+	resetDomScanForTest,
+	sectionOf,
 } from "./detection";
+import { identitySections } from "./identity-detect";
+import { isOnAccountCreationForm } from "./signup-detect";
 
 function loadHTML(html: string): void {
 	document.body.innerHTML = html;
@@ -893,5 +899,76 @@ describe("candidateKind / isAutofillCandidate", () => {
 		expect(candidateKind(btn)).toBeNull();
 		expect(isAutofillCandidate(btn)).toBe(false);
 		expect(candidateKind(null)).toBeNull();
+	});
+});
+
+describe("kindOf with identities", () => {
+	const field = (id: string, label: string, attrs = "") =>
+		`<label for="${id}">${label}</label><input id="${id}" ${attrs}>`;
+	const shipping =
+		field("f", "First name") +
+		field("l", "Last name") +
+		field("a", "Street address") +
+		field("c", "City") +
+		field("z", "ZIP code");
+	const opts = { identities: true, createsAccount: isOnAccountCreationForm };
+
+	// jsdom does no layout; signup detection only counts password boxes with a real size.
+	beforeEach(() => {
+		vi.spyOn(Element.prototype, "getBoundingClientRect").mockReturnValue({
+			width: 200,
+			height: 24,
+			top: 0,
+			left: 0,
+			right: 200,
+			bottom: 24,
+			x: 0,
+			y: 0,
+			toJSON: () => ({}),
+		} as DOMRect);
+	});
+	afterEach(() => {
+		vi.restoreAllMocks();
+	});
+
+	function parse(html: string) {
+		loadHTML(html);
+		resetDomScanForTest();
+		return parsePageFields(document, identitySections);
+	}
+	const el = (id: string) => document.getElementById(id) as HTMLInputElement;
+
+	it("reads a guest checkout's email as identity's when there's no password anywhere", () => {
+		const model = parse(
+			`<form>${field("e", "Email", 'type="email" autocomplete="email"')}${shipping}</form>`,
+		);
+		expect(sectionOf(model, el("e"))).not.toBeNull();
+		expect(kindOf(model, el("e"), opts)).toBe("identity");
+		expect(kindOf(model, el("a"), opts)).toBe("identity");
+	});
+
+	it("keeps a sign-in form's email login's", () => {
+		const model = parse(
+			`<form>${field("e", "Email", 'type="email" autocomplete="username"')}${field("pw", "Password", 'type="password" autocomplete="current-password"')}</form>`,
+		);
+		expect(kindOf(model, el("e"), opts)).toBe("login");
+	});
+
+	it("reads a sign-up's email in an identity section as identity's", () => {
+		const model = parse(
+			`<form>${field("f", "First name")}${field("l", "Last name")}${field("e", "Email", 'type="email" autocomplete="email"')}${field("pw", "Password", 'type="password" autocomplete="new-password"')}${field("pw2", "Confirm password", 'type="password" autocomplete="new-password"')}</form>`,
+		);
+		expect(model.login.username).toBe(el("e"));
+		expect(kindOf(model, el("e"), opts)).toBe("identity");
+		expect(kindOf(model, el("pw"), opts)).toBe("login");
+	});
+
+	it("changes nothing for someone with no identities", () => {
+		const model = parse(
+			`<form>${field("f", "First name")}${field("l", "Last name")}${field("e", "Email", 'type="email" autocomplete="email"')}${field("pw", "Password", 'type="password" autocomplete="new-password"')}</form>`,
+		);
+		expect(kindOf(model, el("e"))).toBe("login");
+		expect(kindOf(model, el("f"))).toBeNull();
+		expect(kindOf(model, el("f"), { identities: false })).toBeNull();
 	});
 });

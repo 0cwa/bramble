@@ -232,7 +232,7 @@ function proseHint(el: HTMLInputElement): string {
 }
 
 /** True if the field's autocomplete token / hints mark it as the *current* password. */
-function isCurrentPassword(el: HTMLInputElement): boolean {
+export function isCurrentPassword(el: HTMLInputElement): boolean {
 	const ac = el.autocomplete?.toLowerCase() ?? "";
 	if (ac.split(/\s+/).includes("current-password")) return true;
 	return CURRENT_PASSWORD_RE.test(fieldHint(el));

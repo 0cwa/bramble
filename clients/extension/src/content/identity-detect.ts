@@ -5,7 +5,9 @@ import type { DetailKind, IdentitySlot } from "@core/identity/slots";
 import { type AutocompleteToken, parseAutocomplete } from "./autocomplete-token";
 import {
 	closestAcrossShadow,
+	deepQueryAll,
 	type FormField,
+	isVisibleCss,
 	type PageFieldModel,
 	type PageScan,
 	pageUsesShadowDom,
@@ -13,6 +15,7 @@ import {
 import { fieldWords, isPrefixWord, ownWords } from "./field-words";
 import { foldText, IDENTITY_TERMS, longestMatch } from "./identity-terms";
 import { inferLabel } from "./nearby-text";
+import { isCurrentPassword } from "./signup-detect";
 
 export interface IdentityField {
 	el: FormField;
@@ -690,7 +693,9 @@ function resolveRuns(fields: FormField[], read: Map<FormField, Reading>): void {
 	}
 }
 
-/** The page's identity sections: for now, one per form, every identity field in it. */
+/** The page's identity sections that pass the gate: the fields one pick fills, grouped by form,
+ *  then by section and shipping or billing token, then split where a slot repeats. Only rendered
+ *  fields count. See docs/identities.md, "Sections". */
 export function identitySections(
 	scan: PageScan,
 	model: Omit<PageFieldModel, "identity">,
@@ -700,10 +705,177 @@ export function identitySections(
 	const card = [number, name, expCombined, expMonth, expYear, cvv].filter((el) => el !== null);
 	const found = classifyFields(scan, card);
 	for (const el of card) found.delete(el as FormField);
-	const forms = new Map<Element | Document, IdentityField[]>();
-	for (const [el, f] of found) {
-		const form = formOf(el);
-		forms.set(form, [...(forms.get(form) ?? []), { el, slot: f.slot, strong: f.strong }]);
+	// A sign-in's username box is the login's, so it starts no section.
+	const { username, password } = model.login;
+	if (username && password && isCurrentPassword(password)) found.delete(username);
+
+	const forms = new Map<Element | Document, [FormField, FieldSlot][]>();
+	for (const entry of [...found].sort(([a], [b]) => order(a, b))) {
+		if (!isVisibleCss(entry[0])) continue;
+		const form = formOf(entry[0]);
+		forms.set(form, [...(forms.get(form) ?? []), entry]);
 	}
-	return [...forms.values()].map((fields) => ({ fields }));
+	const out: IdentitySection[] = [];
+	for (const [form, entries] of forms) {
+		const sections = [...groupByToken(entries).values()].flatMap(splitAtRepeats);
+		sections.forEach((section, i) => {
+			const next = sections[i + 1]?.fields[0]?.el ?? null;
+			if (passesGate(section, form, scan, next)) out.push(section);
+		});
+	}
+	return out;
+}
+
+/** Fields grouped by their `section-*` and shipping or billing token. A field without one goes with
+ *  the field before it, or with the first that has one. */
+function groupByToken(entries: [FormField, FieldSlot][]): Map<string, [FormField, FieldSlot][]> {
+	const keyOf = ([, f]: [FormField, FieldSlot]) =>
+		f.token?.section || f.token?.mode
+			? `${f.token.section ?? ""}|${f.token.mode ?? ""}`
+			: undefined;
+	let last = entries.map(keyOf).find((k) => k !== undefined) ?? "";
+	const groups = new Map<string, [FormField, FieldSlot][]>();
+	for (const entry of entries) {
+		last = keyOf(entry) ?? last;
+		groups.set(last, [...(groups.get(last) ?? []), entry]);
+	}
+	return groups;
+}
+
+/** What a slot counts as when it repeats: a second street or postal code is a second address. The
+ *  lines of one street, the parts of one phone, postal code or birthday, emails and phones don't. */
+function repeatKey(slot: IdentitySlot): string | null {
+	if (/^(email|phone|birthday)/.test(slot)) return null;
+	if (slot === "street.line2" || slot === "street.line3" || slot === "postal.part2") return null;
+	if (slot === "street" || slot === "street.line1" || slot === "street.name") return "street";
+	if (slot === "postal.part1") return "postal";
+	return slot;
+}
+
+function splitAtRepeats(entries: [FormField, FieldSlot][]): IdentitySection[] {
+	const sections: IdentitySection[] = [];
+	let current: IdentityField[] = [];
+	let seen = new Set<string>();
+	let mode: IdentitySection["mode"];
+	const close = () => {
+		if (current.length > 0) sections.push(mode ? { fields: current, mode } : { fields: current });
+	};
+	for (const [el, f] of entries) {
+		const key = repeatKey(f.slot);
+		if (key && seen.has(key)) {
+			close();
+			current = [];
+			seen = new Set();
+			mode = undefined;
+		}
+		if (key) seen.add(key);
+		mode ??= f.token?.mode;
+		current.push({ el, slot: f.slot, strong: f.strong });
+	}
+	close();
+	return sections;
+}
+
+const ADDRESS_FAMILIES = new Set(["street", "city", "region", "postal", "country"]);
+
+/** Is the section asking about the person: two address slots, or three slots of any kind, one of
+ *  them strong; never a sign-in, a search or a gift. `next` is the next section's first field. */
+function passesGate(
+	section: IdentitySection,
+	form: Element | Document,
+	scan: PageScan,
+	next: Element | null,
+): boolean {
+	const { fields } = section;
+	if (fields.length < 2 || !fields.some((f) => f.strong)) return false;
+	const address = new Set(
+		fields.map((f) => f.slot.split(".")[0]!).filter((family) => ADDRESS_FAMILIES.has(family)),
+	);
+	if (address.size < 2 && new Set(fields.map((f) => gateKey(f.slot))).size < 3) return false;
+	if (hasSignIn(section, form)) return false;
+	if (isSearchForm(form, scan)) return false;
+	return !isGiftSection(section, form, scan, next);
+}
+
+/** A current password among the section's fields or right after its last one: a sign-in. One
+ *  elsewhere on a page-wide form is another form's. */
+function hasSignIn(section: IdentitySection, form: Element | Document): boolean {
+	const controls = deepQueryAll<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>(
+		"input, select, textarea",
+		form,
+	).filter(
+		(c) =>
+			(!(c instanceof HTMLInputElement) || TEXT_TYPES.has(c.type) || c.type === "password") &&
+			isVisibleCss(c),
+	);
+	const first = controls.indexOf(section.fields[0]!.el);
+	const last = controls.indexOf(section.fields.at(-1)!.el);
+	return controls.some(
+		(c, i) =>
+			i > first &&
+			i <= last + 1 &&
+			c instanceof HTMLInputElement &&
+			c.type === "password" &&
+			isCurrentPassword(c),
+	);
+}
+
+/** "search" as a word of `raw`: `storeSearchForm` and `/SearchResult.aspx`, not `research`. */
+const saysSearch = (raw: string) =>
+	/\bsearch\b/.test(
+		raw
+			.replace(/([a-z])([A-Z])/g, "$1 $2")
+			.replace(/[^a-zA-Z]+/g, " ")
+			.toLowerCase(),
+	);
+
+/** A form for searching: its role, name or id says so, or the last segment of its action
+ *  (`/StoreSearchCmd`, not `/flight-search/billinginfo`), or it has a search box that says so. A
+ *  box only typed `search` isn't one: pages use the type for other boxes. */
+function isSearchForm(form: Element | Document, scan: PageScan): boolean {
+	if (!(form instanceof Element)) return false;
+	const action =
+		(form.getAttribute("action") ?? "").split(/[?#]/)[0]!.split("/").filter(Boolean).at(-1) ?? "";
+	const says = [form.getAttribute("role"), form.getAttribute("name"), form.id, action];
+	if (says.some((s) => saysSearch(s ?? ""))) return true;
+	return [...form.querySelectorAll<HTMLInputElement>('input[type="search"]')].some(
+		(box) =>
+			saysSearch(
+				`${box.name} ${box.id} ${box.placeholder} ${box.getAttribute("aria-label") ?? ""} ${scan.label(box)}`,
+			) || box.name === "q",
+	);
+}
+
+const namesGift = (text: string) => IDENTITY_TERMS.gift?.strong?.test(foldText(text)) === true;
+
+/** Gift wording in the section's fields, its legend or the heading before it, or a gift message
+ *  box between its first field and the next section's. */
+function isGiftSection(
+	section: IdentitySection,
+	form: Element | Document,
+	scan: PageScan,
+	next: Element | null,
+): boolean {
+	const first = section.fields[0]!.el;
+	const hints = (el: FormField) =>
+		`${scan.label(el)} ${el.getAttribute("placeholder") ?? ""} ${el.getAttribute("aria-label") ?? ""}`;
+	if (section.fields.some((f) => namesGift(hints(f.el)))) return true;
+	const legend = first.closest("fieldset")?.querySelector(":scope > legend");
+	if (legend && namesGift(legend.textContent ?? "")) return true;
+	if (form instanceof Element) {
+		const headings = [...form.querySelectorAll("h1, h2, h3, h4, h5, h6, [role=heading]")].filter(
+			(h) => order(h, first) < 0,
+		);
+		const heading = headings.at(-1);
+		if (heading && namesGift(heading.textContent ?? "")) return true;
+	}
+	return scan
+		.textareas()
+		.some(
+			(box) =>
+				formOf(box) === form &&
+				order(first, box) < 0 &&
+				(next === null || order(box, next) < 0) &&
+				namesGift(`${hints(box)} ${box.getAttribute("name") ?? ""} ${box.id}`),
+		);
 }
