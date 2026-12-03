@@ -210,7 +210,8 @@ document.addEventListener = ((
 			type === "mousedown" ||
 			type === "input" ||
 			type === "keydown" ||
-			type === "focusin") &&
+			type === "focusin" ||
+			type === "click") &&
 		typeof listener === "function"
 	) {
 		trustedInteractionListeners.set(type, listener);
@@ -224,9 +225,9 @@ const askedLiveAtLoad = safeRequest.mock.calls.some(
 );
 
 function dispatchTrustedInteraction(
-	type: "pointerdown" | "mousedown" | "input" | "keydown" | "focusin",
+	type: "pointerdown" | "mousedown" | "input" | "keydown" | "focusin" | "click",
 	target: HTMLElement,
-	init?: { inputType?: string },
+	init?: { inputType?: string; key?: string; altKey?: boolean; clientX?: number; clientY?: number },
 ): void {
 	const nativeEvent =
 		type === "input"
@@ -235,7 +236,19 @@ function dispatchTrustedInteraction(
 					composed: true,
 					inputType: init?.inputType ?? "insertText",
 				})
-			: new MouseEvent(type, { bubbles: true, composed: true });
+			: type === "keydown"
+				? new KeyboardEvent(type, {
+						bubbles: true,
+						composed: true,
+						key: init?.key ?? "",
+						altKey: init?.altKey === true,
+					})
+				: new MouseEvent(type, {
+						bubbles: true,
+						composed: true,
+						clientX: init?.clientX ?? 0,
+						clientY: init?.clientY ?? 0,
+					});
 	const event = new Proxy(nativeEvent, {
 		get(inner, property) {
 			if (property === "isTrusted") return true;
@@ -2645,5 +2658,121 @@ describe("content: the marks after an unlock", () => {
 		pendingQueryResponses.pop()?.({ ok: true, data: result({ trigger: "icon", logins }) });
 		expect(field("user").getAttribute("aria-haspopup")).toBe("listbox");
 		expect(field("pass").getAttribute("aria-haspopup")).toBe("listbox");
+	});
+});
+
+describe("content: marks that go when their field has nothing left to offer", () => {
+	const field = (id: string) => document.getElementById(id) as HTMLInputElement;
+	const settle = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+
+	beforeEach(() => {
+		pendingQueryResponses.length = 0;
+		showMatches.mockClear();
+	});
+
+	afterEach(() => {
+		send({ type: "AUTOFILL_TRIGGER", payload: { trigger: "focus" } });
+	});
+
+	function answer(over: Record<string, unknown>): void {
+		invalidatePageFields();
+		send({ type: "AUTOFILL_ENABLED", payload: { enabled: false } });
+		send({ type: "AUTOFILL_ENABLED", payload: { enabled: true } });
+		pendingQueryResponses.pop()?.({ ok: true, data: result({ trigger: "icon", ...over }) });
+	}
+
+	/** Alt+ArrowDown in `el`: the keyboard way into the menu in icon mode. */
+	function openMenuFrom(el: HTMLInputElement): void {
+		el.focus();
+		dispatchTrustedInteraction("keydown", el, { key: "ArrowDown", altKey: true });
+	}
+
+	// The username box is the login here, so the email box is only ever an alias box.
+	const SIGNUP_WITH_HANDLE = `<form>
+		<input id="email" type="email" name="email" />
+		<input id="handle" type="text" name="username" autocomplete="username" />
+		<input id="pass" type="password" name="password" autocomplete="new-password" />
+		<button type="submit">Create account</button>
+	</form>`;
+
+	it("opens a code's list only from the box that carries its mark", () => {
+		document.body.innerHTML = `<form>${[1, 2, 3, 4, 5, 6]
+			.map(
+				(n) =>
+					`<input id="d${n}" maxlength="1" inputmode="numeric" autocomplete="one-time-code" />`,
+			)
+			.join("")}</form>`;
+		answer({ otps: [{ id: "otp", name: "GitHub", secondary: "123 456" }] });
+		showMatches.mockClear();
+		// jsdom lays nothing out, so every box's mark zone sits just left of the origin.
+		const zone = { clientX: -10, clientY: 0 };
+
+		// Box 3 has no mark: a click at its end is the user fixing a digit.
+		dispatchTrustedInteraction("click", field("d3"), zone);
+		expect(showMatches).not.toHaveBeenCalled();
+
+		dispatchTrustedInteraction("click", field("d1"), zone);
+		expect(showMatches.mock.calls.at(-1)?.[1]).toBe(field("d1"));
+	});
+
+	it("takes an alias box's mark down once the user types their own address", () => {
+		document.body.innerHTML = SIGNUP_WITH_HANDLE;
+		answer({ aliasReady: true });
+		const email = field("email");
+		expect(email.getAttribute("aria-haspopup")).toBe("listbox");
+
+		email.focus();
+		email.value = "me@example.com";
+		dispatchTrustedInteraction("input", email);
+		expect(email.hasAttribute("aria-haspopup")).toBe(false);
+	});
+
+	it("takes the password box's mark down once the suggested password is in it", () => {
+		document.body.innerHTML = `<form>
+			<input id="email" type="email" name="email" autocomplete="email" />
+			<input id="pass" type="password" name="password" autocomplete="new-password" />
+			<button type="submit">Create account</button>
+		</form>`;
+		answer({});
+		const pass = field("pass");
+		expect(pass.getAttribute("aria-haspopup")).toBe("listbox");
+
+		openMenuFrom(pass);
+		expect(showMatches.mock.calls.at(-1)?.[1]).toBe(pass);
+		fillPasswordFields.mockImplementationOnce((...args: unknown[]) => {
+			const [fields, password] = args as [HTMLInputElement[], string];
+			for (const box of fields) box.value = password;
+			return true;
+		});
+		onSuggestedCb?.();
+		expect(pass.value).not.toBe("");
+		expect(pass.hasAttribute("aria-haspopup")).toBe(false);
+	});
+
+	it("takes the email box's mark down once the alias is in it", async () => {
+		document.body.innerHTML = SIGNUP_WITH_HANDLE;
+		answer({ aliasReady: true });
+		const email = field("email");
+		expect(email.getAttribute("aria-haspopup")).toBe("listbox");
+
+		// No logins are cached, so the menu waits for the page's answer, then opens on this box.
+		openMenuFrom(email);
+		pendingQueryResponses.pop()?.({
+			ok: true,
+			data: result({ trigger: "icon", aliasReady: true }),
+		});
+		expect(showMatches.mock.calls.at(-1)?.[1]).toBe(email);
+		expect(
+			(showMatches.mock.calls.at(-1)?.[2] as { alias?: { state: string } } | undefined)?.alias,
+		).toEqual({ state: "idle" });
+		fillTextField.mockImplementationOnce((...args: unknown[]) => {
+			const [box, value] = args as [HTMLInputElement, string];
+			box.value = value;
+			return true;
+		});
+		aliasRowCb?.();
+		await settle();
+		expect(email.value).toBe("w40myp02@anonaddy.com");
+		expect(email.hasAttribute("aria-haspopup")).toBe(false);
 	});
 });

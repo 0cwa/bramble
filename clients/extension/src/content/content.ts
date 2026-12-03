@@ -883,6 +883,8 @@ function applyGeneratedPassword(field: HTMLInputElement): void {
 	if (!suggestion) return;
 	const { password, newLogin } = suggestion;
 	if (!fillPasswordFields(signupPasswordFields(field), password)) return;
+	// The boxes hold a password now, so nothing is suggested there any more.
+	refreshMarks();
 	// Grab whatever username/email the user already typed; the password is ours.
 	const username = usernameFieldFor(field)?.value ?? "";
 	// A signup creates a NEW login; setting a password (reset, rotation, change form) rotates
@@ -1515,6 +1517,10 @@ function openPickerFor(field: HTMLInputElement): void {
 		// form, and (re)query in case matches exist but weren't cached yet.
 		const suggest = maybeSuggest(field, false);
 		if (suggest) showMatchesFor([], field, { suggest: { password: suggest.password } });
+		// Focus mode opens whatever the answer brings (the alias row on a sign-up's email box) on
+		// the focused field. The other modes open nothing from an answer, so a mark or Alt+ArrowDown
+		// that got here asks for this field by name.
+		else if (autofillTrigger !== "focus") reshowField = field;
 		queryAutofill();
 		return;
 	}
@@ -1709,6 +1715,8 @@ picker.onUseAlias(() => {
 		}
 		aliasStateFor.delete(field);
 		fillTextField(field, res.data.address);
+		// The box holds an address now and takes no alias, so its mark goes.
+		refreshMarks();
 		// Refresh the pending capture when a password is already in hand.
 		//
 		// An ordinary submit re-captures from the live form, so the address is picked up there
@@ -1865,7 +1873,8 @@ document.addEventListener(
 		// the caret. Once it is open, the picker's own arrows/Enter/Escape take over above. This is
 		// the keyboard path into the menu in icon mode, where the mark is pointer-only.
 		if (e.altKey && e.key === "ArrowDown" && !e.shiftKey && !e.ctrlKey && !e.metaKey) {
-			const target = focusedCandidate();
+			// An email box that takes an alias carries a mark and says it has a list, so it opens too.
+			const target = focusedCandidate() ?? focusedAliasBox();
 			if (target) {
 				e.preventDefault();
 				openMenuFor(target);
@@ -2101,6 +2110,7 @@ function bootstrap(): void {
 			if (!isCandidate(getPageFields(), target) && !isAliasBox(target)) {
 				// An email box stops being offered an alias once the user types their own address.
 				if (target === anchorField()) removePicker();
+				affordance.hide(target);
 				return;
 			}
 			silenceAutoOpen = false;
@@ -2229,6 +2239,9 @@ function bootstrap(): void {
 			const target = composedTarget(e);
 			if (!(target instanceof HTMLInputElement)) return;
 			if (!couldBeCandidate(target) || !isCandidate(getPageFields(), target)) return;
+			// In icon mode the zone is a mark's: a code widget's later boxes and a PIN's boxes have
+			// none, and a click at their end is the user fixing a digit.
+			if (autofillTrigger === "icon" && !affordance.hasMark(target)) return;
 			if (!affordance.isMarkZone(target, e.clientX, e.clientY)) return;
 			if (pickerIsOpen() && anchorField() === target) return;
 			e.preventDefault();

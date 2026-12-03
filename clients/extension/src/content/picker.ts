@@ -176,30 +176,17 @@ function anchorIsReachable(field: HTMLInputElement, rect: DOMRect): boolean {
 	const root = field.getRootNode() as Node & Partial<DocumentOrShadowRoot>;
 	// No hit testing to be had (jsdom, and any engine without CSSOM View): fail open, the way
 	// isVisibleCss does without checkVisibility. Never dismiss on a question we cannot ask.
-	if (typeof root.elementFromPoint !== "function") return true;
-	const top = root.elementFromPoint(x, y);
+	if (typeof root.elementsFromPoint !== "function") return true;
+	// Our own marks are drawn over fields, and on a box barely wider than its mark one covers the
+	// centre and everything beside it. Look under them: counting a mark itself would accept a field
+	// whose only visible part is its mark, such as one inside a closing modal.
+	const top = root.elementsFromPoint(x, y).find((el) => !affordance.ownsNode(el));
 	if (!top) return false;
-	// elementFromPoint answers with the DEEPEST element at the point, so a field that is
-	// really there answers with itself, or with an icon painted inside it. An ANCESTOR coming back
-	// means the point fell through to whatever is behind: `<body>` contains the field too, so
-	// accepting ancestors here would accept every clipped-away field there is.
-	if (top === field || field.contains(top)) return true;
-	if (!affordance.ownsNode(top)) return false;
-	// Our own in-field mark is an icon painted over the field. On a narrow field its 26px button
-	// covers the centre, and accepting the mark itself would count a field whose only visible part
-	// is the mark, such as one inside a closing modal. Ask beside it instead: a point inside the
-	// field, stepped in from the mark toward the inline start and clamped to stay inside.
-	const markInset =
-		Number.parseFloat(
-			top instanceof Element ? getComputedStyle(top).getPropertyValue("--mark-inset") : "",
-		) || 30;
-	const rtl = getComputedStyle(field).direction === "rtl";
-	const markEdge = rtl ? rect.left + markInset : rect.right - markInset;
-	const besideX = rtl
-		? Math.min(rect.right - 3, markEdge + 40)
-		: Math.max(rect.left + 3, markEdge - 40);
-	const beside = root.elementFromPoint(besideX, y);
-	return beside === field || (beside instanceof Element && field.contains(beside));
+	// The topmost element at the point: a field that is really there answers with itself, or with
+	// an icon painted inside it. An ANCESTOR coming back means the point fell through to whatever
+	// is behind: `<body>` contains the field too, so accepting ancestors here would accept every
+	// clipped-away field there is.
+	return top === field || field.contains(top);
 }
 
 function matchesKey(matches: MatchSummary[]): string {

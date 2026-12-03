@@ -35,6 +35,8 @@ interface Mark {
 	lastLiveCheck: number;
 	/** The geometry last written to the host, so a field that has not moved costs no write. */
 	geometry: string;
+	/** How many times the page took the host out and it was built again. */
+	rebuilds: number;
 }
 
 const marks = new Map<HTMLInputElement, Mark>();
@@ -167,26 +169,28 @@ function insetFor(target: HTMLInputElement, rect: DOMRect, refresh = true): numb
 /**
  * Whether the field can be seen where its text sits. A mark is drawn whether or not the user is
  * in the field, so a sticky header the page scrolls over the field, or a modal's backdrop, would
- * otherwise wear marks floating on top. One hit test, in the field's text and clear of the mark:
- * the field, anything inside it, a label for it, or anything drawn within its box (a placeholder,
- * a site's own icon) counts as the field. So does our own menu, which covers the mark anyway and
- * must find it there the moment it closes.
+ * otherwise wear marks floating on top. One hit test, in the field's text and clear of the mark
+ * where there is room: the field, anything inside it, a label for it, or anything drawn within its
+ * box (a placeholder, a site's own icon) counts as the field. So does our own menu, which covers the
+ * mark anyway and must find it there the moment it closes.
  */
 function inSight(field: HTMLInputElement, rect: DOMRect, inset: number, rtl: boolean): boolean {
 	const root = field.getRootNode() as Node & Partial<DocumentOrShadowRoot>;
 	// No hit testing to be had (jsdom, and any engine without CSSOM View): never hide on a
 	// question we cannot ask.
-	if (typeof root.elementFromPoint !== "function") return true;
+	if (typeof root.elementsFromPoint !== "function") return true;
 	const { button } = markMetrics(rect.height);
 	const markStart = rtl ? rect.left + inset + button : rect.right - inset - button;
 	const textStart = rtl ? rect.right - 3 : rect.left + 3;
-	const x = (markStart + textStart) / 2;
+	// Always inside the field. A box barely wider than its mark (a code box) has no text beside
+	// it, so the point can land on the mark itself, and the test looks under our own hosts.
+	const x = Math.min(rect.right - 2, Math.max(rect.left + 2, (markStart + textStart) / 2));
 	const y = rect.top + rect.height / 2;
 	// Nothing to hit outside the viewport; the mark rides along with a field scrolled away.
 	if (x < 0 || y < 0 || x >= window.innerWidth || y >= window.innerHeight) return true;
-	const top = root.elementFromPoint(x, y);
+	const top = root.elementsFromPoint(x, y).find((el) => !ownsNode(el));
 	if (!top) return false;
-	if (top === field || field.contains(top) || ownsNode(top) || ownUi?.(top)) return true;
+	if (top === field || field.contains(top) || ownUi?.(top)) return true;
 	if ((top.closest("label") as HTMLLabelElement | null)?.control === field) return true;
 	const box = top.getBoundingClientRect();
 	return (
@@ -381,6 +385,7 @@ function addMark(field: HTMLInputElement, wanted: boolean): Mark {
 		rtl: false,
 		lastLiveCheck: Number.NaN,
 		geometry: "",
+		rebuilds: 0,
 	};
 	marks.set(field, mark);
 	return mark;
@@ -439,13 +444,23 @@ function build(mark: Mark): MarkUi {
 	return ui;
 }
 
-/** The mark's host, built on first draw, and built again if the page took it out. */
-function ensureUi(mark: Mark): MarkUi {
+// Some pages take out every node they did not add. Rebuilding on every frame would fight them
+// forever and keep the tracker awake, so a mark whose host keeps going stays off that field.
+const MAX_REBUILDS = 2;
+
+/** The mark's host, built on first draw and again if the page took it out, up to a point. Null
+ *  once the page has made clear it does not want it. */
+function ensureUi(mark: Mark): MarkUi | null {
 	if (mark.ui?.host.isConnected) return mark.ui;
-	if (pickMark === mark) clearPick();
-	if (hintMark === mark) clearHint();
-	mark.geometry = "";
-	mark.shown = false;
+	if (mark.ui) {
+		if (pickMark === mark) clearPick();
+		if (hintMark === mark) clearHint();
+		mark.ui = null;
+		mark.shown = false;
+		mark.geometry = "";
+		mark.rebuilds += 1;
+	}
+	if (mark.rebuilds > MAX_REBUILDS) return null;
 	mark.ui = build(mark);
 	return mark.ui;
 }
@@ -498,6 +513,7 @@ function place(mark: Mark, rect: DOMRect, liveKnown = false): boolean {
 	const inset = insetFor(field, rect);
 	if (!liveKnown && !inSight(field, rect, inset, mark.rtl)) return conceal(mark);
 	const ui = ensureUi(mark);
+	if (!ui) return false;
 	const { host } = ui;
 	const offset = hostOffset(host);
 	const x = rect.left + offset.x;
@@ -630,8 +646,15 @@ function onFocusOut(e: Event): void {
 	if (e.composedPath()[0] === engaged) setEngaged(null);
 }
 
+/** A drag (a scrollbar, a slider) moves things for as long as it lasts; a plain move does not. */
+function onPointerMove(e: Event): void {
+	if ((e as PointerEvent).buttons !== 0) wake();
+}
+
 // A scroll of an inner scroller or a resize moves fields for as long as it lasts; a click or a
-// keystroke may move them once. The listeners only schedule the tracker, they never read the page.
+// keystroke may move them once. A scroll inside a shadow root never reaches `window`, but the
+// wheel, touch or drag behind it does. The listeners only schedule the tracker, they never read
+// the page.
 const QUIET = { capture: true, passive: true } as const;
 let listening = false;
 
@@ -642,6 +665,9 @@ function listen(): void {
 	engaged = active instanceof HTMLInputElement ? active : null;
 	window.addEventListener("scroll", wake, QUIET);
 	window.addEventListener("resize", wake, QUIET);
+	document.addEventListener("wheel", wake, QUIET);
+	document.addEventListener("touchmove", wake, QUIET);
+	document.addEventListener("pointermove", onPointerMove, QUIET);
 	document.addEventListener("pointerdown", nudge, QUIET);
 	document.addEventListener("keydown", nudge, QUIET);
 	document.addEventListener("input", nudge, QUIET);
@@ -657,6 +683,9 @@ function unlisten(): void {
 	listening = false;
 	window.removeEventListener("scroll", wake, QUIET);
 	window.removeEventListener("resize", wake, QUIET);
+	document.removeEventListener("wheel", wake, QUIET);
+	document.removeEventListener("touchmove", wake, QUIET);
+	document.removeEventListener("pointermove", onPointerMove, QUIET);
 	document.removeEventListener("pointerdown", nudge, QUIET);
 	document.removeEventListener("keydown", nudge, QUIET);
 	document.removeEventListener("input", nudge, QUIET);

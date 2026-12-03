@@ -106,7 +106,6 @@ async function dragSelect(page: Page, from: string, to: string): Promise<string>
 	return page.evaluate(() => String(window.getSelection()));
 }
 
-/** Every name in the page's accessibility tree, closed shadow roots included. */
 /** How many nodes the accessibility tree exposes whose name starts with `name`. */
 async function exposedNamed(page: Page, name: string): Promise<number> {
 	const cdp = await page.context().newCDPSession(page);
@@ -120,6 +119,7 @@ async function exposedNamed(page: Page, name: string): Promise<number> {
 	}
 }
 
+/** Every name in the page's accessibility tree, closed shadow roots included. */
 async function accessibleNames(page: Page): Promise<string> {
 	const cdp = await page.context().newCDPSession(page);
 	try {

@@ -245,18 +245,24 @@ belong to; the live region has a host of its own, so an announcement never depen
 being on screen. Every host is one below the menu and the save prompt in stacking order, so an open
 menu covers the marks under it whichever host the page added last.
 
-One tracker follows all of them, reading every field's box before writing any host. A scroll or a
-resize has it follow every frame for a second; a click, a keystroke, a focus or a DOM change is
-worth one look on the next frame, and a second of frames only if that look finds something moved.
+One tracker follows all of them, reading every field's box before writing any host. A scroll, a
+resize, a wheel turn, a touch move or a drag has it follow every frame for a second; the last three
+are there because a scroll inside a shadow root never reaches `window`. A click, a keystroke, a
+focus or a DOM change is worth one look on the next frame, and a second of frames only if that look
+finds something moved.
 Otherwise it checks every 400ms, which still catches a form the page moves, shows or covers
 without an event. The hosts are in the document, so a window scroll carries them along and those
 frames write nothing; only an inner scroller or a fixed field needs them. A loop on every frame for
 as long as a login page is open would keep the page awake, and most of the time nothing moves.
+Some pages take out every node they did not add; a host taken out is built again twice, then the
+mark stays off that field, rather than fight the page on every frame.
 
 A mark hides while its field can't be seen. Besides the liveness checks the menu uses, one hit test
-in the field's text, clear of the mark, has to land on the field: on something inside it, a label
-for it, something drawn within its box (a placeholder, a site's icon), or our own menu. A sticky
-header scrolled over the field or a modal's backdrop does not, so no mark floats on top of them.
+inside the field, in its text and clear of the mark where there is room, has to land on the field:
+on something inside it, a label for it, something drawn within its box (a placeholder, a site's
+icon), or our own menu. It looks under our own marks (`elementsFromPoint`), since on a box barely
+wider than its mark, a code box, the only point inside is under the mark. A sticky header scrolled
+over the field or a modal's backdrop does not count, so no mark floats on top of them.
 
 Only the mark of the field the user is in is in the accessibility tree; the others are
 `aria-hidden`. Every mark is the same button with the same name, at the end of the page, with
@@ -306,7 +312,8 @@ The mark's click zone stays live on the field itself, not only on the host eleme
 that zone opens the field's list even when the host is not over it at that instant: the menu is
 collapsing over the field, or the pointer has just arrived. This is what makes the filled password
 field's mark work immediately after the username menu closes, instead of the click only focusing
-the field.
+the field. In icon mode the zone is only live on a field that has a mark: a code widget's later
+boxes have none, and a click at their end is the user fixing a digit.
 
 While a menu is open it can cover the next field's mark. A click on a row over that mark switches
 the menu to the field instead of picking the row. The row's own "Open in Bramble" button, drawn
@@ -320,7 +327,9 @@ hit test mirrors. The chip drops its 124px value reserve below 240px, so at 200%
 the value for its 2s confirmation instead of collapsing to a few pixels.
 
 The mark is not a tab stop: Tab keeps its native focus move. A keyboard user opens the same menu
-with `Alt+ArrowDown` on a candidate field. While the mark is up the field carries
+with `Alt+ArrowDown` on a candidate field, or on an email box that takes an alias. With no logins
+cached, the menu waits for the page's answer and opens on the field it was asked for, the way focus
+mode opens it. While the mark is up the field carries
 `aria-haspopup="listbox"` and `aria-expanded`, and the highlighted row is announced through a
 persistent visually hidden live region. `Ctrl`/`Cmd`+`Enter` on a highlighted row opens its details,
 so the row's secondary action is not pointer-only. The menu is drawn in an iframe (or a closed
@@ -611,10 +620,12 @@ nothing and clipped it out of the picture. A **hit test at the field's own centr
 answers it (`anchorIsReachable`), and catches an overlay dropped on top of the
 field for free. Three things make it safe:
 
-- `elementFromPoint` answers with the **deepest** element at the point, so a field
-  that is really there answers with itself or with an icon painted inside it.
-  Accepting an *ancestor* would accept every clipped-away field there is, because
-  `<body>` contains the field too.
+- It takes the topmost element at the point that is not one of our own marks
+  (`elementsFromPoint`), so a field that is really there answers with itself or with
+  an icon painted inside it. Accepting an *ancestor* would accept every clipped-away
+  field there is, because `<body>` contains the field too. Accepting a mark would
+  accept a field whose only visible part is its mark, such as one inside a closing
+  modal; looking under it also keeps the menu open on a box the mark nearly covers.
 - It runs on `field.getRootNode()`, not the document. For a field inside a shadow
   root the document's own hit test answers with the **host**, never the field, and
   would take the picker down on sight.

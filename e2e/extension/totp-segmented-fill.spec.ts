@@ -1,7 +1,15 @@
 import { createHmac } from "node:crypto";
 import type { Frame, Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
-import { createVault, openPopup, seedTotpLogin, waitOutPickerClickGuard } from "./helpers";
+import {
+	createVault,
+	drawnMarks,
+	markCenter,
+	markOn,
+	openPopup,
+	seedTotpLogin,
+	waitOutPickerClickGuard,
+} from "./helpers";
 
 // A one-time code filled into a segmented widget, end to end: the real content script detects the
 // boxes, the real background computes the code, and the picker hands it over on a trusted click.
@@ -182,4 +190,49 @@ test("offers and fills a code in a modal whose boxes each have their own wrapper
 	const boxes = await boxValues(page, ".codefield input");
 	expect(acceptable()).toContain(boxes.join(""));
 	expect(boxes.every((v) => v.length === 1)).toBe(true);
+});
+
+// Six boxes about as narrow as they are tall. The mark nearly covers the first, and there is no
+// text beside it for a hit test to land on.
+const TALL_BOXES = `<!doctype html><html><head><title>Two-factor</title><style>
+	body { margin: 40px; }
+	.code { display: flex; gap: 8px; }
+	.code input { width: 40px; height: 56px; box-sizing: border-box; font: 24px monospace; text-align: center; }
+</style></head><body>
+	<form><div class="code">${[1, 2, 3, 4, 5, 6]
+		.map(
+			(n) => `<input id="t${n}" maxlength="1" inputmode="numeric" autocomplete="one-time-code" />`,
+		)
+		.join("")}</div></form>
+</body></html>`;
+
+test("icon mode marks a code's first box once, and a click at another box's end only focuses it", async ({
+	context,
+	extensionId,
+}) => {
+	const popup = await context.newPage();
+	await createVault(popup, extensionId);
+	await openPopup(popup, extensionId);
+	await seedTotpLogin(popup, "Acme", SEED);
+	await popup.evaluate(() => chrome.storage.local.set({ "pref.autofillTrigger": "icon" }));
+
+	const page = await context.newPage();
+	await serve(page, TALL_BOXES);
+	await page.goto("https://example.com/two-factor");
+	// Drawn on the first box with nobody in it, and on no other.
+	await markOn(page.locator("#t1"));
+	await expect(drawnMarks(page)).toHaveCount(1);
+
+	// The third box has no mark. A click where one would sit is the user fixing a digit.
+	const third = await markCenter(page.locator("#t3"));
+	await page.mouse.click(third.x, third.y);
+	await expect(page.locator("#t3")).toBeFocused();
+	await page.waitForTimeout(600);
+	expect(await hostDisplay(page)).toMatch(/none|gone/);
+
+	// The first box's mark opens the code's list.
+	const first = await markCenter(page.locator("#t1"));
+	await page.mouse.click(first.x, first.y);
+	await expect.poll(() => pickerFrame(page), { timeout: 10_000 }).toBeDefined();
+	await expect(pickerFrame(page)!.locator("[data-entry-id]")).toBeVisible({ timeout: 10_000 });
 });

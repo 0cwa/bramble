@@ -104,8 +104,16 @@ afterEach(() => {
 	vi.useRealTimers();
 	vi.restoreAllMocks();
 	vi.unstubAllGlobals();
-	Reflect.deleteProperty(document, "elementFromPoint");
+	Reflect.deleteProperty(document, "elementsFromPoint");
 });
+
+/** Answer hit tests at any point with `stack()`, topmost first. */
+function hitTestWith(stack: () => Element[]): void {
+	Object.defineProperty(document, "elementsFromPoint", {
+		configurable: true,
+		value: () => stack(),
+	});
+}
 
 describe("affordance: the in-field mark", () => {
 	it("pins a closed shadow host to the field's box", () => {
@@ -209,22 +217,51 @@ describe("affordance: the in-field mark", () => {
 		const header = document.createElement("header");
 		document.body.appendChild(header);
 		boxes.set(header, box(0, 0, 1000, 80));
-		let top: Element = header;
-		Object.defineProperty(document, "elementFromPoint", {
-			configurable: true,
-			value: () => top,
-		});
+		let stack: Element[] = [header, field];
+		hitTestWith(() => stack);
 
 		// A sticky header over the field: no mark floating on top of it.
 		mod.affordance.show(field, { count: 1 });
 		expect(markHosts()).toHaveLength(0);
 		expect(mod.affordance.hasMark(field)).toBe(true);
 
-		top = field;
+		stack = [field];
 		mod.affordance.show(field, { count: 1 });
 		expect(hostOf(field).style.display).toBe("block");
 
-		top = header;
+		stack = [header, field];
+		mod.affordance.show(field, { count: 1 });
+		expect(hostOf(field).style.display).toBe("none");
+	});
+
+	it("looks under its own mark on a box barely wider than the mark", () => {
+		// A code box, 40 by 56: the mark covers nearly all of it, so the only point inside the
+		// field is under the mark itself.
+		const field = input(box(10, 20, 40, 56));
+		const header = document.createElement("header");
+		document.body.appendChild(header);
+		boxes.set(header, box(0, 0, 1000, 80));
+		const points: [number, number][] = [];
+		let under: Element[] = [field];
+		Object.defineProperty(document, "elementsFromPoint", {
+			configurable: true,
+			value: (x: number, y: number) => {
+				points.push([x, y]);
+				const host = mod.__shadowRootForTest(field)?.host;
+				return host ? [host, ...under] : under;
+			},
+		});
+
+		mod.affordance.show(field, { count: 1 });
+		expect(hostOf(field).style.display).toBe("block");
+		// Every point it asked about was inside the field.
+		for (const [x] of points) {
+			expect(x).toBeGreaterThanOrEqual(10);
+			expect(x).toBeLessThanOrEqual(50);
+		}
+
+		// Scrolled under the header: our own mark is on top there, and the header under it.
+		under = [header, field];
 		mod.affordance.show(field, { count: 1 });
 		expect(hostOf(field).style.display).toBe("none");
 	});
@@ -247,10 +284,7 @@ describe("affordance: the in-field mark", () => {
 		boxes.set(menu, box(0, 0, 600, 600));
 		mod.affordance.setOwnUi((node) => node === menu);
 		let top: Element = inner;
-		Object.defineProperty(document, "elementFromPoint", {
-			configurable: true,
-			value: () => top,
-		});
+		hitTestWith(() => [top, field]);
 
 		for (const over of [inner, placeholder, menu]) {
 			top = over;
@@ -398,12 +432,62 @@ describe("affordance: the in-field mark", () => {
 		runFrame();
 		expect(frames).toHaveLength(0);
 
+		// A wheel turn scrolls something, maybe inside a shadow root no scroll event leaves: the
+		// marks follow every frame for a while.
+		document.dispatchEvent(new WheelEvent("wheel", { deltaY: 40 }));
+		let wheeled = 0;
+		while (frames.length > 0 && wheeled < 100) {
+			runFrame();
+			wheeled += 1;
+		}
+		expect(wheeled).toBeGreaterThan(20);
+		vi.advanceTimersByTime(400);
+		expect(frames).toHaveLength(0);
+
 		// The page moves the form: the slow check sees it and the mark follows every frame again.
 		boxes.set(field, box(10, 120, 200, 40));
 		now += 400;
 		vi.advanceTimersByTime(400);
 		expect(hostOf(field).style.transform).toBe("translate3d(10px, 120px, 0)");
 		expect(frames).toHaveLength(1);
+	});
+
+	it("stops building a host again for a page that keeps taking it out", () => {
+		const frames: FrameRequestCallback[] = [];
+		vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) => {
+			frames.push(cb);
+			return frames.length;
+		});
+		let now = 1000;
+		vi.spyOn(performance, "now").mockImplementation(() => now);
+		const runFrame = () => {
+			now += 33;
+			frames.shift()?.(now);
+		};
+		const field = input();
+		mod.affordance.show(field, { count: 1 });
+		const built = new Set<Element>();
+
+		// The page removes every node it did not add, as soon as it appears.
+		for (let i = 0; i < 6; i++) {
+			const host = document.querySelector('div[id^="bmk-"]');
+			if (host) {
+				built.add(host);
+				host.remove();
+			}
+			runFrame();
+		}
+		// Built twice more after the first, then left off the field.
+		expect(built.size).toBe(3);
+		expect(markHosts()).toHaveLength(0);
+		// And it does not keep the page awake: the tracker settles.
+		let ran = 0;
+		while (frames.length > 0 && ran < 100) {
+			runFrame();
+			ran += 1;
+		}
+		expect(ran).toBeLessThan(40);
+		expect(frames).toHaveLength(0);
 	});
 
 	it("drops the mark of a field the page removed", () => {
