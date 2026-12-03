@@ -17,12 +17,15 @@ import {
 	composedTarget,
 	couldBeCandidate,
 	deepActiveElement,
+	deepQueryAll,
 	hasInteractiveCaptcha,
 	isCandidate,
 	isOnScreen,
 	isRendered,
 	kindOf,
+	type PageFieldModel,
 	pageUsesShadowDom,
+	splitOtpFields,
 	usernameFieldFor,
 } from "./detection";
 import { getPageFields, invalidatePageFields } from "./field-model";
@@ -245,7 +248,7 @@ function dropRelayed(collapse = false): void {
 	relayFallback = null;
 	if (relayedPickerIsOpen()) {
 		closeRelayed(collapse);
-		affordance.setExpanded(false);
+		affordance.setExpanded(null);
 	}
 }
 
@@ -277,7 +280,7 @@ function repositionPicker(): void {
 
 /** Dismiss whichever picker is showing. */
 function removePicker(): void {
-	affordance.setExpanded(false);
+	affordance.setExpanded(null);
 	picker.remove();
 	dropRelayed();
 }
@@ -350,12 +353,12 @@ function showMatchesFor(
 	}
 	if (where === "local") {
 		dropRelayed();
-		affordance.setExpanded(true);
+		affordance.setExpanded(field);
 		picker.showMatches(shown, field, { ...opts, skin, more, estimatedHeight });
 		return;
 	}
 	picker.remove();
-	affordance.setExpanded(true);
+	affordance.setExpanded(field);
 	relayedField = field;
 	showRelayed(rectOf(field), {
 		kind: "matches",
@@ -432,13 +435,13 @@ function showLockedFor(field: HTMLInputElement): void {
 	}
 	if (where === "local") {
 		dropRelayed();
-		affordance.setExpanded(true);
+		affordance.setExpanded(field);
 		picker.showLocked(field, skin, 76);
 		return;
 	}
 	picker.remove();
 	relayedField = field;
-	affordance.setExpanded(true);
+	affordance.setExpanded(field);
 	showRelayed(rectOf(field), { kind: "locked", skin });
 	armRelayFallback(() => showLockedFor(field));
 }
@@ -603,10 +606,10 @@ function applySelectResponse(
 	// The pick ends the typed-filter session. The field now holds the chosen username, so a second
 	// mark click should offer every login for the site, not just the one just filled.
 	const usernameField = getPageFields().login.username;
-	if (usernameField) {
-		typedUsernameQuery.delete(usernameField);
-		updateAffordance(usernameField);
-	}
+	if (usernameField) typedUsernameQuery.delete(usernameField);
+	// Every badge counts the whole list again, and a box the fill gave a value (an email box that
+	// would have taken an alias) loses its mark.
+	refreshMarks();
 	// Refresh the cache so the site's "last used" carry reaches the next menu open. `silenceAutoOpen`
 	// is set by the pick, so the result updates the cache without reopening the panel.
 	if (intent.refresh) queryAutofill();
@@ -924,7 +927,7 @@ function selectMatch(
 	activeFill = intent;
 	// The menu collapses back into the in-field mark while the fill request runs; without a mark
 	// (shortcut mode, focus mode's hidden mark, a relayed picker) it closes instantly.
-	picker.dismissTo(affordance.markRect());
+	picker.dismissTo(affordance.markRect(target));
 	dropRelayed(true);
 	return safeRequest<AutofillSelectResponse>({
 		type: "AUTOFILL_SELECT",
@@ -1151,22 +1154,94 @@ function offerFor(field: HTMLInputElement): FieldOffer | null {
 	return alias ? { hint: t("hintAlias"), count: 0 } : null;
 }
 
-/** Show or hide the mark for `field` according to the mode and what it can offer. */
-function updateAffordance(field: HTMLInputElement): void {
-	if (autofillDisabled || autofillTrigger === "shortcut") {
-		affordance.hide();
-		return;
+/** True in the mode that draws marks: "icon", with autofill on. */
+function marksDrawn(): boolean {
+	return !autofillDisabled && autofillTrigger === "icon";
+}
+
+/** The box of a one-time-code entry that takes the mark: the field itself, or the first of a code
+ *  typed across single-character boxes, since a fill writes every box from there. */
+function otpMarkField(model: PageFieldModel): HTMLInputElement | null {
+	const { boxes, whole } = splitOtpFields(model.otp);
+	return boxes[0] ?? whole;
+}
+
+/** Whether `field` takes a mark at all. A code widget's boxes share one, and a one-character
+ *  password box is a PIN's, which no saved login fills. */
+function takesMark(model: PageFieldModel, field: HTMLInputElement): boolean {
+	if (kindOf(model, field) === "otp") return field === otpMarkField(model);
+	if (field.type === "password" && field.maxLength === 1) return field === model.login.password;
+	return true;
+}
+
+/** Draw, update or take down `field`'s mark from what it can offer now. */
+function updateMarkFor(field: HTMLInputElement): void {
+	if (!marksDrawn() || isFilling() || !isKnownCandidate(field)) return;
+	const offer = takesMark(getPageFields(), field) ? offerFor(field) : null;
+	if (offer) affordance.show(field, { count: offer.count });
+	else affordance.hide(field);
+}
+
+/**
+ * Every field that could carry a mark: the ones a focus would draw it on. That is the login pair,
+ * any other password box (every one is a login field: a sign-up's confirm box too), the card
+ * fields, the one-time-code boxes, and email boxes that would take an alias.
+ */
+function markCandidates(): HTMLInputElement[] {
+	const model = getPageFields();
+	const { login, card } = model;
+	const out = new Set<HTMLInputElement>();
+	for (const el of [
+		login.username,
+		login.password,
+		card.number,
+		card.name,
+		card.expCombined,
+		card.expMonth,
+		card.expYear,
+		card.cvv,
+		otpMarkField(model),
+	]) {
+		// An expiry can be a `<select>`, which draws its own control and takes no mark.
+		if (el instanceof HTMLInputElement) out.add(el);
 	}
-	if (isFilling() || !isKnownCandidate(field)) return;
-	const offer = offerFor(field);
-	if (!offer) {
-		affordance.hide();
-		return;
+	for (const el of deepQueryAll<HTMLInputElement>('input[type="password"]')) out.add(el);
+	if (cachedResult?.aliasReady) {
+		for (const el of deepQueryAll<HTMLInputElement>("input")) {
+			if (!out.has(el) && couldBeCandidate(el) && isAliasBox(el)) out.add(el);
+		}
 	}
-	// The hint is a one-time introduction to a quiet affordance, so it belongs in the mode where
-	// the mark is the only thing on screen. In focus mode the panel already announced itself.
-	const hint = autofillHintDue && autofillTrigger === "icon" ? offer.hint : undefined;
-	affordance.show(field, { hint, count: offer.count });
+	return [...out].filter(
+		(el) =>
+			couldBeCandidate(el) && (isCandidate(model, el) || isAliasBox(el)) && takesMark(model, el),
+	);
+}
+
+/**
+ * Put a mark on every field that has something to offer, and take it off the rest. The marks are
+ * on the page whether or not the user is in a field, the way the count on a mailbox is.
+ */
+function refreshMarks(): void {
+	// Leaving icon mode or switching autofill off already took the marks down. Nothing else here
+	// may: a pick chip from the fill shortcut is still running when the next answer lands.
+	if (!marksDrawn() || isFilling() || !cachedResult) return;
+	const next: { field: HTMLInputElement; count: number }[] = [];
+	for (const field of markCandidates()) {
+		const offer = offerFor(field);
+		if (offer) next.push({ field, count: offer.count });
+	}
+	affordance.sync(next);
+}
+
+/** The user is in `field`, or the pointer is on it: the moment for the one-time introduction. */
+function engageMark(field: HTMLInputElement): void {
+	if (!marksDrawn() || !affordance.hasMark(field)) return;
+	// The hint introduces a quiet affordance, so it belongs in the mode where the mark is the only
+	// thing on screen. In focus mode the panel already announced itself.
+	if (autofillHintDue) {
+		const offer = offerFor(field);
+		if (offer) affordance.hint(field, offer.hint);
+	}
 	// The mark is the entry point; warm the iframe now so its first click does not wait on a cold
 	// UI load (the `probe` state). A field whose picker will be relayed has no local iframe to
 	// warm, and creating one here would race the relay.
@@ -1206,12 +1281,8 @@ function applyAutofillTrigger(trigger: AutofillTrigger): void {
 	affordance.setMarkAllowed(trigger === "icon");
 	if (autofillDisabled) return;
 	if (trigger !== "focus") removePicker();
-	if (trigger === "shortcut") {
-		affordance.hide();
-		return;
-	}
-	const focused = focusedCandidate();
-	if (focused) updateAffordance(focused);
+	// Icon mode draws a mark on every field with something to offer; the other modes draw none.
+	refreshMarks();
 }
 
 /**
@@ -1289,6 +1360,9 @@ function handleResult(result: QueryResult | undefined): void {
 	autofillHintDue = result.hint === true && !autofillHintShown;
 	if (isAutofillTrigger(result.trigger)) applyAutofillTrigger(result.trigger);
 	if (isAutofillDensity(result.density)) applyAutofillDensity(result.density);
+	// The marks follow the answer whatever the panel does: a new login's count, a lock, a field
+	// the page just added.
+	refreshMarks();
 
 	// User dismissed/selected: don't resurrect the dropdown from a re-query until
 	// they re-engage. cachedResult is still updated so the next focus sees fresh data.
@@ -1308,9 +1382,7 @@ function handleResult(result: QueryResult | undefined): void {
 	// opened the list explicitly (or clicked unlock from it), so the answer they were waiting for
 	// should land where they asked. A plain re-query must not close a panel they just opened.
 	if (autofillTrigger !== "focus" && !pending) {
-		if (autofillTrigger === "icon") {
-			updateAffordance(target);
-		}
+		engageMark(target);
 		return;
 	}
 
@@ -1347,7 +1419,7 @@ function applyAutofillEnabled(enabled: boolean): void {
 		reshowField = null;
 		pendingUnlockField = null;
 		removePicker();
-		affordance.hide();
+		affordance.clear();
 		return;
 	}
 	queryAutofill();
@@ -1389,7 +1461,8 @@ function showFor(field: HTMLInputElement, opts?: { explicit?: boolean }): void {
 		// Quiet modes: the mark is the whole interface. It updates on every focus and keystroke;
 		// only a click on the mark reaches the panel.
 		if (autofillTrigger !== "focus") {
-			updateAffordance(field);
+			updateMarkFor(field);
+			engageMark(field);
 			// An explicitly opened menu stays live. Typing narrows it exactly as it does in focus
 			// mode; without this the quiet mode's menu sat frozen on the pre-typing match set.
 			if (pickerIsOpen() && anchorField() === field) openPickerFor(field);
@@ -1403,7 +1476,7 @@ function showFor(field: HTMLInputElement, opts?: { explicit?: boolean }): void {
 function openPickerFor(field: HTMLInputElement): void {
 	// A menu opening replaces the pick chip: the user is asking to switch, not to read the last pick.
 	affordance.dismissPick();
-	updateAffordance(field);
+	updateMarkFor(field);
 	if (!cachedResult) {
 		reshowField = field;
 		queryAutofill();
@@ -1527,6 +1600,9 @@ function onDomChange(records: MutationRecord[]): void {
 	// An SPA route change can take the relayed picker's field with it, and unlike a
 	// scroll nothing else here would notice.
 	if (relayedField && !relayedAnchorIsLive()) dropRelayed();
+	// The same change can take or move a marked field; the marks follow it now rather than at
+	// their next slow check.
+	affordance.track();
 	// A background tab still runs its observer (a video in picture-in-picture keeps
 	// the page busy); defer the re-query until the user is looking at it again.
 	if (document.hidden) {
@@ -1696,6 +1772,9 @@ function openMenuFor(field: HTMLInputElement): void {
 	showFor(field, { explicit: true });
 }
 affordance.onOpen(openMenuFor);
+// Our own menu over a field does not hide that field's mark: the mark is under the menu anyway,
+// and has to be there the moment the menu closes.
+affordance.setOwnUi((node) => !!picker.activeHost()?.contains(node) || relayHostContains(node));
 // The one-time introduction was actually shown. Reported once; the background owns the flag so a
 // page that never draws the hint cannot suppress it elsewhere.
 affordance.onHintShown(() => {
@@ -1909,8 +1988,8 @@ try {
 					if (focused) showLockedPicker(focused, cachedResult?.hasPotentialMatch ?? false);
 					else removePicker();
 				}
-				// The mark stays on the field in front of the user, now offering the unlock row.
-				if (focused) updateAffordance(focused);
+				// The marks stay, now offering the unlock.
+				refreshMarks();
 				pendingUnlockField = null;
 			} else {
 				// Unlock: re-surface matches on the focused field, the open picker's anchor (toolbar/pop-out
@@ -1925,13 +2004,11 @@ try {
 				// the user clicks it when they are ready.
 				const explicit = !!anchor || !!pending;
 				removePicker();
-				if (field) {
-					if (autofillTrigger === "focus" || explicit) reshowField = field;
-					else {
-						updateAffordance(field);
-					}
-					queryAutofill();
-				}
+				if (field && (autofillTrigger === "focus" || explicit)) reshowField = field;
+				// The marks ask again whether or not the user is in a field: they take the unlocked
+				// counts from the answer. Redrawing them before it lands would draw from the locked
+				// one, which lists no logins, and take them all down until then.
+				if (field || marksDrawn()) queryAutofill();
 			}
 			sendResponse({ ok: true });
 			return false;
@@ -1996,16 +2073,6 @@ function bootstrap(): void {
 		(e) => {
 			// Filling a segmented OTP widget focuses each box in turn; not the user leaving.
 			if (isFilling()) return;
-			// The mark belongs to the field the user is in. When focus moves on, take it down
-			// before the next field's focusin paints its own. `next` null means focus left the
-			// document (browser chrome, the unlock pop-out); the mark has nothing to point at then.
-			const leaving = affordance.visibleFor();
-			if (leaving && composedTarget(e) === leaving) {
-				const next = (e as FocusEvent).relatedTarget;
-				if (!next || !isPickerInteractionTarget(next)) {
-					affordance.hide();
-				}
-			}
 			const anchor = anchorField();
 			if (!anchor || composedTarget(e) !== anchor) return;
 			const next = (e as FocusEvent).relatedTarget;
@@ -2059,9 +2126,7 @@ function bootstrap(): void {
 				const count = entriesForKind(cachedResult, kind).length;
 				if (count <= 1 && kind !== "login") {
 					removePicker();
-					if (autofillTrigger === "icon") {
-						updateAffordance(target);
-					}
+					updateMarkFor(target);
 					return;
 				}
 			}
@@ -2115,7 +2180,6 @@ function bootstrap(): void {
 				}
 				silenceAutoOpen = true;
 				picker.remove();
-				affordance.hide();
 				return;
 			}
 			// A relayed picker has no host in this document, so a click anywhere here
@@ -2124,7 +2188,6 @@ function bootstrap(): void {
 			if (relayedPickerIsOpen() && target !== relayedField) {
 				silenceAutoOpen = true;
 				dropRelayed();
-				affordance.hide();
 				return;
 			}
 			// Picker closed: a mousedown on a candidate field is re-engagement.
@@ -2132,41 +2195,24 @@ function bootstrap(): void {
 				silenceAutoOpen = false;
 				// Re-click on the already-focused field fires no focusin, so show ourselves.
 				if (deepActiveElement() === target) showFor(target);
-				return;
 			}
-			// A click on the page at large is the user leaving the form. The mark has no anchor
-			// once the field is no longer in play.
-			affordance.hide();
 		},
 		true,
 	);
-	// In the quiet mode the mark follows the pointer as well as focus: hovering a field is a
-	// statement of intent, and it makes the affordance discoverable without opening anything.
+	// The marks are drawn whether or not the pointer is near them. Pointing at a field or its mark
+	// is still the moment to introduce the mark once and to warm the menu for the click to come.
 	document.addEventListener(
 		"pointerover",
 		(e) => {
-			if (autofillTrigger !== "icon" || autofillDisabled) return;
+			if (!marksDrawn()) return;
 			const target = composedTarget(e);
-			if (!couldBeCandidate(target) || !isKnownCandidate(target)) return;
-			if (affordance.visibleFor() === target || deepActiveElement() === target) return;
-			updateAffordance(target);
-		},
-		true,
-	);
-
-	// Leaving an unfocused field takes its mark with it. A focused field keeps it: the user is
-	// still in the field even if the pointer wandered off.
-	document.addEventListener(
-		"pointerout",
-		(e) => {
-			if (autofillTrigger !== "icon") return;
-			const target = composedTarget(e);
-			const visible = affordance.visibleFor();
-			if (!visible || !(target instanceof Node) || !visible.contains(target)) return;
-			const next = (e as PointerEvent).relatedTarget;
-			if (next instanceof Node && (visible.contains(next) || affordance.ownsNode(next))) return;
-			if (deepActiveElement() === visible) return;
-			affordance.hide();
+			const field =
+				target instanceof HTMLInputElement
+					? target
+					: target instanceof Node
+						? affordance.fieldOf(target)
+						: null;
+			if (field) engageMark(field);
 		},
 		true,
 	);
@@ -2201,7 +2247,7 @@ function bootstrap(): void {
 			// open comes back on the return trip showing a match set - and a lock state -
 			// from before the trip.
 			removePicker();
-			affordance.hide();
+			affordance.clear();
 		},
 		true,
 	);
@@ -2209,14 +2255,13 @@ function bootstrap(): void {
 		if (e.persisted) {
 			cancelOperations();
 			cachedResult = null;
-			affordance.hide();
+			affordance.clear();
 			queryAutofill();
 		}
 	});
 	document.addEventListener("visibilitychange", () => {
 		if (document.visibilityState !== "visible") {
 			cancelOperations();
-			affordance.hide();
 			return;
 		}
 		// Catch up on whatever the page rebuilt while it was hidden.

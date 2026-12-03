@@ -1,34 +1,66 @@
-// The in-field Bramble mark, one-time hint and pick chip, in one closed
-// shadow root pinned to the field. The mark opens the list; it never fills.
+// The in-field Bramble marks, the one-time hint and the pick chip. Every field with something to
+// offer carries its own mark, in a closed shadow root pinned to that field; the hint and the chip
+// ride the host of the field they belong to. A mark opens the list; it never fills.
 
-import { anchorIsLive } from "./detection";
+import { anchorIsLive, deepActiveElement } from "./detection";
 import { hostOffset } from "./host-offset";
 import { t } from "./i18n";
 import { onTeardown } from "./lifecycle";
 import { type FieldEndStyle, markBaseInset, markMetrics, reservedAtEnd } from "./mark";
 
-let host: HTMLElement | null = null;
-let root: ShadowRoot | null = null;
-let markEl: HTMLButtonElement | null = null;
-let countEl: HTMLElement | null = null;
-let pickEl: HTMLElement | null = null;
-let pickChipEl: HTMLElement | null = null;
-let pickNameEl: HTMLElement | null = null;
-let liveEl: HTMLElement | null = null;
-let hintEl: HTMLElement | null = null;
-let hintTextEl: HTMLElement | null = null;
+/** One field's host and the parts of its closed shadow root, built the first time it is drawn. */
+interface MarkUi {
+	host: HTMLElement;
+	root: ShadowRoot;
+	wrap: HTMLElement;
+	button: HTMLButtonElement;
+	count: HTMLElement;
+	pick: HTMLElement;
+	chip: HTMLElement;
+	name: HTMLElement;
+	hint: HTMLElement;
+	hintText: HTMLElement;
+}
 
-let field: HTMLInputElement | null = null;
-let visible = false;
+interface Mark {
+	field: HTMLInputElement;
+	/** The page asked for this field's mark. False while its host only carries a pick chip. */
+	wanted: boolean;
+	count: number;
+	ui: MarkUi | null;
+	/** The host is drawn: the field is live, in sight and big enough. */
+	shown: boolean;
+	live: boolean;
+	rtl: boolean;
+	lastLiveCheck: number;
+	/** The geometry last written to the host, so a field that has not moved costs no write. */
+	geometry: string;
+}
+
+const marks = new Map<HTMLInputElement, Mark>();
+// A pointer event from inside a closed shadow root reaches the page retargeted to its host.
+const fieldByHost = new WeakMap<Node, HTMLInputElement>();
 let markAllowed = true;
-let raf: number | null = null;
-let lastTrackFrame = 0;
-let trackingSuspended = false;
+
+// One chip and one hint at a time, on whichever field they belong to.
+let pickMark: Mark | null = null;
 let pickAnim: Animation | null = null;
 let pickTimer: ReturnType<typeof setTimeout> | null = null;
+let hintMark: Mark | null = null;
 let hintTimer: ReturnType<typeof setTimeout> | null = null;
+
+let liveHost: HTMLElement | null = null;
+let liveEl: HTMLElement | null = null;
+
+// The field the user is in. Only its mark is in the accessibility tree: every other mark is the
+// same button with the same name, at the end of the page, with nothing to say which field it is
+// for. A screen-reader user meets the one mark they met before marks were drawn on every field.
+let engaged: HTMLInputElement | null = null;
+let expanded: HTMLInputElement | null = null;
+
 let openCb: ((field: HTMLInputElement) => void) | null = null;
 let hintShownCb: (() => void) | null = null;
+let ownUi: ((node: Node) => boolean) | null = null;
 
 // The Bramble app icon (disc, ring, thorns) as a vector, so it can take the field's own ink. The
 // count rides a badge at its bottom-right rather than inside the disc.
@@ -95,9 +127,9 @@ function chooseInset(target: HTMLInputElement, rect: DOMRect): number {
 	const free = (x: number, py: number): boolean => {
 		if (py < 0 || x < 0 || x >= window.innerWidth || py >= window.innerHeight) return false;
 		const top = root.elementFromPoint!(x, py);
-		// The field itself, our own host, or a transparent wrapper around the field is free.
+		// The field itself, one of our own hosts, or a transparent wrapper around the field is free.
 		return (
-			!top || top === target || top === host || (top instanceof Element && top.contains(target))
+			!top || top === target || ownsNode(top) || (top instanceof Element && top.contains(target))
 		);
 	};
 	for (const inset of insets) {
@@ -121,20 +153,48 @@ function chooseInset(target: HTMLInputElement, rect: DOMRect): number {
 }
 
 const INSET_CHECK_MS = 150;
-let insetCache: { field: HTMLInputElement; inset: number; at: number } | null = null;
+const insetCache = new WeakMap<HTMLInputElement, { inset: number; at: number }>();
 
 function insetFor(target: HTMLInputElement, rect: DOMRect, refresh = true): number {
 	const now = performance.now();
-	if (
-		insetCache &&
-		insetCache.field === target &&
-		(!refresh || now - insetCache.at < INSET_CHECK_MS)
-	) {
-		return insetCache.inset;
-	}
+	const cached = insetCache.get(target);
+	if (cached && (!refresh || now - cached.at < INSET_CHECK_MS)) return cached.inset;
 	const inset = chooseInset(target, rect);
-	insetCache = { field: target, inset, at: now };
+	insetCache.set(target, { inset, at: now });
 	return inset;
+}
+
+/**
+ * Whether the field can be seen where its text sits. A mark is drawn whether or not the user is
+ * in the field, so a sticky header the page scrolls over the field, or a modal's backdrop, would
+ * otherwise wear marks floating on top. One hit test, in the field's text and clear of the mark:
+ * the field, anything inside it, a label for it, or anything drawn within its box (a placeholder,
+ * a site's own icon) counts as the field. So does our own menu, which covers the mark anyway and
+ * must find it there the moment it closes.
+ */
+function inSight(field: HTMLInputElement, rect: DOMRect, inset: number, rtl: boolean): boolean {
+	const root = field.getRootNode() as Node & Partial<DocumentOrShadowRoot>;
+	// No hit testing to be had (jsdom, and any engine without CSSOM View): never hide on a
+	// question we cannot ask.
+	if (typeof root.elementFromPoint !== "function") return true;
+	const { button } = markMetrics(rect.height);
+	const markStart = rtl ? rect.left + inset + button : rect.right - inset - button;
+	const textStart = rtl ? rect.right - 3 : rect.left + 3;
+	const x = (markStart + textStart) / 2;
+	const y = rect.top + rect.height / 2;
+	// Nothing to hit outside the viewport; the mark rides along with a field scrolled away.
+	if (x < 0 || y < 0 || x >= window.innerWidth || y >= window.innerHeight) return true;
+	const top = root.elementFromPoint(x, y);
+	if (!top) return false;
+	if (top === field || field.contains(top) || ownsNode(top) || ownUi?.(top)) return true;
+	if ((top.closest("label") as HTMLLabelElement | null)?.control === field) return true;
+	const box = top.getBoundingClientRect();
+	return (
+		box.left >= rect.left - 2 &&
+		box.right <= rect.right + 2 &&
+		box.top >= rect.top - 2 &&
+		box.bottom <= rect.bottom + 2
+	);
 }
 
 const STYLE = `
@@ -143,7 +203,7 @@ const STYLE = `
 		position: absolute;
 		top: 0;
 		left: 0;
-		z-index: 2147483647;
+		z-index: 2147483646;
 		pointer-events: none;
 		display: none;
 		contain: layout style;
@@ -254,19 +314,6 @@ const STYLE = `
 		box-shadow: 0 2px 8px -4px rgba(0, 0, 0, 0.25);
 	}
 	.pick-name { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-	/* The live region is the announcement; the chip is visual only. Closed shadow root, so the
-	   page cannot read the entry name it carries. */
-	.live {
-		position: absolute;
-		width: 1px;
-		height: 1px;
-		padding: 0;
-		margin: -1px;
-		overflow: hidden;
-		clip-path: inset(50%);
-		white-space: nowrap;
-		border: 0;
-	}
 	.hint {
 		position: absolute;
 		inset-inline-end: 0;
@@ -316,88 +363,128 @@ const STYLE = `
 	}
 `;
 
-function ensureHost(): ShadowRoot | null {
-	if (host?.isConnected && root) return root;
-	destroyHost();
+// The live region has a host of its own. Inside a mark's host it would go when that host is
+// hidden, and a region that is not rendered is not read.
+const LIVE_STYLE = `
+	.live { font-family: system-ui, sans-serif; }
+	[data-tp-text]::before { content: attr(data-tp-text); }
+`;
+
+function addMark(field: HTMLInputElement, wanted: boolean): Mark {
+	const mark: Mark = {
+		field,
+		wanted,
+		count: 0,
+		ui: null,
+		shown: false,
+		live: false,
+		rtl: false,
+		lastLiveCheck: Number.NaN,
+		geometry: "",
+	};
+	marks.set(field, mark);
+	return mark;
+}
+
+function build(mark: Mark): MarkUi {
 	const el = document.createElement("div");
 	// Random id with its own prefix: the picker hosts use `tp-`, and the e2e helpers locate them by
 	// that prefix. A mark host sharing it would shadow the picker in those selectors.
 	el.id = `bmk-${Math.random().toString(36).slice(2, 10)}`;
+	// One below the menu and the save prompt: an open menu covers the marks under it, whichever
+	// host the page added last.
 	el.style.cssText =
-		"position: absolute; top: 0; left: 0; margin: 0; padding: 0; border: 0; pointer-events: none;";
-	const shadow = el.attachShadow({ mode: "closed" });
-	shadow.innerHTML = `<style>${STYLE}</style>
+		"position: absolute; top: 0; left: 0; margin: 0; padding: 0; border: 0; pointer-events: none; display: none; z-index: 2147483646;";
+	if (mark.field !== engaged) el.setAttribute("aria-hidden", "true");
+	const root = el.attachShadow({ mode: "closed" });
+	root.innerHTML = `<style>${STYLE}</style>
 		<div class="wrap">
 			<button class="mark" type="button" tabindex="-1"><span class="berry">${BERRY_SVG}<span class="count" aria-hidden="true"></span></span></button>
 			<span class="pick" aria-hidden="true"><span class="pick-chip"><span class="pick-name"></span></span></span>
-			<span class="live" role="status" aria-live="polite" aria-atomic="true"></span>
 			<div class="hint" aria-hidden="true">${BERRY_SVG}<span class="hint-text"></span></div>
 		</div>`;
-	document.body.appendChild(el);
-	host = el;
-	root = shadow;
-	markEl = shadow.querySelector<HTMLButtonElement>(".mark");
-	markEl?.setAttribute("aria-label", t("autofillShowMenu"));
-	countEl = shadow.querySelector<HTMLElement>(".count");
-	pickEl = shadow.querySelector<HTMLElement>(".pick");
-	pickChipEl = shadow.querySelector<HTMLElement>(".pick-chip");
-	pickNameEl = shadow.querySelector<HTMLElement>(".pick-name");
-	liveEl = shadow.querySelector<HTMLElement>(".live");
-	hintEl = shadow.querySelector<HTMLElement>(".hint");
-	hintTextEl = shadow.querySelector<HTMLElement>(".hint-text");
+	(document.body ?? document.documentElement).appendChild(el);
+	const part = <T extends Element>(selector: string): T => root.querySelector<T>(selector)!;
+	const ui: MarkUi = {
+		host: el,
+		root,
+		wrap: part(".wrap"),
+		button: part(".mark"),
+		count: part(".count"),
+		pick: part(".pick"),
+		chip: part(".pick-chip"),
+		name: part(".pick-name"),
+		hint: part(".hint"),
+		hintText: part(".hint-text"),
+	};
+	fieldByHost.set(el, mark.field);
+	ui.wrap.classList.toggle("no-mark", !(mark.wanted && markAllowed));
+	drawCount(ui, mark.count);
+	setInk(mark.field, el);
 
 	// preventDefault on pointerdown keeps focus where it is; focusing the field explicitly is what
-	// makes the picker's arrow-key navigation work after a mark click on a hovered (unfocused)
-	// field. The page sees a normal focus, which is what the user just asked for.
-	markEl?.addEventListener("pointerdown", (e) => {
+	// makes the picker's arrow-key navigation work after a click on the mark of a field the user
+	// was not in. The page sees a normal focus, which is what the user just asked for.
+	ui.button.addEventListener("pointerdown", (e) => {
 		e.preventDefault();
 		e.stopPropagation();
-		field?.focus({ preventScroll: true });
+		mark.field.focus({ preventScroll: true });
 	});
-	markEl?.addEventListener("click", (e) => {
+	ui.button.addEventListener("click", (e) => {
 		e.preventDefault();
 		e.stopPropagation();
-		if (!field) return;
 		clearHint();
-		openCb?.(field);
+		openCb?.(mark.field);
 	});
-	return root;
+	return ui;
 }
 
-function destroyHost(): void {
-	clearPick();
-	restoreFieldAria();
-	if (host) host.remove();
-	host = null;
-	root = null;
-	markEl = null;
-	countEl = null;
-	pickEl = null;
-	pickChipEl = null;
-	pickNameEl = null;
-	liveEl = null;
-	hintEl = null;
-	hintTextEl = null;
+/** The mark's host, built on first draw, and built again if the page took it out. */
+function ensureUi(mark: Mark): MarkUi {
+	if (mark.ui?.host.isConnected) return mark.ui;
+	if (pickMark === mark) clearPick();
+	if (hintMark === mark) clearHint();
+	mark.geometry = "";
+	mark.shown = false;
+	mark.ui = build(mark);
+	return mark.ui;
 }
 
-/** Write the host's position from the field's box. Returns false when the field is gone. */
-let lastLiveCheck = Number.NaN;
-let liveField = true;
+/** Forget a mark and take its host off the page. */
+function drop(mark: Mark): void {
+	if (pickMark === mark) clearPick();
+	if (hintMark === mark) clearHint();
+	restoreFieldAria(mark.field);
+	mark.ui?.host.remove();
+	if (marks.get(mark.field) === mark) marks.delete(mark.field);
+	if (marks.size === 0) stop();
+}
+
+/** Stop drawing a mark whose field is out of sight, keeping it for when the field is back. */
+function conceal(mark: Mark): boolean {
+	if (!mark.shown) return false;
+	mark.shown = false;
+	if (mark.ui) mark.ui.host.style.display = "none";
+	return true;
+}
+
 const LIVE_CHECK_MS = 150;
-// The mark is a small icon pinned to a field: 30fps is plenty for following a scroll and halves
-// the per-frame rect read. The picker keeps 60fps while its menu is open.
-const TRACK_FRAME_MS = 30;
-function position(rectOverride?: DOMRect, liveKnown = false): boolean {
-	if (!field || !host) return false;
-	const rect = rectOverride ?? field.getBoundingClientRect();
-	// `anchorIsLive` reads computed visibility and client rects; the field's *position* must be
-	// followed every frame, but its liveness does not. Check it at ~7Hz, like the picker's hit test.
-	// When the picker's tracker supplies the rect it has already done the live check.
+
+/**
+ * Pin the mark's host to the field's box, or hide it while the field cannot be seen. Returns true
+ * when anything on screen changed. `liveKnown` is the picker's tracker handing over a rect it has
+ * already judged.
+ */
+function place(mark: Mark, rect: DOMRect, liveKnown = false): boolean {
+	const { field } = mark;
 	if (!liveKnown) {
+		// `anchorIsLive` reads computed visibility and client rects; the field's *position* is
+		// followed every frame, but its liveness does not need to be. Check it at ~7Hz.
 		const now = performance.now();
-		if (Number.isNaN(lastLiveCheck) || now - lastLiveCheck >= LIVE_CHECK_MS) {
-			lastLiveCheck = now;
-			liveField = anchorIsLive(field, rect);
+		if (Number.isNaN(mark.lastLiveCheck) || now - mark.lastLiveCheck >= LIVE_CHECK_MS) {
+			mark.lastLiveCheck = now;
+			mark.live = anchorIsLive(field, rect);
+			if (mark.live) mark.rtl = getComputedStyle(field).direction === "rtl";
 		}
 	}
 	// The field's text box can be much shorter than its visual wrapper: Yahoo's is 17.5px inside a
@@ -405,69 +492,177 @@ function position(rectOverride?: DOMRect, liveKnown = false): boolean {
 	// `isRendered`, not the control's height. A narrow field (a site's small user/password boxes
 	// are often under 88px) still gets the mark: the button overlaps the text, and the user
 	// types to the left of it.
-	if (!liveField || field.disabled || field.readOnly || rect.width < 34 || rect.height < 12) {
-		hide();
-		return false;
+	if (!mark.live || field.disabled || field.readOnly || rect.width < 34 || rect.height < 12) {
+		return conceal(mark);
 	}
+	const inset = insetFor(field, rect);
+	if (!liveKnown && !inSight(field, rect, inset, mark.rtl)) return conceal(mark);
+	const ui = ensureUi(mark);
+	const { host } = ui;
 	const offset = hostOffset(host);
-	const transform = `translate3d(${rect.left + offset.x}px, ${rect.top + offset.y}px, 0)`;
-	const width = `${rect.width}px`;
-	const height = `${rect.height}px`;
-	if (host.style.transform !== transform) host.style.transform = transform;
-	if (host.style.width !== width) host.style.width = width;
-	if (host.style.height !== height) host.style.height = height;
-	const { glyph, button } = markMetrics(rect.height);
-	setVar("--mark-inset", `${insetFor(field, rect)}px`);
-	setVar("--mark-size", `${button}px`);
-	setVar("--glyph-size", `${glyph}px`);
-	host.classList.toggle("above", rect.bottom + 64 > window.innerHeight);
-	return true;
+	const x = rect.left + offset.x;
+	const y = rect.top + offset.y;
+	const above = rect.bottom + 64 > window.innerHeight;
+	// Compare what was written, not what the style reads back: the browser normalizes a transform
+	// (`0` comes back as `0px`), and a mismatch on every frame would keep the tracker awake.
+	const geometry = `${x} ${y} ${rect.width} ${rect.height} ${inset} ${above}`;
+	let changed = !mark.shown;
+	if (geometry !== mark.geometry) {
+		mark.geometry = geometry;
+		const { glyph, button } = markMetrics(rect.height);
+		host.style.transform = `translate3d(${x}px, ${y}px, 0)`;
+		host.style.width = `${rect.width}px`;
+		host.style.height = `${rect.height}px`;
+		host.style.setProperty("--mark-inset", `${inset}px`);
+		host.style.setProperty("--mark-size", `${button}px`);
+		host.style.setProperty("--glyph-size", `${glyph}px`);
+		ui.wrap.classList.toggle("above", above);
+		changed = true;
+	}
+	if (!mark.shown) {
+		mark.shown = true;
+		host.style.display = "block";
+	}
+	return changed;
 }
 
-function setVar(name: string, value: string): void {
-	if (host && host.style.getPropertyValue(name) !== value) host.style.setProperty(name, value);
+/** Place every mark. Reads every field's box before writing any host, so the writes cost one
+ *  layout, not one per mark. Returns true when anything on screen changed. */
+function placeAll(): boolean {
+	let changed = false;
+	const boxes: [Mark, DOMRect][] = [];
+	for (const mark of [...marks.values()]) {
+		if (!mark.field.isConnected) {
+			drop(mark);
+			changed = true;
+			continue;
+		}
+		boxes.push([mark, mark.field.getBoundingClientRect()]);
+	}
+	for (const [mark, rect] of boxes) {
+		if (place(mark, rect)) changed = true;
+	}
+	return changed;
 }
 
-/** The picker's tracker owns the field rect while a menu is open; feed it to the mark so there is
- *  one loop and one `getBoundingClientRect`, not two. */
-function reposition(rect: DOMRect): void {
-	if (visible && trackingSuspended) position(rect, true);
+// The marks follow their fields every frame for a moment after anything moves, then drop to a
+// slow check. A loop that ran every frame for as long as a login page stayed open would keep the
+// page awake, and most of the time nothing moves: a window scroll carries the hosts along with
+// the page on its own.
+const TRACK_FRAME_MS = 30;
+const ACTIVE_MS = 1000;
+// The slow check still catches a field the page moves or covers without an event we hear: a
+// banner pushing the form down, a modal opening over it.
+const IDLE_CHECK_MS = 400;
+let raf: number | null = null;
+let idleTimer: ReturnType<typeof setTimeout> | null = null;
+let lastTrackFrame = 0;
+let activeUntil = 0;
+
+/** Check the fields on the next frame, and follow them every frame only if something moved. A
+ *  keystroke or a click usually moves nothing, and must not keep the page awake for a second. */
+function nudge(): void {
+	if (marks.size === 0) return;
+	if (idleTimer !== null) {
+		clearTimeout(idleTimer);
+		idleTimer = null;
+	}
+	if (raf === null) raf = requestAnimationFrame(tick);
+}
+
+/** Follow the fields every frame for a while: something is moving (a scroll, a resize). */
+function wake(): void {
+	if (marks.size === 0) return;
+	activeUntil = performance.now() + ACTIVE_MS;
+	nudge();
 }
 
 function tick(ts: number): void {
 	raf = null;
-	if (!visible || !field || !host) return;
-	if (ts - lastTrackFrame < TRACK_FRAME_MS) {
-		raf = requestAnimationFrame(tick);
-		return;
+	if (marks.size === 0) return;
+	// The mark is a small icon pinned to a field: 30fps is plenty for following a scroll.
+	if (ts - lastTrackFrame >= TRACK_FRAME_MS) {
+		lastTrackFrame = ts;
+		if (placeAll()) activeUntil = performance.now() + ACTIVE_MS;
 	}
-	lastTrackFrame = ts;
-	if (!position()) return;
-	raf = requestAnimationFrame(tick);
+	if (performance.now() < activeUntil) raf = requestAnimationFrame(tick);
+	else rest();
 }
 
-function startTracking(): void {
-	if (trackingSuspended || raf !== null) return;
-	raf = requestAnimationFrame(tick);
+function rest(): void {
+	// A hidden tab checks nothing; coming back into view wakes the loop.
+	if (idleTimer !== null || document.hidden) return;
+	idleTimer = setTimeout(() => {
+		idleTimer = null;
+		if (marks.size === 0) return;
+		if (placeAll()) wake();
+		else rest();
+	}, IDLE_CHECK_MS);
 }
 
-function stopTracking(): void {
+function stop(): void {
 	if (raf !== null) {
 		cancelAnimationFrame(raf);
 		raf = null;
 	}
+	if (idleTimer !== null) {
+		clearTimeout(idleTimer);
+		idleTimer = null;
+	}
 }
 
-/** While a picker is open its tracker follows the field; the mark's own loop would be a second
- *  rect read per frame. The picker feeds `reposition` instead. */
-function suspendTracking(): void {
-	trackingSuspended = true;
-	stopTracking();
+function setEngaged(next: HTMLInputElement | null): void {
+	if (engaged === next) return;
+	const before = engaged ? marks.get(engaged)?.ui : null;
+	engaged = next;
+	before?.host.setAttribute("aria-hidden", "true");
+	const now = next ? marks.get(next)?.ui : null;
+	now?.host.removeAttribute("aria-hidden");
 }
 
-function resumeTracking(): void {
-	trackingSuspended = false;
-	if (visible) startTracking();
+function onFocusIn(e: Event): void {
+	const target = e.composedPath()[0];
+	setEngaged(target instanceof HTMLInputElement ? target : null);
+	nudge();
+}
+
+function onFocusOut(e: Event): void {
+	if (e.composedPath()[0] === engaged) setEngaged(null);
+}
+
+// A scroll of an inner scroller or a resize moves fields for as long as it lasts; a click or a
+// keystroke may move them once. The listeners only schedule the tracker, they never read the page.
+const QUIET = { capture: true, passive: true } as const;
+let listening = false;
+
+function listen(): void {
+	if (listening) return;
+	listening = true;
+	const active = deepActiveElement();
+	engaged = active instanceof HTMLInputElement ? active : null;
+	window.addEventListener("scroll", wake, QUIET);
+	window.addEventListener("resize", wake, QUIET);
+	document.addEventListener("pointerdown", nudge, QUIET);
+	document.addEventListener("keydown", nudge, QUIET);
+	document.addEventListener("input", nudge, QUIET);
+	document.addEventListener("focusin", onFocusIn, true);
+	document.addEventListener("focusout", onFocusOut, true);
+	document.addEventListener("visibilitychange", nudge);
+	// In place before anything is announced: a region added at the moment it speaks is missed.
+	liveRegion();
+}
+
+function unlisten(): void {
+	if (!listening) return;
+	listening = false;
+	window.removeEventListener("scroll", wake, QUIET);
+	window.removeEventListener("resize", wake, QUIET);
+	document.removeEventListener("pointerdown", nudge, QUIET);
+	document.removeEventListener("keydown", nudge, QUIET);
+	document.removeEventListener("input", nudge, QUIET);
+	document.removeEventListener("focusin", onFocusIn, true);
+	document.removeEventListener("focusout", onFocusOut, true);
+	document.removeEventListener("visibilitychange", nudge);
 }
 
 const PICK_ENTER_MS = 100;
@@ -486,9 +681,20 @@ function clearPick(): void {
 		pickAnim.cancel();
 		pickAnim = null;
 	}
-	pickEl?.classList.remove("show");
-	if (pickChipEl) pickChipEl.style.transform = "";
-	pickNameEl?.removeAttribute("data-tp-text");
+	const ui = pickMark?.ui;
+	if (ui) {
+		ui.pick.classList.remove("show");
+		ui.chip.style.transform = "";
+		ui.name.removeAttribute("data-tp-text");
+	}
+	pickMark = null;
+}
+
+/** The chip is done: clear it, and take down a host that was only there to carry it. */
+function endPick(): void {
+	const mark = pickMark;
+	clearPick();
+	if (mark && !mark.wanted) drop(mark);
 }
 
 function clearHint(): void {
@@ -496,34 +702,132 @@ function clearHint(): void {
 		clearTimeout(hintTimer);
 		hintTimer = null;
 	}
-	hintEl?.classList.remove("show");
+	hintMark?.ui?.hint.classList.remove("show");
+	hintMark = null;
 }
 
-function hide(): void {
-	stopTracking();
-	visible = false;
-	if (host) host.style.display = "none";
-	if (field) restoreFieldAria(field);
-	field = null;
-	clearPick();
+/** Draw a mark on `field`, or update it: `count` is the number of entries the field would show,
+ *  drawn on the badge. */
+function show(field: HTMLInputElement, opts?: { count?: number }): void {
+	if (!markAllowed) return;
+	const mark = marks.get(field) ?? addMark(field, true);
+	mark.wanted = true;
+	mark.count = Math.max(0, Math.floor(opts?.count ?? 0));
+	decorateFieldAria(field);
+	if (mark.ui) {
+		mark.ui.wrap.classList.remove("no-mark");
+		drawCount(mark.ui, mark.count);
+		setInk(field, mark.ui.host);
+	}
+	listen();
+	// A query answer repeats the same marks often; only a change is worth following closely. A
+	// mark whose field is hidden still needs the slow check, which is what finds it shown.
+	if (place(mark, field.getBoundingClientRect())) wake();
+	else if (raf === null && idleTimer === null) rest();
+}
+
+/** Take `field`'s mark down. A chip still running on it finishes first. */
+function hide(field: HTMLInputElement): void {
+	const mark = marks.get(field);
+	if (!mark?.wanted) return;
+	mark.wanted = false;
+	restoreFieldAria(field);
+	if (pickMark === mark) {
+		mark.ui?.wrap.classList.add("no-mark");
+		return;
+	}
+	drop(mark);
+}
+
+/** Draw marks on exactly these fields; every other field loses its mark. */
+function sync(next: ReadonlyArray<{ field: HTMLInputElement; count: number }>): void {
+	if (!markAllowed) return;
+	const keep = new Set(next.map((entry) => entry.field));
+	for (const mark of [...marks.values()]) {
+		if (mark.wanted && !keep.has(mark.field)) hide(mark.field);
+	}
+	for (const { field, count } of next) show(field, { count });
+}
+
+/** Take every mark, chip and hint down. */
+function clear(): void {
+	for (const mark of [...marks.values()]) drop(mark);
+	stop();
+}
+
+/** The one-time introduction, under the mark on `field`. The caller decides when it is due. */
+function showHint(field: HTMLInputElement, text: string): void {
+	const mark = marks.get(field);
+	const ui = mark?.ui;
+	if (!mark?.wanted || !markAllowed || !mark.shown || !ui) return;
+	if (hintMark === mark && ui.hint.classList.contains("show")) return;
 	clearHint();
-	setCount(0);
+	hintMark = mark;
+	ui.hintText.textContent = text;
+	ui.hint.classList.add("show");
+	hintTimer = setTimeout(() => {
+		hintTimer = null;
+		clearHint();
+	}, 5000);
+	hintShownCb?.();
 }
 
 /** The badge on the icon: how many entries this field would show. `0` draws nothing. */
-function setCount(count: number | undefined): void {
-	if (!countEl) return;
-	const n = Math.floor(count ?? 0);
-	if (n > 0) countEl.dataset.tpText = n > COUNT_MAX ? `${COUNT_MAX}+` : String(n);
-	else countEl.removeAttribute("data-tp-text");
+function drawCount(ui: MarkUi, n: number): void {
+	const text = n > COUNT_MAX ? `${COUNT_MAX}+` : String(n);
+	if (n > 0) ui.count.dataset.tpText = text;
+	else ui.count.removeAttribute("data-tp-text");
 	// The count is `aria-hidden` inside the button, so put it in the accessible name too: a
 	// screen-reader user should know how many entries the mark offers before opening it.
-	markEl?.setAttribute(
+	ui.button.setAttribute(
 		"aria-label",
-		n > 0
-			? `${t("autofillShowMenu")} (${n > COUNT_MAX ? `${COUNT_MAX}+` : n})`
-			: t("autofillShowMenu"),
+		n > 0 ? `${t("autofillShowMenu")} (${text})` : t("autofillShowMenu"),
 	);
+}
+
+/** True for a light `rgb()`/`rgba()` colour: a field drawn in light text sits on a dark fill. */
+function isLightInk(color: string): boolean {
+	const m = color.match(/rgba?\(\s*([\d.]+)[\s,]+([\d.]+)[\s,]+([\d.]+)/);
+	if (!m) return false;
+	const [r, g, b] = [m[1], m[2], m[3]].map((v) => Number(v) / 255);
+	return 0.2126 * r! + 0.7152 * g! + 0.0722 * b! > 0.5;
+}
+
+function setVar(host: HTMLElement, name: string, value: string): void {
+	if (host.style.getPropertyValue(name) !== value) host.style.setProperty(name, value);
+}
+
+/** The mark takes the field's own ink. The chip slides in from the inline end, which in RTL is on
+ *  the other side of the berry, so its hidden offset is negative there. */
+function setInk(field: HTMLInputElement, host: HTMLElement): void {
+	let ink = "#000";
+	let shift = "100%";
+	try {
+		const cs = getComputedStyle(field);
+		if (cs.color && cs.color !== "transparent") ink = cs.color;
+		if (cs.direction === "rtl") shift = "-100%";
+	} catch {
+		// Keep the defaults.
+	}
+	setVar(host, "--mark-ink", ink);
+	setVar(host, "--mark-on-ink", isLightInk(ink) ? "#000" : "#fff");
+	setVar(host, "--pick-shift", shift);
+}
+
+function liveRegion(): { el: HTMLElement; fresh: boolean } | null {
+	if (liveHost?.isConnected && liveEl) return { el: liveEl, fresh: false };
+	liveHost?.remove();
+	const host = document.createElement("div");
+	host.id = `bml-${Math.random().toString(36).slice(2, 10)}`;
+	// Visually hidden, never `display: none`.
+	host.style.cssText =
+		"position: absolute; top: 0; left: 0; width: 1px; height: 1px; margin: -1px; padding: 0; border: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; pointer-events: none;";
+	const root = host.attachShadow({ mode: "closed" });
+	root.innerHTML = `<style>${LIVE_STYLE}</style><span class="live" role="status" aria-live="polite" aria-atomic="true"></span>`;
+	(document.body ?? document.documentElement).appendChild(host);
+	liveHost = host;
+	liveEl = root.querySelector<HTMLElement>(".live");
+	return liveEl ? { el: liveEl, fresh: true } : null;
 }
 
 /**
@@ -532,47 +836,55 @@ function setCount(count: number | undefined): void {
  * swallowed as an unchanged node.
  */
 function announce(text: string): void {
-	if (!liveEl || !text) return;
-	liveEl.removeAttribute("data-tp-text");
-	queueMicrotask(() => {
-		if (liveEl) liveEl.dataset.tpText = text;
-	});
+	if (!text) return;
+	const region = liveRegion();
+	if (!region) return;
+	const { el, fresh } = region;
+	el.removeAttribute("data-tp-text");
+	const say = () => {
+		el.dataset.tpText = text;
+	};
+	// A region added this moment is not being watched yet; give it a beat before it speaks.
+	if (fresh) setTimeout(say, 100);
+	else queueMicrotask(say);
 }
 
-// The field is a real combobox while the mark is up. The menu lives in an iframe (or a closed
-// shadow root), so `aria-controls`/`aria-activedescendant` cannot reference its rows across the
-// boundary; the open/closed state rides `aria-expanded` and the active row is announced through
-// the live region instead. Save the page's own values and put them back on hide.
+// A field with a mark is a real combobox. The menu lives in an iframe (or a closed shadow root),
+// so `aria-controls`/`aria-activedescendant` cannot reference its rows across the boundary; the
+// open/closed state rides `aria-expanded` and the active row is announced through the live region
+// instead. Save the page's own values and put them back when the mark goes.
 type SavedAria = { haspopup: string | null; expanded: string | null };
 const savedAria = new WeakMap<HTMLInputElement, SavedAria>();
-let ariaField: HTMLInputElement | null = null;
 
-function decorateFieldAria(next: HTMLInputElement): void {
-	if (ariaField === next) return;
-	if (ariaField) restoreFieldAria(ariaField);
-	ariaField = next;
-	savedAria.set(next, {
-		haspopup: next.getAttribute("aria-haspopup"),
-		expanded: next.getAttribute("aria-expanded"),
-	});
-	next.setAttribute("aria-haspopup", "listbox");
-	if (savedAria.get(next)?.expanded === null) next.setAttribute("aria-expanded", "false");
+function decorateFieldAria(field: HTMLInputElement): void {
+	if (savedAria.has(field)) return;
+	const saved = {
+		haspopup: field.getAttribute("aria-haspopup"),
+		expanded: field.getAttribute("aria-expanded"),
+	};
+	savedAria.set(field, saved);
+	field.setAttribute("aria-haspopup", "listbox");
+	if (saved.expanded === null) field.setAttribute("aria-expanded", "false");
 }
 
-function restoreFieldAria(target: HTMLInputElement | null = ariaField): void {
-	if (!target) return;
-	const saved = savedAria.get(target);
+function restoreFieldAria(field: HTMLInputElement): void {
+	const saved = savedAria.get(field);
 	if (!saved) return;
-	if (saved.haspopup === null) target.removeAttribute("aria-haspopup");
-	else target.setAttribute("aria-haspopup", saved.haspopup);
-	if (saved.expanded === null) target.removeAttribute("aria-expanded");
-	else target.setAttribute("aria-expanded", saved.expanded);
-	savedAria.delete(target);
-	if (ariaField === target) ariaField = null;
+	if (saved.haspopup === null) field.removeAttribute("aria-haspopup");
+	else field.setAttribute("aria-haspopup", saved.haspopup);
+	if (saved.expanded === null) field.removeAttribute("aria-expanded");
+	else field.setAttribute("aria-expanded", saved.expanded);
+	savedAria.delete(field);
+	if (expanded === field) expanded = null;
 }
 
-function setExpanded(open: boolean): void {
-	ariaField?.setAttribute("aria-expanded", open ? "true" : "false");
+/** The field whose menu is open, or null once it closes. */
+function setExpanded(field: HTMLInputElement | null): void {
+	if (expanded && expanded !== field && savedAria.has(expanded)) {
+		expanded.setAttribute("aria-expanded", "false");
+	}
+	expanded = field;
+	if (field && savedAria.has(field)) field.setAttribute("aria-expanded", "true");
 }
 
 /** True when a page click at viewport (x, y) lands inside the mark's button on `target`.
@@ -602,106 +914,47 @@ function isMarkSwitchZone(target: HTMLInputElement, x: number, y: number): boole
 	return markZoneAt(rect, rtl, x, y, insetFor(target, rect, false));
 }
 
-/** True for a light `rgb()`/`rgba()` colour: a field drawn in light text sits on a dark fill. */
-function isLightInk(color: string): boolean {
-	const m = color.match(/rgba?\(\s*([\d.]+)[\s,]+([\d.]+)[\s,]+([\d.]+)/);
-	if (!m) return false;
-	const [r, g, b] = [m[1], m[2], m[3]].map((v) => Number(v) / 255);
-	return 0.2126 * r! + 0.7152 * g! + 0.0722 * b! > 0.5;
-}
-
-/** Attach the host to `next` and start tracking it. Shared by the mark, the pick chip and the
- *  hint: all live in the same shadow root, so they need the same attach/position/track block. */
-function attach(next: HTMLInputElement): boolean {
-	const shadow = ensureHost();
-	if (!shadow || !host) return false;
-	const changed = field !== next;
-	field = next;
-	visible = true;
-	host.style.display = "block";
-	if (changed) {
-		lastLiveCheck = Number.NaN;
-		liveField = true;
-		clearPick();
-		clearHint();
-	}
-	try {
-		const cs = getComputedStyle(next);
-		const ink = cs.color && cs.color !== "transparent" ? cs.color : "#000";
-		host.style.setProperty("--mark-ink", ink);
-		host.style.setProperty("--mark-on-ink", isLightInk(ink) ? "#000" : "#fff");
-		// The mark sits at the inline end; the chip slides in from that end. In RTL the chip is
-		// on the other side of the berry, so the hidden offset is negative.
-		host.style.setProperty("--pick-shift", cs.direction === "rtl" ? "-100%" : "100%");
-	} catch {
-		host.style.setProperty("--mark-ink", "#000");
-		host.style.setProperty("--mark-on-ink", "#fff");
-		host.style.setProperty("--pick-shift", "100%");
-	}
-	host.classList.toggle("no-mark", !markAllowed);
-	if (!position()) return false;
-	startTracking();
-	return true;
-}
-
-/** Show the mark on `field`. `hint` is a one-time explanation, already localized; `count` is the
- *  number of entries the field would show, drawn on the badge. */
-function show(next: HTMLInputElement, opts?: { hint?: string; count?: number }): void {
-	if (!markAllowed) {
-		// Shortcut-only mode has no mark to extend from; a flash still draws the chip.
-		hide();
-		return;
-	}
-	if (!attach(next)) return;
-	decorateFieldAria(next);
-	setCount(opts?.count);
-	// Show the hint whenever it is due, not only when the field changed: on a cold page the mark
-	// can paint from the cached result before the query that carries `hint` has landed, and the
-	// second `show` for the same field is the one that has it.
-	if (opts?.hint && !hintEl?.classList.contains("show")) showHint(opts.hint);
-}
-
-function showHint(text: string): void {
-	if (!hintEl || !hintTextEl) return;
-	hintTextEl.textContent = text;
-	hintEl.classList.add("show");
-	if (hintTimer !== null) clearTimeout(hintTimer);
-	hintTimer = setTimeout(() => {
-		hintTimer = null;
-		hintEl?.classList.remove("show");
-	}, 5000);
-	hintShownCb?.();
-}
-
 /**
  * The entry name as an extension of the mark: it extends out of the berry, holds, then scrolls
  * back into it and hides. Transform only, so the field's own text and the menu are untouched.
+ * A field with no mark (the quiet modes, or a field with nothing to offer) gets a host for the
+ * chip alone, gone when the chip is.
  */
-function flash(next: HTMLInputElement, name: string): void {
-	if (!attach(next)) return;
-	if (!pickEl || !pickChipEl || !pickNameEl) return;
+function flash(field: HTMLInputElement, name: string): void {
+	const mark = marks.get(field) ?? addMark(field, false);
+	listen();
+	place(mark, field.getBoundingClientRect());
+	const ui = mark.ui;
+	if (!mark.shown || !ui) {
+		if (!mark.wanted) drop(mark);
+		return;
+	}
 	clearHint();
+	const previous = pickMark;
 	clearPick();
-	pickNameEl.dataset.tpText = name;
-	pickEl.classList.add("show");
+	if (previous && previous !== mark && !previous.wanted) drop(previous);
+	pickMark = mark;
+	ui.wrap.classList.toggle("no-mark", !(mark.wanted && markAllowed));
+	ui.name.dataset.tpText = name;
+	ui.pick.classList.add("show");
 	// The live region is the screen-reader confirmation; the chip is the visual one.
 	announce(name);
+	nudge();
 	const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches === true;
-	const shift =
-		window.getComputedStyle(pickChipEl).getPropertyValue("--pick-shift").trim() || "100%";
+	const shift = window.getComputedStyle(ui.chip).getPropertyValue("--pick-shift").trim() || "100%";
 	const enter = reduced ? 0 : PICK_ENTER_MS;
 	const hold = PICK_HOLD_MS;
 	const exit = reduced ? REDUCED_EXIT_MS : PICK_EXIT_MS;
 	const total = enter + hold + exit;
-	if (typeof pickChipEl.animate === "function") {
+	if (typeof ui.chip.animate === "function") {
 		if (reduced) {
 			// No slide: keep the 2s read, then a short fade.
-			pickAnim = pickChipEl.animate(
+			pickAnim = ui.chip.animate(
 				[{ opacity: 1 }, { opacity: 1, offset: (enter + hold) / total }, { opacity: 0 }],
 				{ duration: total, easing: "ease-out", fill: "forwards" },
 			);
 		} else {
-			pickAnim = pickChipEl.animate(
+			pickAnim = ui.chip.animate(
 				[
 					{ transform: `translateX(${shift})` },
 					{ transform: "translateX(0)", offset: enter / total },
@@ -711,61 +964,82 @@ function flash(next: HTMLInputElement, name: string): void {
 				{ duration: total, easing: "cubic-bezier(0.4, 0, 0.2, 1)", fill: "forwards" },
 			);
 		}
-		pickAnim.onfinish = () => {
-			pickAnim = null;
-			pickEl?.classList.remove("show");
-			if (pickChipEl) pickChipEl.style.transform = "";
-			if (!markAllowed && visible) hide();
+		const anim = pickAnim;
+		anim.onfinish = () => {
+			if (pickAnim === anim) endPick();
 		};
 	}
-	// The timer is the fallback (and the only path in jsdom): hide even if WAAPI is throttled.
-	if (pickTimer !== null) clearTimeout(pickTimer);
+	// The timer is the fallback (and the only path in jsdom): end the chip even if WAAPI is
+	// throttled.
 	pickTimer = setTimeout(() => {
 		pickTimer = null;
-		pickEl?.classList.remove("show");
-		if (pickChipEl) pickChipEl.style.transform = "";
-		if (!markAllowed && visible) hide();
+		endPick();
 	}, total + 60);
 }
 
-/** Shortcut-only mode: no mark, but the pick chip still reports a fill. */
+/** Icon mode draws marks; the other modes draw none, but the pick chip still reports a fill. */
 function setMarkAllowed(allowed: boolean): void {
 	markAllowed = allowed;
-	host?.classList.toggle("no-mark", !allowed);
-	if (!allowed && visible) hide();
+	if (!allowed) clear();
+}
+
+function ownsNode(node: Node): boolean {
+	if (liveHost && (node === liveHost || liveHost.contains(node))) return true;
+	for (const mark of marks.values()) {
+		const host = mark.ui?.host;
+		if (host && (node === host || host.contains(node))) return true;
+	}
+	return false;
 }
 
 onTeardown(() => {
-	stopTracking();
-	destroyHost();
+	clear();
+	unlisten();
+	liveHost?.remove();
+	liveHost = null;
+	liveEl = null;
 });
 
 /** The in-field affordance facade. */
 export const affordance = {
+	/** Draw marks on exactly these fields, each with its badge count. */
+	sync,
 	show,
 	hide,
-	dismissPick: clearPick,
-	flash,
-	setMarkAllowed,
+	/** Every mark, chip and hint off the page: autofill switched off, or the page going away. */
+	clear,
+	hint: showHint,
 	dismissHint: clearHint,
-	/** Reflect the menu's open state on the field for screen readers. */
+	flash,
+	dismissPick: endPick,
+	setMarkAllowed,
+	/** Reflect the open menu's field on the field for screen readers; null once it closes. */
 	setExpanded,
 	isMarkZone,
 	isMarkSwitchZone,
 	/** Announce a picker row or a fill through the persistent live region. */
 	announce,
-	/** The picker's tracker owns the field rect while a menu is open; the mark follows it. */
-	suspendTracking,
-	resumeTracking,
-	reposition,
-	visibleFor: (): HTMLInputElement | null => (visible ? field : null),
-	/** True when `node` is the affordance host (a pointer event's retargeted target). */
-	ownsNode: (node: Node): boolean => !!host && (node === host || host.contains(node)),
-	/** The mark's viewport rect, for a menu that collapses back into it. Null when the mark is
-	 *  not drawn (shortcut-only mode, hidden field), so the caller can close instantly. */
-	markRect: (): DOMRect | null => {
-		if (!visible || !markAllowed || !markEl?.isConnected) return null;
-		return markEl.getBoundingClientRect();
+	/** Check the fields on the next frame: the page just changed around them. */
+	track: nudge,
+	/** The picker's tracker reads its field's rect every frame while a menu is open; the field's
+	 *  mark takes the same rect, so the two move together. */
+	reposition(field: HTMLInputElement, rect: DOMRect): void {
+		const mark = marks.get(field);
+		if (mark) place(mark, rect, true);
+	},
+	/** True while `field` carries a mark. */
+	hasMark: (field: HTMLInputElement): boolean => markAllowed && marks.get(field)?.wanted === true,
+	/** The field whose mark host `node` is: a pointer event's retargeted target. */
+	fieldOf: (node: Node): HTMLInputElement | null => fieldByHost.get(node) ?? null,
+	/** True when `node` is one of our hosts (a pointer event's retargeted target). */
+	ownsNode,
+	/** The viewport rect of `field`'s mark, for a menu that collapses back into it. Null when the
+	 *  field has no mark drawn (the quiet modes, a hidden field), so the caller can close
+	 *  instantly. */
+	markRect: (field: HTMLInputElement | null): DOMRect | null => {
+		const mark = field ? marks.get(field) : undefined;
+		if (!mark?.wanted || !markAllowed || !mark.shown || !mark.ui?.host.isConnected) return null;
+		return mark.ui.button.getBoundingClientRect();
 	},
 	onOpen(cb: (field: HTMLInputElement) => void): void {
 		openCb = cb;
@@ -773,12 +1047,22 @@ export const affordance = {
 	onHintShown(cb: () => void): void {
 		hintShownCb = cb;
 	},
+	/** Our own menu over a field, which does not count as covering it. */
+	setOwnUi(test: (node: Node) => boolean): void {
+		ownUi = test;
+	},
 };
 
 /**
- * Test seam: the closed shadow root, which `host.shadowRoot` hides from the page by design.
+ * Test seam: a mark's closed shadow root, which `host.shadowRoot` hides from the page by design.
  * Only code that can import this module reaches it; the page still cannot.
  */
-export function __shadowRootForTest(): ShadowRoot | null {
-	return root;
+export function __shadowRootForTest(field?: HTMLInputElement): ShadowRoot | null {
+	const mark = field ? marks.get(field) : marks.values().next().value;
+	return mark?.ui?.root ?? null;
+}
+
+/** Test seam: the live region's closed shadow root. */
+export function __liveRootForTest(): ShadowRoot | null {
+	return liveEl?.getRootNode() instanceof ShadowRoot ? (liveEl.getRootNode() as ShadowRoot) : null;
 }

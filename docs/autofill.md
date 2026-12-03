@@ -226,14 +226,46 @@ while the vault is locked.
 
 | mode | on focus, hover, or typing | what is drawn |
 | --- | --- | --- |
-| `icon` (default) | nothing opens | the Bramble icon inside the field, with a match-count badge |
+| `icon` (default) | nothing opens | the Bramble icon inside every field with something to offer, with a match-count badge |
 | `focus` | the list opens | nothing extra; the list opens as before |
 | `shortcut` | nothing | nothing; the browser command fills and the pick chip confirms it |
 
-The mark is a closed-shadow host pinned to the field (`content/affordance.ts`). One host carries
-the mark, the one-time hint and the pick chip, so there is one rAF tracker and one teardown. It has
-**no fill path of its own**: a click only calls the same `showFor` the focus path uses, and a
-password still needs a trusted click inside the picker or a browser command. No keypress carries a
+The marks are drawn as soon as the page's answer arrives, on every field a focus would draw one on:
+the login pair, any other password box (a sign-up's confirm box too), the card fields, a one-time-code
+field, and an email box that would take an alias. A code typed across single-character boxes takes
+one mark, on its first box, since a fill writes every box from there; a one-character password box
+is a PIN's and takes none. They stay whether or not the user is in a field;
+a field loses its mark only when it has nothing left to offer (a typed filter that matches no login,
+a value in an alias box). `refreshMarks` in `content.ts` computes the set on each answer, on a lock
+change, after a fill and on a mode change, and `affordance.sync` makes the page match it.
+
+Each mark is a closed-shadow host pinned to its field (`content/affordance.ts`), built the first
+time the field is on screen. The pick chip and the one-time hint ride the host of the field they
+belong to; the live region has a host of its own, so an announcement never depends on a field
+being on screen. Every host is one below the menu and the save prompt in stacking order, so an open
+menu covers the marks under it whichever host the page added last.
+
+One tracker follows all of them, reading every field's box before writing any host. A scroll or a
+resize has it follow every frame for a second; a click, a keystroke, a focus or a DOM change is
+worth one look on the next frame, and a second of frames only if that look finds something moved.
+Otherwise it checks every 400ms, which still catches a form the page moves, shows or covers
+without an event. The hosts are in the document, so a window scroll carries them along and those
+frames write nothing; only an inner scroller or a fixed field needs them. A loop on every frame for
+as long as a login page is open would keep the page awake, and most of the time nothing moves.
+
+A mark hides while its field can't be seen. Besides the liveness checks the menu uses, one hit test
+in the field's text, clear of the mark, has to land on the field: on something inside it, a label
+for it, something drawn within its box (a placeholder, a site's icon), or our own menu. A sticky
+header scrolled over the field or a modal's backdrop does not, so no mark floats on top of them.
+
+Only the mark of the field the user is in is in the accessibility tree; the others are
+`aria-hidden`. Every mark is the same button with the same name, at the end of the page, with
+nothing to say which field it is for, so a screen-reader user meets the one mark they would have met
+when marks followed focus. Every marked field is a combobox (`aria-haspopup="listbox"`), and
+`aria-expanded` follows the field whose menu is open.
+
+A mark has **no fill path of its own**: a click only calls the same `showFor` the focus path uses,
+and a password still needs a trusted click inside the picker or a browser command. No keypress carries a
 Bramble behavior of its own: Enter is the form's submit unless the open menu's highlighted row
 takes it, and the mark is the quiet mode's only affordance. A locked vault is
 the
@@ -299,8 +331,10 @@ A pick also ends the typed-filter session. The field now holds the chosen userna
 mark again lists every login for the site rather than filtering down to the entry just filled;
 typing in the field starts a new filter.
 
-The first time the mark appears on an install, a one-time hint says what it is ("Saved logins for
-this site", "Locked: click to unlock and fill"). The content script reports that it was shown;
+The first time the user is in a marked field or points at one on an install, a one-time hint says
+what the mark is ("Saved logins for this site", "Locked: click to unlock and fill"). It waits for
+that moment rather than the page load, so the user is looking at the field when it shows. The
+content script reports that it was shown;
 the background owns `pref.autofillIconHintSeen` and stops sending `hint` after that, so the hint
 cannot follow the user from site to site and a page that never draws it cannot suppress it
 elsewhere.

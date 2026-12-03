@@ -3,6 +3,7 @@ import {
 	type BrowserContext,
 	type CDPSession,
 	expect,
+	type Frame,
 	type Locator,
 	type Page,
 	type Worker,
@@ -490,6 +491,42 @@ export async function downloadAttachment(popup: Page, entry: string, file: strin
 		.first()
 		.click();
 	return saved;
+}
+
+/** The id of the drawn mark host pinned over `field`, or "" when it has none. A mark's host takes
+ *  its field's box, which is how a test tells one field's mark from another's. */
+function markHostId(field: Locator): Promise<string> {
+	return field.evaluate((el) => {
+		const r = el.getBoundingClientRect();
+		const near = (a: number, b: number) => Math.abs(a - b) < 1.5;
+		const host = [...document.querySelectorAll<HTMLElement>('div[id^="bmk-"]')].find((h) => {
+			if (h.style.display === "none") return false;
+			const b = h.getBoundingClientRect();
+			return (
+				near(b.left, r.left) &&
+				near(b.top, r.top) &&
+				near(b.width, r.width) &&
+				near(b.height, r.height)
+			);
+		});
+		return host?.id ?? "";
+	});
+}
+
+/** The mark drawn on `field`, once it is there. Its host is in the field's own document. */
+export async function markOn(field: Locator, timeout = 10_000): Promise<Locator> {
+	await expect.poll(() => markHostId(field), { timeout }).not.toBe("");
+	const id = await markHostId(field);
+	const handle = await field.elementHandle();
+	const frame = await handle?.ownerFrame();
+	await handle?.dispose();
+	if (!frame) throw new Error("the field has no frame");
+	return frame.locator(`#${id}`);
+}
+
+/** The marks drawn in `scope`: one per field with something to offer, hidden ones aside. */
+export function drawnMarks(scope: Page | Frame): Locator {
+	return scope.locator('div[id^="bmk-"]:visible');
 }
 
 /** The centre of the in-field mark's first spot on `field`, in the page's viewport. The extension

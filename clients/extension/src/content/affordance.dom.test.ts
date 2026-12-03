@@ -3,9 +3,9 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-// The affordance keeps module-level singleton state (one host, one rAF tracker, timers), so each
-// test imports a fresh copy. The shadow root is closed on purpose; `__shadowRootForTest` is the
-// only way in, and it is what lets these tests see the mark/chip/HUD at all.
+// The affordance keeps module-level state (the marks, one tracker, timers), so each test imports a
+// fresh copy. The shadow roots are closed on purpose; `__shadowRootForTest` is the only way in,
+// and it is what lets these tests see the mark/chip/hint at all.
 const h = vi.hoisted(() => ({
 	teardown: null as (() => void) | null,
 	hintShown: 0,
@@ -14,7 +14,10 @@ const h = vi.hoisted(() => ({
 vi.mock("./content-api", () => ({
 	api: { runtime: { getURL: () => "chrome-extension://test/autofill-ui.html" } },
 }));
-vi.mock("./detection", () => ({ anchorIsLive: () => true }));
+vi.mock("./detection", () => ({
+	anchorIsLive: () => true,
+	deepActiveElement: () => document.activeElement,
+}));
 vi.mock("./i18n", () => ({
 	t: (key: string) => key,
 }));
@@ -27,61 +30,65 @@ vi.mock("./lifecycle", () => ({
 type Module = typeof import("./affordance");
 let mod: Module;
 
-const FIELD_BOX = {
-	left: 10,
-	top: 20,
-	width: 200,
-	height: 40,
-	right: 210,
-	bottom: 60,
-	x: 10,
-	y: 20,
-	toJSON: () => ({}),
-} as DOMRect;
+function box(left: number, top: number, width: number, height: number): DOMRect {
+	return {
+		left,
+		top,
+		width,
+		height,
+		right: left + width,
+		bottom: top + height,
+		x: left,
+		y: top,
+		toJSON: () => ({}),
+	} as DOMRect;
+}
 
-function input(): HTMLInputElement {
+const FIELD_BOX = box(10, 20, 200, 40);
+// Each field answers with its own box; a field the test never placed answers FIELD_BOX.
+const boxes = new Map<Element, DOMRect>();
+
+function input(at: DOMRect = FIELD_BOX): HTMLInputElement {
 	const el = document.createElement("input");
 	el.type = "text";
 	document.body.appendChild(el);
+	boxes.set(el, at);
 	return el;
 }
 
-function root(): ShadowRoot {
-	const r = mod.__shadowRootForTest();
+function root(field?: HTMLInputElement): ShadowRoot {
+	const r = mod.__shadowRootForTest(field);
 	if (!r) throw new Error("affordance host was not created");
 	return r;
 }
 
-function part<T extends Element>(selector: string): T {
-	const el = root().querySelector<T>(selector);
+function part<T extends Element>(selector: string, field?: HTMLInputElement): T {
+	const el = root(field).querySelector<T>(selector);
 	if (!el) throw new Error(`missing ${selector}`);
 	return el;
 }
+
+function hostOf(field?: HTMLInputElement): HTMLElement {
+	return root(field).host as HTMLElement;
+}
+
+const markHosts = () => document.querySelectorAll<HTMLElement>('div[id^="bmk-"]');
 
 beforeEach(async () => {
 	vi.resetModules();
 	vi.useFakeTimers();
 	document.body.innerHTML = "";
+	boxes.clear();
 	h.teardown = null;
 	h.hintShown = 0;
-	// jsdom has no layout. The field answers with a real box; other elements measure 20px.
+	// jsdom has no layout. A field answers with its box; other elements measure 20px.
 	vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+		const known = boxes.get(this);
+		if (known) return known;
 		if (this.tagName === "INPUT") return FIELD_BOX;
 		// host-offset.ts's 0x0 probe sits on the containing block's origin, so it answers 0,0.
 		const el = this as HTMLElement;
-		if (el.style?.position === "absolute" && el.style.width === "0px") {
-			return {
-				x: 0,
-				y: 0,
-				top: 0,
-				left: 0,
-				right: 0,
-				bottom: 0,
-				width: 0,
-				height: 0,
-				toJSON: () => ({}),
-			} as DOMRect;
-		}
+		if (el.style?.position === "absolute" && el.style.width === "0px") return box(0, 0, 0, 0);
 		return { ...FIELD_BOX, width: 20, right: 30, toJSON: () => ({}) } as DOMRect;
 	});
 	vi.stubGlobal("requestAnimationFrame", () => 1);
@@ -93,9 +100,11 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
+	h.teardown?.();
 	vi.useRealTimers();
 	vi.restoreAllMocks();
 	vi.unstubAllGlobals();
+	Reflect.deleteProperty(document, "elementFromPoint");
 });
 
 describe("affordance: the in-field mark", () => {
@@ -103,51 +112,177 @@ describe("affordance: the in-field mark", () => {
 		const field = input();
 		mod.affordance.show(field);
 
-		const shadow = root();
-		const host = shadow.host as HTMLElement;
+		const host = hostOf(field);
 		// Closed: the page gets null, which is what keeps the entry name unreadable.
 		expect(host.shadowRoot).toBeNull();
 		expect(host.style.display).toBe("block");
 		expect(host.style.transform).toBe("translate3d(10px, 20px, 0)");
 		expect(host.style.width).toBe("200px");
 		expect(host.style.height).toBe("40px");
-		expect(part(".mark")).toBeTruthy();
-		expect(mod.affordance.visibleFor()).toBe(field);
+		expect(part(".mark", field)).toBeTruthy();
+		expect(mod.affordance.hasMark(field)).toBe(true);
+		expect(mod.affordance.fieldOf(host)).toBe(field);
 		expect(mod.affordance.ownsNode(host)).toBe(true);
 		expect(mod.affordance.ownsNode(document.body)).toBe(false);
+	});
+
+	it("draws a mark on every field it is given and takes it off the rest", () => {
+		const user = input(box(10, 20, 200, 40));
+		const pass = input(box(10, 80, 200, 40));
+		mod.affordance.sync([
+			{ field: user, count: 2 },
+			{ field: pass, count: 2 },
+		]);
+		expect(markHosts()).toHaveLength(2);
+		expect(hostOf(pass).style.transform).toBe("translate3d(10px, 80px, 0)");
+		expect(user.getAttribute("aria-haspopup")).toBe("listbox");
+		expect(pass.getAttribute("aria-haspopup")).toBe("listbox");
+
+		// The username's count dropped to nothing (a typed filter that matches no login).
+		mod.affordance.sync([{ field: pass, count: 2 }]);
+		expect(markHosts()).toHaveLength(1);
+		expect(mod.affordance.hasMark(user)).toBe(false);
+		expect(mod.affordance.hasMark(pass)).toBe(true);
+		// The page's own attributes come back with the mark gone.
+		expect(user.hasAttribute("aria-haspopup")).toBe(false);
+		expect(user.hasAttribute("aria-expanded")).toBe(false);
 	});
 
 	it("draws the number of entries on the badge, capped at 9+", () => {
 		const field = input();
 		mod.affordance.show(field, { count: 3 });
-		expect(part(".count").getAttribute("data-tp-text")).toBe("3");
+		expect(part(".count", field).getAttribute("data-tp-text")).toBe("3");
 
 		mod.affordance.show(field, { count: 12 });
-		expect(part(".count").getAttribute("data-tp-text")).toBe("9+");
+		expect(part(".count", field).getAttribute("data-tp-text")).toBe("9+");
 
 		// A suggestion/alias or a locked vault has no entry count, so the icon has no badge.
 		mod.affordance.show(field, { count: 0 });
-		expect(part(".count").hasAttribute("data-tp-text")).toBe(false);
+		expect(part(".count", field).hasAttribute("data-tp-text")).toBe(false);
 		// The count rides the button's name, which says what a click does: open the menu.
 		mod.affordance.show(field, { count: 3 });
-		expect(part(".mark").getAttribute("aria-label")).toBe("autofillShowMenu (3)");
+		expect(part(".mark", field).getAttribute("aria-label")).toBe("autofillShowMenu (3)");
 		mod.affordance.show(field, { count: 0 });
-		expect(part(".mark").getAttribute("aria-label")).toBe("autofillShowMenu");
+		expect(part(".mark", field).getAttribute("aria-label")).toBe("autofillShowMenu");
+	});
+
+	it("puts only the mark of the field the user is in in the accessibility tree", () => {
+		const user = input(box(10, 20, 200, 40));
+		const pass = input(box(10, 80, 200, 40));
+		mod.affordance.sync([
+			{ field: user, count: 1 },
+			{ field: pass, count: 1 },
+		]);
+		// Two identical buttons at the end of the page would say nothing about which field each is.
+		expect(hostOf(user).getAttribute("aria-hidden")).toBe("true");
+		expect(hostOf(pass).getAttribute("aria-hidden")).toBe("true");
+
+		pass.focus();
+		expect(hostOf(pass).hasAttribute("aria-hidden")).toBe(false);
+		expect(hostOf(user).getAttribute("aria-hidden")).toBe("true");
+
+		pass.blur();
+		expect(hostOf(pass).getAttribute("aria-hidden")).toBe("true");
+	});
+
+	it("keeps aria-expanded on the field whose menu is open", () => {
+		const user = input(box(10, 20, 200, 40));
+		const pass = input(box(10, 80, 200, 40));
+		mod.affordance.sync([
+			{ field: user, count: 1 },
+			{ field: pass, count: 1 },
+		]);
+		mod.affordance.setExpanded(user);
+		expect(user.getAttribute("aria-expanded")).toBe("true");
+		expect(pass.getAttribute("aria-expanded")).toBe("false");
+
+		mod.affordance.setExpanded(pass);
+		expect(user.getAttribute("aria-expanded")).toBe("false");
+		expect(pass.getAttribute("aria-expanded")).toBe("true");
+
+		mod.affordance.setExpanded(null);
+		expect(pass.getAttribute("aria-expanded")).toBe("false");
+	});
+
+	it("hides the mark while something covers the field, and draws it again once it is clear", () => {
+		const field = input();
+		const header = document.createElement("header");
+		document.body.appendChild(header);
+		boxes.set(header, box(0, 0, 1000, 80));
+		let top: Element = header;
+		Object.defineProperty(document, "elementFromPoint", {
+			configurable: true,
+			value: () => top,
+		});
+
+		// A sticky header over the field: no mark floating on top of it.
+		mod.affordance.show(field, { count: 1 });
+		expect(markHosts()).toHaveLength(0);
+		expect(mod.affordance.hasMark(field)).toBe(true);
+
+		top = field;
+		mod.affordance.show(field, { count: 1 });
+		expect(hostOf(field).style.display).toBe("block");
+
+		top = header;
+		mod.affordance.show(field, { count: 1 });
+		expect(hostOf(field).style.display).toBe("none");
+	});
+
+	it("counts a label over the field, a placeholder inside it, and our own menu as the field", () => {
+		const field = input();
+		field.id = "email";
+		const label = document.createElement("label");
+		label.htmlFor = "email";
+		const inner = document.createElement("span");
+		label.appendChild(inner);
+		document.body.appendChild(label);
+		// The label is wider than the field, so only its `for` makes it the field's own.
+		boxes.set(inner, box(0, 0, 400, 400));
+		const placeholder = document.createElement("span");
+		document.body.appendChild(placeholder);
+		boxes.set(placeholder, box(20, 30, 80, 20));
+		const menu = document.createElement("div");
+		document.body.appendChild(menu);
+		boxes.set(menu, box(0, 0, 600, 600));
+		mod.affordance.setOwnUi((node) => node === menu);
+		let top: Element = inner;
+		Object.defineProperty(document, "elementFromPoint", {
+			configurable: true,
+			value: () => top,
+		});
+
+		for (const over of [inner, placeholder, menu]) {
+			top = over;
+			mod.affordance.show(field, { count: 1 });
+			expect(hostOf(field).style.display).toBe("block");
+		}
 	});
 
 	it("sizes the icon to the field and sits it as far from the edge as from the top", () => {
 		const field = input();
 		mod.affordance.show(field);
-		const host = root().host as HTMLElement;
+		const host = hostOf(field);
 		// A 40px field: a 23px icon in a 29px button, 6px from the inline end.
 		expect(host.style.getPropertyValue("--glyph-size")).toBe("23px");
 		expect(host.style.getPropertyValue("--mark-size")).toBe("29px");
 		expect(host.style.getPropertyValue("--mark-inset")).toBe("6px");
 	});
 
+	it("stacks under the menu, whichever host the page added last", () => {
+		const field = input();
+		mod.affordance.show(field);
+		expect(hostOf(field).style.zIndex).toBe("2147483646");
+	});
+
 	it("names only generic font families, so a page's own faces never draw it", () => {
-		mod.affordance.show(input());
-		const css = root().querySelector("style")!.textContent ?? "";
+		const field = input();
+		mod.affordance.show(field);
+		const live = mod.__liveRootForTest();
+		expect(live).not.toBeNull();
+		const css = [root(field), live!]
+			.map((r) => r.querySelector("style")!.textContent ?? "")
+			.join("\n");
 		const families = [...css.matchAll(/font-family:\s*([^;]+);/g)].flatMap((m) =>
 			(m[1] ?? "").split(",").map((f) => f.trim()),
 		);
@@ -156,54 +291,135 @@ describe("affordance: the in-field mark", () => {
 		expect(css.replace(/\s+/g, " ")).toContain("button { font-family: inherit; }");
 	});
 
-	it("keeps the field's text in no text node of its own", () => {
+	it("keeps the field's text in no text node of its own", async () => {
 		const field = input();
 		mod.affordance.show(field, { count: 3 });
 		mod.affordance.flash(field, "Work account");
 		mod.affordance.announce("Work account");
-		vi.runAllTicks();
-		const drawn = root().querySelector(".wrap")!.textContent;
+		await Promise.resolve();
+		const drawn = root(field).querySelector(".wrap")!.textContent;
 		expect(drawn).not.toContain("Work account");
 		expect(drawn).not.toContain("3");
+		// The live region has a host of its own, outside every mark, and draws the same way.
+		const live = mod.__liveRootForTest();
+		expect(live!.querySelector(".live")!.getAttribute("data-tp-text")).toBe("Work account");
+		expect(live!.textContent).not.toContain("Work account");
 	});
 
 	it("reports the mark's rect for the collapse animation, and null when it is not drawn", () => {
 		const field = input();
 		mod.affordance.show(field);
-		expect(mod.affordance.markRect()).not.toBeNull();
+		expect(mod.affordance.markRect(field)).not.toBeNull();
+		expect(mod.affordance.markRect(input(box(10, 80, 200, 40)))).toBeNull();
 
 		mod.affordance.setMarkAllowed(false);
-		expect(mod.affordance.markRect()).toBeNull();
+		expect(mod.affordance.markRect(field)).toBeNull();
 	});
 
-	it("shows the one-time hint and reports it once", () => {
-		const field = input();
-		mod.affordance.show(field, { hint: "Saved logins for this site" });
+	it("shows the one-time hint on the field it is asked for, and reports it once", () => {
+		const user = input(box(10, 20, 200, 40));
+		const pass = input(box(10, 80, 200, 40));
+		mod.affordance.sync([
+			{ field: user, count: 1 },
+			{ field: pass, count: 1 },
+		]);
+		mod.affordance.hint(pass, "Saved logins for this site");
 
-		expect(part(".hint").classList.contains("show")).toBe(true);
-		expect(part(".hint-text").textContent).toBe("Saved logins for this site");
+		expect(part(".hint", pass).classList.contains("show")).toBe(true);
+		expect(part(".hint", user).classList.contains("show")).toBe(false);
+		expect(part(".hint-text", pass).textContent).toBe("Saved logins for this site");
 		expect(h.hintShown).toBe(1);
 
 		vi.advanceTimersByTime(5000);
-		expect(part(".hint").classList.contains("show")).toBe(false);
+		expect(part(".hint", pass).classList.contains("show")).toBe(false);
 	});
 
-	it("hides the mark in shortcut-only mode", () => {
-		const field = input();
-		mod.affordance.show(field);
+	it("takes every mark down in shortcut-only mode", () => {
+		const user = input(box(10, 20, 200, 40));
+		const pass = input(box(10, 80, 200, 40));
+		mod.affordance.sync([
+			{ field: user, count: 1 },
+			{ field: pass, count: 1 },
+		]);
 		mod.affordance.setMarkAllowed(false);
 
-		const host = root().host as HTMLElement;
-		expect(host.style.display).toBe("none");
-		expect(mod.affordance.visibleFor()).toBeNull();
+		expect(markHosts()).toHaveLength(0);
+		expect(mod.affordance.hasMark(user)).toBe(false);
+		// And none come back from a sync while the mode draws none.
+		mod.affordance.sync([{ field: user, count: 1 }]);
+		expect(markHosts()).toHaveLength(0);
 	});
 
-	it("removes its host on teardown", () => {
-		const field = input();
-		mod.affordance.show(field);
-		const host = root().host as HTMLElement;
+	it("removes every host on teardown", () => {
+		const user = input(box(10, 20, 200, 40));
+		const pass = input(box(10, 80, 200, 40));
+		mod.affordance.sync([
+			{ field: user, count: 1 },
+			{ field: pass, count: 1 },
+		]);
 		h.teardown?.();
-		expect(host.isConnected).toBe(false);
+		h.teardown = null;
+		expect(document.querySelectorAll('div[id^="bm"]')).toHaveLength(0);
+	});
+
+	it("follows the fields every frame only while something moves, then checks slowly", () => {
+		const frames: FrameRequestCallback[] = [];
+		vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) => {
+			frames.push(cb);
+			return frames.length;
+		});
+		let now = 1000;
+		vi.spyOn(performance, "now").mockImplementation(() => now);
+		const runFrame = () => {
+			now += 33;
+			frames.shift()?.(now);
+		};
+		const field = input(box(10, 20, 200, 40));
+		mod.affordance.show(field, { count: 1 });
+
+		// A second of frames after the mark appears, then none while nothing moves.
+		let ran = 0;
+		while (frames.length > 0 && ran < 100) {
+			runFrame();
+			ran += 1;
+		}
+		expect(ran).toBeGreaterThan(20);
+		expect(ran).toBeLessThan(40);
+		expect(frames).toHaveLength(0);
+
+		// The slow check finds nothing and keeps sleeping.
+		now += 400;
+		vi.advanceTimersByTime(400);
+		expect(frames).toHaveLength(0);
+
+		// A keystroke is worth one look on the next frame, not a second of them.
+		document.dispatchEvent(new KeyboardEvent("keydown", { key: "a" }));
+		expect(frames).toHaveLength(1);
+		runFrame();
+		expect(frames).toHaveLength(0);
+
+		// The page moves the form: the slow check sees it and the mark follows every frame again.
+		boxes.set(field, box(10, 120, 200, 40));
+		now += 400;
+		vi.advanceTimersByTime(400);
+		expect(hostOf(field).style.transform).toBe("translate3d(10px, 120px, 0)");
+		expect(frames).toHaveLength(1);
+	});
+
+	it("drops the mark of a field the page removed", () => {
+		const frames: FrameRequestCallback[] = [];
+		vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) => {
+			frames.push(cb);
+			return frames.length;
+		});
+		const field = input();
+		mod.affordance.show(field, { count: 1 });
+		expect(markHosts()).toHaveLength(1);
+
+		field.remove();
+		frames.shift()?.(performance.now() + 100);
+		expect(markHosts()).toHaveLength(0);
+		expect(mod.affordance.hasMark(field)).toBe(false);
 	});
 });
 
@@ -211,20 +427,32 @@ describe("affordance: the pick chip", () => {
 	it("shows the entry name", () => {
 		const field = input();
 		mod.affordance.flash(field, "Work account");
-		expect(part(".pick-name").getAttribute("data-tp-text")).toBe("Work account");
+		expect(part(".pick-name", field).getAttribute("data-tp-text")).toBe("Work account");
 	});
 
-	it("still shows the chip in shortcut-only mode, then tears the invisible host down", () => {
+	it("still shows the chip in shortcut-only mode, then takes its host down", () => {
 		const field = input();
 		mod.affordance.setMarkAllowed(false);
 		mod.affordance.flash(field, "Work account");
 
-		const host = root().host as HTMLElement;
-		expect(part(".pick").classList.contains("show")).toBe(true);
-		expect(host.classList.contains("no-mark")).toBe(true);
+		expect(part(".pick", field).classList.contains("show")).toBe(true);
+		expect(part(".wrap", field).classList.contains("no-mark")).toBe(true);
 
 		vi.advanceTimersByTime(5000);
-		expect(host.style.display).toBe("none");
+		expect(markHosts()).toHaveLength(0);
+	});
+
+	it("finishes on a field whose mark went while it ran", () => {
+		const field = input();
+		mod.affordance.show(field, { count: 1 });
+		mod.affordance.flash(field, "Work account");
+		mod.affordance.sync([]);
+
+		// The chip finishes its read; the berry is gone already.
+		expect(part(".pick", field).classList.contains("show")).toBe(true);
+		expect(part(".wrap", field).classList.contains("no-mark")).toBe(true);
+		vi.advanceTimersByTime(5000);
+		expect(markHosts()).toHaveLength(0);
 	});
 });
 
@@ -233,8 +461,7 @@ describe("RTL", () => {
 		const el = input();
 		el.style.direction = "rtl";
 		mod.affordance.show(el, { count: 1 });
-		const host = document.querySelector<HTMLElement>('div[id^="bmk-"]')!;
-		expect(host.style.getPropertyValue("--pick-shift")).toBe("-100%");
+		expect(hostOf(el).style.getPropertyValue("--pick-shift")).toBe("-100%");
 		// The mark sits at the inline end: the left edge in RTL.
 		expect(mod.affordance.isMarkZone(el, FIELD_BOX.left + 6 + 14, FIELD_BOX.top + 20)).toBe(true);
 		expect(mod.affordance.isMarkZone(el, FIELD_BOX.right - 6 - 14, FIELD_BOX.top + 20)).toBe(false);

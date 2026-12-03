@@ -320,9 +320,6 @@ let lastMoveTs = 0;
 const SCROLL_SETTLE_MS = 120;
 
 function startPositionTracking(): void {
-	// The mark shares the field's rect instead of running a second loop: the picker already reads
-	// it every frame while the menu is open.
-	affordance.suspendTracking();
 	if (trackingRaf !== null) {
 		// A renderer swap (iframe -> shadow fallback, or a re-mount) reuses the running loop. Drop
 		// the baseline so the next tick re-anchors instead of reading the new host's geometry as a
@@ -343,11 +340,11 @@ function startPositionTracking(): void {
 		const host = activeHost();
 		if (!host || !anchorField) {
 			trackingRaf = null;
-			affordance.resumeTracking();
 			return;
 		}
 		const rect = anchorField.getBoundingClientRect();
-		affordance.reposition(rect);
+		// The field's mark takes the same rect, so the menu and the mark move together.
+		affordance.reposition(anchorField, rect);
 		if (Number.isNaN(lastHitTest) || ts - lastHitTest >= HIT_TEST_MS) {
 			lastHitTest = ts;
 			anchorUnreachable = !anchorIsReachable(anchorField, rect);
@@ -399,7 +396,6 @@ function stopPositionTracking(): void {
 		trackingRaf = null;
 	}
 	scrollHidden = false;
-	affordance.resumeTracking();
 }
 
 // --- Shadow dropdown (COEP fallback renderer) ---
@@ -688,7 +684,7 @@ function preloadUi(): void {
 
 /** Hide the iframe host (kept alive for reuse). */
 function hideIframe(): void {
-	affordance.setExpanded(false);
+	affordance.setExpanded(null);
 	// The UI dedupes height reports; clear its last value so the next open reports its height
 	// again. Without this, a dismissed menu reopened at the same height never reports it, and the
 	// host can come back at zero height with the rows rendered but invisible.

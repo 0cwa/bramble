@@ -1,7 +1,7 @@
 import type { Frame, Page } from "@playwright/test";
 import { markMetrics } from "../../clients/extension/src/content/mark";
 import { expect, test } from "./fixtures";
-import { createVault, openPopup } from "./helpers";
+import { createVault, markOn, openPopup } from "./helpers";
 
 // A small-width user/password form (the old table layout with size="8" inputs). The pattern is
 // the narrow field, not the site: the mark has to overlap the text rather than hide.
@@ -30,17 +30,16 @@ const NARROW_LOGIN = `<!doctype html><html><head><title>narrow login</title></he
 <script>document.loginform.user.focus();</script>
 </body></html>`;
 
-const markHost = (page: Page) => page.locator('div[id^="bmk-"]');
 const pickerFrame = (page: Page): Frame | undefined =>
 	page.frames().find((f) => f.url().includes("autofill-ui.html"));
 
 async function clickMarkAt(page: Page, selector: string): Promise<void> {
 	const field = page.locator(selector);
 	await field.focus();
-	await expect(markHost(page)).toHaveCount(1, { timeout: 10_000 });
+	const mark = await markOn(field);
 	const box = await field.boundingBox();
 	expect(box).not.toBeNull();
-	const inset = await markHost(page).evaluate((el) =>
+	const inset = await mark.evaluate((el) =>
 		Number.parseFloat(getComputedStyle(el).getPropertyValue("--mark-inset")),
 	);
 	const half = markMetrics(box!.height).button / 2;

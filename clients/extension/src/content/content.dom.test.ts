@@ -2520,3 +2520,130 @@ describe("content: the save card's Username frame", () => {
 		expect(reply).toEqual({ ok: true, data: { value: "alice" } });
 	});
 });
+
+describe("content: icon mode marks every field with something to offer", () => {
+	const logins = [
+		{ id: "1", name: "GitHub", secondary: "alice@example.com" },
+		{ id: "2", name: "GitHub work", secondary: "alice@work.example" },
+	];
+	const field = (id: string) => document.getElementById(id) as HTMLInputElement;
+
+	beforeEach(() => {
+		pendingQueryResponses.length = 0;
+		document.body.innerHTML = `<form>
+			<input id="user" name="username" autocomplete="username" />
+			<input id="pass" type="password" name="password" autocomplete="current-password" />
+		</form>`;
+		invalidatePageFields();
+	});
+
+	afterEach(() => {
+		// Back to the panel policy the other suites exercise.
+		send({ type: "AUTOFILL_TRIGGER", payload: { trigger: "focus" } });
+	});
+
+	/** The page's first answer, with nobody in any field. */
+	function answer(over: Record<string, unknown>): void {
+		send({ type: "AUTOFILL_ENABLED", payload: { enabled: false } });
+		send({ type: "AUTOFILL_ENABLED", payload: { enabled: true } });
+		pendingQueryResponses.pop()?.({ ok: true, data: result({ trigger: "icon", ...over }) });
+	}
+
+	it("marks the username and the password before the user is in either", () => {
+		answer({ logins });
+		expect(document.activeElement).toBe(document.body);
+		// A marked field is a combobox; the mark itself is drawn once the field has a box.
+		expect(field("user").getAttribute("aria-haspopup")).toBe("listbox");
+		expect(field("pass").getAttribute("aria-haspopup")).toBe("listbox");
+	});
+
+	it("marks nothing when the site has no logins", () => {
+		answer({ logins: [] });
+		expect(field("user").hasAttribute("aria-haspopup")).toBe(false);
+		expect(field("pass").hasAttribute("aria-haspopup")).toBe(false);
+	});
+
+	it("keeps the marks when the user clicks elsewhere on the page", () => {
+		answer({ logins });
+		field("user").focus();
+		dispatchTrustedInteraction("mousedown", document.body);
+		field("user").blur();
+		expect(field("user").getAttribute("aria-haspopup")).toBe("listbox");
+		expect(field("pass").getAttribute("aria-haspopup")).toBe("listbox");
+	});
+
+	it("drops the mark of a field whose typed filter matches nothing, and keeps the rest", () => {
+		answer({ logins });
+		const user = field("user");
+		user.focus();
+		user.value = "zzzz";
+		dispatchTrustedInteraction("input", user);
+		expect(user.hasAttribute("aria-haspopup")).toBe(false);
+		expect(field("pass").getAttribute("aria-haspopup")).toBe("listbox");
+	});
+
+	it("marks a code typed across boxes once, on its first box", () => {
+		document.body.innerHTML = `<form>${[1, 2, 3, 4, 5, 6]
+			.map(
+				(n) =>
+					`<input id="d${n}" maxlength="1" inputmode="numeric" autocomplete="one-time-code" />`,
+			)
+			.join("")}</form>`;
+		invalidatePageFields();
+		answer({ otps: [{ id: "otp", name: "GitHub", secondary: "123 456" }] });
+		expect(field("d1").getAttribute("aria-haspopup")).toBe("listbox");
+		for (const n of [2, 3, 4, 5, 6]) {
+			expect(field(`d${n}`).hasAttribute("aria-haspopup")).toBe(false);
+		}
+		// Typing in a later box does not give it a mark of its own.
+		const third = field("d3");
+		third.focus();
+		third.value = "1";
+		dispatchTrustedInteraction("input", third);
+		expect(third.hasAttribute("aria-haspopup")).toBe(false);
+	});
+
+	it("takes every mark down when the mode changes", () => {
+		answer({ logins });
+		send({ type: "AUTOFILL_TRIGGER", payload: { trigger: "shortcut" } });
+		expect(field("user").hasAttribute("aria-haspopup")).toBe(false);
+		expect(field("pass").hasAttribute("aria-haspopup")).toBe(false);
+	});
+});
+
+describe("content: the marks after an unlock", () => {
+	const logins = [{ id: "1", name: "GitHub", secondary: "alice@example.com" }];
+	const field = (id: string) => document.getElementById(id) as HTMLInputElement;
+
+	beforeEach(() => {
+		pendingQueryResponses.length = 0;
+		document.body.innerHTML = `<form>
+			<input id="user" name="username" autocomplete="username" />
+			<input id="pass" type="password" name="password" autocomplete="current-password" />
+		</form>`;
+		invalidatePageFields();
+	});
+
+	afterEach(() => {
+		send({ type: "AUTOFILL_TRIGGER", payload: { trigger: "focus" } });
+	});
+
+	it("asks again with nobody in a field, and keeps the locked marks until the answer lands", () => {
+		send({ type: "AUTOFILL_ENABLED", payload: { enabled: false } });
+		send({ type: "AUTOFILL_ENABLED", payload: { enabled: true } });
+		pendingQueryResponses.pop()?.({
+			ok: true,
+			data: result({ trigger: "icon", locked: true, hasPotentialMatch: true }),
+		});
+		expect(field("user").getAttribute("aria-haspopup")).toBe("listbox");
+
+		// Unlocked from the toolbar: no field is focused, no menu is open.
+		send({ type: "VAULT_LOCK_STATE", payload: { locked: false } });
+		expect(pendingQueryResponses).toHaveLength(1);
+		expect(field("user").getAttribute("aria-haspopup")).toBe("listbox");
+
+		pendingQueryResponses.pop()?.({ ok: true, data: result({ trigger: "icon", logins }) });
+		expect(field("user").getAttribute("aria-haspopup")).toBe("listbox");
+		expect(field("pass").getAttribute("aria-haspopup")).toBe("listbox");
+	});
+});
