@@ -7,7 +7,7 @@ const apply = (value: string, e: Edit) => value.slice(0, e.start) + e.text + val
 function run(marked: string, format: Format) {
 	let start = marked.indexOf("|");
 	let end = start;
-	let value = marked.replace("|", "");
+	let value = marked.slice(0, start) + marked.slice(start + 1);
 	if (start === -1) {
 		start = marked.indexOf("[");
 		end = marked.indexOf("]", start) - 1;
@@ -115,7 +115,7 @@ describe("formatEdit prefixes", () => {
 describe("enterEdit", () => {
 	const enter = (marked: string) => {
 		const caret = marked.indexOf("|");
-		const value = marked.replace("|", "");
+		const value = marked.slice(0, caret) + marked.slice(caret + 1);
 		const edit = enterEdit(value, caret);
 		if (!edit) return null;
 		const out = apply(value, edit);
