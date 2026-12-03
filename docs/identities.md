@@ -1,6 +1,7 @@
 # Identities
 
-Status: design, 2026-12-03. Nothing built yet. Issue #175.
+Status: phases 0 to 2 built, 2026-12-03, behind the `identityEntries` flag (off). Android (phase 3)
+and iOS (phase 4) are not started. Issue #175.
 
 An **identity** is an entry that answers what forms ask about a person: name, email, phone,
 company, postal address and birthday. People keep more than one (personal, work, a parent they fill
@@ -527,6 +528,38 @@ pass and the write path are tested against the sites' own code.
 fields, not the size of the page. Labels become one index per parse (the `label[for]` part of
 [field-inventory.md](field-inventory.md)) instead of a document query per field, since identity
 detection asks for every field's label.
+
+**Where it stands (2026-12-03).** On Chromium's corpus, with sections gated as above:
+
+| Slot | Precision | Recall | Short of the targets because |
+| --- | --- | --- | --- |
+| name.first, name.last | .978, .985 | .886, .897 | forms in Russian, Turkish, Hindi, Malayalam and Indonesian, outside the lexicon |
+| name.full | .821 | .793 | a second "이름" box the corpus leaves untyped; "First and Last Name" boxes it leaves untyped |
+| email | .993 | .713 | the gate: a lone email box (newsletters, step one of a login) is never offered, and the corpus types every one |
+| phone | .900 | .867 | phone lists of saved numbers read as phones; the gate on two-detail forms |
+| phone parts | 1.0 (ext .893) | .27 to .82 | the corpus types split phones by position and fills by maxlength (8 rows recorded as disagreements) |
+| company, city, postal | 1.0, .986, 1.0 | .863, .897, .828 | the gate on small forms; unlabelled boxes in other languages |
+| region | .957 | .830 | "Other state/province" boxes, shown only for other countries, read as the region |
+| country | 1.0 | .687 | country lists on forms the gate refuses (a lone country, a locale picker) |
+| street lines | .944, .917, .875 | .918, .933, .636 | the corpus numbers an apartment box line 2 and the next address box line 3, Bramble by the labels |
+| street name, number | 1.0 | .60 | five rows in all |
+| title, middle | 1.0 | .667, 1.0 | three title rows; the corpus rarely types titles (untyped ones aren't scored) |
+
+Section agreement is .866. 264 corpus rows name no field Bramble can find and aren't scored. The
+baseline (`heuristics-baseline.json`) holds these numbers so none can fall.
+
+Nine of the pages above are captured (Shopify in Canada, French Canada and Germany, BigCommerce,
+Stripe's address frame, Rakuten's sign-up with its kana boxes, Roblox's birthday selects, a people
+search, a store locator) and asserted field by field. WooCommerce, Magento, the other languages, the
+recipient checkouts and the remaining negatives sit behind a cart, a sign-in or a phone check, and
+are captured by hand with `scripts/capture-fixture.mjs --manual`. The HAR replays wait for the same;
+until then `e2e/extension/identity-fill.spec.ts` drives a checkout whose own script rebuilds its
+province list on a country change, a Select2 list and a sign-up in a browser.
+
+The identity pass's selector work is the same on a 50,000-element page as on a small one. With
+`e2e/perf/page-blocking.mjs` on its default page, the extension's blocking time over the page alone
+was 358 ms with the identity pass switched off and 129 ms and -56 ms in two runs with it on: within
+the page's run-to-run noise.
 
 ## Importing and exporting
 

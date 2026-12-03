@@ -269,6 +269,15 @@ says "card number" (real example: banks like BMO where the username *is* the
 debit card number). The one exception is a `type=password` CVV on a real payment
 form, which is classified as a card field.
 
+## Identity fields
+
+Fields that ask about a person (name, email, phone, company, address, birthday) are read by the
+identity pass in `identity-detect.ts`, which `field-model.ts` hands to `parsePageFields`. It reads
+each field's slot from its token, type, a select's options and its words in twelve languages, groups
+the fields into sections, and offers a section only when it passes the gate. Login, card and
+one-time-code fields keep their claim first. Everything about it, including how it is scored
+against Chromium's heuristics corpus, is in [identities.md](identities.md).
+
 ## Custom fields
 
 A custom field carries a user-chosen name like "Postal code". `deriveMatcher`

@@ -28,6 +28,12 @@ keywords:
   - several identities
   - work identity
   - import identities
+  - fill address
+  - fill checkout
+  - address autofill
+  - autofill identity
+  - Save and fill addresses
+  - Autofill addresses
 updatedDate: 2026-12-03
 ---
 
@@ -45,6 +51,24 @@ An identity holds what forms ask about you: your name, email, phone, company, ad
 ## Copy from an identity
 
 Open the identity and choose the copy button beside any detail. **Address** copies the whole address, laid out the way your country writes it. From the list, choose **⋮** beside the identity to copy its name, email, phone or address.
+
+## Fill a form in your browser
+
+With the Bramble extension in Chrome or Firefox, a form that asks for your name, address or other details shows the Bramble mark in its first box. Click the mark, or press **Alt+↓** in any of its boxes, and pick an identity. The last line of the list says what the pick fills, such as **Fills name, email and address**.
+
+Bramble fills that part of the form at once. On a checkout, the shipping address and the billing address are separate parts, so pick once in each.
+
+- A box you typed in stays as you typed it, except the one you picked from.
+- Bramble never fills a password box, a payment card, or a box for the reading of your name (furigana).
+- An identity's custom fields are never filled.
+- If a box couldn't be filled, such as a list that doesn't offer your country, the name that appears in the box after the pick says so: **Province not filled**.
+- With your vault locked, these boxes offer nothing. Unlock first.
+
+The list appears only on forms that ask about you, not on a newsletter box, a search, a sign-in or a payment form.
+
+### Your browser's own address autofill
+
+Your browser can fill addresses too, and its suggestions would open beside Bramble's list. In Chrome, Edge and other Chromium browsers, [making Bramble your default password manager](/docs/autofill-in-the-browser#make-bramble-your-default-password-manager) also turns the browser's address autofill off, from the first time you have an identity. Firefox doesn't let an extension change it, so turn it off yourself: open **Settings**, choose **Privacy & Security**, and under **Autofill Addresses and more** clear **Save and fill addresses**. Older versions of Firefox call it **Autofill addresses**, under **Forms and Autofill** ([Mozilla's instructions](https://support.mozilla.org/en-US/kb/automatically-fill-your-address-web-forms)).
 
 ## Bring identities from another app
 

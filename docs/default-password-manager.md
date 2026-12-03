@@ -7,7 +7,10 @@ Bramble don't both offer to save and fill.
 
 `chrome.privacy.services.passwordSavingEnabled` goes to `false` on both browsers, and
 `autofillCreditCardEnabled` too on Chromium (Firefox has no card setting). Addresses are left
-alone: Bramble has nothing to fill them with. Turning it off calls `clear()` on each, which hands
+alone until an identity first reaches this device's autofill index (`pref.identityAutofillSeen`):
+from then on `autofillAddressEnabled` goes to `false` too on Chromium, so the browser's address
+dropdown doesn't open beside Bramble's identity menu. Firefox has no API for its address autofill;
+the help article says where to turn it off. Turning it off calls `clear()` on each, which hands
 the setting back to the browser, then gives up the permission. Chrome also reverts both when the
 extension is removed.
 

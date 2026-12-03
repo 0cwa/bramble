@@ -9,14 +9,18 @@ Field detection (which page inputs are what) is its own doc:
 
 ## The index
 
-When the vault unlocks, the popup pushes a searchable **index** of logins and
-cards to the background service worker (`setIndex`), so autofill works while the
+When the vault unlocks, the popup pushes a searchable **index** of logins,
+cards and identities to the background service worker (`setIndex`), so autofill works while the
 popup is closed. The index is cleared on lock. It is decrypted plaintext and is
 held in background memory only, never persisted (see [storage.md](storage.md)).
 
 - **Logins** are matched to a page by hostname. Each login carries the list of
   hostnames it is registered against, derived from its URLs at index-build time
   with empty or unparseable URLs dropped. One login can cover many sites.
+- **Identities** are not tied to a hostname either. Every identity is offered on a form section
+  that asks about a person, and a pick returns only the details that section asks for. The index
+  holds what a form may ask for and never an identity's notes or custom fields. See
+  [identities.md](identities.md).
 - **Cards** are not tied to a hostname. Every stored card is offered on any
   detected payment form.
 - **Notes and SSH keys** never participate in autofill.
@@ -412,7 +416,9 @@ A successful login fill remembers the entry for its **registrable domain** in
 `carriedLoginId`, and the content script moves it to the head of the filtered list and marks the row
 "Used here" (a text badge in normal rows; a dot with the same title in the compact one, where the
 words would crowd out the name). The card carry is the same idea per tab (see "The card the tab already used"); the
-login carry is per site because a login is used again across visits and tabs.
+login carry is per site because a login is used again across visits and tabs. Identities have
+the same per-site carry, in `autofill.identityCarry`, returned as `carriedIdentityId`; the
+background puts that identity first in the list itself.
 
 Initials come from grapheme clusters and skip Jr/Sr suffixes; a nameless entry uses its
 username, or "Saved login" when both are empty.
@@ -868,6 +874,13 @@ that showed it, and `e2e/extension/totp-segmented-fill.spec.ts` is what holds it
 Nothing is lost by skipping: a desktop browser has no stored one-time code to
 offer, so there was no native dropdown to get out of the way of.
 
+Identity tokens (`given-name`, `address-line1`, `postal-code`, `tel` and the rest of the slot
+table in [identities.md](identities.md)) are skipped the same way, because a section's slots are
+read from them. `email` is not: a login's username box often carries it, and an identity email box
+keeps its slot from its type. On those fields the browser's own address dropdown would open beside
+Bramble's, which is why the Default password manager switch also turns the browser's address
+autofill off once identities are in use ([default-password-manager.md](default-password-manager.md)).
+
 The general rule the incident leaves behind: **do not write over an attribute
 detection reads**. The same hazard sits under `autocomplete="username"` on an
 identifier-first page, where the token can be the only signal; that one still
@@ -1253,14 +1266,18 @@ empty, so the update **keeps the entry's existing username** rather than blankin
 it. The row is offered only on an empty field, and never on the current-password
 field itself.
 
-### The rest of an account-creation form offers nothing
+### An account-creation form offers identities, and no logins
 
-A signup form is where the user is **inventing** a credential, so the fields around
-that password box have nothing to fill. Existing matches on the email field are
-clutter, and while the vault is locked the row is worse than clutter: it offers a
-window and a master password to fill a form that fills nothing. Both are now
-suppressed (`isCreationField`), leaving the generated-password row as the only thing
-the picker says on a signup form.
+A signup form is where the user is **inventing** a credential, so its logins are
+clutter. Existing matches on the email field are suppressed, and while the vault is
+locked so is the row, which would offer a window and a master password to fill a
+form that has nothing to fill from a login (`isCreationField`). The generated-password
+row is what the picker says on the password boxes.
+
+The form's identity fields are another matter: for someone with identities, its name,
+phone and birthday boxes offer them, and its email box offers them with the alias row
+after them. Picking one fills the details the form asks for and never touches a
+password box. See [identities.md](identities.md), "Which detector wins a field".
 
 `isAccountCreationForm` answers this for the password field; its neighbours cannot
 ask it, since there is nothing in an email box that says "signup".

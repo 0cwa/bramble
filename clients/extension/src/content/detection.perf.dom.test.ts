@@ -3,6 +3,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { couldBeCandidate, parsePageFields, resetDomScanForTest } from "./detection";
+import { identitySections } from "./identity-detect";
 
 // Guards issue #59. parsePageFields used to run one hand-rolled JS traversal per
 // selector - 21 of them, each calling matches() on every element in the document
@@ -68,6 +69,54 @@ describe("parsePageFields cost", () => {
 		const model = parsePageFields();
 		expect(model.login.username?.getAttribute("name")).toBe("email");
 		expect(model.login.password?.getAttribute("name")).toBe("password");
+	});
+});
+
+/** A 30-field checkout (shipping, billing and contact) among `filler` inert nodes. */
+function buildCheckout(filler: number): void {
+	const tokens = [
+		"given-name",
+		"family-name",
+		"organization",
+		"address-line1",
+		"address-line2",
+		"address-level2",
+		"address-level1",
+		"postal-code",
+		"country",
+		"tel",
+		"email",
+		"bday",
+	];
+	const block = (mode: string, n: number) =>
+		tokens
+			.slice(0, n)
+			.map(
+				(token, i) =>
+					`<label for="${mode}${i}">${token}</label><input id="${mode}${i}" autocomplete="${mode} ${token}">`,
+			)
+			.join("");
+	const parts = [
+		`<form>${block("shipping", 12)}${block("billing", 12)}${block("section-gift", 6)}</form>`,
+	];
+	for (let i = 0; i < filler; i++) parts.push(`<div class="pad"><span>${i}</span></div>`);
+	document.body.innerHTML = parts.join("");
+	resetDomScanForTest();
+}
+
+describe("the identity pass's cost", () => {
+	it("tracks the inputs on a 50k-element page, not the page", () => {
+		buildCheckout(20);
+		const small = countMatches(() => {
+			parsePageFields(document, identitySections);
+		});
+		expect(parsePageFields(document, identitySections).identity.length).toBeGreaterThan(0);
+		buildCheckout(25_000);
+		expect(document.querySelectorAll("*").length).toBeGreaterThan(50_000);
+		const large = countMatches(() => {
+			parsePageFields(document, identitySections);
+		});
+		expect(large).toBe(small);
 	});
 });
 
