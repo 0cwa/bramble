@@ -174,6 +174,8 @@ export interface EnrollOptions {
 	 * inviter so both rosters end up symmetric. */
 	inviterPub?: string;
 	password?: string;
+	/** Refuse an inviter that skips the password exchange, as an older one does. */
+	requirePasswordExchange?: boolean;
 	ownEntry?: RosterEntry;
 	/** Joiner: deliver the rebuilt (VEK-wrapped) vault blob to the host for writing. */
 	onJoined?: (result: JoinResult) => void;
@@ -438,6 +440,8 @@ export function makeEnrollHandler(
 
 /** What the joiner is told when the passwords differ. */
 const PASSWORD_DIFFERS = "That doesn't match your other device's master password.";
+const UNPROVEN_INVITER =
+	"That device didn't prove it has your master password. Update Bramble there, then try again.";
 
 /** A send onto a channel the other side may already have closed. */
 function trySend(channel: Channel, frame: string): void {
@@ -495,7 +499,17 @@ async function joinInviter(
 	opts.onSas?.(await pairingSas(opts.psk, ownEntry.publicKey, sess.remoteStatic));
 	const first = (await recvSecure(humanThenFrames(channel), wasm, sid)) ?? "";
 	const answer = parsePakeAnswer(first);
-	if (!answer) return receiveBundle(opts, peer, sess, first);
+	if (!answer) {
+		// Without the exchange the only check is a slot verifier, which anyone holding an old copy of
+		// the vault can replay. Pairing again merges this vault into the inviter's, so it never skips it.
+		if (opts.requirePasswordExchange) {
+			opts.report("⚠ the other device skipped the password check, aborting");
+			peer.close();
+			opts.onJoinError?.(UNPROVEN_INVITER);
+			return;
+		}
+		return receiveBundle(opts, peer, sess, first);
+	}
 	const tag = await wasm.pairing_pake_finish(sid, answer.message);
 	if (!(await wasm.pairing_pake_verify(sid, answer.confirm))) {
 		opts.report("⚠ the master passwords don't match, aborting");

@@ -50,6 +50,14 @@ export interface BreachResult {
 /** What a key change re-sealed that a view holds in memory. */
 type Rekeyed = Pick<VaultEntries, "conflicts" | "manifest" | "settings">;
 
+/** The vault's password slot id, which a key change replaces. */
+async function passwordSlotId(
+	read: () => Promise<{ blob: VaultBlob }>,
+): Promise<string | undefined> {
+	const slot = findPasswordSlot((await read()).blob);
+	return slot ? bytesToBase64(slot.slotId) : undefined;
+}
+
 export type EntryType = "login" | "card" | "note" | "ssh-key" | "unlock-key";
 /** The kinds a person ever sees; `unlock-key` is never listed, opened or offered. */
 export type VisibleEntryType = Exclude<EntryType, "unlock-key">;
@@ -257,7 +265,14 @@ import {
 } from "../sync";
 import { formerGroups, groupFingerprint, sameVault, withFormerGroup } from "../sync/former-groups";
 import { withSyncGroupLock } from "../sync/group-lock";
-import { holdGroup, PER_VAULT_SYNC_KEYS, returnGroup, syncKeyFor } from "../sync/sync-keys";
+import {
+	holdGroup,
+	letGoOfGroup,
+	PER_VAULT_SYNC_KEYS,
+	recoverHeldGroup,
+	returnGroup,
+	syncKeyFor,
+} from "../sync/sync-keys";
 import type { FileTransferStatus } from "../sync/transport/blob-sync";
 import { base64ToBytes, bytesToBase64 } from "../util/bytes";
 import { UserFacingError } from "../util/user-facing-error";
@@ -1078,6 +1093,13 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 	}, [activeId]);
 
 	// After a successful unwrap: load, or lock again so nothing syncs a vault that didn't open.
+	// A key change cut short (its window closed, the app was killed) left the vault's group held: it
+	// goes back if the key never changed (sync-keys.ts, recoverHeldGroup).
+	const rejoinHeldGroup = useCallback(async (): Promise<boolean> => {
+		const slotId = await passwordSlotId(readDecodedBlob).catch(() => undefined);
+		return recoverHeldGroup(storage, syncKey, slotId).catch(() => false);
+	}, [readDecodedBlob, storage, syncKey]);
+
 	const openUnlocked = useCallback(
 		async (vaultId: string | null) => {
 			try {
@@ -1087,9 +1109,11 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 				await crypto.lock().catch(() => {});
 				throw e instanceof UserFacingError ? e : new Error(VAULT_OPEN_FAILED);
 			}
+			const rejoined = await rejoinHeldGroup();
 			if (vaultId) void shell.notifyVaultOpened?.(vaultId);
+			if (rejoined) void shell.syncNow?.().catch(() => {});
 		},
-		[loadEntries, crypto, shell],
+		[loadEntries, crypto, shell, rejoinHeldGroup],
 	);
 
 	/** Drop everything decrypted, in one piece, and show the vault locked. */
@@ -2236,10 +2260,14 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 			const leaving = group?.groupKey ? await groupFingerprint(group.groupKey) : null;
 			// Out of the group before the key changes: a key load restarts sync, which must find no group
 			// to send the new key's payload to.
-			const held = leaving ? await holdGroup(storage, syncKey) : null;
+			const held = leaving
+				? await holdGroup(storage, syncKey, await passwordSlotId(readDecodedBlob))
+				: null;
 			if (held) await shell.stopSyncSpike();
 			let code = "";
 			let rekeyed: Rekeyed | null = null;
+			let wrote = false;
+			let restored = false;
 			// All of it inside the write lock, so no save can land between the read and the verified
 			// write, and the restore on failure can't undo anyone else's.
 			await withVaultWriteLock(async () => {
@@ -2277,12 +2305,15 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 					// Security-key slots wrap the key that no longer exists; keeping them would offer an
 					// unlock that cannot work.
 					const slots = rotated.slots.filter((slot) => slot.kind !== SLOT_KIND_WEBAUTHN);
+					// Set before: a write snapshots the vault first, so one that throws has a backup to undo.
+					wrote = true;
 					await storage.writeVaultBlob(encodeVaultBlob({ ...rotated, slots }));
 					await verifyRekeyedVault(password);
 					rekeyed = { conflicts, manifest, settings: snapshot.settings };
 				} catch (e) {
 					console.error("[vault] rotation failed; restoring", e);
-					await storage.restoreVaultFromBackup().catch(() => false);
+					// Only this rotation's own write is undone: before one, the backup is the last save's.
+					if (wrote) restored = await storage.restoreVaultFromBackup().catch(() => false);
 					// The loaded key is now the new one, which the restored file knows nothing about.
 					// Locking makes the next unlock read the old key back out of the restored slots.
 					await crypto.lock().catch(() => {});
@@ -2290,13 +2321,17 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 					throw new Error(t`Rotation failed and nothing was changed. Unlock and try again.`);
 				}
 			}).catch(async (e) => {
-				// The vault on disk is the group's still: back into it.
-				if (held) {
+				// Back into the group only with the vault it has the key of. A write that couldn't be
+				// undone leaves it held, and the next unlock lets it go.
+				if (held && (!wrote || restored)) {
 					await returnGroup(storage, syncKey, held).catch(() => {});
 					if (!(await crypto.isLocked())) void shell.syncNow?.().catch(() => {});
 				}
 				throw e;
 			});
+			if (held) await letGoOfGroup(storage, syncKey).catch(() => {});
+			// Other windows of this vault still hold copies sealed under the old key: they reload.
+			crypto.notifyExternalChange?.();
 			// Committed: the file is written and verified. Refreshing the view comes after the
 			// rollback boundary on purpose: failing to re-read entries is a display problem, and
 			// undoing a good rotation over it would invalidate a recovery code the user was shown.
@@ -2459,11 +2494,13 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 				loadEntries,
 				onStaleCache: () => setBiometricEnabled(false),
 			});
+			const rejoined = await rejoinHeldGroup();
 			void shell.notifyVaultOpened?.(activeId);
+			if (rejoined) void shell.syncNow?.().catch(() => {});
 			setIsLocked(false);
 			void shell.flushPendingCornerCapture().catch(() => {});
 		},
-		[biometric, crypto, loadEntries, shell, activeId, t],
+		[biometric, crypto, loadEntries, shell, activeId, t, rejoinHeldGroup],
 	);
 
 	// Unlock, a password change, an invite, Let in and Remove rewrite the stored group, as do the sync
@@ -2524,10 +2561,16 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 			}
 			// Out of the old group while the key changes (see rotateSecret), keeping it to return to.
 			const deviceId = await storage.getMeta(syncKey(DEVICE_ID_KEY));
-			const held = await holdGroup(storage, syncKey);
+			const held = await holdGroup(storage, syncKey, await passwordSlotId(readDecodedBlob));
 			await shell.stopSyncSpike();
 			// Set inside the write lock, read after it.
-			const run: { before?: VaultBlob; joined?: JoinedGroup; rekeyed?: Rekeyed } = {};
+			const run: {
+				before?: VaultBlob;
+				joined?: JoinedGroup;
+				rekeyed?: Rekeyed;
+				wrote?: boolean;
+				restored?: boolean;
+			} = {};
 			try {
 				await withVaultWriteLock(async () => {
 					// Read under its own key: once the group's vault arrives, the host may hold the group's.
@@ -2536,7 +2579,11 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 					const snapshot = await mutations.withDisk(snapshotEntries());
 					const conflictPlaintexts = await mutations.openConflicts(snapshot);
 					const filesOpened = await filesThatOpen(snapshot.manifest);
-					const joined = await joinHandshake(pairingCode, { kind: "password", password }, opts);
+					const joined = await joinHandshake(
+						pairingCode,
+						{ kind: "password", password },
+						{ viaLink: opts?.viaLink, requirePasswordExchange: true },
+					);
 					run.joined = joined;
 					const arrived = decodeVaultBlob(base64ToBytes(joined.vaultBlobB64));
 					const slot = findPasswordSlot(arrived);
@@ -2564,6 +2611,7 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 						// A sync's merge: edits to one entry on both sides stay as versions to choose from.
 						const merged = mergeEntriesPayload(own, theirs);
 						const sealed = await crypto.encryptWithVek(encodeEntriesPayload(merged));
+						run.wrote = true;
 						await storage.writeVaultBlob(
 							encodeVaultBlob({
 								...arrived,
@@ -2582,17 +2630,23 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 							settings: merged.settings,
 						};
 					} catch (e) {
-						await storage.restoreVaultFromBackup().catch(() => false);
+						// Only this write is undone: before it, the backup is the last save's.
+						if (run.wrote) {
+							run.restored = await storage.restoreVaultFromBackup().catch(() => false);
+						}
 						throw e;
 					}
 				});
 			} catch (e) {
 				console.error("[vault] pairing again failed", e);
-				// Nothing was written: back into the group it was in, as the same device.
-				await returnGroup(storage, syncKey, held).catch(() => {});
-				if (deviceId != null)
-					await storage.setMeta(syncKey(DEVICE_ID_KEY), deviceId).catch(() => {});
-				clockRef.current = null;
+				// Back into the group it was in, as the same device, only with the vault it has the key of.
+				if (!run.wrote || run.restored) {
+					await returnGroup(storage, syncKey, held).catch(() => {});
+					if (deviceId != null) {
+						await storage.setMeta(syncKey(DEVICE_ID_KEY), deviceId).catch(() => {});
+					}
+					clockRef.current = null;
+				}
 				// The host may hold the group's key now: locking makes the next unlock load this vault's.
 				const { before } = run;
 				const ownKeyLoaded =
@@ -2619,8 +2673,10 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 			// Committed: take its place in the group.
 			const { joined, rekeyed } = run;
 			if (!joined || !rekeyed) return;
+			crypto.notifyExternalChange?.();
 			await afterRekey(rekeyed);
 			await adoptGroup(joined, findPasswordSlot((await readDecodedBlob()).blob));
+			await letGoOfGroup(storage, syncKey).catch(() => {});
 			await loadEntries().catch(async (e) => {
 				// The view still holds the vault as it was; an unlock reads it as it is now.
 				console.error("[vault] reloading after pairing again failed; locking", e);

@@ -37,7 +37,7 @@ import { PasswordField } from "../../../components/ui/password-field";
 import { TextField } from "../../../components/ui/text-field";
 import { useDeviceNames } from "../../../hooks/useDeviceNames";
 import { MailboxCheckIn, MailboxSection, useMailboxCheckIns } from "./MailboxSection";
-import { PairAgain } from "./PairAgain";
+import { PairAgainButton, PairAgainDialog } from "./PairAgain";
 import { Row, Section } from "./primitives";
 import { deviceNamer, fingerprint, fullStamp, shortStamp } from "./sync-log";
 
@@ -145,6 +145,7 @@ export function SyncConnectSection() {
 	/** An attempt failed WITHOUT spending the invite. Sits under the code, which is still good. */
 	const [attemptNote, setAttemptNote] = useState<string | null>(null);
 	const [confirmDisconnect, setConfirmDisconnect] = useState(false);
+	const [pairingAgain, setPairingAgain] = useState(false);
 	const [removingId, setRemovingId] = useState<string | null>(null);
 	// Names are synced settings, so any device can name any device. See useDeviceNames.
 	const { nameOf, rename, canRename } = useDeviceNames();
@@ -850,7 +851,7 @@ export function SyncConnectSection() {
 							>
 								<Plus className="w-3.5 h-3.5" /> <Trans>Add another device</Trans>
 							</Button>
-							<PairAgain onPaired={() => void refreshGroup()} />
+							<PairAgainButton onOpen={() => setPairingAgain(true)} />
 							<InlineConfirm
 								variant="destructiveOutline"
 								armed={confirmDisconnect}
@@ -905,6 +906,16 @@ export function SyncConnectSection() {
 						)}
 					</>
 				)}
+
+				{/* Outside the group branch: pairing again holds the group out of storage meanwhile. */}
+				<PairAgainDialog
+					open={pairingAgain}
+					onClose={() => setPairingAgain(false)}
+					onPaired={() => {
+						setPairingAgain(false);
+						void refreshGroup();
+					}}
+				/>
 
 				<Modal open={pwRequiredOpen} onClose={() => setPwRequiredOpen(false)} className="max-w-sm">
 					<div className="p-5 space-y-4">

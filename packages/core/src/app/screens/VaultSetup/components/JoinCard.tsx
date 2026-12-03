@@ -161,8 +161,8 @@ export function JoinCard({ onJoin, busy, error, mobile, again }: JoinCardProps) 
 					<div className="rounded-md p-3 bg-muted/40 border border-border/50 text-xs text-muted-foreground">
 						{again ? (
 							<Trans>
-								Use a code from the device where this vault's key was changed. What changed here
-								comes along.
+								Use a code from a device that has this vault's new key. What changed here comes
+								along.
 							</Trans>
 						) : (
 							<Trans>

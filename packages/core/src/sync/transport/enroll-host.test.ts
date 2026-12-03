@@ -1467,6 +1467,29 @@ describe("joiner — pairing proves the password", () => {
 		expect(j.wasm.handshake_close).toHaveBeenCalledWith(1);
 	});
 
+	// Pairing again merges this vault into the inviter's. Anyone holding an old copy of the vault can
+	// replay its slot verifier, so only the exchange proves the other side knows the password.
+	it("refuses an inviter that skips the exchange when pairing again", async () => {
+		const j = joining({ requirePasswordExchange: true });
+		const done = j.run();
+		j.push(bundleJson({ primaryPasswordCheck: CHECK }));
+		await done;
+		expect(j.onJoined).not.toHaveBeenCalled();
+		expect(j.onJoinError).toHaveBeenCalledWith(
+			"That device didn't prove it has your master password. Update Bramble there, then try again.",
+		);
+		expect(j.close).toHaveBeenCalled();
+	});
+
+	it("still pairs again with an inviter that runs the exchange", async () => {
+		const j = joining({ requirePasswordExchange: true });
+		const done = j.run();
+		j.push(answer("I:typed-password"));
+		j.push(bundleJson({ primaryPasswordCheck: CHECK }));
+		await done;
+		expect(j.onJoined).toHaveBeenCalledOnce();
+	});
+
 	it("keeps nothing from an older inviter's vault with no password check", async () => {
 		const j = joining();
 		const done = j.run();

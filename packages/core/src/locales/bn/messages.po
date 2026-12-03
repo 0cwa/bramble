@@ -5901,8 +5901,12 @@ msgid "Use {currentSite}"
 msgstr "{currentSite} ব্যবহার করুন"
 
 #: packages/core/src/app/screens/VaultSetup/components/JoinCard.tsx
-msgid "Use a code from the device where this vault's key was changed. What changed here comes along."
-msgstr "এই ভল্টের কীটি যে ডিভাইসে পরিবর্তন করা হয়েছে সেখান থেকে একটি কোড ব্যবহার করুন। এখানে যা পরিবর্তন হয়েছে তা সাথে আসবে।"
+msgid "Use a code from a device that has this vault's new key. What changed here comes along."
+msgstr "এই ভল্টের নতুন কী আছে এমন একটি ডিভাইস থেকে একটি কোড ব্যবহার করুন। এখানে যা পরিবর্তন হয়েছে তা সাথে আসবে।"
+
+#: packages/core/src/app/screens/VaultSetup/components/JoinCard.tsx
+#~ msgid "Use a code from the device where this vault's key was changed. What changed here comes along."
+#~ msgstr "এই ভল্টের কীটি যে ডিভাইসে পরিবর্তন করা হয়েছে সেখান থেকে একটি কোড ব্যবহার করুন। এখানে যা পরিবর্তন হয়েছে তা সাথে আসবে।"
 
 #: packages/core/src/app/screens/Settings/components/AppearanceSection.tsx
 msgid "Use a different language from your system"

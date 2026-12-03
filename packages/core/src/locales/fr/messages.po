@@ -5913,8 +5913,12 @@ msgid "Use {currentSite}"
 msgstr "Utiliser {currentSite}"
 
 #: packages/core/src/app/screens/VaultSetup/components/JoinCard.tsx
-msgid "Use a code from the device where this vault's key was changed. What changed here comes along."
-msgstr "Utilisez un code provenant de l’appareil où la clé de ce coffre a été modifiée. Les modifications effectuées ici sont incluses."
+msgid "Use a code from a device that has this vault's new key. What changed here comes along."
+msgstr "Utilisez un code d’un appareil disposant de la nouvelle clé de ce coffre. Les modifications apportées ici seront incluses."
+
+#: packages/core/src/app/screens/VaultSetup/components/JoinCard.tsx
+#~ msgid "Use a code from the device where this vault's key was changed. What changed here comes along."
+#~ msgstr "Utilisez un code provenant de l’appareil où la clé de ce coffre a été modifiée. Les modifications effectuées ici sont incluses."
 
 #: packages/core/src/app/screens/Settings/components/AppearanceSection.tsx
 msgid "Use a different language from your system"

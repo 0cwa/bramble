@@ -109,6 +109,10 @@ test("a device cut off by a rotation pairs again and keeps what it changed", asy
 	await mobile.page.locator("#root").waitFor();
 	await unlock(mobile.page, PW);
 	await pairAgain(mobile.page, code);
+	// The symbols to compare stay up on the device pairing again, while its group is held.
+	await expect(mobile.page.getByRole("dialog").getByText("Check this matches")).toBeVisible({
+		timeout: 90_000,
+	});
 	await approve(ext.page);
 	await expect(mobile.page.getByRole("dialog")).toBeHidden({ timeout: 90_000 });
 

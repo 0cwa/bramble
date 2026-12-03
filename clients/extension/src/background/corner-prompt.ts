@@ -144,22 +144,20 @@ async function commitCornerSave(
 		undefined,
 		hlc,
 	);
-	const encryptedEntryResp = await sendToOffscreen({
-		type: "CRYPTO_ENCRYPT",
-		vaultId,
-		payload: { plaintextJson: plaintext },
+	// Sealed inside the write lock, under the key the vault has when it is written: sealed before it,
+	// a key change landing meanwhile (Rotate secret, Pair again) would leave the login unreadable.
+	await changeVaultEntries(vaultId, async (entries) => {
+		const encryptedEntryResp = await sendToOffscreen({
+			type: "CRYPTO_ENCRYPT",
+			vaultId,
+			payload: { plaintextJson: plaintext },
+		});
+		if (!encryptedEntryResp.ok || !encryptedEntryResp.data) {
+			throw new Error(`encrypt new entry failed: ${encryptedEntryResp.error ?? "no data"}`);
+		}
+		const encEntry = encryptedEntryResp.data as Omit<EncryptedEntry, "id" | "hlc">;
+		return [...entries, { id, ...encEntry, hlc, ...nextCausal({ hlc, bases: [], held: [] }) }];
 	});
-	if (!encryptedEntryResp.ok || !encryptedEntryResp.data) {
-		throw new Error(`encrypt new entry failed: ${encryptedEntryResp.error ?? "no data"}`);
-	}
-	const encEntry = encryptedEntryResp.data as Omit<EncryptedEntry, "id" | "hlc">;
-	const newEnc: EncryptedEntry = {
-		id,
-		...encEntry,
-		hlc,
-		...nextCausal({ hlc, bases: [], held: [] }),
-	};
-	await changeVaultEntries(vaultId, async (entries) => [...entries, newEnc]);
 
 	const username = editedUsername ?? capture.username;
 	await addLoginEntry({

@@ -116,6 +116,10 @@ export interface GroupPasswordChange {
 	revert: () => Promise<void>;
 }
 
+/** Past a code's expiry, and past the host's own approval wait, for the transfer to finish. */
+const JOIN_SLACK_MS = 2 * 60_000;
+const JOIN_UNANSWERED = "Your other device didn't answer. Generate a new code there and try again.";
+
 /** A join's handshake done, nothing written yet: what the inviter sent and this device's place. */
 export interface JoinedGroup {
 	code: PairingCode;
@@ -159,7 +163,7 @@ type SyncEnrollment = Pick<
 	joinHandshake: (
 		pairingCode: string,
 		method: JoinUnlock,
-		opts?: { viaLink?: boolean },
+		opts?: { viaLink?: boolean; requirePasswordExchange?: boolean },
 	) => Promise<JoinedGroup>;
 	/** Take this device's place in the group a handshake joined. Internal. */
 	adoptGroup: (joined: JoinedGroup, slot: PasswordSlot | null) => Promise<void>;
@@ -679,7 +683,7 @@ export function useSyncEnrollment(deps: SyncEnrollmentDeps): SyncEnrollment {
 		async (
 			pairingCode: string,
 			method: JoinUnlock,
-			opts?: { viaLink?: boolean },
+			opts?: { viaLink?: boolean; requirePasswordExchange?: boolean },
 		): Promise<JoinedGroup> => {
 			const code = decodePairingCode(pairingCode.trim()); // validate before any prompt
 			// Refuse a stale code up front, before a security-key tap or a device-id rotation. The
@@ -720,17 +724,34 @@ export function useSyncEnrollment(deps: SyncEnrollmentDeps): SyncEnrollment {
 				};
 			}
 
+			// The host says nothing when the other device never answers (a stale code, an unreachable
+			// relay), and a caller holding a lock for the join would wait forever. So: until the code
+			// expires to be reached, then the host's own approval wait once the symbols are up.
+			let timer: ReturnType<typeof setTimeout> | undefined;
 			const joined = new Promise<{ vaultBlobB64: string; roster: RosterPayload }>(
 				(resolve, reject) => {
+					const fail = (message: string) => {
+						off();
+						clearTimeout(timer);
+						reject(new Error(message));
+					};
+					const deadline = (ms: number) => {
+						clearTimeout(timer);
+						timer = setTimeout(() => fail(JOIN_UNANSWERED), ms);
+					};
 					const off = shell.onSyncEvent((ev) => {
 						if (ev.kind === "joined" && ev.vaultBlobB64 && ev.roster) {
 							off();
+							clearTimeout(timer);
 							resolve({ vaultBlobB64: ev.vaultBlobB64, roster: ev.roster });
 						} else if (ev.kind === "join-error") {
-							off();
-							reject(new Error(ev.message || "Join failed."));
+							fail(ev.message || "Join failed.");
+						} else if (ev.kind === "sas") {
+							deadline(INVITE_TTL_MS + JOIN_SLACK_MS);
 						}
 					});
+					const expires = code.exp ?? Date.now() + INVITE_TTL_MS;
+					deadline(Math.max(0, expires - Date.now()) + JOIN_SLACK_MS);
 				},
 			);
 			await shell.startEnrollJoin({
@@ -743,6 +764,7 @@ export function useSyncEnrollment(deps: SyncEnrollmentDeps): SyncEnrollment {
 				ownRecord,
 				password: method.password,
 				viaLink: opts?.viaLink,
+				requirePasswordExchange: opts?.requirePasswordExchange,
 			});
 			try {
 				return { code, ownEntry, ownRecord, ...(await joined) };

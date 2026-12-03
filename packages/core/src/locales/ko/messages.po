@@ -5487,8 +5487,12 @@ msgid "Use {currentSite}"
 msgstr "{currentSite} 사용"
 
 #: packages/core/src/app/screens/VaultSetup/components/JoinCard.tsx
-msgid "Use a code from the device where this vault's key was changed. What changed here comes along."
-msgstr "이 보관함의 키가 변경된 기기에서 코드를 사용하세요. 여기에서 변경된 내용은 함께 가져옵니다."
+msgid "Use a code from a device that has this vault's new key. What changed here comes along."
+msgstr "이 보관함의 새 키가 있는 기기의 코드를 사용하세요. 여기서 변경된 사항도 함께 반영됩니다."
+
+#: packages/core/src/app/screens/VaultSetup/components/JoinCard.tsx
+#~ msgid "Use a code from the device where this vault's key was changed. What changed here comes along."
+#~ msgstr "이 보관함의 키가 변경된 기기에서 코드를 사용하세요. 여기에서 변경된 내용은 함께 가져옵니다."
 
 #: packages/core/src/app/screens/Settings/components/AppearanceSection.tsx
 msgid "Use a different language from your system"

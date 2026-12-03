@@ -61,6 +61,7 @@ function makePlatform(
 		movedKeys?: ({ wrappedFek: string; fekIv: string } | null)[] | null;
 		/** Biometric unlock is armed for the vault. */
 		biometric?: boolean;
+		restoreFails?: boolean;
 	} = {},
 ): Harness {
 	const h: Harness = {
@@ -111,6 +112,7 @@ function makePlatform(
 		restoreVaultFromBackup: vi.fn(async () => {
 			h.restores++;
 			h.steps.push("restore");
+			if (over.restoreFails) throw new Error("disk full");
 			return true;
 		}),
 	};
@@ -399,6 +401,27 @@ describe("rotateSecret", () => {
 		expect(h.steps.indexOf("write")).toBeLessThan(h.steps.indexOf("biometric-off"));
 	});
 
+	// The old group would hear from a vault under the new key: the lost device is in it.
+	it("stays out of the old group when its write can't be undone", async () => {
+		const h = makePlatform({ group: "Z3JvdXAtYQ==", failVerify: true, restoreFails: true });
+		const get = await actions(h);
+		await act(async () => {
+			await expect(get().rotateSecret("hunter2")).rejects.toThrow(/nothing was changed/i);
+		});
+		expect(h.steps).not.toContain("set:sync.group:v1");
+	});
+
+	it("keeps the group it leaves on disk until the new key is written, then lets it go", async () => {
+		const h = makePlatform({ group: "Z3JvdXAtYQ==" });
+		const get = await actions(h);
+		await act(async () => {
+			await get().rotateSecret("hunter2");
+		});
+		expect(h.steps).toContain("set:sync.held:v1");
+		expect(h.steps.indexOf("set:sync.held:v1")).toBeLessThan(h.steps.indexOf("rotate"));
+		expect(h.steps.indexOf("write")).toBeLessThan(h.steps.lastIndexOf("remove:sync.held:v1"));
+	});
+
 	it("stays out of sync it isn't in", async () => {
 		const h = makePlatform();
 		const get = await actions(h);
@@ -493,7 +516,9 @@ describe("rotateSecret with attachments", () => {
 		expect(sealed.files.map((f) => f.wrappedFek)).toEqual(["moved-1", "broken"]);
 	});
 
-	// The failure that matters: a file that opened before and wouldn't after is a lost file.
+	// The failure that matters: a file that opened before and wouldn't after is a lost file. Nothing
+	// was written, so nothing is restored: the backup is the last save's, and putting it back would
+	// lose that save.
 	it("rolls back when an attachment that opened before wouldn't after", async () => {
 		const h = makePlatform({
 			payload: vaultWith(file("f1", "old-1")),
@@ -505,7 +530,7 @@ describe("rotateSecret with attachments", () => {
 			await expect(get().rotateSecret("hunter2")).rejects.toThrow(/nothing was changed/i);
 		});
 		expect(h.writes).toBe(0);
-		expect(h.restores).toBe(1);
+		expect(h.restores).toBe(0);
 		expect(h.locks).toBe(1);
 	});
 
@@ -520,6 +545,7 @@ describe("rotateSecret with attachments", () => {
 			await expect(get().rotateSecret("hunter2")).rejects.toThrow(/nothing was changed/i);
 		});
 		expect(h.writes).toBe(0);
+		expect(h.restores).toBe(0);
 		expect(h.locks).toBe(1);
 	});
 

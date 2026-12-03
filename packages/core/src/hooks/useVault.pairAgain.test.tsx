@@ -71,6 +71,11 @@ function makePlatform(
 		ownSettings?: object;
 		joinError?: string;
 		failVerify?: boolean;
+		/** The group's vault arrives but won't open: a failure past the handshake, before any write. */
+		arrivedUnreadable?: boolean;
+		restoreFails?: boolean;
+		/** The other device never answers: the host says nothing at all. */
+		silentJoin?: boolean;
 		ownPayload?: object;
 		group?: string | null;
 	} = {},
@@ -121,6 +126,7 @@ function makePlatform(
 		}),
 		restoreVaultFromBackup: vi.fn(async () => {
 			h.steps.push("restore");
+			if (over.restoreFails) throw new Error("disk full");
 			onDisk = 1;
 			return true;
 		}),
@@ -155,7 +161,9 @@ function makePlatform(
 		decryptWithVek: vi.fn(async (_iv: string, ct: string) => {
 			const tag = atob(ct).charCodeAt(0);
 			if (tag === OWN && loaded === "own") return JSON.stringify(ownPayload);
-			if (tag === ARRIVED && loaded === "group") return JSON.stringify(groupPayload);
+			if (tag === ARRIVED && loaded === "group" && !over.arrivedUnreadable) {
+				return JSON.stringify(groupPayload);
+			}
 			if (tag === SEALED && loaded === "group") return h.sealed.at(-1) as string;
 			throw new Error("aead::Error");
 		}),
@@ -181,7 +189,9 @@ function makePlatform(
 		}),
 		startEnrollJoin: vi.fn(async () => {
 			h.steps.push("handshake");
+			if (over.silentJoin) return;
 			if (h.meta["sync.group:v1"]) h.steps.push("old-group-still-stored");
+			if (h.meta["sync.held:v1"]) h.steps.push("held-on-disk");
 			queueMicrotask(() => {
 				for (const cb of [...listeners]) {
 					cb(
@@ -278,6 +288,10 @@ describe("pairAgain", () => {
 
 		expect((h.meta["sync.group:v1"] as { groupKey: string }).groupKey).toBe(NEW_GROUP);
 		expect(h.steps.indexOf("write")).toBeLessThan(h.steps.indexOf("set:sync.group:v1"));
+		// Only the password exchange proves the inviter knows the password; a slot check replays.
+		expect(h.platform.shell.startEnrollJoin).toHaveBeenCalledWith(
+			expect.objectContaining({ requirePasswordExchange: true }),
+		);
 		expect(h.steps.at(-1)).toBe("sync-now");
 		expect(h.locks).toBe(0);
 	});
@@ -351,6 +365,70 @@ describe("pairAgain", () => {
 		expect(h.meta["sync.deviceId:v1"]).toBe("phone");
 	});
 
+	// The backup is the last save's until this flow writes: restoring before then would lose it.
+	it("restores nothing when it fails before writing, and goes back into its group", async () => {
+		const h = makePlatform({ arrivedUnreadable: true });
+		const get = await actions(h);
+		const code = await codeFor([await groupFingerprint(OLD_GROUP)]);
+		await act(async () => {
+			await expect(get().pairAgain(code, "hunter2")).rejects.toThrow(/nothing was changed/i);
+		});
+		expect(h.writes).toBe(0);
+		expect(h.steps).not.toContain("restore");
+		expect(h.locks).toBe(1);
+		expect((h.meta["sync.group:v1"] as { groupKey: string }).groupKey).toBe(OLD_GROUP);
+		expect(h.meta["sync.held:v1"]).toBeUndefined();
+	});
+
+	// The old group would hear from a vault under the new key: the lost device is in it.
+	it("stays out of the old group when a write can't be undone", async () => {
+		const h = makePlatform({ failVerify: true, restoreFails: true });
+		const get = await actions(h);
+		const code = await codeFor([await groupFingerprint(OLD_GROUP)]);
+		await act(async () => {
+			await expect(get().pairAgain(code, "hunter2")).rejects.toThrow(/nothing was changed/i);
+		});
+		expect(h.meta["sync.group:v1"]).toBeUndefined();
+		expect(h.meta["sync.held:v1"]).toBeDefined();
+	});
+
+	// A window closed mid-way must not take the group with it.
+	it("keeps the held group on disk while the key changes, and lets it go once paired", async () => {
+		const h = makePlatform();
+		const get = await actions(h);
+		await act(async () => {
+			await get().pairAgain(await codeFor([await groupFingerprint(OLD_GROUP)]), "hunter2");
+		});
+		expect(h.steps).toContain("held-on-disk");
+		expect(h.meta["sync.held:v1"]).toBeUndefined();
+	});
+
+	// A stale code or an unreachable relay: the host never says anything, and Pair again holds the
+	// vault's write lock while it waits. It gives up, and the vault goes back into its group.
+	it("gives up on a join nobody answers, and goes back into its group", async () => {
+		const h = makePlatform({ silentJoin: true });
+		const get = await actions(h);
+		const code = await codeFor([await groupFingerprint(OLD_GROUP)]);
+		vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+		try {
+			let failure: unknown;
+			const pairing = get()
+				.pairAgain(code, "hunter2")
+				.catch((e: unknown) => {
+					failure = e;
+				});
+			await vi.waitFor(() => expect(h.steps).toContain("handshake"));
+			await vi.advanceTimersByTimeAsync(6 * 60_000);
+			await pairing;
+			expect(String(failure)).toMatch(/didn't answer/);
+		} finally {
+			vi.useRealTimers();
+		}
+		expect(h.writes).toBe(0);
+		expect(h.steps).toContain("stop-sync");
+		expect((h.meta["sync.group:v1"] as { groupKey: string }).groupKey).toBe(OLD_GROUP);
+	});
+
 	// Past the handshake the group's key may be loaded: a failure restores the file and locks, so
 	// the next unlock loads this vault's own key again.
 	it("restores and locks when the merged vault doesn't verify", async () => {
@@ -393,5 +471,43 @@ describe("joining with a code for a vault here whose key was changed", () => {
 			).rejects.toThrow(/Pair again in Settings/);
 		});
 		expect(h.writes).toBe(0);
+	});
+});
+
+describe("a key change cut short", () => {
+	// Its window closed with the group held. The key never changed, so the next unlock puts it back.
+	it("goes back into its group at the next unlock when the key never changed", async () => {
+		const h = makePlatform({ group: null });
+		const slotId = b64([...filled(16, 1)]);
+		h.meta["sync.held:v1"] = {
+			items: [["sync.group", { groupKey: OLD_GROUP, roster: {} }]],
+			slotId,
+		};
+		(h.platform.crypto as unknown as { unwrapVekPassword: unknown }).unwrapVekPassword = vi.fn(
+			async () => true,
+		);
+		const get = await actions(h);
+		await act(async () => {
+			await get().unlock("hunter2");
+		});
+		expect((h.meta["sync.group:v1"] as { groupKey: string }).groupKey).toBe(OLD_GROUP);
+		expect(h.meta["sync.held:v1"]).toBeUndefined();
+	});
+
+	it("lets the group go when the key did change", async () => {
+		const h = makePlatform({ group: null });
+		h.meta["sync.held:v1"] = {
+			items: [["sync.group", { groupKey: OLD_GROUP, roster: {} }]],
+			slotId: b64([...filled(16, 8)]),
+		};
+		(h.platform.crypto as unknown as { unwrapVekPassword: unknown }).unwrapVekPassword = vi.fn(
+			async () => true,
+		);
+		const get = await actions(h);
+		await act(async () => {
+			await get().unlock("hunter2");
+		});
+		expect(h.meta["sync.group:v1"]).toBeUndefined();
+		expect(h.meta["sync.held:v1"]).toBeUndefined();
 	});
 });
