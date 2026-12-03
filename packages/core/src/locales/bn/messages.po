@@ -650,6 +650,14 @@ msgstr "ডিভাইস যোগ করতে মাস্টার পা�
 msgid "Adding…"
 msgstr "যোগ করা হচ্ছে…"
 
+#: packages/core/src/app/entry-modes/identity.tsx
+msgid "address"
+msgstr "ঠিকানা"
+
+#: packages/core/src/app/entry-modes/identity.tsx
+msgid "Address"
+msgstr "ঠিকানা"
+
 #: packages/core/src/app/screens/Settings/components/TwoVaultsPrompt.tsx
 msgid "Adds {desktopName} next to {browserName}. Switch between them from the vault menu."
 msgstr "{browserName}-এর সাথে {desktopName} যোগ হবে। ভল্ট মেনু থেকে যেকোনোটিতে যেতে পারবেন।"
@@ -1011,6 +1019,10 @@ msgstr "বায়োমেট্রিক্স দিয়ে আনলক"
 #: packages/core/src/hooks/useVault.tsx
 msgid "Biometric unlock isn't available on this device."
 msgstr "এই ডিভাইসে বায়োমেট্রিক্স দিয়ে আনলক করা যায় না।"
+
+#: packages/core/src/app/entry-modes/identity.tsx
+msgid "Birthday"
+msgstr "জন্মদিন"
 
 #: packages/core/src/app/screens/Settings/components/ScreenCaptureRow.tsx
 msgid "Block now"
@@ -1386,6 +1398,10 @@ msgstr "এনক্রিপ্ট করা ব্যাকআপ কোথা
 msgid "Choose..."
 msgstr "বেছে নিন..."
 
+#: packages/core/src/app/entry-modes/identity.tsx
+msgid "City"
+msgstr "শহর"
+
 #: packages/core/src/app/screens/Settings/components/GeneralSection.tsx
 msgid "Clear after"
 msgstr "কতক্ষণ পর মুছবে"
@@ -1474,6 +1490,10 @@ msgstr "কমা (,)"
 #: packages/core/src/app/screens/Settings/components/AppearanceSection.tsx
 msgid "Compact"
 msgstr "কমপ্যাক্ট"
+
+#: packages/core/src/app/entry-modes/identity.tsx
+msgid "Company"
+msgstr "কোম্পানি"
 
 #: packages/core/src/app/screens/EntryDetail/ConflictBanner.tsx
 msgid "Compare versions"
@@ -1829,6 +1849,14 @@ msgstr "ফাইলটি সেভ করা যায়নি।"
 msgid "Couldn't write to the vault."
 msgstr "ভল্টে সেভ করা যায়নি।"
 
+#: packages/core/src/app/entry-modes/identity.tsx
+msgid "Country or region"
+msgstr "দেশ বা অঞ্চল"
+
+#: packages/core/src/app/entry-modes/identity.tsx
+msgid "County"
+msgstr "কাউন্টি"
+
 #: packages/core/src/app/screens/VaultSetup/components/SetupHeader.tsx
 msgid "Create a new vault alongside your existing ones, with its own master password."
 msgstr "আপনার আগের ভল্টগুলোর পাশাপাশি নিজস্ব মাস্টার পাসওয়ার্ডসহ একটি নতুন ভল্ট তৈরি করুন।"
@@ -2170,6 +2198,14 @@ msgstr "এন্ট্রি এডিট করুন"
 msgid "Elephant"
 msgstr "হাতি"
 
+#: packages/core/src/app/entry-modes/identity.tsx
+msgid "email"
+msgstr "ইমেইল"
+
+#: packages/core/src/app/entry-modes/identity.tsx
+msgid "Email"
+msgstr "ইমেইল"
+
 #: packages/core/src/app/routes/GeneratorRoute.tsx
 msgid "Email alias"
 msgstr "বিকল্প ইমেইল"
@@ -2451,6 +2487,10 @@ msgstr "ফিঙ্গারপ্রিন্ট"
 msgid "Fire"
 msgstr "আগুন"
 
+#: packages/core/src/app/entry-modes/identity.tsx
+msgid "First name"
+msgstr "প্রথম নাম"
+
 #: packages/core/src/app/components/SasDisplay.tsx
 msgid "Fish"
 msgstr "মাছ"
@@ -2679,6 +2719,10 @@ msgstr "সেভ করেছি"
 #: packages/core/src/app/components/RecoveryCodeDisplay.tsx
 msgid "I've saved it, continue"
 msgstr "সেভ করেছি, চালিয়ে যান"
+
+#: packages/core/src/app/entry-modes/identity.tsx
+msgid "Identity"
+msgstr "পরিচয়"
 
 #: packages/core/src/app/screens/VaultSetup/VaultSetup.tsx
 #~ msgid "If the numbers differ, someone else is trying to join. Reject it there and start again with a new code."
@@ -2983,6 +3027,10 @@ msgstr "শেষ ব্যাকআপ {0}"
 msgid "Last complete backup {0}"
 msgstr "সর্বশেষ সম্পূর্ণ ব্যাকআপ {0}"
 
+#: packages/core/src/app/entry-modes/identity.tsx
+msgid "Last name"
+msgstr "শেষ নাম"
+
 #. placeholder {0}: formatAgo(lastSynced)
 #: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
 msgid "Last synced {0}"
@@ -3231,6 +3279,10 @@ msgstr "মেটাডেটা রাখা হয়েছে: ফাইল�
 msgid "Metadata kept: this file type isn't supported yet."
 msgstr "মেটাডেটা রাখা হয়েছে: এই ফাইল ধরনটি এখনও সমর্থিত নয়।"
 
+#: packages/core/src/app/entry-modes/identity.tsx
+msgid "Middle name"
+msgstr "মধ্য নাম"
+
 #: packages/core/src/app/screens/Settings/components/MiscSection.tsx
 msgid "Misc"
 msgstr "বিবিধ"
@@ -3291,7 +3343,12 @@ msgstr "মাশরুম"
 msgid "My other devices already use it"
 msgstr "আমার অন্য ডিভাইসগুলো ইতিমধ্যে এটি ব্যবহার করে"
 
+#: packages/core/src/app/entry-modes/identity.tsx
+msgid "name"
+msgstr "নাম"
+
 #: packages/core/src/app/entry-modes/card.tsx
+#: packages/core/src/app/entry-modes/identity.tsx
 #: packages/core/src/app/entry-modes/login.tsx
 #: packages/core/src/app/entry-modes/ssh-key.tsx
 #: packages/core/src/app/screens/TotpSetup/TotpSetup.tsx
@@ -3313,6 +3370,10 @@ msgstr "এই কি-এর নাম দিন (ঐচ্ছিক)"
 #: packages/core/src/app/screens/VaultHome/VaultSearchBar.tsx
 msgid "Name Z-A"
 msgstr "নাম Z-A"
+
+#: packages/core/src/app/entry-modes/identity.tsx
+msgid "Name, address, phone and email"
+msgstr "নাম, ঠিকানা, ফোন এবং ইমেইল"
 
 #: packages/core/src/app/screens/Settings/components/GeneralSection.tsx
 #~ msgid "Never"
@@ -3417,6 +3478,7 @@ msgid "No vault is selected."
 msgstr "কোনো ভল্ট সিলেক্ট করা নেই।"
 
 #: packages/core/src/app/components/PasswordGenerator.tsx
+#: packages/core/src/app/entry-modes/identity.tsx
 msgid "None"
 msgstr "কোনোটিই নয়"
 
@@ -3477,12 +3539,14 @@ msgid "Not using the mailbox"
 msgstr "মেইলবক্স ব্যবহার করা হচ্ছে না"
 
 #: packages/core/src/app/entry-modes/card.tsx
+#: packages/core/src/app/entry-modes/identity.tsx
 #: packages/core/src/app/entry-modes/login.tsx
 #: packages/core/src/app/entry-modes/ssh-key.tsx
 msgid "Notes"
 msgstr "নোট"
 
 #: packages/core/src/app/entry-modes/card.tsx
+#: packages/core/src/app/entry-modes/identity.tsx
 #: packages/core/src/app/entry-modes/login.tsx
 #: packages/core/src/app/entry-modes/ssh-key.tsx
 msgid "Notes (optional)"
@@ -3901,6 +3965,14 @@ msgstr "ডট (.)"
 msgid "Permission needed"
 msgstr "অনুমতি প্রয়োজন"
 
+#: packages/core/src/app/entry-modes/identity.tsx
+msgid "phone"
+msgstr "ফোন"
+
+#: packages/core/src/app/entry-modes/identity.tsx
+msgid "Phone"
+msgstr "ফোন"
+
 #: packages/core/src/app/screens/VaultSetup/components/SetupHeader.tsx
 msgid "Pick a master password to protect your vault."
 msgstr "আপনার ভল্ট সুরক্ষিত রাখতে একটি মাস্টার পাসওয়ার্ড বেছে নিন।"
@@ -3949,6 +4021,14 @@ msgstr "আপনার অন্য ডিভাইসের কোডের �
 msgid "Popout to window to attach files"
 msgstr "ফাইল সংযুক্ত করতে আলাদা উইন্ডোতে খুলুন"
 
+#: packages/core/src/app/entry-modes/identity.tsx
+msgid "Postal code"
+msgstr "পোস্টাল কোড"
+
+#: packages/core/src/app/entry-modes/identity.tsx
+msgid "Postcode"
+msgstr "পোস্টকোড"
+
 #: packages/core/src/app/screens/Settings/components/MailboxAccount.tsx
 msgid "Posting is paused for this account"
 msgstr "এই অ্যাকাউন্টের জন্য পোস্টিং স্থগিত আছে"
@@ -3988,6 +4068,10 @@ msgstr "প্রোভাইডার"
 #: packages/core/src/app/screens/Settings/components/AliasSection.tsx
 msgid "Provider default"
 msgstr "প্রোভাইডারের ডিফল্ট"
+
+#: packages/core/src/app/entry-modes/identity.tsx
+msgid "Province"
+msgstr "প্রদেশ"
 
 #: packages/core/src/app/entry-modes/ssh-key.tsx
 msgid "Public / private key pair"
@@ -4059,6 +4143,7 @@ msgstr "আবার কানেক্ট করুন"
 #~ msgid "Recovery code is incorrect"
 #~ msgstr "রিকভারি কোড ভুল"
 
+#: packages/core/src/app/entry-modes/identity.tsx
 #: packages/core/src/app/screens/Settings/components/BackupSection.tsx
 msgid "Region"
 msgstr "অঞ্চল"
@@ -4813,6 +4898,10 @@ msgstr "লগইনের সময় চালু করুন"
 msgid "Start Bramble at login"
 msgstr "কম্পিউটার চালু হলে Bramble চালু করুন"
 
+#: packages/core/src/app/entry-modes/identity.tsx
+msgid "State"
+msgstr "রাজ্য"
+
 #: packages/core/src/app/screens/Settings/components/GeneralSection.tsx
 msgid "Stays unlocked until you lock it or quit Bramble. The key is only kept in memory, so the next start asks once."
 msgstr "আপনি লক না করা বা Bramble বন্ধ না করা পর্যন্ত আনলক থাকবে। কি শুধু মেমোরিতে রাখা হয়, তাই পরের বার চালু করলে একবার আনলক করতে হবে।"
@@ -4858,6 +4947,10 @@ msgstr "গোপনীয় লেখা সেভ করুন"
 #: packages/core/src/app/components/SasDisplay.tsx
 msgid "Strawberry"
 msgstr "স্ট্রবেরি"
+
+#: packages/core/src/app/entry-modes/identity.tsx
+msgid "Street address"
+msgstr "রাস্তার ঠিকানা"
 
 #: packages/core/src/app/components/ui/password-strength-meter.tsx
 msgid "Strength"
@@ -5562,6 +5655,7 @@ msgstr "থাম্বস আপ"
 msgid "Timeout"
 msgstr "সময়সীমা"
 
+#: packages/core/src/app/entry-modes/identity.tsx
 #: packages/core/src/app/entry-modes/note.tsx
 msgid "Title"
 msgstr "শিরোনাম"
@@ -6432,3 +6526,7 @@ msgstr "আপনার ভল্ট AES-256-GCM দিয়ে এনক্র
 #: packages/core/src/app/screens/Auth/Auth.tsx
 #~ msgid "Your vault stays on this device, encrypted with AES-256-GCM. Keep your master password and recovery code somewhere safe."
 #~ msgstr "আপনার ভল্ট AES-256-GCM দিয়ে এনক্রিপ্ট করা অবস্থায় এই ডিভাইসেই থাকে। মাস্টার পাসওয়ার্ড আর রিকভারি কোড নিরাপদ কোথাও রাখুন।"
+
+#: packages/core/src/app/entry-modes/identity.tsx
+msgid "ZIP code"
+msgstr "জিপ কোড"

@@ -650,6 +650,14 @@ msgstr "Zum Hinzufügen eines Geräts ist ein Master-Passwort erforderlich"
 msgid "Adding…"
 msgstr "Wird hinzugefügt…"
 
+#: packages/core/src/app/entry-modes/identity.tsx
+msgid "address"
+msgstr "Adresse"
+
+#: packages/core/src/app/entry-modes/identity.tsx
+msgid "Address"
+msgstr "Adresse"
+
 #: packages/core/src/app/screens/Settings/components/TwoVaultsPrompt.tsx
 msgid "Adds {desktopName} next to {browserName}. Switch between them from the vault menu."
 msgstr "Fügt {desktopName} neben {browserName} hinzu. Wechseln Sie über das Tresor-Menü zwischen ihnen."
@@ -1011,6 +1019,10 @@ msgstr "Biometrische Entsperrung"
 #: packages/core/src/hooks/useVault.tsx
 msgid "Biometric unlock isn't available on this device."
 msgstr "Die biometrische Entsperrung ist auf diesem Gerät nicht verfügbar."
+
+#: packages/core/src/app/entry-modes/identity.tsx
+msgid "Birthday"
+msgstr "Geburtstag"
 
 #: packages/core/src/app/screens/Settings/components/ScreenCaptureRow.tsx
 msgid "Block now"
@@ -1390,6 +1402,10 @@ msgstr "Wählen Sie aus, wo verschlüsselte Backups gespeichert werden sollen. B
 msgid "Choose..."
 msgstr "Auswählen…"
 
+#: packages/core/src/app/entry-modes/identity.tsx
+msgid "City"
+msgstr "Stadt"
+
 #: packages/core/src/app/screens/Settings/components/GeneralSection.tsx
 msgid "Clear after"
 msgstr "Löschen nach"
@@ -1478,6 +1494,10 @@ msgstr "Komma (,)"
 #: packages/core/src/app/screens/Settings/components/AppearanceSection.tsx
 msgid "Compact"
 msgstr "Kompakt"
+
+#: packages/core/src/app/entry-modes/identity.tsx
+msgid "Company"
+msgstr "Firma"
 
 #: packages/core/src/app/screens/EntryDetail/ConflictBanner.tsx
 msgid "Compare versions"
@@ -1833,6 +1853,14 @@ msgstr "Die Datei konnte nicht geschrieben werden."
 msgid "Couldn't write to the vault."
 msgstr "Schreiben in den Tresor war nicht möglich."
 
+#: packages/core/src/app/entry-modes/identity.tsx
+msgid "Country or region"
+msgstr "Land oder Region"
+
+#: packages/core/src/app/entry-modes/identity.tsx
+msgid "County"
+msgstr "Landkreis"
+
 #: packages/core/src/app/screens/VaultSetup/components/SetupHeader.tsx
 msgid "Create a new vault alongside your existing ones, with its own master password."
 msgstr "Erstellen Sie einen neuen Tresor zusätzlich zu Ihren bestehenden, mit einem eigenen Master-Passwort."
@@ -2174,6 +2202,14 @@ msgstr "Eintrag bearbeiten"
 msgid "Elephant"
 msgstr "Elefant"
 
+#: packages/core/src/app/entry-modes/identity.tsx
+msgid "email"
+msgstr "E-Mail"
+
+#: packages/core/src/app/entry-modes/identity.tsx
+msgid "Email"
+msgstr "E-Mail"
+
 #: packages/core/src/app/routes/GeneratorRoute.tsx
 msgid "Email alias"
 msgstr "E-Mail-Alias"
@@ -2451,6 +2487,10 @@ msgstr "Fingerabdruck"
 msgid "Fire"
 msgstr "Feuer"
 
+#: packages/core/src/app/entry-modes/identity.tsx
+msgid "First name"
+msgstr "Vorname"
+
 #: packages/core/src/app/components/SasDisplay.tsx
 msgid "Fish"
 msgstr "Fisch"
@@ -2679,6 +2719,10 @@ msgstr "Ich habe es gespeichert."
 #: packages/core/src/app/components/RecoveryCodeDisplay.tsx
 msgid "I've saved it, continue"
 msgstr "Gespeichert, fortfahren"
+
+#: packages/core/src/app/entry-modes/identity.tsx
+msgid "Identity"
+msgstr "Identität"
 
 #: packages/core/src/app/screens/VaultSetup/VaultSetup.tsx
 #~ msgid "If the numbers differ, someone else is trying to join. Reject it there and start again with a new code."
@@ -2983,6 +3027,10 @@ msgstr "Zuletzt gesichert {0}"
 msgid "Last complete backup {0}"
 msgstr "Letztes vollständiges Backup {0}"
 
+#: packages/core/src/app/entry-modes/identity.tsx
+msgid "Last name"
+msgstr "Nachname"
+
 #. placeholder {0}: formatAgo(lastSynced)
 #: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
 msgid "Last synced {0}"
@@ -3235,6 +3283,10 @@ msgstr "Metadaten beibehalten: Die Datei ist signiert."
 msgid "Metadata kept: this file type isn't supported yet."
 msgstr "Metadaten beibehalten: Dieser Dateityp wird noch nicht unterstützt."
 
+#: packages/core/src/app/entry-modes/identity.tsx
+msgid "Middle name"
+msgstr "Zweiter Vorname"
+
 #: packages/core/src/app/screens/Settings/components/MiscSection.tsx
 msgid "Misc"
 msgstr "Sonstiges"
@@ -3295,7 +3347,12 @@ msgstr "Pilz"
 msgid "My other devices already use it"
 msgstr "Meine anderen Geräte verwenden es bereits"
 
+#: packages/core/src/app/entry-modes/identity.tsx
+msgid "name"
+msgstr "Name"
+
 #: packages/core/src/app/entry-modes/card.tsx
+#: packages/core/src/app/entry-modes/identity.tsx
 #: packages/core/src/app/entry-modes/login.tsx
 #: packages/core/src/app/entry-modes/ssh-key.tsx
 #: packages/core/src/app/screens/TotpSetup/TotpSetup.tsx
@@ -3317,6 +3374,10 @@ msgstr "Diesen Schlüssel benennen (optional)"
 #: packages/core/src/app/screens/VaultHome/VaultSearchBar.tsx
 msgid "Name Z-A"
 msgstr "Name Z-A"
+
+#: packages/core/src/app/entry-modes/identity.tsx
+msgid "Name, address, phone and email"
+msgstr "Name, Adresse, Telefon und E-Mail"
 
 #: packages/core/src/app/screens/Settings/components/GeneralSection.tsx
 #~ msgid "Never"
@@ -3417,6 +3478,7 @@ msgid "No vault is selected."
 msgstr "Kein Tresor ausgewählt."
 
 #: packages/core/src/app/components/PasswordGenerator.tsx
+#: packages/core/src/app/entry-modes/identity.tsx
 msgid "None"
 msgstr "Keine"
 
@@ -3477,12 +3539,14 @@ msgid "Not using the mailbox"
 msgstr "Postfach wird nicht verwendet"
 
 #: packages/core/src/app/entry-modes/card.tsx
+#: packages/core/src/app/entry-modes/identity.tsx
 #: packages/core/src/app/entry-modes/login.tsx
 #: packages/core/src/app/entry-modes/ssh-key.tsx
 msgid "Notes"
 msgstr "Notizen"
 
 #: packages/core/src/app/entry-modes/card.tsx
+#: packages/core/src/app/entry-modes/identity.tsx
 #: packages/core/src/app/entry-modes/login.tsx
 #: packages/core/src/app/entry-modes/ssh-key.tsx
 msgid "Notes (optional)"
@@ -3901,6 +3965,14 @@ msgstr "Punkt (.)"
 msgid "Permission needed"
 msgstr "Berechtigung erforderlich"
 
+#: packages/core/src/app/entry-modes/identity.tsx
+msgid "phone"
+msgstr "Telefon"
+
+#: packages/core/src/app/entry-modes/identity.tsx
+msgid "Phone"
+msgstr "Telefon"
+
 #: packages/core/src/app/screens/VaultSetup/components/SetupHeader.tsx
 msgid "Pick a master password to protect your vault."
 msgstr "Wählen Sie ein Master-Passwort, um Ihren Tresor zu schützen."
@@ -3949,6 +4021,14 @@ msgstr "Richten Sie Ihre Kamera auf den Code auf Ihrem anderen Gerät"
 msgid "Popout to window to attach files"
 msgstr "In ein Fenster auslagern, um Dateien anzuhängen"
 
+#: packages/core/src/app/entry-modes/identity.tsx
+msgid "Postal code"
+msgstr "Postleitzahl"
+
+#: packages/core/src/app/entry-modes/identity.tsx
+msgid "Postcode"
+msgstr "Postleitzahl"
+
 #: packages/core/src/app/screens/Settings/components/MailboxAccount.tsx
 msgid "Posting is paused for this account"
 msgstr "Das Posten ist für dieses Konto pausiert"
@@ -3988,6 +4068,10 @@ msgstr "Anbieter"
 #: packages/core/src/app/screens/Settings/components/AliasSection.tsx
 msgid "Provider default"
 msgstr "Anbieterstandard"
+
+#: packages/core/src/app/entry-modes/identity.tsx
+msgid "Province"
+msgstr "Provinz"
 
 #: packages/core/src/app/entry-modes/ssh-key.tsx
 msgid "Public / private key pair"
@@ -4059,6 +4143,7 @@ msgstr "Erneut verbinden"
 #~ msgid "Recovery code is incorrect"
 #~ msgstr "Der Wiederherstellungscode ist falsch."
 
+#: packages/core/src/app/entry-modes/identity.tsx
 #: packages/core/src/app/screens/Settings/components/BackupSection.tsx
 msgid "Region"
 msgstr "Region"
@@ -4821,6 +4906,10 @@ msgstr "Bei der Anmeldung starten"
 msgid "Start Bramble at login"
 msgstr "Bramble bei der Anmeldung starten"
 
+#: packages/core/src/app/entry-modes/identity.tsx
+msgid "State"
+msgstr "Bundesstaat"
+
 #: packages/core/src/app/screens/Settings/components/GeneralSection.tsx
 msgid "Stays unlocked until you lock it or quit Bramble. The key is only kept in memory, so the next start asks once."
 msgstr "Der Tresor bleibt entsperrt, bis Sie ihn sperren oder Bramble beenden. Der Schlüssel wird nur im Arbeitsspeicher gehalten, daher entsperren Sie ihn nach dem nächsten Start einmal."
@@ -4866,6 +4955,10 @@ msgstr "Sensiblen Text speichern"
 #: packages/core/src/app/components/SasDisplay.tsx
 msgid "Strawberry"
 msgstr "Erdbeere"
+
+#: packages/core/src/app/entry-modes/identity.tsx
+msgid "Street address"
+msgstr "Straße und Hausnummer"
 
 #: packages/core/src/app/components/ui/password-strength-meter.tsx
 msgid "Strength"
@@ -5566,6 +5659,7 @@ msgstr "Daumen hoch"
 msgid "Timeout"
 msgstr "Zeitüberschreitung"
 
+#: packages/core/src/app/entry-modes/identity.tsx
 #: packages/core/src/app/entry-modes/note.tsx
 msgid "Title"
 msgstr "Titel"
@@ -6444,3 +6538,7 @@ msgstr "Ihr Tresor bleibt auf diesem Gerät, verschlüsselt mit AES-256-GCM. Bew
 #: packages/core/src/app/screens/Auth/Auth.tsx
 #~ msgid "Your vault stays on this device, encrypted with AES-256-GCM. Keep your master password and recovery code somewhere safe."
 #~ msgstr "Ihr Tresor bleibt auf diesem Gerät gespeichert und ist mit AES-256-GCM verschlüsselt. Bewahren Sie Ihr Masterpasswort und den Wiederherstellungscode sicher auf."
+
+#: packages/core/src/app/entry-modes/identity.tsx
+msgid "ZIP code"
+msgstr "Postleitzahl"
