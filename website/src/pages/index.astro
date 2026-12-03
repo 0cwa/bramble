@@ -310,14 +310,19 @@ const faqs: { id: string; q: string; a: string; link?: { href: string; label: st
                         Nerd talk
                     </AlertTitle>
                     <AlertDescription class="text-sm text-pretty">
-                        Bramble merges your vault entry by entry instead of
-                        copying one whole vault over another. Every login, card,
-                        and note is encrypted on its own and stamped by a hybrid
-                        logical clock (the time, a counter, and the device that
-                        made the change, so clocks that disagree a little can't
-                        scramble the order). Each version records which ones it
-                        replaced, so two edits made apart are both kept, and
-                        every device ends up with the same vault. A delete
+                        Bramble merges your vault entry by entry, and each entry
+                        field by field, instead of copying one whole vault over
+                        another. Every login, card, and note is encrypted on its
+                        own and stamped by a hybrid logical clock (the time, a
+                        counter, and the device that made the change, so clocks
+                        that disagree a little can't scramble the order). Each
+                        version records which ones it replaced, so when two
+                        devices edit an entry before they sync, Bramble sees
+                        both edits and combines them on your device. A login's
+                        username, password, and one-time code travel together,
+                        so a combine never pairs one device's username with the
+                        other's password. Every device ends up with the same
+                        vault. A delete
                         leaves a small tombstone that syncs like any other
                         change, so a device that was offline at the time can't
                         bring the entry back.
