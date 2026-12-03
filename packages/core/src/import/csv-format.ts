@@ -9,6 +9,8 @@ export interface CsvFormat {
 	signature: readonly string[];
 	/** Headers that must NOT be present, where another format's header is a superset of this one's. */
 	reject?: readonly string[];
+	/** For a format with no header row: whether its first row is one of its own. */
+	recognize?: (firstRow: readonly string[]) => boolean;
 }
 
 // Apple Passwords: `Title,URL,Username,Password,Notes,OTPAuth`. Apple documents none of this,
@@ -65,6 +67,20 @@ export const FIREFOX_CSV: CsvFormat = {
 	signature: ["url", "username", "password", "httprealm", "formactionorigin"],
 };
 
+/** mSecure's first line in a Mac export, padded with commas: `mSecure6 CSV export file,,,`. */
+export const MSECURE_BANNER = /^msecure\s*\d*\s+csv\s+export\s+file[\s,]*$/i;
+/** An mSecure record's first cell: the title, then a pipe and mSecure's numeric record id. */
+export const MSECURE_TITLE = /\|\d+$/;
+
+// mSecure 6 and 7: no header row, just a banner the Windows app leaves out, then one record per
+// row, `Title|id,Type,Tags,Notes,Label|type|value,…`. See docs/msecure-import.md.
+export const MSECURE_CSV: CsvFormat = {
+	label: "mSecure",
+	signature: [],
+	recognize: ([first = "", ...rest]) =>
+		MSECURE_BANNER.test(first) || (MSECURE_TITLE.test(first) && rest.length >= 3),
+};
+
 const ALL: readonly CsvFormat[] = [
 	APPLE_CSV,
 	GOOGLE_CSV,
@@ -73,6 +89,7 @@ const ALL: readonly CsvFormat[] = [
 	ROBOFORM_CSV,
 	DASHLANE_CSV,
 	FIREFOX_CSV,
+	MSECURE_CSV,
 ];
 
 /** A header row reduced to lower-cased, trimmed labels. */
@@ -82,13 +99,13 @@ export function headerLabels(row: readonly string[] | undefined): string[] {
 
 /** Whether a header row identifies this format. */
 export function matchesFormat(format: CsvFormat, header: readonly string[]): boolean {
+	if (format.recognize) return format.recognize(header);
 	if (!format.signature.every((h) => header.includes(h))) return false;
 	return !format.reject?.some((h) => header.includes(h));
 }
 
-/** Accept the header as `format`, or throw naming the format it really is where we recognise one. */
-export function assertFormat(format: CsvFormat, header: readonly string[]): void {
-	if (matchesFormat(format, header)) return;
+/** Throw naming the format a first row identifies, when it is one we read other than `format`. */
+export function assertNotOtherFormat(format: CsvFormat, header: readonly string[]): void {
 	const actual = ALL.find((f) => f !== format && matchesFormat(f, header));
 	// No indefinite article before the label: it would read "a Apple Passwords export".
 	if (actual) {
@@ -96,6 +113,12 @@ export function assertFormat(format: CsvFormat, header: readonly string[]): void
 			`This looks like an export from ${actual.label}. Go back and choose ${actual.label} instead.`,
 		);
 	}
+}
+
+/** Accept the header as `format`, or throw naming the format it really is where we recognise one. */
+export function assertFormat(format: CsvFormat, header: readonly string[]): void {
+	if (matchesFormat(format, header)) return;
+	assertNotOtherFormat(format, header);
 	throw new Error(
 		`This doesn't look like an export from ${format.label}. Its first line should be the column names.`,
 	);

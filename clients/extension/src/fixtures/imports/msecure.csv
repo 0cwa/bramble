@@ -1,0 +1,6 @@
+mSecure6 CSV export file,,,,,,,,,,,
+Example Shop|1000000001,Login,"Personal,Shopping",,Website|2|https://shop.example.com,Username|7|jane.sample@example.com,Password|8|123456,,,,,
+GitHub|1000000002,Login,Dev,"Recovery codes are in the safe.\nAsk Sam, not Alex.",Website|2|https://github.com/login,Username|7|octo-sample,Password|8|123456,One-Time Password|13|JBSWY3DPEHPK3PXP,,,,
+Example Visa|1000000003,Credit Card,Personal,,Card Number|12|4111 1111 1111 1111,Expiration Date|11|05/2030,Security Code|9|123,Name on Card|0|Jane Sample,PIN|9|1234,Issuing Bank|0|Example Bank,Phone Number|4|,Billing Address|0|
+Home Wi-Fi|1000000004,Wireless Network,,,SSID|0|Example Home,Password|8|123456,,,,,,
+Sichere Notiz|1000000005,Sichere Notiz,Personal,Zeile eins\nZeile zwei,,,,,,,,

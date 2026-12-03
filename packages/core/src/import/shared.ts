@@ -1,5 +1,6 @@
 import { strFromU8, unzipSync } from "fflate";
 import {
+	type CardEntryData,
 	type CustomField,
 	type EntryData,
 	type EntryType,
@@ -97,6 +98,16 @@ export function hostLabel(url: string): string {
 			return url;
 		}
 	}
+}
+
+export type Expiry = Pick<CardEntryData, "expMonth" | "expYear">;
+
+/** A card expiry written "MM/YY" or "MM/YYYY", with a slash, dash or dot. */
+export function splitExpiry(value: string): Expiry | null {
+	const m = /^(\d{1,2})\s*[/.-]\s*(\d{2}|\d{4})$/.exec(value.trim());
+	const month = Number(m?.[1]);
+	if (!m?.[2] || month < 1 || month > 12) return null;
+	return { expMonth: String(month), expYear: m[2] };
 }
 
 /** Normalize a string-or-bytes input to text. */

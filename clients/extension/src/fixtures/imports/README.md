@@ -48,6 +48,11 @@ password, covering issue #79.
 `roboform.csv` is invented data in the exact shape of a real RoboForm extension export: a BOM, the
 fields column spilling over into one cell per field, and a safenote row shorter than the header.
 
+`msecure.csv` is invented data in the shape of an mSecure 6 and 7 export from the Mac app: the
+banner, every row padded with commas to the widest, `\n` for a line break, quoted cells only
+where they hold a comma, a multi-tag item, and a German secure note. docs/msecure-import.md lists
+the real exports and samples it was checked against.
+
 `protonpass-passkeys.zip` is a real Proton Pass 1.43.0 export, cut down to two test logins: the
 webauthn.io passkey, and a login with three URLs (one with no scheme and a port). The user id,
 item and share ids were replaced with fake ones and every other item was removed. The passkey

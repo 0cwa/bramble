@@ -35,6 +35,7 @@ comments point here instead of repeating it.
 | [passkey-prf.md](passkey-prf.md) | Plan: answer the WebAuthn PRF extension from Bramble's passkeys on every surface, and keep their PRF secrets through every import, export and credential exchange |
 | [dashlane-import.md](dashlane-import.md) | The Dashlane CSV export: a zip of five CSVs known by header, a lone CSV from a Safari unzip, the columns that changed, identities and banks as notes |
 | [lastpass-import.md](lastpass-import.md) | The LastPass CSV export format: two header variants, typed secure notes and their traps, note templates, and the Google signature collision |
+| [msecure-import.md](msecure-import.md) | The mSecure 6 and 7 CSV export: no header row, each field read by its type number because labels are translated, three ways of writing a line break, cards by label |
 | [onepassword-1pif-import.md](onepassword-1pif-import.md) | The 1Password 7 .1pif export: a folder read as data.1pif or zipped with its attachments, the Mac and Windows shapes, and items still in the 1Password 3 shape |
 | [protonpass-import.md](protonpass-import.md) | The Proton Pass zip export: each website's autofill rule, Never websites kept out of autofill, and files named by a hash of their vault and file ids |
 | [roboform-import.md](roboform-import.md) | The RoboForm CSV export format: what it leaves out (identities, cards), the spilled fields column, the escaped leading quote |

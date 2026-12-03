@@ -7,7 +7,15 @@ import { z } from "zod";
 import type { CardEntryData, EntryData, LoginEntryData } from "../hooks/useVault";
 import { cardBrand, cardBrandNamed } from "../util/card";
 import { normalizeTags } from "../vault/tags";
-import { asText, hostLabel, type RawField, summarize, toCustomFields } from "./shared";
+import {
+	asText,
+	type Expiry,
+	hostLabel,
+	type RawField,
+	splitExpiry,
+	summarize,
+	toCustomFields,
+} from "./shared";
 import type { ImportResult } from "./types";
 
 // 0/1 in every export seen; booleans tolerated.
@@ -106,16 +114,6 @@ function toLogin(fields: Field[], base: Base): LoginEntryData {
 		totp: totp || undefined,
 		customFields: toCustomFields(extras),
 	};
-}
-
-type Expiry = Pick<CardEntryData, "expMonth" | "expYear">;
-
-/** "MM/YY" or "MM/YYYY", the forms Enpass writes. */
-function splitExpiry(value: string): Expiry | null {
-	const m = /^(\d{1,2})\s*[/-]\s*(\d{2}|\d{4})$/.exec(value.trim());
-	const month = Number(m?.[1]);
-	if (!m?.[2] || month < 1 || month > 12) return null;
-	return { expMonth: String(month), expYear: m[2] };
 }
 
 function toCard(fields: Field[], base: Base): CardEntryData {

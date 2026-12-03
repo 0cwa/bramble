@@ -16,6 +16,7 @@ export type ImportProvider =
 	| "enpass"
 	| "aliasvault"
 	| "roboform"
+	| "msecure"
 	| "dashlane"
 	| "firefox";
 
