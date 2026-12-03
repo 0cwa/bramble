@@ -122,3 +122,27 @@ describe("AppearanceSection text size", () => {
 		expect(localStorage.getItem("vault-text-size")).toBeNull();
 	});
 });
+
+describe("AppearanceSection colors", () => {
+	const colors = () => screen.getByLabelText("Colors") as HTMLSelectElement;
+	const background = () => document.documentElement.style.getPropertyValue("--background");
+
+	it("draws with Bramble's colors until a palette is chosen, then keeps it", () => {
+		mount();
+		expect(colors().value).toBe("bramble");
+		expect(background()).toBe("");
+
+		fireEvent.change(colors(), { target: { value: "catppuccin" } });
+		expect(background()).toBe("#eff1f5");
+		cleanup();
+		mount();
+		expect(colors().value).toBe("catppuccin");
+
+		fireEvent.change(screen.getByLabelText("Mode"), { target: { value: "dark" } });
+		expect(background()).toBe("#1e1e2e");
+
+		fireEvent.change(colors(), { target: { value: "bramble" } });
+		expect(background()).toBe("");
+		expect(localStorage.getItem("vault-palette")).toBeNull();
+	});
+});

@@ -1442,6 +1442,14 @@ msgstr "Los códigos caducan rápidamente a propósito. Genere uno nuevo cuando 
 msgid "Color"
 msgstr "Color"
 
+#: packages/core/src/app/screens/Settings/components/AppearanceSection.tsx
+msgid "Colors"
+msgstr "Colores"
+
+#: packages/core/src/app/screens/Settings/components/AppearanceSection.tsx
+msgid "Colors, and light or dark mode"
+msgstr "Colores y modo claro u oscuro"
+
 #: packages/core/src/app/screens/Settings/components/TwoVaultsPrompt.tsx
 msgid "Combine into one"
 msgstr "Combinar en una sola"
@@ -5991,8 +5999,8 @@ msgid "Use digits only."
 msgstr "Usar solo dígitos."
 
 #: packages/core/src/app/screens/Settings/components/AppearanceSection.tsx
-msgid "Use light, dark, or match your system"
-msgstr "Usar claro, oscuro o coincidir con su sistema"
+#~ msgid "Use light, dark, or match your system"
+#~ msgstr "Usar claro, oscuro o coincidir con su sistema"
 
 #: packages/core/src/app/entry-modes/card.tsx
 msgid "Use only digits, spaces or dashes."

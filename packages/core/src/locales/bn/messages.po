@@ -1437,6 +1437,14 @@ msgstr "নিরাপত্তার জন্য কোডগুলো অল
 msgid "Color"
 msgstr "রং"
 
+#: packages/core/src/app/screens/Settings/components/AppearanceSection.tsx
+msgid "Colors"
+msgstr "রং"
+
+#: packages/core/src/app/screens/Settings/components/AppearanceSection.tsx
+msgid "Colors, and light or dark mode"
+msgstr "রং, এবং লাইট বা ডার্ক মোড"
+
 #: packages/core/src/app/screens/Settings/components/TwoVaultsPrompt.tsx
 msgid "Combine into one"
 msgstr "একসাথে করুন"
@@ -5976,8 +5984,8 @@ msgid "Use digits only."
 msgstr "শুধু সংখ্যা ব্যবহার করুন।"
 
 #: packages/core/src/app/screens/Settings/components/AppearanceSection.tsx
-msgid "Use light, dark, or match your system"
-msgstr "লাইট বা ডার্ক থিম ব্যবহার করুন, অথবা সিস্টেমের সাথে মিলিয়ে নিন"
+#~ msgid "Use light, dark, or match your system"
+#~ msgstr "লাইট বা ডার্ক থিম ব্যবহার করুন, অথবা সিস্টেমের সাথে মিলিয়ে নিন"
 
 #: packages/core/src/app/entry-modes/card.tsx
 msgid "Use only digits, spaces or dashes."

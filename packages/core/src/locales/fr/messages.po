@@ -1442,6 +1442,14 @@ msgstr "Les codes sont intentionnellement de courte durée. Générez un nouveau
 msgid "Color"
 msgstr "Couleur"
 
+#: packages/core/src/app/screens/Settings/components/AppearanceSection.tsx
+msgid "Colors"
+msgstr "Couleurs"
+
+#: packages/core/src/app/screens/Settings/components/AppearanceSection.tsx
+msgid "Colors, and light or dark mode"
+msgstr "Couleurs, et mode clair ou sombre"
+
 #: packages/core/src/app/screens/Settings/components/TwoVaultsPrompt.tsx
 msgid "Combine into one"
 msgstr "Fusionner en un seul"
@@ -5992,8 +6000,8 @@ msgid "Use digits only."
 msgstr "Chiffres uniquement."
 
 #: packages/core/src/app/screens/Settings/components/AppearanceSection.tsx
-msgid "Use light, dark, or match your system"
-msgstr "Utiliser clair, sombre ou assortir à votre système"
+#~ msgid "Use light, dark, or match your system"
+#~ msgstr "Utiliser clair, sombre ou assortir à votre système"
 
 #: packages/core/src/app/entry-modes/card.tsx
 msgid "Use only digits, spaces or dashes."

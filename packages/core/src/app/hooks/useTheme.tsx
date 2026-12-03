@@ -1,5 +1,6 @@
 import { createContext, type ReactNode, useContext, useEffect, useState } from "react";
 import { usePlatform } from "../../context/PlatformContext";
+import { applyPalette, type PaletteId, readPalette, writePalette } from "../palettes";
 
 const STORAGE_KEY = "vault-theme";
 
@@ -8,6 +9,8 @@ export type ThemeMode = "light" | "dark" | "system";
 interface ThemeContextValue {
 	themeMode: ThemeMode;
 	setThemeMode: (mode: ThemeMode) => void;
+	palette: PaletteId;
+	setPalette: (id: PaletteId) => void;
 }
 
 const ThemeContext = createContext<ThemeContextValue | null>(null);
@@ -20,6 +23,7 @@ function readMode(): ThemeMode {
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
 	const [themeMode, setThemeModeState] = useState<ThemeMode>(readMode);
+	const [palette, setPaletteState] = useState<PaletteId>(readPalette);
 	const [systemDark, setSystemDark] = useState(
 		() =>
 			typeof window !== "undefined" && window.matchMedia("(prefers-color-scheme: dark)").matches,
@@ -39,18 +43,26 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
 	useEffect(() => {
 		const root = document.documentElement;
 		root.classList.toggle("dark", darkMode);
+		applyPalette(palette, darkMode);
 		// Disarm the pre-mount OS-scheme background (theme.css); the .dark class now owns it.
 		root.classList.add("theme-ready");
 		shell.setSystemBarsDark?.(darkMode);
-	}, [darkMode, shell]);
+	}, [darkMode, palette, shell]);
 
 	const setThemeMode = (mode: ThemeMode) => {
 		setThemeModeState(mode);
 		localStorage.setItem(STORAGE_KEY, mode);
 	};
 
+	const setPalette = (id: PaletteId) => {
+		setPaletteState(id);
+		writePalette(id);
+	};
+
 	return (
-		<ThemeContext.Provider value={{ themeMode, setThemeMode }}>{children}</ThemeContext.Provider>
+		<ThemeContext.Provider value={{ themeMode, setThemeMode, palette, setPalette }}>
+			{children}
+		</ThemeContext.Provider>
 	);
 }
 

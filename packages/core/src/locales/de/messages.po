@@ -1442,6 +1442,14 @@ msgstr "Codes sind absichtlich kurzlebig. Erstellen Sie einen neuen, wenn Ihr an
 msgid "Color"
 msgstr "Farbe"
 
+#: packages/core/src/app/screens/Settings/components/AppearanceSection.tsx
+msgid "Colors"
+msgstr "Farben"
+
+#: packages/core/src/app/screens/Settings/components/AppearanceSection.tsx
+msgid "Colors, and light or dark mode"
+msgstr "Farben und heller oder dunkler Modus"
+
 #: packages/core/src/app/screens/Settings/components/TwoVaultsPrompt.tsx
 msgid "Combine into one"
 msgstr "Zu einem zusammenführen"
@@ -5991,8 +5999,8 @@ msgid "Use digits only."
 msgstr "Nur Ziffern verwenden."
 
 #: packages/core/src/app/screens/Settings/components/AppearanceSection.tsx
-msgid "Use light, dark, or match your system"
-msgstr "Verwenden Sie helles, dunkles oder passendes System"
+#~ msgid "Use light, dark, or match your system"
+#~ msgstr "Verwenden Sie helles, dunkles oder passendes System"
 
 #: packages/core/src/app/entry-modes/card.tsx
 msgid "Use only digits, spaces or dashes."

@@ -7,9 +7,11 @@
 	"author": "Webvana Inc.",
 	"description": "Shared Bramble design tokens (Tailwind v4 theme layer) for the extension, mobile app, and website.",
 	"exports": {
-		"./theme.css": "./theme.css"
+		"./theme.css": "./theme.css",
+		"./palettes/*.json": "./palettes/*.json"
 	},
 	"files": [
-		"theme.css"
+		"theme.css",
+		"palettes"
 	]
 }

@@ -1,0 +1,76 @@
+// Color palettes for Settings > Appearance > Theme: a palette replaces the theme tokens it names
+// for light, dark or both. The format is plain JSON so palettes can be shared; see docs/themes.md.
+
+import catppuccin from "@vault/theme/palettes/catppuccin.json";
+import { z } from "zod";
+
+/** The tokens a palette may set: the theme.css colors the UI actually draws with. */
+export const PALETTE_TOKENS = [
+	"background",
+	"foreground",
+	"card",
+	"card-foreground",
+	"primary",
+	"primary-foreground",
+	"muted",
+	"muted-foreground",
+	"accent",
+	"accent-foreground",
+	"destructive",
+	"destructive-foreground",
+	"border",
+	"input-border",
+	"ring",
+	"warning",
+	"success",
+] as const;
+
+export type PaletteToken = (typeof PALETTE_TOKENS)[number];
+
+// Hex only: no url(), var() or anything else a stylesheet could do with the value.
+const color = z.string().regex(/^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i);
+const colors = z.strictObject(
+	Object.fromEntries(PALETTE_TOKENS.map((t) => [t, color.optional()])) as Record<
+		PaletteToken,
+		z.ZodOptional<typeof color>
+	>,
+);
+
+export const paletteSchema = z.strictObject({
+	name: z.string().trim().min(1).max(40),
+	light: colors.optional(),
+	dark: colors.optional(),
+});
+
+export type Palette = z.infer<typeof paletteSchema>;
+
+export const PALETTES = {
+	bramble: { name: "Bramble" },
+	catppuccin,
+} satisfies Record<string, Palette>;
+
+export type PaletteId = keyof typeof PALETTES;
+
+export const PALETTE_KEY = "vault-palette";
+
+export function readPalette(): PaletteId {
+	const stored = localStorage.getItem(PALETTE_KEY);
+	return stored && Object.hasOwn(PALETTES, stored) ? (stored as PaletteId) : "bramble";
+}
+
+export function writePalette(id: PaletteId): void {
+	if (id === "bramble") localStorage.removeItem(PALETTE_KEY);
+	else localStorage.setItem(PALETTE_KEY, id);
+}
+
+/** Sets the palette's colors for the scheme on <html>, and clears any token it leaves to Bramble. */
+export function applyPalette(id: PaletteId, dark: boolean): void {
+	const palette: Palette = PALETTES[id];
+	const set = dark ? palette.dark : palette.light;
+	const { style } = document.documentElement;
+	for (const token of PALETTE_TOKENS) {
+		const value = set?.[token];
+		if (value) style.setProperty(`--${token}`, value);
+		else style.removeProperty(`--${token}`);
+	}
+}

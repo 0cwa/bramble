@@ -1333,6 +1333,14 @@ msgstr "코드는 원래 짧은 시간 동안만 유효합니다. 다른 기기�
 msgid "Color"
 msgstr "색상"
 
+#: packages/core/src/app/screens/Settings/components/AppearanceSection.tsx
+msgid "Colors"
+msgstr "색상"
+
+#: packages/core/src/app/screens/Settings/components/AppearanceSection.tsx
+msgid "Colors, and light or dark mode"
+msgstr "색상 및 밝은 모드 또는 어두운 모드"
+
 #: packages/core/src/app/screens/Settings/components/TwoVaultsPrompt.tsx
 msgid "Combine into one"
 msgstr "하나로 합치기"
@@ -5563,8 +5571,8 @@ msgid "Use digits only."
 msgstr "숫자만 사용하십시오."
 
 #: packages/core/src/app/screens/Settings/components/AppearanceSection.tsx
-msgid "Use light, dark, or match your system"
-msgstr "라이트, 다크 또는 시스템 설정에 맞춤"
+#~ msgid "Use light, dark, or match your system"
+#~ msgstr "라이트, 다크 또는 시스템 설정에 맞춤"
 
 #: packages/core/src/app/entry-modes/card.tsx
 msgid "Use only digits, spaces or dashes."

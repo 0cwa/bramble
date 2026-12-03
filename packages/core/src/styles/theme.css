@@ -44,20 +44,21 @@
 
 /* Increase contrast (DisplayProvider sets the attribute from Settings, the OS or the browser).
    Muted text, borders and focus move toward the foreground: muted text is 8:1 on the page in
-   either theme, and borders and field edges clear 3:1 against it. */
+   either theme, and borders and field edges clear 3:1 against it. !important so they beat a
+   palette's colors, which palettes.ts sets inline on <html>. */
 [data-contrast-more] {
-  --muted-foreground: oklch(38% 0 0);
-  --border: oklch(55% 0 0);
-  --input-border: oklch(40% 0 0);
-  --switch-background: oklch(60% 0 0);
-  --ring: oklch(20.5% 0 0);
+  --muted-foreground: oklch(38% 0 0) !important;
+  --border: oklch(55% 0 0) !important;
+  --input-border: oklch(40% 0 0) !important;
+  --switch-background: oklch(60% 0 0) !important;
+  --ring: oklch(20.5% 0 0) !important;
 }
 .dark[data-contrast-more] {
-  --muted-foreground: oklch(86% 0 0);
-  --border: oklch(62% 0 0);
-  --input-border: oklch(76% 0 0);
-  --switch-background: oklch(55% 0 0);
-  --ring: oklch(97% 0 0);
+  --muted-foreground: oklch(86% 0 0) !important;
+  --border: oklch(62% 0 0) !important;
+  --input-border: oklch(76% 0 0) !important;
+  --switch-background: oklch(55% 0 0) !important;
+  --ring: oklch(97% 0 0) !important;
 }
 
 /* Bold Text (iOS) and the font weight setting (Android): every weight one step heavier. */
