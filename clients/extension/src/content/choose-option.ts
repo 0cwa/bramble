@@ -34,14 +34,30 @@ interface Option {
 	value: string;
 	text: string;
 	bare: string;
+	/** The text lower-cased with its accents dropped and its punctuation kept. */
+	raw: string;
 }
 
+/** A value match stands only when the option's text agrees: it has no words to say otherwise, it
+ *  is the value itself, or it names a candidate. A database id that happens to equal a country's
+ *  ISO number, another country's region code and a month counted from zero all fail it. */
+const agrees = (o: Option, wants: readonly string[]) =>
+	!/\p{L}/u.test(o.text) ||
+	o.text === o.value ||
+	wants.some(
+		(w) => o.text === w || o.bare === w || o.text.startsWith(`${w} `) || o.text.endsWith(` ${w}`),
+	);
+
+/** "Guinea-Bissau" starts with "Guinea" but isn't it. */
+const hyphenated = (o: Option, want: string) =>
+	o.raw.startsWith(`${want}-`) && /\p{L}/u.test(o.raw.charAt(want.length + 1));
+
 /** Codes, then names, then names without their decorations, then names at the start as a word. */
-const TIERS: ((option: Option, want: string) => boolean)[] = [
-	(o, want) => o.value === want,
+const TIERS: ((option: Option, want: string, wants: readonly string[]) => boolean)[] = [
+	(o, want, wants) => o.value === want && agrees(o, wants),
 	(o, want) => o.text === want,
 	(o, want) => o.bare === want,
-	(o, want) => o.text.startsWith(`${want} `),
+	(o, want) => o.text.startsWith(`${want} `) && !hyphenated(o, want),
 ];
 
 /**
@@ -59,10 +75,15 @@ export function chooseOption(el: HTMLSelectElement, candidates: readonly string[
 			value: foldText(option.value),
 			text: foldText(option.text),
 			bare: foldText(undecorated(option.text)),
+			raw: option.text
+				.toLowerCase()
+				.normalize("NFD")
+				.replace(/[\u0300-\u036f]/g, "")
+				.trim(),
 		}));
 	for (const tier of TIERS) {
 		const hits = new Set(
-			options.filter((o) => wants.some((want) => tier(o, want))).map((o) => o.el),
+			options.filter((o) => wants.some((want) => tier(o, want, wants))).map((o) => o.el),
 		);
 		if (hits.size !== 1) continue;
 		const [option] = hits;

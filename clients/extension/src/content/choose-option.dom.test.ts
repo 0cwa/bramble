@@ -57,6 +57,39 @@ describe("chooseOption", () => {
 		expect(sel.value).toBe("b");
 	});
 
+	it("takes no value its own text contradicts", () => {
+		// A list of database ids: 124 is Lithuania here, not Canada's ISO number.
+		const ids = select([
+			["38", "Canada"],
+			["124", "Lithuania"],
+		]);
+		expect(chooseOption(ids, ["CA", "CAN", "124", "Canada"])).toBe(true);
+		expect(ids.value).toBe("38");
+		// Western Australia's code on a list of US states is Washington's.
+		const states = select([
+			["", "State"],
+			["WA", "Washington"],
+			["NY", "New York"],
+		]);
+		expect(chooseOption(states, ["WA", "Western Australia"])).toBe(false);
+		expect(states.value).toBe("");
+		// Months counted from zero: 3 is April here, not March.
+		const months = select([
+			["2", "March"],
+			["3", "April"],
+		]);
+		expect(chooseOption(months, ["03", "3", "March", "Mar"])).toBe(true);
+		expect(months.value).toBe("2");
+	});
+
+	it("doesn't take a longer hyphenated name for a name", () => {
+		const sel = select([
+			["GW", "Guinea-Bissau"],
+			["GQ", "Equatorial Guinea"],
+		]);
+		expect(chooseOption(sel, ["Guinea"])).toBe(false);
+	});
+
 	it("leaves a tie alone", () => {
 		const sel = select([
 			["", ""],
@@ -99,7 +132,7 @@ describe("chooseOption", () => {
 		const seen: string[] = [];
 		sel.addEventListener("input", () => seen.push("input"));
 		sel.addEventListener("change", () => seen.push("change"));
-		chooseOption(sel, ["ON"]);
+		chooseOption(sel, ["ON", "Ontario"]);
 		expect(seen).toEqual(["input", "change"]);
 	});
 });
