@@ -1,0 +1,11 @@
+What's new in this release:
+
+- Text size in Settings → General makes Bramble's text larger or smaller, and Bramble now follows your device's text size, contrast and reduced motion settings.
+- Switch vaults from the menu at the top, give each vault a color, and move or copy entries to another vault.
+- Notes can be formatted, with a toolbar and a preview.
+- Bramble now removes hidden details, like where a photo was taken, from photos and documents you attach. Turn it off with Scrub metadata in Settings → Security.
+- If you lose a device, Rotate secret in Settings → Security changes your vault's key, so the lost device can't open anything you save after that.
+- Passwords and codes you copy are now marked sensitive, so keyboards don't keep them in their clipboard history.
+- Security updates to the libraries the app is built on.
+
+No account needed, and anything that leaves your device is end-to-end encrypted.
