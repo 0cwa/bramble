@@ -63,8 +63,11 @@ interface EntryRowView {
  * app/entry-modes/index is the only step to add a new mode: form, detail, list,
  * add-menu, and routing all read from here.
  */
-export interface EntryMode {
-	type: VisibleEntryType;
+export interface EntryMode<T extends string = VisibleEntryType> {
+	// `getEntryMode` may also return the "unknown" mode, for a type a newer build made (unknown.tsx).
+	type: T;
+	// Shown, never edited or duplicated.
+	readOnly?: true;
 	// Human label, e.g. "Login". Used in the add-menu and headers.
 	label: string;
 	// Add-menu subtitle, e.g. "Credit or debit card".

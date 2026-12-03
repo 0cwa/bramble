@@ -4,6 +4,7 @@ import { loginMode } from "./login";
 import { noteMode } from "./note";
 import { sshKeyMode } from "./ssh-key";
 import type { EntryMode } from "./types";
+import { unknownMode } from "./unknown";
 
 /** Entry-mode registry: the extension point. Add a kind to EntryType, write a descriptor, register here. */
 const entryModes: Record<VisibleEntryType, EntryMode> = {
@@ -16,9 +17,14 @@ const entryModes: Record<VisibleEntryType, EntryMode> = {
 /** Display order for the "Add new" menu. */
 export const modeList: EntryMode[] = [loginMode, cardMode, noteMode, sshKeyMode];
 
-/** Resolve an entry mode by type string; falls back to login for unrecognised types. */
-export function getEntryMode(type: string): EntryMode {
-	return entryModes[type as VisibleEntryType] ?? loginMode;
+/** True for a type this build has a mode for. */
+export function isKnownEntryType(type: string): type is VisibleEntryType {
+	return Object.hasOwn(entryModes, type);
+}
+
+/** Resolve an entry mode by type; a type this build doesn't know gets the read-only `unknownMode`. */
+export function getEntryMode(type: string): EntryMode<VisibleEntryType | "unknown"> {
+	return isKnownEntryType(type) ? entryModes[type] : unknownMode;
 }
 
 export type { EntryMode } from "./types";

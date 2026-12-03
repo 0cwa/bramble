@@ -4,7 +4,7 @@ import { usePlatform } from "../../context/PlatformContext";
 import { usePrefs } from "../../hooks/usePrefs";
 import { type EntryData, useVaultActions } from "../../hooks/useVault";
 import { checkPasswordBreach } from "../../util/pwned";
-import { getEntryMode } from "../entry-modes";
+import { isKnownEntryType } from "../entry-modes";
 import { usePopOut } from "../hooks/usePopOut";
 import { useRouteBack } from "../hooks/useRouteBack";
 import { takePendingCreateEntry } from "../pending-create-entry";
@@ -17,7 +17,7 @@ export function CreateEntryRoute() {
 	const { type } = useParams({ from: "/_app/vault/new/$type" });
 	// Normalise the route param against the registry so an unknown value falls
 	// back to a real mode rather than rendering a broken form.
-	const entryType = getEntryMode(type).type;
+	const entryType = isKnownEntryType(type) ? type : "login";
 	const { addEntry } = useVaultActions();
 	const { shell } = usePlatform();
 	const { prefs } = usePrefs();
