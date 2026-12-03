@@ -3,6 +3,7 @@ import type { EntryData } from "../hooks/useVault";
 import { cardBrand } from "../util/card";
 import { mimeFor } from "../vault/mime";
 import { normalizeTags } from "../vault/tags";
+import { type IdentityFieldMap, toIdentity } from "./identity";
 import { type ConversionTally, systemicFailureWarning } from "./passkey-fields";
 import { importProtonPasskeys } from "./protonpass-passkey";
 import {
@@ -111,6 +112,89 @@ function originalName(exportName: string, shareId: string | null | undefined): s
 	const shareHash = Math.abs(hashCode(shareId)).toString(16);
 	const m = new RegExp(`^(.*)\\.${shareHash}[0-9a-f]+(\\.[^.]+)?$`).exec(exportName);
 	return (m && `${m[1]}${m[2] ?? ""}`) || exportName;
+}
+
+/** A Proton item folded into a note: its text values and extras as custom fields. */
+function foldedNote(
+	content: Record<string, unknown>,
+	name: string,
+	notes: string | undefined,
+	tags: string[] | undefined,
+	extra: RawField[],
+): EntryData {
+	return {
+		type: "note",
+		name,
+		notes,
+		tags,
+		customFields: toCustomFields([
+			...Object.entries(content).map(([key, value]) => ({
+				key,
+				value: typeof value === "string" ? value : "",
+			})),
+			...extra,
+		]),
+	};
+}
+
+/** Where Proton's identity keys go. */
+const PROTON_IDENTITY: IdentityFieldMap = {
+	first: "firstName",
+	middle: "middleName",
+	last: "lastName",
+	full: "fullName",
+	email: ["email", "workEmail"],
+	phone: ["phoneNumber", "secondPhoneNumber", "workPhoneNumber"],
+	company: ["organization", "company"],
+	street: ["streetAddress", "floor"],
+	city: "city",
+	region: ["stateOrProvince", "county"],
+	postalCode: "zipOrPostalCode",
+	country: "countryOrRegion",
+	birthday: "birthdate",
+	hidden: ["socialSecurityNumber", "passportNumber", "licenseNumber"],
+};
+
+const PROTON_EXTRA_LISTS = [
+	"extraPersonalDetails",
+	"extraAddressDetails",
+	"extraContactDetails",
+	"extraWorkDetails",
+];
+
+/** A Proton identity: its text values mapped, its extra-field lists and sections as custom fields. */
+function protonIdentity(
+	content: Record<string, unknown>,
+	name: string,
+	notes: string | undefined,
+	tags: string[] | undefined,
+	extra: RawField[],
+): EntryData {
+	const text = Object.fromEntries(
+		Object.entries(content).filter((pair): pair is [string, string] => typeof pair[1] === "string"),
+	);
+	const identity = toIdentity(text, PROTON_IDENTITY, { name, langs: ["en"] });
+	const lists = PROTON_EXTRA_LISTS.flatMap((key) => mapExtraFields(extraFieldsOf(content[key])));
+	const sections = Array.isArray(content.extraSections) ? content.extraSections : [];
+	const sectionFields = sections.flatMap((section) =>
+		mapExtraFields(extraFieldsOf((section as { sectionFields?: unknown })?.sectionFields)),
+	);
+	const custom = [
+		...(identity.customFields ?? []),
+		...(toCustomFields([...lists, ...sectionFields, ...extra]) ?? []),
+	];
+	return {
+		...identity,
+		notes,
+		tags,
+		customFields: custom.length > 0 ? custom : undefined,
+	};
+}
+
+/** The well-formed extra fields in a value that should be a list of them. */
+function extraFieldsOf(value: unknown): PpExtraField[] {
+	if (!Array.isArray(value)) return [];
+	return value.filter((f): f is PpExtraField => extraFieldSchema.safeParse(f).success);
 }
 
 function mapExtraFields(extra: PpExtraField[] | null | undefined): RawField[] {
@@ -234,6 +318,13 @@ export async function parseProtonPass(
 					};
 					break;
 				}
+				case "identity":
+					if (context.identities) {
+						entry = protonIdentity(content, name, notes, tags, extra);
+						break;
+					}
+					entry = foldedNote(content, name, notes, tags, extra);
+					break;
 				case "note":
 					entry = {
 						type: "note",
@@ -244,20 +335,8 @@ export async function parseProtonPass(
 					};
 					break;
 				default:
-					// identity / unknown types: a note folding content + extras in.
-					entry = {
-						type: "note",
-						name,
-						notes,
-						tags,
-						customFields: toCustomFields([
-							...Object.entries(content).map(([key, value]) => ({
-								key,
-								value: typeof value === "string" ? value : "",
-							})),
-							...extra,
-						]),
-					};
+					// Unknown types: a note folding content and extras in.
+					entry = foldedNote(content, name, notes, tags, extra);
 			}
 			imported.push(entry);
 
