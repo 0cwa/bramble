@@ -472,10 +472,8 @@ msgid "A server you're connected to with ssh -A wants to see and use your keys u
 msgstr "আপনি ssh -A দিয়ে যে সার্ভারে সংযুক্ত আছেন, সেটি Bramble লক না হওয়া পর্যন্ত আপনার কীগুলো দেখতে এবং ব্যবহার করতে চায়।"
 
 #: packages/core/src/app/screens/Settings/components/GeneralSection.tsx
-msgid ""
-"A small Bramble mark appears in the field. Click it to see saved logins."
-msgstr ""
-"ফিল্ডে একটি ছোট Bramble চিহ্ন দেখা যায়। সংরক্ষিত লগইন দেখতে এটিতে ক্লিক করুন।"
+msgid "A small Bramble mark appears in the field. Click it to see saved logins."
+msgstr "ফিল্ডে একটি ছোট Bramble চিহ্ন দেখা যায়। সংরক্ষিত লগইন দেখতে এটিতে ক্লিক করুন।"
 
 #: packages/core/src/app/screens/Settings/components/MailboxSection.tsx
 msgid "A token is at least 16 letters, digits, dashes or underscores"
@@ -913,6 +911,10 @@ msgstr "অটো-লকের সময়সীমা"
 msgid "Auto-submit after fill"
 msgstr "পূরণের পর নিজে থেকেই সাবমিট হবে"
 
+#: packages/core/src/app/screens/Settings/components/AppearanceSection.tsx
+msgid "Autofill menu rows"
+msgstr "অটোফিল মেনু সারি"
+
 #: packages/core/src/app/screens/Settings/components/GeneralSection.tsx
 msgid "Autofill on web pages"
 msgstr "ওয়েব পেজে অটোফিল"
@@ -1070,13 +1072,13 @@ msgstr "Bramble এটির আকার বা সেটিংস সমর্
 msgid "Bramble hit an unexpected error. Your vault is safe — it stays encrypted on this device. Try reloading; if it keeps happening, reopen the app."
 msgstr "Bramble-এ একটি অপ্রত্যাশিত সমস্যা হয়েছে। আপনার ভল্ট নিরাপদ আছে, এটি এই ডিভাইসেই এনক্রিপ্ট করা থাকে। রিলোড করে দেখুন; বারবার এমন হলে অ্যাপটি আবার খুলুন।"
 
-#: packages/core/src/app/components/ReviewNudgeCard.tsx
-#~ msgid "Bramble is built by one person"
-#~ msgstr "Bramble is built by one person"
-
 #: packages/core/src/app/screens/Settings/components/GeneralSection.tsx
 msgid "Bramble icon"
 msgstr "Bramble আইকন"
+
+#: packages/core/src/app/components/ReviewNudgeCard.tsx
+#~ msgid "Bramble is built by one person"
+#~ msgstr "Bramble is built by one person"
 
 #: packages/core/src/app/screens/Settings/components/SupportSection.tsx
 msgid "Bramble is free and open source. If it's useful to you, a tip helps keep it going. Scan a code with your wallet, or copy the address. Thank you."
@@ -1185,6 +1187,10 @@ msgstr "মেইলবক্সে পৌঁছানো যাচ্ছে ন
 #: packages/core/src/app/screens/TotpSetup/TotpSetup.tsx
 msgid "Can't save this code"
 msgstr "এই কোড সেভ করা যাচ্ছে না"
+
+#: packages/core/src/app/entry-modes/unknown.tsx
+msgid "Can't show this entry"
+msgstr "এই এন্ট্রিটি দেখানো যাচ্ছে না"
 
 #. placeholder {0}: k.name
 #. placeholder {1}: problem[k.reason]
@@ -2121,10 +2127,6 @@ msgstr "ডাউনলোড হচ্ছে…"
 msgid "Downloads and restarts Bramble. Your vault is untouched."
 msgstr "আপডেট ডাউনলোড করে Bramble আবার চালু হবে। আপনার ভল্টে কোনো পরিবর্তন হবে না।"
 
-#: packages/core/src/app/screens/Settings/components/AppearanceSection.tsx
-msgid "Autofill menu rows"
-msgstr "অটোফিল মেনু সারি"
-
 #: packages/core/src/app/screens/Settings/components/SshAgentSection.tsx
 msgid "DSA keys aren't supported"
 msgstr "DSA কী সমর্থিত নয়"
@@ -2825,6 +2827,10 @@ msgstr "ইটালিক"
 msgid "item"
 msgstr "আইটেম"
 
+#: packages/core/src/app/entry-modes/unknown.tsx
+msgid "Item"
+msgstr "আইটেম"
+
 #: packages/core/src/app/screens/Import/ImportShell.tsx
 msgid "items"
 msgstr "আইটেম"
@@ -3486,14 +3492,13 @@ msgstr "নোট (ঐচ্ছিক)"
 msgid "Nothing is archived. Archived items are kept here, out of autofill."
 msgstr "কিছুই আর্কাইভ করা নেই। আর্কাইভ করা আইটেম এখানে থাকে, অটোফিলের বাইরে।"
 
+#: packages/core/src/app/screens/Settings/components/GeneralSection.tsx
+msgid "Nothing is drawn on the page. Use the keyboard shortcut to fill a login."
+msgstr "পেজে কিছুই দেখানো হয় না। লগইন পূরণ করতে কীবোর্ড শর্টকাট ব্যবহার করুন।"
+
 #: packages/core/src/app/screens/Settings/components/BiometricSection.tsx
 #~ msgid "Nothing is enrolled in Face ID or Touch ID, so the device passcode is the only gate."
 #~ msgstr "Nothing is enrolled in Face ID or Touch ID, so the device passcode is the only gate."
-
-#: packages/core/src/app/screens/Settings/components/GeneralSection.tsx
-msgid ""
-"Nothing is drawn on the page. Use the keyboard shortcut to fill a login."
-msgstr "পেজে কিছুই দেখানো হয় না। লগইন পূরণ করতে কীবোর্ড শর্টকাট ব্যবহার করুন।"
 
 #: packages/core/src/app/screens/Import/util/count-line.tsx
 msgid "Nothing to import"
@@ -4311,13 +4316,13 @@ msgstr "বদলানো হচ্ছে…"
 msgid "Rotation failed and nothing was changed. Unlock and try again."
 msgstr "কি বদলানো যায়নি এবং কোনো পরিবর্তন হয়নি। আনলক করে আবার চেষ্টা করুন।"
 
-#: packages/core/src/app/screens/Settings/components/BackupSection.tsx
-#~ msgid "Runs on schedule even while Bramble is locked"
-#~ msgstr "Runs on schedule even while Bramble is locked"
-
 #: packages/core/src/app/screens/Settings/components/AppearanceSection.tsx
 msgid "Rows"
 msgstr "সারি"
+
+#: packages/core/src/app/screens/Settings/components/BackupSection.tsx
+#~ msgid "Runs on schedule even while Bramble is locked"
+#~ msgstr "Runs on schedule even while Bramble is locked"
 
 #: packages/core/src/app/screens/Settings/components/GeneralSection.tsx
 msgid "Runs quietly in the menu bar so scheduled backups happen without you opening the app."
@@ -4635,6 +4640,7 @@ msgstr "সেটিংসের বিভাগ"
 msgid "Shortcut only"
 msgstr "শুধু শর্টকাট"
 
+#: packages/core/src/app/screens/Settings/components/GeneralSection.tsx
 #: packages/core/src/app/screens/Settings/components/MailboxAccount.tsx
 msgid "Show"
 msgstr "দেখান"
@@ -5932,6 +5938,10 @@ msgstr "আপডেট করে রিস্টার্ট করুন"
 #: packages/core/src/app/update-prompt-copy.tsx
 msgid "Update Bramble"
 msgstr "Bramble আপডেট করুন"
+
+#: packages/core/src/app/entry-modes/unknown.tsx
+msgid "Update Bramble to open this"
+msgstr "এটি খুলতে Bramble আপডেট করুন"
 
 #: packages/core/src/app/screens/Settings/components/UpdatesSection.tsx
 msgid "Update failed: {error}"

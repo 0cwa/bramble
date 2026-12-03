@@ -472,11 +472,8 @@ msgid "A server you're connected to with ssh -A wants to see and use your keys u
 msgstr "Um servidor ao qual você está conectado via ssh -A quer ver e usar suas chaves até o Bramble bloquear."
 
 #: packages/core/src/app/screens/Settings/components/GeneralSection.tsx
-msgid ""
-"A small Bramble mark appears in the field. Click it to see saved logins."
-msgstr ""
-"Uma pequena marca do Bramble aparece no campo. Clique nela para ver os "
-"logins salvos."
+msgid "A small Bramble mark appears in the field. Click it to see saved logins."
+msgstr "Uma pequena marca do Bramble aparece no campo. Clique nela para ver os logins salvos."
 
 #: packages/core/src/app/screens/Settings/components/MailboxSection.tsx
 msgid "A token is at least 16 letters, digits, dashes or underscores"
@@ -914,6 +911,10 @@ msgstr "Tempo limite de bloqueio automático"
 msgid "Auto-submit after fill"
 msgstr "Enviar automaticamente após preencher"
 
+#: packages/core/src/app/screens/Settings/components/AppearanceSection.tsx
+msgid "Autofill menu rows"
+msgstr "Linhas do menu de preenchimento automático"
+
 #: packages/core/src/app/screens/Settings/components/GeneralSection.tsx
 msgid "Autofill on web pages"
 msgstr "Preenchimento automático em páginas da web"
@@ -1190,6 +1191,10 @@ msgstr "Não foi possível acessar a caixa de correio; tentaremos novamente em b
 #: packages/core/src/app/screens/TotpSetup/TotpSetup.tsx
 msgid "Can't save this code"
 msgstr "Não é possível salvar este código"
+
+#: packages/core/src/app/entry-modes/unknown.tsx
+msgid "Can't show this entry"
+msgstr "Não é possível mostrar este item"
 
 #. placeholder {0}: k.name
 #. placeholder {1}: problem[k.reason]
@@ -2126,10 +2131,6 @@ msgstr "Baixando…"
 msgid "Downloads and restarts Bramble. Your vault is untouched."
 msgstr "Baixa e reinicia o Bramble. Seu cofre permanece intacto."
 
-#: packages/core/src/app/screens/Settings/components/AppearanceSection.tsx
-msgid "Autofill menu rows"
-msgstr "Linhas do menu de preenchimento automático"
-
 #: packages/core/src/app/screens/Settings/components/SshAgentSection.tsx
 msgid "DSA keys aren't supported"
 msgstr "Chaves DSA não são suportadas"
@@ -2826,6 +2827,10 @@ msgstr "Itálico"
 msgid "item"
 msgstr "Item"
 
+#: packages/core/src/app/entry-modes/unknown.tsx
+msgid "Item"
+msgstr "Item"
+
 #: packages/core/src/app/screens/Import/ImportShell.tsx
 msgid "items"
 msgstr "Itens"
@@ -3487,15 +3492,13 @@ msgstr "Notas (opcional)"
 msgid "Nothing is archived. Archived items are kept here, out of autofill."
 msgstr "Nada está arquivado. Itens arquivados são mantidos aqui, fora do preenchimento automático."
 
+#: packages/core/src/app/screens/Settings/components/GeneralSection.tsx
+msgid "Nothing is drawn on the page. Use the keyboard shortcut to fill a login."
+msgstr "Nada é exibido na página. Use o atalho de teclado para preencher um login."
+
 #: packages/core/src/app/screens/Settings/components/BiometricSection.tsx
 #~ msgid "Nothing is enrolled in Face ID or Touch ID, so the device passcode is the only gate."
 #~ msgstr "Nada está cadastrado no Face ID ou Touch ID, portanto o código do dispositivo é a única proteção."
-
-#: packages/core/src/app/screens/Settings/components/GeneralSection.tsx
-msgid ""
-"Nothing is drawn on the page. Use the keyboard shortcut to fill a login."
-msgstr ""
-"Nada é exibido na página. Use o atalho de teclado para preencher um login."
 
 #: packages/core/src/app/screens/Import/util/count-line.tsx
 msgid "Nothing to import"
@@ -4313,13 +4316,13 @@ msgstr "Rodando…"
 msgid "Rotation failed and nothing was changed. Unlock and try again."
 msgstr "A rotação falhou e nada foi alterado. Desbloqueie e tente novamente."
 
-#: packages/core/src/app/screens/Settings/components/BackupSection.tsx
-#~ msgid "Runs on schedule even while Bramble is locked"
-#~ msgstr "Executa conforme programado mesmo com o Bramble bloqueado"
-
 #: packages/core/src/app/screens/Settings/components/AppearanceSection.tsx
 msgid "Rows"
 msgstr "Linhas"
+
+#: packages/core/src/app/screens/Settings/components/BackupSection.tsx
+#~ msgid "Runs on schedule even while Bramble is locked"
+#~ msgstr "Executa conforme programado mesmo com o Bramble bloqueado"
 
 #: packages/core/src/app/screens/Settings/components/GeneralSection.tsx
 msgid "Runs quietly in the menu bar so scheduled backups happen without you opening the app."
@@ -4645,6 +4648,7 @@ msgstr "Seções de configurações"
 msgid "Shortcut only"
 msgstr "Somente atalho"
 
+#: packages/core/src/app/screens/Settings/components/GeneralSection.tsx
 #: packages/core/src/app/screens/Settings/components/MailboxAccount.tsx
 msgid "Show"
 msgstr "Mostrar"
@@ -5946,6 +5950,10 @@ msgstr "Atualizar e reiniciar"
 #: packages/core/src/app/update-prompt-copy.tsx
 msgid "Update Bramble"
 msgstr "Atualizar o Bramble"
+
+#: packages/core/src/app/entry-modes/unknown.tsx
+msgid "Update Bramble to open this"
+msgstr "Atualizar o Bramble para abrir este item"
 
 #: packages/core/src/app/screens/Settings/components/UpdatesSection.tsx
 msgid "Update failed: {error}"

@@ -476,10 +476,8 @@ msgid "A server you're connected to with ssh -A wants to see and use your keys u
 msgstr "A server you're connected to with ssh -A wants to see and use your keys until Bramble locks."
 
 #: packages/core/src/app/screens/Settings/components/GeneralSection.tsx
-msgid ""
-"A small Bramble mark appears in the field. Click it to see saved logins."
-msgstr ""
-"A small Bramble mark appears in the field. Click it to see saved logins."
+msgid "A small Bramble mark appears in the field. Click it to see saved logins."
+msgstr "A small Bramble mark appears in the field. Click it to see saved logins."
 
 #: packages/core/src/app/screens/Settings/components/MailboxSection.tsx
 msgid "A token is at least 16 letters, digits, dashes or underscores"
@@ -917,6 +915,10 @@ msgstr "Auto-lock timeout"
 msgid "Auto-submit after fill"
 msgstr "Auto-submit after fill"
 
+#: packages/core/src/app/screens/Settings/components/AppearanceSection.tsx
+msgid "Autofill menu rows"
+msgstr "Autofill menu rows"
+
 #: packages/core/src/app/screens/Settings/components/GeneralSection.tsx
 msgid "Autofill on web pages"
 msgstr "Autofill on web pages"
@@ -1082,13 +1084,13 @@ msgstr "Bramble doesn't support its size or settings"
 msgid "Bramble hit an unexpected error. Your vault is safe — it stays encrypted on this device. Try reloading; if it keeps happening, reopen the app."
 msgstr "Bramble hit an unexpected error. Your vault is safe — it stays encrypted on this device. Try reloading; if it keeps happening, reopen the app."
 
-#: packages/core/src/app/components/ReviewNudgeCard.tsx
-#~ msgid "Bramble is built by one person"
-#~ msgstr "Bramble is built by one person"
-
 #: packages/core/src/app/screens/Settings/components/GeneralSection.tsx
 msgid "Bramble icon"
 msgstr "Bramble icon"
+
+#: packages/core/src/app/components/ReviewNudgeCard.tsx
+#~ msgid "Bramble is built by one person"
+#~ msgstr "Bramble is built by one person"
 
 #: packages/core/src/app/screens/Settings/components/SupportSection.tsx
 msgid "Bramble is free and open source. If it's useful to you, a tip helps keep it going. Scan a code with your wallet, or copy the address. Thank you."
@@ -1197,6 +1199,10 @@ msgstr "Can't reach the mailbox; trying again soon"
 #: packages/core/src/app/screens/TotpSetup/TotpSetup.tsx
 msgid "Can't save this code"
 msgstr "Can't save this code"
+
+#: packages/core/src/app/entry-modes/unknown.tsx
+msgid "Can't show this entry"
+msgstr "Can't show this entry"
 
 #. placeholder {0}: k.name
 #. placeholder {1}: problem[k.reason]
@@ -2133,10 +2139,6 @@ msgstr "Downloading…"
 msgid "Downloads and restarts Bramble. Your vault is untouched."
 msgstr "Downloads and restarts Bramble. Your vault is untouched."
 
-#: packages/core/src/app/screens/Settings/components/AppearanceSection.tsx
-msgid "Autofill menu rows"
-msgstr "Autofill menu rows"
-
 #: packages/core/src/app/screens/Settings/components/SshAgentSection.tsx
 msgid "DSA keys aren't supported"
 msgstr "DSA keys aren't supported"
@@ -2837,6 +2839,10 @@ msgstr "Italic"
 msgid "item"
 msgstr "item"
 
+#: packages/core/src/app/entry-modes/unknown.tsx
+msgid "Item"
+msgstr "Item"
+
 #: packages/core/src/app/screens/Import/ImportShell.tsx
 msgid "items"
 msgstr "items"
@@ -3502,15 +3508,13 @@ msgstr "Notes (optional)"
 msgid "Nothing is archived. Archived items are kept here, out of autofill."
 msgstr "Nothing is archived. Archived items are kept here, out of autofill."
 
+#: packages/core/src/app/screens/Settings/components/GeneralSection.tsx
+msgid "Nothing is drawn on the page. Use the keyboard shortcut to fill a login."
+msgstr "Nothing is drawn on the page. Use the keyboard shortcut to fill a login."
+
 #: packages/core/src/app/screens/Settings/components/BiometricSection.tsx
 #~ msgid "Nothing is enrolled in Face ID or Touch ID, so the device passcode is the only gate."
 #~ msgstr "Nothing is enrolled in Face ID or Touch ID, so the device passcode is the only gate."
-
-#: packages/core/src/app/screens/Settings/components/GeneralSection.tsx
-msgid ""
-"Nothing is drawn on the page. Use the keyboard shortcut to fill a login."
-msgstr ""
-"Nothing is drawn on the page. Use the keyboard shortcut to fill a login."
 
 #: packages/core/src/app/screens/Import/util/count-line.tsx
 msgid "Nothing to import"
@@ -4328,13 +4332,13 @@ msgstr "Rotating…"
 msgid "Rotation failed and nothing was changed. Unlock and try again."
 msgstr "Rotation failed and nothing was changed. Unlock and try again."
 
-#: packages/core/src/app/screens/Settings/components/BackupSection.tsx
-#~ msgid "Runs on schedule even while Bramble is locked"
-#~ msgstr "Runs on schedule even while Bramble is locked"
-
 #: packages/core/src/app/screens/Settings/components/AppearanceSection.tsx
 msgid "Rows"
 msgstr "Rows"
+
+#: packages/core/src/app/screens/Settings/components/BackupSection.tsx
+#~ msgid "Runs on schedule even while Bramble is locked"
+#~ msgstr "Runs on schedule even while Bramble is locked"
 
 #: packages/core/src/app/screens/Settings/components/GeneralSection.tsx
 msgid "Runs quietly in the menu bar so scheduled backups happen without you opening the app."
@@ -4660,6 +4664,7 @@ msgstr "Settings sections"
 msgid "Shortcut only"
 msgstr "Shortcut only"
 
+#: packages/core/src/app/screens/Settings/components/GeneralSection.tsx
 #: packages/core/src/app/screens/Settings/components/MailboxAccount.tsx
 msgid "Show"
 msgstr "Show"
@@ -5969,6 +5974,10 @@ msgstr "Update and restart"
 #: packages/core/src/app/update-prompt-copy.tsx
 msgid "Update Bramble"
 msgstr "Update Bramble"
+
+#: packages/core/src/app/entry-modes/unknown.tsx
+msgid "Update Bramble to open this"
+msgstr "Update Bramble to open this"
 
 #: packages/core/src/app/screens/Settings/components/UpdatesSection.tsx
 msgid "Update failed: {error}"
