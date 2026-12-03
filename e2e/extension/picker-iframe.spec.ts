@@ -265,6 +265,13 @@ test("keyboard nav drives the iframe: Down highlights, Enter fills, Escape dismi
 	const frame = await openPickerIframe(page, "#user");
 	const row = frame.locator("[data-entry-id]");
 	await expect(row).toBeVisible({ timeout: 10_000 });
+	// The menu is its own scroll container; past its end the page behind must not scroll.
+	expect(
+		await frame.evaluate(() => {
+			const list = document.querySelector(".tp-list");
+			return list ? getComputedStyle(list).overscrollBehaviorY : null;
+		}),
+	).toBe("contain");
 	await expect(row).not.toHaveClass(/tp-active/);
 
 	// Escape closes it without filling, and leaves the page field focused.
@@ -277,6 +284,9 @@ test("keyboard nav drives the iframe: Down highlights, Enter fills, Escape dismi
 	await expect(row).toBeVisible({ timeout: 10_000 });
 	await page.keyboard.press("ArrowDown");
 	await expect(row).toHaveClass(/tp-active/);
+	// The active row must look active, not just carry the class: a keyboard user has no hover.
+	const background = () => row.evaluate((el) => getComputedStyle(el).backgroundColor);
+	expect(await background()).not.toBe("rgba(0, 0, 0, 0)");
 	await page.keyboard.press("Enter");
 	await expect(page.locator("#user")).toHaveValue("alice@example.com", { timeout: 10_000 });
 	await expect(page.locator("#pass")).toHaveValue("s3cr3t-pw-01");
@@ -460,9 +470,10 @@ test("the strong-password suggestion renders and regenerates in the iframe", asy
 	const suggest = frame.locator("[data-tp-suggest]");
 	await expect(suggest).toBeVisible({ timeout: 10_000 });
 
-	// Regenerate swaps the offered password for a different one (a fresh RENDER_MATCHES).
+	// The row shows a first/last preview, not the whole secret. Regenerate swaps it for a different
+	// one (a fresh RENDER_MATCHES), which is the visible feedback that the password changed.
 	const first = (await frame.locator(".tp-suggest-pw").textContent())?.trim() ?? "";
-	expect(first).toMatch(STRONG_CHARS);
+	expect(first).toContain("…");
 	await frame.locator("[data-tp-regenerate]").click();
 	await expect
 		.poll(async () => (await frame.locator(".tp-suggest-pw").textContent())?.trim(), {
@@ -470,11 +481,15 @@ test("the strong-password suggestion renders and regenerates in the iframe", asy
 		})
 		.not.toBe(first);
 
-	// Using the suggestion fills the field with the password shown, and offers to save it.
-	const shown = (await frame.locator(".tp-suggest-pw").textContent())?.trim() ?? "";
+	// Using the suggestion fills the field with the full password the preview stands for.
+	const second = (await frame.locator(".tp-suggest-pw").textContent())?.trim() ?? "";
+	const [head = "", tail = ""] = second.split("…");
 	await waitOutPickerClickGuard(page);
 	await suggest.click();
-	await expect(page.locator("#pass")).toHaveValue(shown, { timeout: 10_000 });
+	await expect(page.locator("#pass")).toHaveValue(STRONG_CHARS, { timeout: 10_000 });
+	const filled = await page.locator("#pass").inputValue();
+	expect(filled.startsWith(head)).toBe(true);
+	expect(filled.endsWith(tail)).toBe(true);
 	await expect(page.locator("#bramble-corner-prompt")).toBeAttached({ timeout: 10_000 });
 });
 

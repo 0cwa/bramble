@@ -169,3 +169,23 @@ Two consequences worth stating, because both have been got wrong:
   assembled code for the form and for OS-level code autofill. The model keeps all
   of them; `splitOtpFields` tells the boxes from the mirror at fill time, because
   they are written to differently (see docs/autofill.md).
+
+## Autofill UI
+
+- **Mark**: the in-field Bramble berry, with the number of entries the field would
+  list. It is one closed-shadow host (`content/affordance.ts`) that also carries the
+  one-time hint and the pick chip. It has no fill path of its own: a click opens the
+  list, and a password still needs a trusted click in the picker or a browser
+  command. No keypress carries a Bramble behavior of its own: Enter is the form's
+  submit unless the open menu's highlighted row takes it.
+- **Affordance**: the module and host that own the mark, hint and chip.
+  Use "mark" for the visible berry and "affordance" for the code seam.
+- **Pick chip**: the entry-name confirmation that grows from the mark. A pick holds
+  it for 2s and slides it into the berry over another 2s.
+- **Trigger mode**: `pref.autofillTrigger`, the Settings choice of how the list is
+  reached: `icon` draws the mark and nothing else, `focus` opens the list on focus,
+  and `shortcut` draws nothing and leaves the browser command as the only path.
+- **Skin**: the menu's sampled look (`content/skin.ts`): corner radius, surface,
+  ink, hairline and font, read from the anchor field.
+- **Carry**: the card or login this tab picked last, so the next field's menu leads
+  with the entry already used on the page.

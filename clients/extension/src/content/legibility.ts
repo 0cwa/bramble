@@ -27,7 +27,7 @@ function effectiveOpacity(el: Element): number {
 }
 
 /** Whether `host` is on screen, near-opaque, unfiltered, unclipped and topmost at its centre. */
-export function isLegible(host: HTMLElement): boolean {
+export function hostIsTrustworthy(host: HTMLElement): boolean {
 	const rect = host.getBoundingClientRect();
 	if (rect.width < 60 || rect.height < 20) return false;
 	if (

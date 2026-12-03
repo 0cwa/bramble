@@ -1,6 +1,8 @@
 import { useLingui } from "@lingui/react/macro";
-import { ALargeSmall, Contrast, Languages, Palette } from "lucide-react";
+import { ALargeSmall, Contrast, Languages, Palette, Rows3 } from "lucide-react";
 import { useState } from "react";
+import { useCan, usePlatform } from "../../../../context/PlatformContext";
+import { isAutofillDensity, usePrefs } from "../../../../hooks/usePrefs";
 import {
 	activateLocale,
 	chosenLanguage,
@@ -16,9 +18,13 @@ import { useDisplay } from "../../../hooks/useDisplay";
 import { type ThemeMode, useTheme } from "../../../hooks/useTheme";
 import { Row, Section } from "./primitives";
 
-/** Appearance (theme, text size, contrast and language). Shown under the General tab. */
+/** Appearance (theme, text size, contrast, language, and the in-page menu's row density). Shown
+ *  under the General tab. */
 export function AppearanceSection() {
 	const { themeMode, setThemeMode } = useTheme();
+	const { prefs, update } = usePrefs();
+	const { shell } = usePlatform();
+	const hasAutofillToggle = useCan("autofillToggle");
 	const { textSize, setTextSize, systemScale, contrast, setContrast, systemContrast } =
 		useDisplay();
 	const { t, i18n } = useLingui();
@@ -112,6 +118,31 @@ export function AppearanceSection() {
 					</SelectField>
 				</div>
 			</Row>
+			{hasAutofillToggle && (
+				<Row
+					icon={<Rows3 className="w-4 h-4 text-primary" />}
+					title={t`Autofill menu rows`}
+					subtitle={t`Comfortable gives each login two lines; compact fits more.`}
+				>
+					<div className="w-44">
+						<SelectField
+							label={t`Rows`}
+							value={prefs.autofillDensity}
+							onChange={(e) => {
+								const next = e.target.value;
+								if (!isAutofillDensity(next)) return;
+								void (async () => {
+									await update("autofillDensity", next);
+									await shell.setAutofillDensity?.(next);
+								})();
+							}}
+						>
+							<option value="compact">{t`Compact`}</option>
+							<option value="comfortable">{t`Comfortable`}</option>
+						</SelectField>
+					</div>
+				</Row>
+			)}
 		</Section>
 	);
 }

@@ -471,6 +471,12 @@ msgstr "সিকিউরিটি কোড ৩ বা ৪ ডিজিটে�
 msgid "A server you're connected to with ssh -A wants to see and use your keys until Bramble locks."
 msgstr "আপনি ssh -A দিয়ে যে সার্ভারে সংযুক্ত আছেন, সেটি Bramble লক না হওয়া পর্যন্ত আপনার কীগুলো দেখতে এবং ব্যবহার করতে চায়।"
 
+#: packages/core/src/app/screens/Settings/components/GeneralSection.tsx
+msgid ""
+"A small Bramble mark appears in the field. Click it to see saved logins."
+msgstr ""
+"ফিল্ডে একটি ছোট Bramble চিহ্ন দেখা যায়। সংরক্ষিত লগইন দেখতে এটিতে ক্লিক করুন।"
+
 #: packages/core/src/app/screens/Settings/components/MailboxSection.tsx
 msgid "A token is at least 16 letters, digits, dashes or underscores"
 msgstr "একটি টোকেনে কমপক্ষে ১৬টি বর্ণ, অঙ্ক, ড্যাশ বা আন্ডারস্কোর থাকে"
@@ -1068,6 +1074,10 @@ msgstr "Bramble-এ একটি অপ্রত্যাশিত সমস্�
 #~ msgid "Bramble is built by one person"
 #~ msgstr "Bramble is built by one person"
 
+#: packages/core/src/app/screens/Settings/components/GeneralSection.tsx
+msgid "Bramble icon"
+msgstr "Bramble আইকন"
+
 #: packages/core/src/app/screens/Settings/components/SupportSection.tsx
 msgid "Bramble is free and open source. If it's useful to you, a tip helps keep it going. Scan a code with your wallet, or copy the address. Thank you."
 msgstr "Bramble বিনামূল্যের ও ওপেন সোর্স। এটি আপনার কাজে লাগলে, সামান্য অনুদান এর কাজ চালিয়ে যেতে সাহায্য করবে। আপনার ওয়ালেট দিয়ে একটি কোড স্ক্যান করুন, অথবা ঠিকানা কপি করুন। ধন্যবাদ।"
@@ -1431,6 +1441,14 @@ msgstr "রং"
 msgid "Combine into one"
 msgstr "একসাথে করুন"
 
+#: packages/core/src/app/screens/Settings/components/AppearanceSection.tsx
+msgid "Comfortable"
+msgstr "আরামদায়ক"
+
+#: packages/core/src/app/screens/Settings/components/AppearanceSection.tsx
+msgid "Comfortable gives each login two lines; compact fits more."
+msgstr "আরামদায়ক প্রতিটি লগইনে দুটি লাইন দেয়; কমপ্যাক্ট আরও বেশি সারি ধরে।"
+
 #: packages/core/src/app/screens/Settings/components/BackupSection.tsx
 msgid "Coming soon"
 msgstr "শিগগিরই আসছে"
@@ -1438,6 +1456,10 @@ msgstr "শিগগিরই আসছে"
 #: packages/core/src/app/components/PasswordGenerator.tsx
 msgid "Comma (,)"
 msgstr "কমা (,)"
+
+#: packages/core/src/app/screens/Settings/components/AppearanceSection.tsx
+msgid "Compact"
+msgstr "কমপ্যাক্ট"
 
 #: packages/core/src/app/screens/EntryDetail/ConflictBanner.tsx
 msgid "Compare versions"
@@ -2090,6 +2112,10 @@ msgstr "ডাউনলোড হচ্ছে…"
 #: packages/core/src/app/screens/Settings/components/UpdatesSection.tsx
 msgid "Downloads and restarts Bramble. Your vault is untouched."
 msgstr "আপডেট ডাউনলোড করে Bramble আবার চালু হবে। আপনার ভল্টে কোনো পরিবর্তন হবে না।"
+
+#: packages/core/src/app/screens/Settings/components/AppearanceSection.tsx
+msgid "Autofill menu rows"
+msgstr "অটোফিল মেনু সারি"
 
 #: packages/core/src/app/screens/Settings/components/SshAgentSection.tsx
 msgid "DSA keys aren't supported"
@@ -3456,6 +3482,11 @@ msgstr "কিছুই আর্কাইভ করা নেই। আর্�
 #~ msgid "Nothing is enrolled in Face ID or Touch ID, so the device passcode is the only gate."
 #~ msgstr "Nothing is enrolled in Face ID or Touch ID, so the device passcode is the only gate."
 
+#: packages/core/src/app/screens/Settings/components/GeneralSection.tsx
+msgid ""
+"Nothing is drawn on the page. Use the keyboard shortcut to fill a login."
+msgstr "পেজে কিছুই দেখানো হয় না। লগইন পূরণ করতে কীবোর্ড শর্টকাট ব্যবহার করুন।"
+
 #: packages/core/src/app/screens/Import/util/count-line.tsx
 msgid "Nothing to import"
 msgstr "ইমপোর্ট করার মতো কিছু নেই"
@@ -3624,6 +3655,10 @@ msgstr "উইন্ডোতে খুলুন"
 #: packages/core/src/app/OptionsApp.tsx
 msgid "Open it from the {0} popup and unlock it with its master password."
 msgstr "{0} পপআপ থেকে এটি খুলে মাস্টার পাসওয়ার্ড দিয়ে আনলক করুন।"
+
+#: packages/core/src/app/screens/Settings/components/GeneralSection.tsx
+msgid "Open on focus"
+msgstr "ফোকাসে খুলুন"
 
 #: packages/core/src/app/screens/Settings/components/DesktopLinkSection.tsx
 msgid "Open that vault"
@@ -4272,6 +4307,10 @@ msgstr "কি বদলানো যায়নি এবং কোনো প�
 #~ msgid "Runs on schedule even while Bramble is locked"
 #~ msgstr "Runs on schedule even while Bramble is locked"
 
+#: packages/core/src/app/screens/Settings/components/AppearanceSection.tsx
+msgid "Rows"
+msgstr "সারি"
+
 #: packages/core/src/app/screens/Settings/components/GeneralSection.tsx
 msgid "Runs quietly in the menu bar so scheduled backups happen without you opening the app."
 msgstr "মেনু বারে নীরবে চলে, তাই অ্যাপ না খুললেও নির্ধারিত সময়ে ব্যাকআপ হয়।"
@@ -4345,6 +4384,10 @@ msgstr "{1}-এ {0} সেভ হয়েছে"
 #: packages/core/src/app/routes/TotpSetupRoute.tsx
 msgid "Saved {name} with its 2FA code"
 msgstr "{name} 2FA কোডসহ সংরক্ষণ করা হয়েছে"
+
+#: packages/core/src/app/screens/Settings/components/GeneralSection.tsx
+msgid "Saved logins open as soon as you click into a field."
+msgstr "আপনি একটি ফিল্ডে ক্লিক করলেই সংরক্ষিত লগইন খুলে যায়।"
 
 #. placeholder {0}: descriptor.label
 #: packages/core/src/app/screens/Settings/components/AliasSection.tsx
@@ -4579,6 +4622,10 @@ msgstr "সেটিংস"
 #: packages/core/src/app/screens/Settings/Settings.tsx
 msgid "Settings sections"
 msgstr "সেটিংসের বিভাগ"
+
+#: packages/core/src/app/screens/Settings/components/GeneralSection.tsx
+msgid "Shortcut only"
+msgstr "শুধু শর্টকাট"
 
 #: packages/core/src/app/screens/Settings/components/MailboxAccount.tsx
 msgid "Show"
@@ -6156,6 +6203,10 @@ msgstr "{appName}-এ স্বাগতম"
 #: packages/core/src/app/components/WhatsNewCard.tsx
 msgid "What's new in {version}"
 msgstr "{version} সংস্করণে নতুন কী আছে"
+
+#: packages/core/src/app/screens/Settings/components/GeneralSection.tsx
+msgid "When you click a login field"
+msgstr "আপনি লগইন ফিল্ডে ক্লিক করলে"
 
 #: packages/core/src/app/screens/Settings/components/BiometricSection.tsx
 msgid "Windows Hello"

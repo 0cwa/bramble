@@ -5,6 +5,9 @@
 // (the cached query result and the auto-open silence flag); the picker reports
 // user actions back through callbacks.
 
+import type { AutofillDensity } from "@core/util/autofill-density";
+import type { AutofillTrigger } from "@core/util/autofill-trigger";
+import { affordance } from "./affordance";
 import { maybeCommitCapture, noteGeneratedPassword, onPasswordEnter } from "./capture";
 import { api } from "./content-api";
 import { handleCornerField, handleCornerPromptShow, queryCornerPrompt } from "./corner-prompt";
@@ -16,6 +19,7 @@ import {
 	deepActiveElement,
 	hasInteractiveCaptcha,
 	isCandidate,
+	isOnScreen,
 	isRendered,
 	kindOf,
 	pageUsesShadowDom,
@@ -35,7 +39,8 @@ import {
 } from "./fill";
 import { installFrameRelay, type RelayRect } from "./frame-relay";
 import type { AliasRowState } from "./html/dropdown-alias";
-import { isLegible } from "./legibility";
+import { t } from "./i18n";
+import { hostIsTrustworthy } from "./legibility";
 import { onTeardown, safeRequest, safeSendMessage } from "./lifecycle";
 import {
 	holdGeneratedPassword,
@@ -43,6 +48,7 @@ import {
 	takeGeneratedPassword,
 } from "./password-gen";
 import { picker } from "./picker";
+import { MAX_MENU_HEIGHT } from "./placement";
 import {
 	closeRelayed,
 	installRelayClient,
@@ -60,6 +66,7 @@ import {
 	shouldSuggestPassword,
 	signupPasswordFields,
 } from "./signup-detect";
+import { type DropdownSkin, dropdownSkin } from "./skin";
 import type {
 	AliasCreateResponse,
 	AutofillQueryResponse,
@@ -70,6 +77,13 @@ import type {
 	MatchSummary,
 	QueryResult,
 } from "./types";
+
+/** The entries a field's kind would show, before the typed-login filter and the card carry. */
+function entriesForKind(result: QueryResult, kind: ReturnType<typeof kindOf>): MatchSummary[] {
+	if (kind === "card") return result.cards;
+	if (kind === "otp") return result.otps ?? [];
+	return result.logins;
+}
 
 let mutationObserver: MutationObserver | null = null;
 
@@ -82,6 +96,28 @@ let cachedResult: QueryResult | null = null;
 // querying until it's turned back on. The background refuses the same requests regardless; this
 // is what keeps a disabled page from asking, and from drawing anything the answer can't reach.
 let autofillDisabled = false;
+// What a click into a candidate field does. "icon" (the default) shows the in-field mark and keeps
+// the list closed until it is clicked; "focus" opens the list; "shortcut" draws nothing. Learned
+// from every query response and pushed when the setting changes.
+let autofillTrigger: AutofillTrigger = "icon";
+// The list's row layout. "comfortable" gives the title its own row and the username the next;
+// "compact" puts both on one line. Learned from every query response and pushed on change.
+let autofillDensity: AutofillDensity = "comfortable";
+
+// Local copies of the guards and defaults. The types come from @core, but a runtime import of
+// those modules would make Vite hoist them into a chunk shared with the background entry, and
+// this content script loads as a classic script that cannot import one. Keep in step with
+// packages/core/src/util/autofill-trigger.ts and autofill-density.ts.
+function isAutofillTrigger(value: unknown): value is AutofillTrigger {
+	return value === "icon" || value === "focus" || value === "shortcut";
+}
+function isAutofillDensity(value: unknown): value is AutofillDensity {
+	return value === "compact" || value === "comfortable";
+}
+// The one-time "what is this mark?" hint is due. Cleared the first time it is shown, and
+// `autofillHintShown` keeps an in-flight query from setting the hint due again after the ack.
+let autofillHintDue = false;
+let autofillHintShown = false;
 // Set when the user explicitly closes the popover; suppresses redisplay from
 // re-queries until they re-engage (focus, type, or mousedown on a field).
 let silenceAutoOpen = false;
@@ -104,6 +140,10 @@ type TargetKind = "login" | "card" | "otp";
 type ActiveFill = {
 	target: HTMLInputElement;
 	targetKind: TargetKind;
+	// Whether a successful login fill should re-query behind the scenes. A pick from the menu
+	// does, so the next open leads with the login just used; a launch fill does not, because the
+	// page is not there to show the reordered list.
+	refresh: boolean;
 	/** A launch claim, which nobody clicked for, so a page script moving focus doesn't cancel it. */
 	launch?: boolean;
 };
@@ -147,7 +187,13 @@ let relayedHighlight = false;
 
 function rectOf(field: HTMLInputElement): RelayRect {
 	const r = field.getBoundingClientRect();
-	return { x: r.left, y: r.top, width: r.width, height: r.height };
+	return {
+		x: r.left,
+		y: r.top,
+		width: r.width,
+		height: r.height,
+		rtl: getComputedStyle(field).direction === "rtl",
+	};
 }
 
 // The top page never brought a relayed picker up (COEP blocks the UI there, or no content script
@@ -193,16 +239,21 @@ function anchorField(): HTMLInputElement | null {
 	return picker.anchorField() ?? relayedField;
 }
 
-function dropRelayed(): void {
+function dropRelayed(collapse = false): void {
 	relayedField = null;
 	relayedHighlight = false;
 	relayFallback = null;
-	if (relayedPickerIsOpen()) closeRelayed();
+	if (relayedPickerIsOpen()) {
+		closeRelayed(collapse);
+		affordance.setExpanded(false);
+	}
 }
 
 /** True when a picker of either kind is on screen. */
 function pickerIsOpen(): boolean {
-	return !!picker.activeHost() || relayedPickerIsOpen();
+	// An exiting menu is on its way into the mark; a mark click during that 240ms must open the
+	// list again, not toggle a host the user can no longer see.
+	return (!!picker.activeHost() && !picker.isExiting()) || relayedPickerIsOpen();
 }
 
 /** True while the relayed picker still has a field in this frame to belong to. */
@@ -226,9 +277,39 @@ function repositionPicker(): void {
 
 /** Dismiss whichever picker is showing. */
 function removePicker(): void {
+	affordance.setExpanded(false);
 	picker.remove();
 	dropRelayed();
 }
+
+/**
+ * The field's skin, cached briefly.
+ *
+ * `dropdownSkin` reads several computed styles and may parse a modern colour through a canvas. A
+ * render happens on every keystroke that changes the filtered list, so repeating that work for an
+ * unchanged field is waste. A one-second window still lets a theme switch land on the next render.
+ */
+let skinCache: { field: HTMLInputElement; skin: DropdownSkin; at: number } | null = null;
+const SKIN_TTL_MS = 1000;
+function skinFor(field: HTMLInputElement): DropdownSkin {
+	const now = performance.now();
+	if (skinCache && skinCache.field === field && now - skinCache.at < SKIN_TTL_MS) {
+		return skinCache.skin;
+	}
+	const skin = dropdownSkin(field);
+	skinCache = { field, skin, at: now };
+	return skin;
+}
+
+/** The skin the menu draws with. Row density is the user's setting, never the field's height: a
+ *  32px input would otherwise force the one-line compact rows on the comfortable default. */
+function menuSkin(field: HTMLInputElement, provided?: DropdownSkin): DropdownSkin {
+	return { ...(provided ?? skinFor(field)), compact: autofillDensity === "compact" };
+}
+
+/** The menu shows this many matches at most; the rest are reachable by typing. A site with 1,000
+ *  saved logins should not put 1,000 rows in the iframe for a menu that shows six. */
+const MAX_MENU_ROWS = 50;
 
 function showMatchesFor(
 	matches: MatchSummary[],
@@ -238,10 +319,30 @@ function showMatchesFor(
 		suggest?: { password: string };
 		alias?: AliasRowState;
 		carriedId?: string;
+		// A trailing "new login" row, under a login field's matches (#213).
 		newLogin?: boolean;
+		skin?: DropdownSkin;
 	},
 ): void {
 	if (matches.length === 0 && !opts?.suggest && !opts?.alias) return;
+	const shown = matches.length > MAX_MENU_ROWS ? matches.slice(0, MAX_MENU_ROWS) : matches;
+	const more = shown.length < matches.length;
+	const base = opts?.skin ?? skinFor(field);
+	// The compact density puts the name and username on one line; comfortable gives the title its
+	// own row (and a second line when it needs one). The trigger mode only decides when the list
+	// opens, not how its rows are drawn.
+	const skin = menuSkin(field, base);
+	// A first-paint height so a low field opens above the caret rather than flashing below. The
+	// UI's real height replaces it on the resize.
+	const rowHeight = skin.compact ? 54 : 56;
+	const estimatedHeight = Math.min(
+		MAX_MENU_HEIGHT,
+		shown.length * rowHeight +
+			(opts?.suggest ? 60 : 0) +
+			(opts?.alias ? 60 : 0) +
+			(more ? 24 : 0) +
+			14,
+	);
 	const where = placement(field);
 	if (where === "none") {
 		removePicker();
@@ -249,19 +350,23 @@ function showMatchesFor(
 	}
 	if (where === "local") {
 		dropRelayed();
-		picker.showMatches(matches, field, opts);
+		affordance.setExpanded(true);
+		picker.showMatches(shown, field, { ...opts, skin, more, estimatedHeight });
 		return;
 	}
 	picker.remove();
+	affordance.setExpanded(true);
 	relayedField = field;
 	showRelayed(rectOf(field), {
 		kind: "matches",
-		matches,
+		matches: shown,
 		otpOnly: opts?.otpOnly === true,
 		suggest: opts?.suggest,
 		alias: opts?.alias,
 		carriedId: opts?.carriedId,
-		newLogin: opts?.newLogin,
+		skin,
+		more,
+		newLogin: opts?.newLogin === true,
 	});
 	armRelayFallback(() => showMatchesFor(matches, field, opts));
 }
@@ -302,6 +407,13 @@ function handleRelayedKey(e: KeyboardEvent): boolean {
 		dropRelayed();
 		return true;
 	}
+	// Ctrl/Cmd+Enter opens the highlighted row's details, the same secondary action the local
+	// picker offers. It must not fall through to the plain Enter fill below.
+	if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && relayedHighlight) {
+		e.preventDefault();
+		keyToRelayed("Enter", true);
+		return true;
+	}
 	// Enter only picks when a row is highlighted; otherwise the form submits normally.
 	if (e.key === "Enter" && relayedHighlight) {
 		e.preventDefault();
@@ -312,6 +424,7 @@ function handleRelayedKey(e: KeyboardEvent): boolean {
 }
 
 function showLockedFor(field: HTMLInputElement): void {
+	const skin = menuSkin(field);
 	const where = placement(field);
 	if (where === "none") {
 		removePicker();
@@ -319,12 +432,14 @@ function showLockedFor(field: HTMLInputElement): void {
 	}
 	if (where === "local") {
 		dropRelayed();
-		picker.showLocked(field);
+		affordance.setExpanded(true);
+		picker.showLocked(field, skin, 76);
 		return;
 	}
 	picker.remove();
 	relayedField = field;
-	showRelayed(rectOf(field), { kind: "locked" });
+	affordance.setExpanded(true);
+	showRelayed(rectOf(field), { kind: "locked", skin });
 	armRelayFallback(() => showLockedFor(field));
 }
 
@@ -417,7 +532,7 @@ function payloadMatchesTarget(
 function delayedSubmitIsEligible(
 	passwordField: HTMLInputElement,
 	generation: number,
-	pageIsLive: () => boolean,
+	pageIsLive: () => boolean = documentIsActive,
 ): boolean {
 	invalidatePageFields();
 	return (
@@ -436,7 +551,7 @@ async function continueAutoSubmit(
 	passwordField: HTMLInputElement,
 	generation: number,
 	sessionGeneration: number,
-	pageIsLive: () => boolean,
+	pageIsLive: () => boolean = documentIsActive,
 ): Promise<void> {
 	if (!delayedSubmitIsEligible(passwordField, generation, pageIsLive)) return;
 	const response = await safeRequest<AutofillSubmitRevalidationResponse>({
@@ -463,9 +578,8 @@ function applySelectResponse(
 	activeFill = null;
 	if (!response?.ok) return false;
 	const data = responsePayload(response.data);
-	if (!data || !pageIsLive() || currentTargetKind(intent.target) !== intent.targetKind) {
+	if (!data || !pageIsLive() || currentTargetKind(intent.target) !== intent.targetKind)
 		return false;
-	}
 	if (!payloadMatchesTarget(intent.targetKind, data.payload, data.otpOnly)) return false;
 
 	picker.removeDropdown();
@@ -486,6 +600,16 @@ function applySelectResponse(
 	);
 	fillCustomFields(data.payload.customFields, data.isAuto);
 	fillOtp(data.payload.totp);
+	// The pick ends the typed-filter session. The field now holds the chosen username, so a second
+	// mark click should offer every login for the site, not just the one just filled.
+	const usernameField = getPageFields().login.username;
+	if (usernameField) {
+		typedUsernameQuery.delete(usernameField);
+		updateAffordance(usernameField);
+	}
+	// Refresh the cache so the site's "last used" carry reaches the next menu open. `silenceAutoOpen`
+	// is set by the pick, so the result updates the cache without reopening the panel.
+	if (intent.refresh) queryAutofill();
 	if (!filled || !data.payload.autoSubmit || !passwordField) return true;
 	const generation = ++submitGeneration;
 	setTimeout(() => {
@@ -544,6 +668,22 @@ function focusedAliasBox(): HTMLInputElement | null {
 // describes itself. It also keeps the scoring off the per-keystroke path.
 const creationFormFor = new WeakMap<HTMLInputElement, boolean>();
 
+// Whether the generator would offer into this password field, decided once per field. The mark
+// asks on every pointer move and keystroke; re-scoring the form each time would put the signup
+// detector back on the per-keystroke path that issue #59 removed.
+const suggestibleFor = new WeakMap<HTMLInputElement, boolean>();
+
+/** The suggestion verdict without generating anything. `field.value` is checked live: a field the
+ *  user has filled is never a suggestion target, whatever the form said when it was empty. */
+function maySuggestPassword(field: HTMLInputElement, hasExistingLogins: boolean): boolean {
+	if (field.type !== "password" || field.value) return false;
+	const cached = suggestibleFor.get(field);
+	if (cached !== undefined) return cached;
+	const verdict = shouldSuggestPassword(field, { hasExistingLogins });
+	suggestibleFor.set(field, verdict);
+	return verdict;
+}
+
 /**
  * True while `field` belongs to a form that is making a credential rather than filling one.
  * Nothing the picker offers applies there: the user is choosing an email to sign up with,
@@ -564,10 +704,9 @@ function isCreationField(field: HTMLInputElement): boolean {
  * password-setting flow. Decides once per field and caches it.
  */
 function maybeSuggest(field: HTMLInputElement, hasExistingLogins: boolean): Suggestion | null {
-	if (field.type !== "password" || field.value) return null;
+	if (!maySuggestPassword(field, hasExistingLogins)) return null;
 	const cached = suggestionFor.get(field);
 	if (cached) return cached;
-	if (!shouldSuggestPassword(field, { hasExistingLogins })) return null;
 	// Read the form while it still describes itself; see Suggestion.
 	const suggestion = {
 		password: takeGeneratedPassword(),
@@ -600,11 +739,17 @@ async function regenerateInto(field: HTMLInputElement): Promise<string> {
  * value longer than what's typed so far. Entry name is not matched: the user is typing a
  * username into a username box, not addressing an entry by its label.
  */
+const lowerSecondary = new WeakMap<MatchSummary, string>();
+
 function filterLoginsByQuery(logins: MatchSummary[], query: string): MatchSummary[] {
 	const q = query.trim().toLowerCase();
 	if (!q) return logins;
 	return logins.filter((m) => {
-		const secondary = m.secondary.toLowerCase();
+		let secondary = lowerSecondary.get(m);
+		if (secondary === undefined) {
+			secondary = m.secondary.toLowerCase();
+			lowerSecondary.set(m, secondary);
+		}
 		return secondary.startsWith(q) || q.startsWith(secondary);
 	});
 }
@@ -615,12 +760,54 @@ function filterLoginsByQuery(logins: MatchSummary[], query: string): MatchSummar
 // the user has typed anything themselves; only a genuine keystroke should narrow the list.
 const typedUsernameQuery = new WeakMap<HTMLInputElement, string>();
 
+// One keystroke asks for the visible list twice (the mark's count and the menu). The answer
+// depends only on the field, the typed query and the cached result, so keep the last one. A query
+// change or a new result invalidates it by identity.
+let visibleCache: {
+	field: HTMLInputElement;
+	query: string;
+	logins: MatchSummary[];
+	out: MatchSummary[];
+} | null = null;
+
 /** Logins to offer on `field`: all matches, or filtered by what the user has actually typed. */
 function visibleLoginsForField(field: HTMLInputElement, logins: MatchSummary[]): MatchSummary[] {
 	if (field !== getPageFields().login.username) return logins;
 	const query = typedUsernameQuery.get(field);
 	if (!query) return logins;
-	return filterLoginsByQuery(logins, query);
+	if (
+		visibleCache &&
+		visibleCache.field === field &&
+		visibleCache.query === query &&
+		visibleCache.logins === logins
+	) {
+		return visibleCache.out;
+	}
+	const out = filterLoginsByQuery(logins, query);
+	visibleCache = { field, query, logins, out };
+	return out;
+}
+
+/**
+ * The list as the user should see it: the site's last-used login leads, marked "Used here".
+ *
+ * The carry is an id the query response already contains; this only reorders and labels a row.
+ * It is applied after the typed filter, so a carry the query no longer matches disappears with
+ * the rest instead of being pinned into a filtered list.
+ */
+function loginRows(
+	field: HTMLInputElement,
+	logins: MatchSummary[],
+): { matches: MatchSummary[]; carriedId?: string } {
+	const visible = visibleLoginsForField(field, logins);
+	const carriedId = cachedResult?.carriedLoginId;
+	if (!carriedId) return { matches: visible };
+	const carried = visible.find((m) => m.id === carriedId);
+	if (!carried) return { matches: visible };
+	return {
+		matches: [carried, ...visible.filter((m) => m.id !== carriedId)],
+		carriedId,
+	};
 }
 
 /** Shows the login picker for `field`: existing matches, or ONLY the strong-password row on a signup/rotation form. */
@@ -646,20 +833,19 @@ function showLoginPicker(field: HTMLInputElement, logins: MatchSummary[]): void 
 	}
 	// Otherwise the same policy as before: the rest of an account-creation form gets nothing.
 	if (isCreationField(field)) return;
-	const visible = visibleLoginsForField(field, logins);
-	if (visible.length === 0) {
+	const rows = loginRows(field, logins);
+	if (rows.matches.length === 0) {
 		// Full dismissal, not picker.removeDropdown(): that only tears down the shadow-DOM
 		// (COEP-fallback) renderer and is a no-op against the primary iframe renderer, and it
 		// leaves any relayed (cross-origin iframe) picker painted too.
 		removePicker();
 		return;
 	}
-	// Under the site's logins, a way to save another one (#213), where accounts are chosen.
-	showMatchesFor(
-		visible,
-		field,
-		field === getPageFields().login.username ? { newLogin: true } : undefined,
-	);
+	showMatchesFor(rows.matches, field, {
+		...(rows.carriedId ? { carriedId: rows.carriedId } : {}),
+		// Under the site's logins, a way to save another one (#213), where accounts are chosen.
+		...(field === getPageFields().login.username ? { newLogin: true } : {}),
+	});
 }
 
 /**
@@ -720,10 +906,10 @@ function selectMatch(
 	otpOnly = false,
 	into: HTMLInputElement | null = anchorField(),
 	pageIsLive: () => boolean = documentIsActive,
-): void {
+): Promise<boolean> {
 	const target = into;
 	const targetKind = target ? currentTargetKind(target) : null;
-	if (!target || !targetKind) return;
+	if (!target || !targetKind) return Promise.resolve(false);
 	// Manual selection counts as an explicit dismissal; silence auto-redisplay
 	// (e.g. a re-query landing mid-fill) until the user re-engages a field.
 	if (!isAuto) silenceAutoOpen = true;
@@ -732,15 +918,48 @@ function selectMatch(
 	const intent: ActiveFill = {
 		target,
 		targetKind,
+		refresh: true,
 	};
 	cancelFill();
 	activeFill = intent;
-	picker.remove();
-	dropRelayed();
-	void safeRequest<AutofillSelectResponse>({
+	// The menu collapses back into the in-field mark while the fill request runs; without a mark
+	// (shortcut mode, focus mode's hidden mark, a relayed picker) it closes instantly.
+	picker.dismissTo(affordance.markRect());
+	dropRelayed(true);
+	return safeRequest<AutofillSelectResponse>({
 		type: "AUTOFILL_SELECT",
 		payload: { entryId, isAuto, otpOnly },
 	}).then((response) => applySelectResponse(intent, response, pageIsLive));
+}
+
+/**
+ * Open the full Bramble window on `entryId`, for fields the picker does not fill.
+ *
+ * The row action is a navigation, not a credential release: it sends only the opaque entry id and
+ * a route, and the pop-out's own guards decide whether the entry can be shown. Nothing is returned
+ * to the page.
+ */
+function openEntryDetails(entryId: string): void {
+	if (!entryId) return;
+	cancelOperations();
+	silenceAutoOpen = true;
+	picker.remove();
+	dropRelayed();
+	safeSendMessage({
+		type: "POPOUT_OPEN",
+		payload: {
+			reason: "entry",
+			handoff: { path: `/vault/${encodeURIComponent(entryId)}` },
+		},
+	});
+}
+
+/** The "new login" row: Bramble's create form in a pop-out, for this site (#213). */
+function openNewLogin(): void {
+	cancelOperations();
+	silenceAutoOpen = true;
+	removePicker();
+	safeSendMessage({ type: "POPOUT_OPEN", payload: { reason: "new-login" } });
 }
 
 /** The password field a launch may fill: rendered, empty, and not on a form setting a password. */
@@ -781,7 +1000,7 @@ function claimLaunch(): boolean {
 	const target = launchField();
 	const targetKind = target ? currentTargetKind(target) : null;
 	if (!target || targetKind !== "login") return false;
-	const intent: ActiveFill = { target, targetKind, launch: true };
+	const intent: ActiveFill = { target, targetKind, launch: true, refresh: false };
 	activeFill = intent;
 	removePicker();
 	const size = inFrame
@@ -818,9 +1037,16 @@ function launchTopCheck(size: { frameWidth: number; frameHeight: number }): {
 			(frame) =>
 				Math.abs(frame.clientWidth - size.frameWidth) <= 2 &&
 				Math.abs(frame.clientHeight - size.frameHeight) <= 2 &&
-				isLegible(frame),
+				hostIsTrustworthy(frame),
 		),
 	};
+}
+
+function focusedCandidate(): HTMLInputElement | null {
+	const focused = deepActiveElement();
+	return focused instanceof HTMLInputElement && isCandidate(getPageFields(), focused)
+		? focused
+		: null;
 }
 
 /**
@@ -843,7 +1069,7 @@ function loginTarget(): HTMLInputElement | undefined {
 	const fields = getPageFields().login;
 	return [focusedCandidate(), fields.username, fields.password].find(
 		(field): field is HTMLInputElement =>
-			!!field && isRendered(field) && currentTargetKind(field) === "login",
+			!!field && isRendered(field) && isOnScreen(field) && currentTargetKind(field) === "login",
 	);
 }
 
@@ -872,16 +1098,120 @@ async function fillFromShortcut(): Promise<void> {
 	if (!document.hasFocus() || deepActiveElement() instanceof HTMLIFrameElement) return;
 	invalidatePageFields();
 	const focused = focusedCandidate();
-	if (focused && currentTargetKind(focused) === "otp") {
+	if (focused && currentTargetKind(focused) === "otp" && isOnScreen(focused)) {
 		const [first] = (await freshMatches(true)) ?? [];
-		if (first) selectMatch(first.id, false, true, focused);
+		if (first) fillAndReport(focused, first.id, first.name, { otpOnly: true });
 		return;
 	}
 	const into = loginTarget();
 	if (!into) return;
 	const logins = await freshMatches(false);
 	const pick = logins && shortcutPick(logins, getPageFields().login.username?.value ?? "");
-	if (pick) selectMatch(pick.id, false, false, into);
+	if (pick) fillAndReport(into, pick.id, pick.name);
+}
+
+/** What the in-field mark would offer here: the one-time hint and the number of entries behind it. */
+type FieldOffer = { hint: string; count: number };
+
+/**
+ * The same conditions the panel uses, reduced to "is there anything behind this field?".
+ *
+ * The mark has to appear for every case the panel can serve - matches, cards, one-time codes, a
+ * generated password, an alias, the locked unlock row - or a quiet mode would hide a feature the
+ * user configured. It must also not appear where the panel would refuse to draw: a signup form's
+ * email box with no alias provider is the main one.
+ *
+ * Locked and unlocked differ only in what "has a login" means: locked, the page only knows
+ * `hasPotentialMatch`; unlocked, the hint is drawn only for a login the field can actually offer.
+ * The count is the entries this field would list; a suggestion or an alias is not an entry, and a
+ * locked vault does not know how many there are.
+ */
+function offerFor(field: HTMLInputElement): FieldOffer | null {
+	if (!cachedResult) return null;
+	const locked = cachedResult.locked;
+	if (!locked) {
+		const kind = kindOf(getPageFields(), field);
+		if (kind === "card") {
+			const n = cachedResult.cards.length;
+			return n > 0 ? { hint: t("hintCards"), count: n } : null;
+		}
+		if (kind === "otp") {
+			const n = (cachedResult.otps ?? []).length;
+			return n > 0 ? { hint: t("hintOtp"), count: n } : null;
+		}
+	}
+	const anyLogins = locked ? cachedResult.hasPotentialMatch : cachedResult.logins.length > 0;
+	const suggestion = maySuggestPassword(field, anyLogins);
+	if (suggestion) return { hint: t("hintGeneratedPassword"), count: 0 };
+	const alias = cachedResult.aliasReady === true && shouldSuggestAlias(field);
+	if (isCreationField(field) && !alias) return null;
+	if (locked) return anyLogins || alias ? { hint: t("hintLocked"), count: 0 } : null;
+	const visible = visibleLoginsForField(field, cachedResult.logins);
+	if (visible.length > 0) return { hint: t("hintLogins"), count: visible.length };
+	return alias ? { hint: t("hintAlias"), count: 0 } : null;
+}
+
+/** Show or hide the mark for `field` according to the mode and what it can offer. */
+function updateAffordance(field: HTMLInputElement): void {
+	if (autofillDisabled || autofillTrigger === "shortcut") {
+		affordance.hide();
+		return;
+	}
+	if (isFilling() || !isKnownCandidate(field)) return;
+	const offer = offerFor(field);
+	if (!offer) {
+		affordance.hide();
+		return;
+	}
+	// The hint is a one-time introduction to a quiet affordance, so it belongs in the mode where
+	// the mark is the only thing on screen. In focus mode the panel already announced itself.
+	const hint = autofillHintDue && autofillTrigger === "icon" ? offer.hint : undefined;
+	affordance.show(field, { hint, count: offer.count });
+	// The mark is the entry point; warm the iframe now so its first click does not wait on a cold
+	// UI load (the `probe` state). A field whose picker will be relayed has no local iframe to
+	// warm, and creating one here would race the relay.
+	if (placement(field) === "local") picker.preload();
+}
+
+/**
+ * Fill `entryId` into `field` and show the entry name as the mark's extension. A refused fill
+ * (locked, origin no longer authorized) must not leave the keypress looking like it did nothing.
+ */
+function fillAndReport(
+	field: HTMLInputElement,
+	entryId: string,
+	name: string,
+	opts?: { otpOnly?: boolean },
+): void {
+	void selectMatch(entryId, false, opts?.otpOnly === true, field).then((filled) => {
+		if (filled) affordance.flash(field, name);
+		else if (field.isConnected) affordance.flash(field, t("hudFillRefused"));
+	});
+}
+
+/** The name of the entry a picker row named. The id came from the same query response. */
+function entryName(id: string): string | undefined {
+	if (!cachedResult) return undefined;
+	const all = [...cachedResult.logins, ...cachedResult.cards, ...(cachedResult.otps ?? [])];
+	return all.find((match) => match.id === id)?.name;
+}
+
+/** Apply the click-behaviour mode. Never opens a panel by itself; the caller decides what the
+ *  change should show on the field already in front of the user. */
+function applyAutofillTrigger(trigger: AutofillTrigger): void {
+	// A re-query repeats the same answer on every DOM mutation. Acting on it each time would close
+	// a panel the user had just opened with the mark, so only a real change moves anything.
+	if (autofillTrigger === trigger) return;
+	autofillTrigger = trigger;
+	affordance.setMarkAllowed(trigger === "icon");
+	if (autofillDisabled) return;
+	if (trigger !== "focus") removePicker();
+	if (trigger === "shortcut") {
+		affordance.hide();
+		return;
+	}
+	const focused = focusedCandidate();
+	if (focused) updateAffordance(focused);
 }
 
 /**
@@ -894,15 +1224,38 @@ async function fillChosenLogin(entryId: string): Promise<boolean> {
 	if (!into) return false;
 	const logins = await freshMatches(false);
 	if (!logins?.some((login) => login.id === entryId)) return false;
-	selectMatch(entryId, false, false, into, documentIsVisible);
-	return true;
+	return selectMatch(entryId, false, false, into, documentIsVisible);
 }
 
-function focusedCandidate(): HTMLInputElement | null {
-	const focused = deepActiveElement();
-	return focused instanceof HTMLInputElement && isCandidate(getPageFields(), focused)
-		? focused
-		: null;
+/** Apply a row density. Only an already-open menu needs to change: the mark does not depend on
+ *  it, and opening one for a merely focused field would turn a settings sync into an unasked-for
+ *  menu (the mark then read the next click as "close"). */
+function applyAutofillDensity(density: AutofillDensity): void {
+	if (autofillDensity === density) return;
+	autofillDensity = density;
+	if (autofillDisabled || !pickerIsOpen()) return;
+	// The anchor is known from the picker, so the rows swap behind the settings change even while
+	// the Settings window has focus, instead of waiting for a reopen.
+	const field = anchorField();
+	if (field) openPickerFor(field);
+}
+
+/** A settings push that changes the row density, applied to a page that is already open. */
+function pushAutofillDensity(density: unknown): void {
+	if (!isAutofillDensity(density)) return;
+	applyAutofillDensity(density);
+}
+
+/** A settings push that changes the trigger mode, applied to a page that is already open. */
+function pushAutofillTrigger(trigger: unknown): void {
+	if (!isAutofillTrigger(trigger)) return;
+	applyAutofillTrigger(trigger);
+	// Turning "open on focus" on while the user is already in a field should show it now, not on
+	// the next focus. The other modes need no action beyond the mark `applyAutofillTrigger` set.
+	if (trigger === "focus") {
+		const focused = focusedCandidate();
+		if (focused) openPickerFor(focused);
+	}
 }
 
 function isQueryResult(v: unknown): v is QueryResult {
@@ -917,8 +1270,8 @@ function isQueryResult(v: unknown): v is QueryResult {
 
 /**
  * Caches the query result and surfaces the picker if a candidate field is focused.
- * SECURITY: never fills without an explicit user gesture; secrets are fetched only on
- * AUTOFILL_SELECT, or AUTOFILL_LAUNCH_CLAIM after the user chose "Open website" for this login.
+ * SECURITY: never fills without an explicit user gesture; secrets are fetched only
+ * on AUTOFILL_SELECT, so a password is never injected into the DOM on load.
  */
 function handleResult(result: QueryResult | undefined): void {
 	// Background forwards `undefined` when offscreen erred; keep the last good
@@ -929,10 +1282,13 @@ function handleResult(result: QueryResult | undefined): void {
 		return;
 	}
 	cachedResult = result;
-	// Rides on the query so the suggestion below has a settings-shaped password to draw at once.
-	holdGeneratedPassword(result.generated);
 	if (result.launch) launchWatch = true;
 	if (claimLaunch()) return;
+	// Rides on the query so the suggestion below has a settings-shaped password to draw at once.
+	holdGeneratedPassword(result.generated);
+	autofillHintDue = result.hint === true && !autofillHintShown;
+	if (isAutofillTrigger(result.trigger)) applyAutofillTrigger(result.trigger);
+	if (isAutofillDensity(result.density)) applyAutofillDensity(result.density);
 
 	// User dismissed/selected: don't resurrect the dropdown from a re-query until
 	// they re-engage. cachedResult is still updated so the next focus sees fresh data.
@@ -943,10 +1299,20 @@ function handleResult(result: QueryResult | undefined): void {
 
 	// Prefer the focused field; fall back to a pending re-show target (a post-unlock refresh
 	// whose field lost focus to the popup). Consume the target either way.
-	const target =
-		focusedCandidate() ?? focusedAliasBox() ?? (reshowField?.isConnected ? reshowField : null);
+	const pending = reshowField?.isConnected ? reshowField : null;
+	const target = focusedCandidate() ?? focusedAliasBox() ?? pending;
 	reshowField = null;
 	if (!target) return;
+
+	// Quiet modes never open the panel from a query. The exception is a pending re-show: the user
+	// opened the list explicitly (or clicked unlock from it), so the answer they were waiting for
+	// should land where they asked. A plain re-query must not close a panel they just opened.
+	if (autofillTrigger !== "focus" && !pending) {
+		if (autofillTrigger === "icon") {
+			updateAffordance(target);
+		}
+		return;
+	}
 
 	if (result.locked) {
 		showLockedPicker(target, result.hasPotentialMatch);
@@ -981,6 +1347,7 @@ function applyAutofillEnabled(enabled: boolean): void {
 		reshowField = null;
 		pendingUnlockField = null;
 		removePicker();
+		affordance.hide();
 		return;
 	}
 	queryAutofill();
@@ -1008,9 +1375,37 @@ function queryAutofill(): void {
 }
 
 /** Decides what (if anything) to show when the user focuses or edits `field`, based on the cached result. */
-function showFor(field: HTMLInputElement): void {
-	if (autofillDisabled || silenceAutoOpen) return;
+function showFor(field: HTMLInputElement, opts?: { explicit?: boolean }): void {
+	if (autofillDisabled) return;
 	if (!cachedResult) {
+		// An explicit open (the mark, or a post-unlock re-show) has to survive the round trip:
+		// remember the field so the response can open the panel on it.
+		if (opts?.explicit) reshowField = field;
+		queryAutofill();
+		return;
+	}
+	if (!opts?.explicit) {
+		if (silenceAutoOpen) return;
+		// Quiet modes: the mark is the whole interface. It updates on every focus and keystroke;
+		// only a click on the mark reaches the panel.
+		if (autofillTrigger !== "focus") {
+			updateAffordance(field);
+			// An explicitly opened menu stays live. Typing narrows it exactly as it does in focus
+			// mode; without this the quiet mode's menu sat frozen on the pre-typing match set.
+			if (pickerIsOpen() && anchorField() === field) openPickerFor(field);
+			return;
+		}
+	}
+	openPickerFor(field);
+}
+
+/** The panel policy. Reached on focus in "focus" mode, and by an explicit mark click in any mode. */
+function openPickerFor(field: HTMLInputElement): void {
+	// A menu opening replaces the pick chip: the user is asking to switch, not to read the last pick.
+	affordance.dismissPick();
+	updateAffordance(field);
+	if (!cachedResult) {
+		reshowField = field;
 		queryAutofill();
 		return;
 	}
@@ -1032,7 +1427,7 @@ function showFor(field: HTMLInputElement): void {
 		return;
 	}
 	if (kind === "otp") {
-		const otps = cachedResult.otps ?? [];
+		const otps = entriesForKind(cachedResult, "otp");
 		if (otps.length === 0) {
 			queryAutofill();
 		} else if (otps.length > 1 || !field.value) {
@@ -1050,13 +1445,9 @@ function showFor(field: HTMLInputElement): void {
 		queryAutofill();
 		return;
 	}
-	// A single saved login has nothing to disambiguate: get out of the way while the user
-	// types their own value. This is a property of the site (how many logins it has), not of
-	// how the typed query narrows them, so it uses the unfiltered count.
-	if (cachedResult.logins.length === 1 && field.value) {
-		removePicker();
-		return;
-	}
+	// The list is filtered by the typed query, so a single login that matches the prefix stays
+	// visible and one that does not is removed by showLoginPicker. The old unconditional "get out
+	// of the way" removed the menu before the filter could be seen.
 	showLoginPicker(field, cachedResult.logins);
 }
 
@@ -1146,7 +1537,43 @@ function onDomChange(records: MutationRecord[]): void {
 }
 
 // The picker reports user actions through callbacks; the policy lives here.
-picker.onPick((entryId, otpOnly) => selectMatch(entryId, false, otpOnly));
+//
+// The menu can cover the password field's mark. A click on the left half of that mark means
+// "switch to this field", not "pick the row under the pointer". `onPointer` records the field;
+// the pick/open that follows is swallowed and the other field's menu opens instead.
+let swallowPickFor: { field: HTMLInputElement; at: number } | null = null;
+function takeSwallowedField(): HTMLInputElement | null {
+	if (!swallowPickFor || performance.now() - swallowPickFor.at >= 250) return null;
+	const field = swallowPickFor.field;
+	swallowPickFor = null;
+	return field;
+}
+function switchToSwallowedField(): boolean {
+	const next = takeSwallowedField();
+	if (!next) return false;
+	silenceAutoOpen = true;
+	removePicker();
+	openMenuFor(next);
+	return true;
+}
+picker.onPointer((x, y) => {
+	const anchor = anchorField();
+	if (!anchor) return;
+	const field = document
+		.elementsFromPoint(x, y)
+		.find(
+			(el): el is HTMLInputElement =>
+				el instanceof HTMLInputElement && el !== anchor && isCandidate(getPageFields(), el),
+		);
+	if (!field || !affordance.isMarkSwitchZone(field, x, y)) return;
+	swallowPickFor = { field, at: performance.now() };
+});
+picker.onPick((entryId, otpOnly) => {
+	const field = anchorField();
+	if (!field) return;
+	if (switchToSwallowedField()) return;
+	fillAndReport(field, entryId, entryName(entryId) ?? "", { otpOnly });
+});
 picker.onUnlockRequest((field) => {
 	cancelOperations();
 	// The click dismissed the picker; remember the field so the unlock broadcast can re-surface here.
@@ -1177,22 +1604,12 @@ picker.onUseSuggested(() => {
  * one suggestion that can fail, and the failure is the only thing that tells someone whether to
  * fix a key, a plan or an allowance.
  */
-/** The "new login" row: Bramble's create form in a pop-out, for this site (#213). */
-function openNewLogin(): void {
-	cancelOperations();
-	silenceAutoOpen = true;
-	removePicker();
-	safeSendMessage({ type: "POPOUT_OPEN", payload: { reason: "new-login" } });
-}
-
-picker.onNewLogin(openNewLogin);
-
 picker.onUseAlias(() => {
 	cancelOperations();
 	const field = anchorField();
-	if (!field) return;
 	// A click on the busy row is impossible by construction (it carries no hook), but a stale
 	// keyboard activation could still arrive; one gesture must not buy two aliases.
+	if (!field) return;
 	if (aliasStateFor.get(field)?.state === "busy") return;
 
 	aliasStateFor.set(field, { state: "busy" });
@@ -1236,6 +1653,11 @@ picker.onUseAlias(() => {
 		dropRelayed();
 	});
 });
+picker.onOpenEntry((entryId) => {
+	if (switchToSwallowedField()) return;
+	openEntryDetails(entryId);
+});
+picker.onNewLogin(openNewLogin);
 picker.onRegenerate(() => {
 	cancelOperations();
 	const field = anchorField();
@@ -1247,6 +1669,39 @@ picker.onRegenerate(() => {
 		// Suggestion-only prompt (no matches), matching showLoginPicker.
 		showMatchesFor([], field, { suggest: { password: pw } });
 	});
+});
+
+// The in-field mark opens the panel. This is the only way into it in "icon" mode, and a shortcut
+// into it in "focus" mode. It is not a fill path: a pick still needs a trusted click inside the
+// picker (or the command), so a page covering the mark can only make it hard to press.
+function openMenuFor(field: HTMLInputElement): void {
+	cancelOperations();
+	// Locked, the mark is the fastest way in: open the unlock pop-out directly instead of drawing a
+	// "Vault locked" row the user then has to click. The field is remembered so the list can
+	// re-surface here once the vault opens.
+	if (cachedResult?.locked) {
+		pendingUnlockField = field;
+		removePicker();
+		affordance.dismissPick();
+		safeSendMessage({ type: "POPOUT_OPEN", payload: { reason: "unlock" } });
+		return;
+	}
+	if (pickerIsOpen() && anchorField() === field) {
+		silenceAutoOpen = true;
+		removePicker();
+		return;
+	}
+	silenceAutoOpen = false;
+	showFor(field, { explicit: true });
+}
+affordance.onOpen(openMenuFor);
+// The one-time introduction was actually shown. Reported once; the background owns the flag so a
+// page that never draws the hint cannot suppress it elsewhere.
+affordance.onHintShown(() => {
+	if (!autofillHintDue) return;
+	autofillHintDue = false;
+	autofillHintShown = true;
+	safeSendMessage({ type: "AUTOFILL_HINT_SEEN" });
 });
 
 // The top frame lends its document to descendants that have no room to draw; every
@@ -1264,9 +1719,14 @@ if (frameRelay.isTop()) {
 		removePicker();
 	});
 	installRelayClient(frameRelay, {
-		onPick: (entryId, otpOnly) => selectMatch(entryId, false, otpOnly),
-		onHighlight: (active) => {
+		onPick: (entryId, otpOnly) => {
+			const field = relayedField;
+			if (!field) return;
+			fillAndReport(field, entryId, entryName(entryId) ?? "", { otpOnly });
+		},
+		onHighlight: (active, label) => {
 			relayedHighlight = active;
+			if (label) affordance.announce(label);
 		},
 		onPopout: () => {
 			cancelOperations();
@@ -1292,6 +1752,7 @@ if (frameRelay.isTop()) {
 				showMatchesFor([], field, { suggest: { password: pw } });
 			});
 		},
+		onOpenEntry: (entryId) => openEntryDetails(entryId),
 		onNewLogin: openNewLogin,
 	});
 }
@@ -1320,120 +1781,166 @@ document.addEventListener(
 		// Drive the open iframe dropdown with the keyboard first.
 		if (picker.handleKey(e)) return;
 		if (handleRelayedKey(e)) return;
+		// WAI-ARIA combobox convention: Alt+ArrowDown opens the list from the field without moving
+		// the caret. Once it is open, the picker's own arrows/Enter/Escape take over above. This is
+		// the keyboard path into the menu in icon mode, where the mark is pointer-only.
+		if (e.altKey && e.key === "ArrowDown" && !e.shiftKey && !e.ctrlKey && !e.metaKey) {
+			const target = focusedCandidate();
+			if (target) {
+				e.preventDefault();
+				openMenuFor(target);
+				return;
+			}
+		}
 		onPasswordEnter(e.key, composedTarget(e));
 	},
 	true,
 );
 
-api.runtime.onMessage.addListener((message, _sender, sendResponse) => {
-	if (message?.type === "CORNER_PROMPT_SHOW") {
-		handleCornerPromptShow(message.payload as CornerPromptPayload);
-		sendResponse({ ok: true });
-		return false;
-	}
-
-	if (message?.type === "CORNER_FIELD") {
-		sendResponse(handleCornerField(message.payload));
-		return false;
-	}
-
-	if (message?.type === "DESKTOP_FILL") {
-		// A credential the desktop app is filling on this browser's behalf. It does NOT go through
-		// AUTOFILL_SELECT: that reads this browser's own index, which is empty while locked, and
-		// not having to unlock twice is the entire reason the link exists. The app authorized this
-		// one — the user chose the entry there, against a page this browser reported.
-		const fill = message.payload as
-			| { username?: string; password?: string; totp?: string | null }
-			| undefined;
-		// Re-read the page rather than trusting the cached model. The model is only dropped when a
-		// mutation moves something field-shaped (issue #59), so a field that changed in a way this
-		// frame never observed - an input whose type flipped to password, say - would leave a fill the
-		// user explicitly asked for in the desktop app answering "no field to fill". This runs once,
-		// on a deliberate action, where a stale answer costs more than the parse.
-		invalidatePageFields();
-		// The field the user left focused, else the page's own login field.
-		const fields = getPageFields().login;
-		const into = focusedCandidate() ?? fields.username ?? fields.password;
-		const kind = into ? currentTargetKind(into) : null;
-		if (!fill?.password || !into || !kind) {
-			sendResponse({ ok: false, error: "no field to fill" });
+try {
+	api.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+		if (message?.type === "CORNER_FIELD") {
+			sendResponse(handleCornerField(message.payload));
 			return false;
 		}
-		cancelFill();
-		picker.remove();
-		dropRelayed();
-		fillForm(fill.username ?? "", fill.password, false, into);
-		if (fill.totp) fillOtp(fill.totp);
-		sendResponse({ ok: true });
-		return false;
-	}
 
-	if (message?.type === "AUTOFILL_SHORTCUT") {
-		void fillFromShortcut();
-		sendResponse({ ok: true });
-		return false;
-	}
-
-	if (message?.type === "AUTOFILL_FILL_ENTRY") {
-		const entryId = (message.payload as { entryId?: unknown } | undefined)?.entryId;
-		if (window !== window.top || typeof entryId !== "string") return false;
-		void fillChosenLogin(entryId).then((ok) => sendResponse({ ok }));
-		return true;
-	}
-
-	if (message?.type === "AUTOFILL_LAUNCH_TOP_CHECK") {
-		sendResponse(launchTopCheck(message.payload));
-		return false;
-	}
-
-	if (message?.type === "AUTOFILL_ENABLED") {
-		// The Settings toggle, applied to a page that is already open.
-		const enabled = (message.payload as { enabled?: boolean } | undefined)?.enabled !== false;
-		applyAutofillEnabled(enabled);
-		sendResponse({ ok: true });
-		return false;
-	}
-
-	if (message?.type === "VAULT_LOCK_STATE") {
-		// Either direction invalidates local response and delayed-submit work. A lock→unlock
-		// ABA cannot revive a request that began before the transition: cancellation invalidates
-		// both the pending fill identity and delayed-submit generation.
-		cancelOperations();
-		// The background pushes lock changes here since content scripts can't watch
-		// storage.session. Keep the cached flag honest and refresh whatever is open so a
-		// stale "Vault locked" row clears on unlock (and stale matches hide on lock).
-		const locked = (message.payload as { locked?: boolean } | undefined)?.locked === true;
-		if (cachedResult) cachedResult.locked = locked;
-		const focused = focusedCandidate() ?? focusedAliasBox();
-		if (locked) {
-			// Lock only matters when a picker is open: swap to the "Vault locked" row on the focused
-			// field (or keep the strong-password suggestion, which needs no vault), or hide stale
-			// matches when focus has left. A fresh lock invalidates any pending unlock.
-			if (pickerIsOpen()) {
-				if (focused) showLockedPicker(focused, cachedResult?.hasPotentialMatch ?? false);
-				else removePicker();
-			}
-			pendingUnlockField = null;
-		} else {
-			// Unlock: re-surface matches on the focused field, the open picker's anchor (toolbar/pop-out
-			// unlock leaves the locked row up but moves focus off the page — issue #20), or the field the
-			// user clicked "unlock" from (that click dismissed the picker, so there's no active host).
-			const anchor = pickerIsOpen() ? anchorField() : null;
-			const pending = pendingUnlockField?.isConnected ? pendingUnlockField : null;
-			pendingUnlockField = null;
-			const field = focused ?? anchor ?? pending;
-			removePicker();
-			if (field) {
-				reshowField = field;
-				queryAutofill();
-			}
+		if (message?.type === "CORNER_PROMPT_SHOW") {
+			handleCornerPromptShow(message.payload as CornerPromptPayload);
+			sendResponse({ ok: true });
+			return false;
 		}
-		sendResponse({ ok: true });
-		return false;
-	}
 
-	return false;
-});
+		if (message?.type === "DESKTOP_FILL") {
+			// A credential the desktop app is filling on this browser's behalf. It does NOT go through
+			// AUTOFILL_SELECT: that reads this browser's own index, which is empty while locked, and
+			// not having to unlock twice is the entire reason the link exists. The app authorized this
+			// one: the user chose the entry there, against a page this browser reported.
+			const fill = message.payload as
+				| { username?: string; password?: string; totp?: string | null }
+				| undefined;
+			// Re-read the page rather than trusting the cached model. The model is only dropped when a
+			// mutation moves something field-shaped (issue #59), so a field that changed in a way this
+			// frame never observed - an input whose type flipped to password, say - would leave a fill the
+			// user explicitly asked for in the desktop app answering "no field to fill". This runs once,
+			// on a deliberate action, where a stale answer costs more than the parse.
+			invalidatePageFields();
+			// The field the user left focused, else the page's own login field.
+			const fields = getPageFields().login;
+			const into = focusedCandidate() ?? fields.username ?? fields.password;
+			const kind = into ? currentTargetKind(into) : null;
+			if (!fill?.password || !into || !kind) {
+				sendResponse({ ok: false, error: "no field to fill" });
+				return false;
+			}
+			cancelFill();
+			picker.remove();
+			dropRelayed();
+			fillForm(fill.username ?? "", fill.password, false, into);
+			if (fill.totp) fillOtp(fill.totp);
+			sendResponse({ ok: true });
+			return false;
+		}
+
+		if (message?.type === "AUTOFILL_LAUNCH_TOP_CHECK") {
+			sendResponse(launchTopCheck(message.payload));
+			return false;
+		}
+
+		if (message?.type === "AUTOFILL_ENABLED") {
+			// The Settings toggle, applied to a page that is already open. The same push carries the
+			// click-behaviour mode, so changing either setting lands without a reload. Only a real
+			// switch change re-arms the query loop; a trigger-only push must not cost a round trip.
+			const payload = message.payload as { enabled?: boolean; trigger?: string } | undefined;
+			const enabled = payload?.enabled !== false;
+			if (enabled === autofillDisabled) applyAutofillEnabled(enabled);
+			pushAutofillTrigger(payload?.trigger);
+			sendResponse({ ok: true });
+			return false;
+		}
+
+		if (message?.type === "AUTOFILL_TRIGGER") {
+			// The trigger-only push from Settings. It must not touch the enabled switch: an
+			// `AUTOFILL_ENABLED` without a trigger would default `enabled` to true and turn
+			// autofill back on.
+			pushAutofillTrigger((message.payload as { trigger?: unknown } | undefined)?.trigger);
+			sendResponse({ ok: true });
+			return false;
+		}
+
+		if (message?.type === "AUTOFILL_DENSITY") {
+			// The density-only push from Settings, same contract as the trigger push above.
+			pushAutofillDensity((message.payload as { density?: unknown } | undefined)?.density);
+			sendResponse({ ok: true });
+			return false;
+		}
+
+		if (message?.type === "AUTOFILL_SHORTCUT") {
+			// The fill shortcut (#215). It reaches every frame; only the focused one answers, and it
+			// asks the background fresh so the shortcut works even with page autofill switched off.
+			void fillFromShortcut();
+			sendResponse({ ok: true });
+			return false;
+		}
+
+		if (message?.type === "AUTOFILL_FILL_ENTRY") {
+			const entryId = (message.payload as { entryId?: unknown } | undefined)?.entryId;
+			if (window !== window.top || typeof entryId !== "string") return false;
+			void fillChosenLogin(entryId).then((ok) => sendResponse({ ok }));
+			return true;
+		}
+
+		if (message?.type === "VAULT_LOCK_STATE") {
+			// Either direction invalidates local response and delayed-submit work. A lock→unlock
+			// ABA cannot revive a request that began before the transition: cancellation invalidates
+			// both the pending fill identity and delayed-submit generation.
+			cancelOperations();
+			// The background pushes lock changes here since content scripts can't watch
+			// storage.session. Keep the cached flag honest and refresh whatever is open so a
+			// stale "Vault locked" row clears on unlock (and stale matches hide on lock).
+			const locked = (message.payload as { locked?: boolean } | undefined)?.locked === true;
+			if (cachedResult) cachedResult.locked = locked;
+			const focused = focusedCandidate() ?? focusedAliasBox();
+			if (locked) {
+				// Lock only matters when a picker is open: swap to the "Vault locked" row on the focused
+				// field (or keep the strong-password suggestion, which needs no vault), or hide stale
+				// matches when focus has left. A fresh lock invalidates any pending unlock.
+				if (pickerIsOpen()) {
+					if (focused) showLockedPicker(focused, cachedResult?.hasPotentialMatch ?? false);
+					else removePicker();
+				}
+				// The mark stays on the field in front of the user, now offering the unlock row.
+				if (focused) updateAffordance(focused);
+				pendingUnlockField = null;
+			} else {
+				// Unlock: re-surface matches on the focused field, the open picker's anchor (toolbar/pop-out
+				// unlock leaves the locked row up but moves focus off the page (issue #20), or the field the
+				// user clicked "unlock" from (that click dismissed the picker, so there's no active host).
+				const anchor = pickerIsOpen() ? anchorField() : null;
+				const pending = pendingUnlockField?.isConnected ? pendingUnlockField : null;
+				pendingUnlockField = null;
+				const field = focused ?? anchor ?? pending;
+				// An unlock the user asked for from a field is explicit; a toolbar unlock is not. In the
+				// quiet modes only the explicit one reopens the panel - otherwise the mark updates and
+				// the user clicks it when they are ready.
+				const explicit = !!anchor || !!pending;
+				removePicker();
+				if (field) {
+					if (autofillTrigger === "focus" || explicit) reshowField = field;
+					else {
+						updateAffordance(field);
+					}
+					queryAutofill();
+				}
+			}
+			sendResponse({ ok: true });
+			return false;
+		}
+
+		return false;
+	});
+} catch {
+	// The extension context can be gone before a late injection; there is no background to serve.
+}
 
 /** Runs initial queries and wires up the focus/input/mousedown/scroll listeners that drive the dropdown. */
 function bootstrap(): void {
@@ -1488,6 +1995,16 @@ function bootstrap(): void {
 		(e) => {
 			// Filling a segmented OTP widget focuses each box in turn; not the user leaving.
 			if (isFilling()) return;
+			// The mark belongs to the field the user is in. When focus moves on, take it down
+			// before the next field's focusin paints its own. `next` null means focus left the
+			// document (browser chrome, the unlock pop-out); the mark has nothing to point at then.
+			const leaving = affordance.visibleFor();
+			if (leaving && composedTarget(e) === leaving) {
+				const next = (e as FocusEvent).relatedTarget;
+				if (!next || !isPickerInteractionTarget(next)) {
+					affordance.hide();
+				}
+			}
 			const anchor = anchorField();
 			if (!anchor || composedTarget(e) !== anchor) return;
 			const next = (e as FocusEvent).relatedTarget;
@@ -1521,8 +2038,14 @@ function bootstrap(): void {
 			silenceAutoOpen = false;
 			// Record what the user actually typed, as opposed to whatever the field merely
 			// holds (a pre-filled remembered value, an autofocus default): only a real
-			// keystroke here should narrow the login picker's filter.
-			if (target.value) typedUsernameQuery.set(target, target.value);
+			// keystroke here should narrow the login picker's filter. Chrome's password
+			// manager and the browser's own autocomplete fill a field with a trusted
+			// `insertReplacementText` input; that is the browser, not the user, and a
+			// browser-filled username that differs from the saved entry must not hide the
+			// site's mark.
+			const browserFilled = (e as InputEvent).inputType === "insertReplacementText";
+			if (browserFilled) typedUsernameQuery.delete(target);
+			else if (target.value) typedUsernameQuery.set(target, target.value);
 			else typedUsernameQuery.delete(target);
 			if (!cachedResult) {
 				queryAutofill();
@@ -1532,14 +2055,12 @@ function bootstrap(): void {
 				// User is typing their own value: get out of the way unless there are
 				// multiple matches of this field's kind to disambiguate.
 				const kind = kindOf(getPageFields(), target);
-				const count =
-					kind === "card"
-						? cachedResult.cards.length
-						: kind === "otp"
-							? (cachedResult.otps ?? []).length
-							: cachedResult.logins.length;
-				if (count <= 1) {
+				const count = entriesForKind(cachedResult, kind).length;
+				if (count <= 1 && kind !== "login") {
 					removePicker();
+					if (autofillTrigger === "icon") {
+						updateAffordance(target);
+					}
 					return;
 				}
 			}
@@ -1569,6 +2090,10 @@ function bootstrap(): void {
 		"mousedown",
 		(e) => {
 			const target = composedTarget(e);
+			// A click on the mark retargets to its host element. Leave it alone: the mark's own
+			// listener is the one that opens the panel, and hiding here would remove it mid-click.
+			if (target instanceof Node && affordance.ownsNode(target)) return;
+			affordance.dismissHint();
 			if (e.isTrusted && !isPickerInteractionTarget(target)) cancelSubmit();
 			if (e.isTrusted && activeFill && !isPickerInteractionTarget(target)) {
 				if (target !== activeFill.target) cancelOperations();
@@ -1589,6 +2114,7 @@ function bootstrap(): void {
 				}
 				silenceAutoOpen = true;
 				picker.remove();
+				affordance.hide();
 				return;
 			}
 			// A relayed picker has no host in this document, so a click anywhere here
@@ -1597,6 +2123,7 @@ function bootstrap(): void {
 			if (relayedPickerIsOpen() && target !== relayedField) {
 				silenceAutoOpen = true;
 				dropRelayed();
+				affordance.hide();
 				return;
 			}
 			// Picker closed: a mousedown on a candidate field is re-engagement.
@@ -1604,10 +2131,65 @@ function bootstrap(): void {
 				silenceAutoOpen = false;
 				// Re-click on the already-focused field fires no focusin, so show ourselves.
 				if (deepActiveElement() === target) showFor(target);
+				return;
 			}
+			// A click on the page at large is the user leaving the form. The mark has no anchor
+			// once the field is no longer in play.
+			affordance.hide();
 		},
 		true,
 	);
+	// In the quiet mode the mark follows the pointer as well as focus: hovering a field is a
+	// statement of intent, and it makes the affordance discoverable without opening anything.
+	document.addEventListener(
+		"pointerover",
+		(e) => {
+			if (autofillTrigger !== "icon" || autofillDisabled) return;
+			const target = composedTarget(e);
+			if (!couldBeCandidate(target) || !isKnownCandidate(target)) return;
+			if (affordance.visibleFor() === target || deepActiveElement() === target) return;
+			updateAffordance(target);
+		},
+		true,
+	);
+
+	// Leaving an unfocused field takes its mark with it. A focused field keeps it: the user is
+	// still in the field even if the pointer wandered off.
+	document.addEventListener(
+		"pointerout",
+		(e) => {
+			if (autofillTrigger !== "icon") return;
+			const target = composedTarget(e);
+			const visible = affordance.visibleFor();
+			if (!visible || !(target instanceof Node) || !visible.contains(target)) return;
+			const next = (e as PointerEvent).relatedTarget;
+			if (next instanceof Node && (visible.contains(next) || affordance.ownsNode(next))) return;
+			if (deepActiveElement() === visible) return;
+			affordance.hide();
+		},
+		true,
+	);
+
+	// The mark is a host element: a click on it retargets to the host and never reaches the input.
+	// When the host is not over a field (the menu is collapsing, or the pointer just arrived), a
+	// click in the mark's 26px zone still means "open this field's list", so treat it as the mark.
+	// Without this, the filled password field's mark is a dead zone while the username menu is
+	// closing over it: the click focuses the field but opens nothing.
+	document.addEventListener(
+		"click",
+		(e) => {
+			if (!e.isTrusted || autofillDisabled || autofillTrigger === "shortcut") return;
+			const target = composedTarget(e);
+			if (!(target instanceof HTMLInputElement)) return;
+			if (!couldBeCandidate(target) || !isCandidate(getPageFields(), target)) return;
+			if (!affordance.isMarkZone(target, e.clientX, e.clientY)) return;
+			if (pickerIsOpen() && anchorField() === target) return;
+			e.preventDefault();
+			openMenuFor(target);
+		},
+		true,
+	);
+
 	window.addEventListener("scroll", () => repositionPicker(), true);
 	window.addEventListener("resize", () => repositionPicker(), true);
 	window.addEventListener(
@@ -1618,6 +2200,7 @@ function bootstrap(): void {
 			// open comes back on the return trip showing a match set - and a lock state -
 			// from before the trip.
 			removePicker();
+			affordance.hide();
 		},
 		true,
 	);
@@ -1625,12 +2208,14 @@ function bootstrap(): void {
 		if (e.persisted) {
 			cancelOperations();
 			cachedResult = null;
+			affordance.hide();
 			queryAutofill();
 		}
 	});
 	document.addEventListener("visibilitychange", () => {
 		if (document.visibilityState !== "visible") {
 			cancelOperations();
+			affordance.hide();
 			return;
 		}
 		// Catch up on whatever the page rebuilt while it was hidden.
