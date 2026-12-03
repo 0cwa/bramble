@@ -3,10 +3,15 @@ import {
 	type BrowserContext,
 	type CDPSession,
 	expect,
+	type Locator,
 	type Page,
 	type Worker,
 } from "@playwright/test";
-import { markMetrics } from "../../clients/extension/src/content/mark";
+import {
+	markBaseInset,
+	markMetrics,
+	reservedAtEnd,
+} from "../../clients/extension/src/content/mark";
 
 export const optionsUrl = (id: string) => `chrome-extension://${id}/options.html`;
 export const popupUrl = (id: string) => `chrome-extension://${id}/popup.html`;
@@ -487,15 +492,28 @@ export async function downloadAttachment(popup: Page, entry: string, file: strin
 	return saved;
 }
 
-/** The centre of the in-field mark on a field whose viewport box is `box`, at its first inset.
- *  The extension sizes and places the mark from the field's height (content/mark.ts). */
-export function markCenter(
-	box: { x: number; y: number; width: number; height: number },
-	rtl = false,
-): { x: number; y: number } {
-	const { inset, button } = markMetrics(box.height);
+/** The centre of the in-field mark's first spot on `field`, in the page's viewport. The extension
+ *  sizes the mark from the field's height and starts it past what the field reserves at its end
+ *  (content/mark.ts); this reads the same computed style. */
+export async function markCenter(field: Locator): Promise<{ x: number; y: number }> {
+	const box = (await field.boundingBox())!;
+	const style = await field.evaluate((el) => {
+		const cs = getComputedStyle(el);
+		return {
+			rtl: cs.direction === "rtl",
+			paddingStart: Number.parseFloat(cs.paddingInlineStart) || 0,
+			paddingEnd: Number.parseFloat(cs.paddingInlineEnd) || 0,
+			backgroundImage: cs.backgroundImage,
+			backgroundRepeat: cs.backgroundRepeat,
+			backgroundPositionX: cs.backgroundPositionX,
+			backgroundSize: cs.backgroundSize,
+		};
+	});
+	const reserved = reservedAtEnd({ ...style, width: box.width, edgeReveal: false });
+	const inset = markBaseInset(box.width, box.height, reserved);
+	const { button } = markMetrics(box.height);
 	return {
-		x: rtl ? box.x + inset + button / 2 : box.x + box.width - inset - button / 2,
+		x: style.rtl ? box.x + inset + button / 2 : box.x + box.width - inset - button / 2,
 		y: box.y + box.height / 2,
 	};
 }

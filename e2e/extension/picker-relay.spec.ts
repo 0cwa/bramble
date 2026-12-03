@@ -769,8 +769,7 @@ test("the card mark reopens the relayed picker after a pick", async ({ context, 
 	await serve(page);
 	await page.goto(`${MERCHANT}/`);
 	const field = cardFrame(page).locator("#number");
-	const box = (await field.boundingBox())!;
-	const at = markCenter(box);
+	const at = await markCenter(field);
 	const clickMark = () => page.mouse.click(at.x, at.y);
 	await clickMark();
 	await expect(async () => {

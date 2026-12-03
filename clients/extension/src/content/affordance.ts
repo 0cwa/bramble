@@ -5,7 +5,7 @@ import { anchorIsLive } from "./detection";
 import { hostOffset } from "./host-offset";
 import { t } from "./i18n";
 import { onTeardown } from "./lifecycle";
-import { markMetrics } from "./mark";
+import { type FieldEndStyle, markBaseInset, markMetrics, reservedAtEnd } from "./mark";
 
 let host: HTMLElement | null = null;
 let root: ShadowRoot | null = null;
@@ -37,46 +37,91 @@ const BERRY_SVG = `<svg class="glyph" viewBox="0 0 24 24" fill="currentColor" ar
 /** More than this and the badge shows "9+". */
 const COUNT_MAX = 9;
 
-// Inline-end insets tried in order. The first sits the mark as far from the field's edge as from
-// its top and bottom; the next two step past a site's reveal-password eye or clear button that
-// appears once the field has a value. A site control under the mark would eat the click, which is
-// what made the second pick on a filled Wells Fargo field do nothing.
-function markInsets(rect: DOMRect): number[] {
-	const { inset, button } = markMetrics(rect.height);
-	return [inset, inset + button, inset + 2 * button];
-}
-const INSET_CHECK_MS = 150;
-let insetCache: { field: HTMLInputElement; inset: number; at: number } | null = null;
+// Edge draws its own reveal button at the end of a password field. It lives inside the input, so a
+// hit test sees only the field there.
+const IS_EDGE =
+	(navigator as { userAgentData?: { brands?: { brand: string }[] } }).userAgentData?.brands?.some(
+		(b) => b.brand === "Microsoft Edge",
+	) === true;
 
-/** The first inner-right spot that is not the site's own control. */
+function edgeRevealShown(target: HTMLInputElement): boolean {
+	if (!IS_EDGE || target.type !== "password") return false;
+	try {
+		// A site can turn Edge's button off with `::-ms-reveal { display: none }`.
+		return getComputedStyle(target, "::-ms-reveal").display !== "none";
+	} catch {
+		return true;
+	}
+}
+
+function endStyle(target: HTMLInputElement, rect: DOMRect): FieldEndStyle {
+	const cs = getComputedStyle(target);
+	return {
+		width: rect.width,
+		rtl: cs.direction === "rtl",
+		paddingStart: Number.parseFloat(cs.paddingInlineStart) || 0,
+		paddingEnd: Number.parseFloat(cs.paddingInlineEnd) || 0,
+		backgroundImage: cs.backgroundImage,
+		backgroundRepeat: cs.backgroundRepeat,
+		backgroundPositionX: cs.backgroundPositionX,
+		backgroundSize: cs.backgroundSize,
+		edgeReveal: edgeRevealShown(target),
+	};
+}
+
+// Inline-end insets tried in order. The first sits the mark as far from the field's edge as from
+// its top and bottom, or past what the field itself draws at its end (an icon in its background,
+// Edge's reveal button, padding kept clear for a site's icon). The next two step past a site's
+// reveal-password eye or clear button that appears once the field has a value. A site control
+// under the mark would eat the click, which is what made the second pick on a filled Wells Fargo
+// field do nothing.
+function markInsets(target: HTMLInputElement, rect: DOMRect): number[] {
+	const { button } = markMetrics(rect.height);
+	const base = markBaseInset(rect.width, rect.height, reservedAtEnd(endStyle(target, rect)));
+	return [base, base + button, base + 2 * button];
+}
+
+/** The first inner-end spot where nothing of the site's covers the mark's button. Probes the
+ *  button's centre and four points near its edges, so a control over part of it counts too. */
 function chooseInset(target: HTMLInputElement, rect: DOMRect): number {
 	const root = target.getRootNode() as (Node & Partial<DocumentOrShadowRoot>) | undefined;
-	const insets = markInsets(rect);
+	const insets = markInsets(target, rect);
 	const base = insets[0]!;
-	const { button } = markMetrics(rect.height);
 	if (!root || typeof root.elementFromPoint !== "function") return base;
+	const { button } = markMetrics(rect.height);
 	const rtl = getComputedStyle(target).direction === "rtl";
 	const y = rect.top + rect.height / 2;
+	const reach = button / 2 - 2;
+	const free = (x: number, py: number): boolean => {
+		if (py < 0 || x < 0 || x >= window.innerWidth || py >= window.innerHeight) return false;
+		const top = root.elementFromPoint!(x, py);
+		// The field itself, our own host, or a transparent wrapper around the field is free.
+		return (
+			!top || top === target || top === host || (top instanceof Element && top.contains(target))
+		);
+	};
 	for (const inset of insets) {
 		// The mark sits at the inline end, which is the left edge in an RTL field. Step inward
 		// from that edge, not from the physical right one.
 		const x = rtl ? rect.left + inset + button / 2 : rect.right - inset - button / 2;
-		if (
-			(rtl ? x > rect.right - 4 : x < rect.left + 4) ||
-			y < 0 ||
-			x < 0 ||
-			x >= window.innerWidth ||
-			y >= window.innerHeight
-		) {
-			continue;
-		}
-		const top = root.elementFromPoint(x, y);
-		// The field itself, our own host, or a transparent wrapper around the field is free.
-		if (!top || top === target || top === host) return inset;
-		if (top instanceof Element && top.contains(target)) return inset;
+		if (rtl ? x > rect.right - 4 : x < rect.left + 4) continue;
+		// Points above and below stay inside the field: a label just over it is not in the way.
+		const up = Math.max(rect.top + 2, y - reach);
+		const down = Math.min(rect.bottom - 2, y + reach);
+		const points: [number, number][] = [
+			[x, y],
+			[x - reach, y],
+			[x + reach, y],
+			[x, up],
+			[x, down],
+		];
+		if (points.every(([px, py]) => free(px, py))) return inset;
 	}
 	return base;
 }
+
+const INSET_CHECK_MS = 150;
+let insetCache: { field: HTMLInputElement; inset: number; at: number } | null = null;
 
 function insetFor(target: HTMLInputElement, rect: DOMRect, refresh = true): number {
 	const now = performance.now();

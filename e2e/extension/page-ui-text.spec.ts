@@ -373,7 +373,7 @@ test("the in-field mark's badge and pick chip are read out, and the page finds a
 	// The button's name says what a click does, and carries the badge's count.
 	await expect.poll(() => accessibleNames(page)).toContain("Bramble: show the autofill menu (1)");
 
-	const at = markCenter((await page.locator("#user").boundingBox())!);
+	const at = await markCenter(page.locator("#user"));
 	await page.mouse.click(at.x, at.y);
 	const frame = () => page.frames().find((f) => f.url().includes("autofill-ui.html"));
 	await expect.poll(frame, { timeout: 10_000 }).toBeDefined();

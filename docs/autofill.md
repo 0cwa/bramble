@@ -243,13 +243,21 @@ on the host and `auto` on the button keeps the rest of the field clickable.
 
 The mark's size follows the field (`markMetrics` in `content/mark.ts`): the icon is 58% of the
 field's height, between 16 and 28px, in a button 6px larger and at least 24px (WCAG 2.2's minimum
-target), and it sits as far from the field's inline end as from its top and bottom. A site can add its own clear or reveal-password control at
-that same spot once the field has a value. The mark hit-tests its centre and steps inward one
-button width at a time until the spot belongs to the field or to our own host, and the click zone
-follows the same inset. A control sitting under the mark would otherwise take the click, which is
-what made the second pick on a filled field do nothing. Chromium's own key icon, drawn when its
-password manager has a login for the field, is not in the page and cannot be hit-tested, so the
-two can overlap there.
+target), and it sits as far from the field's inline end as from its top and bottom.
+
+It starts past whatever the field itself draws at that end (`reservedAtEnd`): an icon in the field's
+own background (a non-repeating `url()` image positioned at the end), Edge's built-in password
+reveal button (unless the page hides it with `::-ms-reveal { display: none }`), and end padding
+well beyond the start padding, which is room a site keeps for an icon of its own. None of these is
+an element, so a hit test can't find them. A site's own control laid over the field is found by
+hit-testing five points across the mark's button, its centre and near each edge: from there the
+mark steps inward one button width at a time until the spot belongs to the field or to our own
+host, and the click zone follows the same inset. A control sitting under the mark would otherwise
+take the click, which is what made the second pick on a filled field do nothing. Clearing the reserve must leave half the field,
+and at least 60px, for the text; otherwise the mark sits over the end, since mid-field it would take
+clicks meant for the text. Chromium's own key icon, drawn when its
+password manager has a login for the field, is not in the page and can't be detected, so the two
+can overlap there.
 
 The mark is the Bramble app icon drawn in the field's own ink at full strength, so it stays legible
 on a light or a dark field. A badge at its bottom-right carries the number of entries the field

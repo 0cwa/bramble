@@ -146,19 +146,13 @@ function markHost(page: Page) {
 
 /** Click the leaf inside the field: the host is pointer-events:none, the button is not. */
 async function clickMark(page: Page): Promise<void> {
-	const field = page.locator("#user");
-	const box = await field.boundingBox();
-	expect(box).not.toBeNull();
-	const at = markCenter(box!);
+	const at = await markCenter(page.locator("#user"));
 	await page.mouse.click(at.x, at.y);
 }
 
 /** Click the mark inside an arbitrary field (the password field after a fill, for example). */
 async function clickMarkIn(page: Page, selector: string): Promise<void> {
-	const field = page.locator(selector);
-	const box = await field.boundingBox();
-	expect(box).not.toBeNull();
-	const at = markCenter(box!);
+	const at = await markCenter(page.locator(selector));
 	await page.mouse.click(at.x, at.y);
 }
 
@@ -983,12 +977,10 @@ test("clicking the password mark switches the open username menu", async ({
 	await expect(frame.locator(".tp-item-compact")).toHaveCount(1, { timeout: 10_000 });
 
 	// The menu covers the password field. A click on the row over the password mark must switch the
-	// menu to the password instead of picking the row. The row's open button keeps its own click, so
-	// aim at the mark's part right of it: the open button ends 14px inside the menu's edge.
+	// menu to the password instead of picking the row. The row's open button keeps its own click; the
+	// field's 44px end padding puts the mark left of it here.
 	await waitOutPickerClickGuard(page);
-	const pass = (await page.locator("#pass").boundingBox())!;
-	const { inset } = markMetrics(pass.height);
-	await page.mouse.click(pass.x + pass.width - inset - 4, pass.y + pass.height / 2);
+	await clickMarkIn(page, "#pass");
 	await expect
 		.poll(() =>
 			page.evaluate(() =>
@@ -1575,4 +1567,99 @@ test("an opaque pointer-events-none overlay cannot turn Enter into a password fi
 	// Enter has no Bramble behavior under the overlay: no completion, no fill, no secret.
 	await expect(page.locator("#user")).toHaveValue("al");
 	await expect(page.locator("#pass")).toHaveValue("");
+});
+
+const EYE = encodeURIComponent(
+	'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20"><circle cx="10" cy="10" r="8" fill="black"/></svg>',
+);
+
+/** A login whose username field draws an icon in its own background, `right 10px`, 20px wide. */
+const BACKGROUND_ICON_LOGIN = `<!doctype html><html><head><title>login</title><style>
+	body { margin: 40px; }
+	input {
+		display: block; width: 340px; height: 42px; box-sizing: border-box; margin-top: 12px;
+		padding: 0 11px; border: 1px solid rgb(185, 192, 201);
+	}
+	#user { background: #fff url("data:image/svg+xml,${EYE}") no-repeat right 10px center / 20px 20px; }
+</style></head><body>
+	<form>
+		<input id="user" name="username" type="text" autocomplete="username" />
+		<input id="pass" name="password" type="password" autocomplete="current-password" />
+	</form>
+</body></html>`;
+
+/** A login with a site control over the field's last 12px: it covers the edge of the mark's spot,
+ *  not its centre. */
+const EDGE_CONTROL_LOGIN = `<!doctype html><html><head><title>login</title><style>
+	body { margin: 40px; }
+	.wrap { position: relative; width: 340px; margin-top: 12px; }
+	input {
+		display: block; width: 100%; height: 42px; box-sizing: border-box;
+		padding: 0 11px; border: 1px solid rgb(185, 192, 201);
+	}
+	.flag { position: absolute; right: 2px; top: 50%; transform: translateY(-50%); width: 10px; height: 20px; background: #d33; }
+</style></head><body>
+	<form>
+		<div class="wrap"><input id="user" name="username" type="text" autocomplete="username" /><span class="flag"></span></div>
+		<div class="wrap"><input id="pass" name="password" type="password" autocomplete="current-password" /></div>
+	</form>
+</body></html>`;
+
+/** The mark button's viewport box, from its host's inset and size. */
+async function markBox(page: Page, selector: string): Promise<{ left: number; right: number }> {
+	const field = (await page.locator(selector).boundingBox())!;
+	const { inset, size } = await markHost(page).evaluate((el) => {
+		const cs = getComputedStyle(el);
+		return {
+			inset: Number.parseFloat(cs.getPropertyValue("--mark-inset")),
+			size: Number.parseFloat(cs.getPropertyValue("--mark-size")),
+		};
+	});
+	const right = field.x + field.width - inset;
+	return { left: right - size, right };
+}
+
+test("the mark clears an icon the field draws in its own background", async ({
+	context,
+	extensionId,
+}) => {
+	const popup = await context.newPage();
+	await createVault(popup, extensionId);
+	await openPopup(popup, extensionId);
+	await seedExampleLogin(popup);
+	await setTrigger(popup, "icon");
+
+	const page = await context.newPage();
+	await serve(page, BACKGROUND_ICON_LOGIN);
+	await page.goto("https://example.com/");
+	await clickMarkAt(page, "#user");
+	await expect.poll(() => pickerFrame(page), { timeout: 10_000 }).toBeDefined();
+	await expect(pickerFrame(page)!.locator(".tp-item-compact")).toHaveCount(1, { timeout: 10_000 });
+
+	// The icon covers the field's last 10 to 30px; the mark sits wholly left of it.
+	const field = (await page.locator("#user").boundingBox())!;
+	expect((await markBox(page, "#user")).right).toBeLessThanOrEqual(field.x + field.width - 30);
+});
+
+test("the mark steps past a site control that covers only the edge of its spot", async ({
+	context,
+	extensionId,
+}) => {
+	const popup = await context.newPage();
+	await createVault(popup, extensionId);
+	await openPopup(popup, extensionId);
+	await seedExampleLogin(popup);
+	await setTrigger(popup, "icon");
+
+	const page = await context.newPage();
+	await serve(page, EDGE_CONTROL_LOGIN);
+	await page.goto("https://example.com/");
+	await clickMarkAt(page, "#user");
+	await expect.poll(() => pickerFrame(page), { timeout: 10_000 }).toBeDefined();
+	await expect(pickerFrame(page)!.locator(".tp-item-compact")).toHaveCount(1, { timeout: 10_000 });
+
+	// The control spans the field's last 2 to 12px. The mark's base spot reaches 6px from the
+	// edge, so it must step past the control instead of sitting partly under it.
+	const field = (await page.locator("#user").boundingBox())!;
+	expect((await markBox(page, "#user")).right).toBeLessThanOrEqual(field.x + field.width - 12);
 });
