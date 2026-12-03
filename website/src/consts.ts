@@ -47,6 +47,12 @@ export const BUTTONDOWN = {
 	username: "bramble.sh",
 } as const;
 
+export const BLOG = {
+	title: `${SITE.name} blog`,
+	description: "Release notes and engineering write-ups from the Bramble project.",
+	feed: "/rss.xml",
+} as const;
+
 export const NAV = [
 	{ label: "Screenshots", href: "/#screenshots" },
 	{ label: "Features", href: "/#features" },

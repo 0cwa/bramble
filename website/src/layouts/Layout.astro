@@ -1,6 +1,6 @@
 ---
 import "@/styles/starwind.css";
-import { SITE } from "@/consts";
+import { BLOG, SITE } from "@/consts";
 import { WEBSITE_FLAGS, type WebsiteFlag } from "@/flags";
 
 interface Props {
@@ -41,6 +41,7 @@ const ogImage = new URL("/icon-512.png", SITE.url).href;
 		<link rel="apple-touch-icon" href="/apple-touch-icon.png" />
 		<link rel="manifest" href="/site.webmanifest" />
 		<link rel="canonical" href={canonical} />
+		<link rel="alternate" type="application/rss+xml" title={BLOG.title} href={BLOG.feed} />
 		<meta name="generator" content={Astro.generator} />
 
 		<title>{pageTitle}</title>

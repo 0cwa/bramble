@@ -1,24 +1,27 @@
 ---
+import Rss from "@tabler/icons/outline/rss.svg";
 import Footer from "@/components/Footer.astro";
 import Header from "@/components/Header.astro";
+import { BLOG } from "@/consts";
 import Layout from "@/layouts/Layout.astro";
 import { formatPostDate, getPosts } from "@/posts";
 
 const posts = await getPosts();
 ---
 
-<Layout
-	title="Blog"
-	description="Release notes and engineering write-ups from the Bramble project."
-	path="/blog"
->
+<Layout title="Blog" description={BLOG.description} path="/blog">
 	<Header />
 	<main id="main" tabindex="-1" class="mx-auto max-w-3xl px-4 py-16 sm:px-6 sm:py-20">
 		<header class="mb-12">
 			<h1 class="text-3xl font-semibold tracking-tight sm:text-4xl">Blog</h1>
-			<p class="mt-3 text-muted-foreground">
-				Release notes and engineering write-ups from the Bramble project.
-			</p>
+			<p class="mt-3 text-muted-foreground">{BLOG.description}</p>
+			<a
+				href={BLOG.feed}
+				class="mt-3 inline-flex items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
+			>
+				<Rss class="size-4" />
+				<span>RSS feed</span>
+			</a>
 		</header>
 
 		{posts.length === 0 && <p class="text-muted-foreground">Nothing here yet.</p>}
