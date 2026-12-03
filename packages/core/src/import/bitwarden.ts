@@ -5,6 +5,7 @@ import { bytesToBase64, hexToBytes } from "../util/bytes";
 import { cardBrand } from "../util/card";
 import { deriveKeyType } from "../util/ssh";
 import { normalizeTags } from "../vault/tags";
+import { type IdentityFieldMap, toIdentity } from "./identity";
 import {
 	bareBase64UrlToBase64,
 	type ConversionTally,
@@ -237,6 +238,30 @@ function subdomainMatchFor(
 }
 
 /** Map Bitwarden custom fields. Drops type 3 (linked refs); type 1 is hidden. */
+/** Where Bitwarden's identity keys go. */
+const BITWARDEN_IDENTITY: IdentityFieldMap = {
+	title: "title",
+	first: "firstName",
+	middle: "middleName",
+	last: "lastName",
+	email: ["email"],
+	phone: ["phone"],
+	company: ["company"],
+	street: ["address1", "address2", "address3"],
+	city: "city",
+	region: ["state"],
+	postalCode: "postalCode",
+	country: "country",
+	hidden: ["ssn", "passportNumber", "licenseNumber"],
+};
+
+/** A record's values as text, null and undefined as empty. */
+function textRecord(record: Record<string, unknown>): Record<string, string> {
+	return Object.fromEntries(
+		Object.entries(record).map(([key, value]) => [key, value == null ? "" : String(value)]),
+	);
+}
+
 function mapFields(fields: BwField[] | null | undefined): RawField[] {
 	if (!fields) return [];
 	return fields
@@ -353,8 +378,22 @@ export async function parseBitwarden(
 				keyType: deriveKeyType(publicKey, privateKey),
 				customFields: toCustomFields(fields),
 			});
+		} else if (item.type === 4 && item.identity && context.identities) {
+			const identity = toIdentity(textRecord(item.identity), BITWARDEN_IDENTITY, {
+				name,
+				langs: ["en"],
+			});
+			const custom = [...(identity.customFields ?? []), ...(toCustomFields(fields) ?? [])];
+			imported.push({
+				...identity,
+				notes,
+				tags,
+				archivedAt,
+				customFields: custom.length > 0 ? custom : undefined,
+			});
 		} else {
-			// secureNote (2), identity (4), unknown: a note, with identity sub-fields folded in.
+			// secureNote (2), identity (4) without identities on, unknown: a note, with identity
+			// sub-fields folded in.
 			const identity = item.identity
 				? Object.entries(item.identity).map(([key, value]) => ({
 						key,

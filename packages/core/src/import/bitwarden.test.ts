@@ -644,3 +644,67 @@ describe("parseBitwarden tags", () => {
 		expect(res.imported[0]?.tags).toBeUndefined();
 	});
 });
+
+// docs/identities.md, "Importing and exporting". Keys as Bitwarden's JSON export writes them.
+describe("parseBitwarden: identities", () => {
+	const item = {
+		type: 4,
+		name: "Personal",
+		notes: "home",
+		fields: [{ name: "Loyalty", value: "123", type: 0 }],
+		identity: {
+			title: "Dr",
+			firstName: "Ada",
+			middleName: "K",
+			lastName: "Lovelace",
+			address1: "12 St James's Square",
+			address2: "Flat 2",
+			address3: null,
+			city: "London",
+			state: "Greater London",
+			postalCode: "SW1Y 4JH",
+			country: "GB",
+			company: "Analytical Engines",
+			email: "ada@example.com",
+			phone: "+44 20 7946 0000",
+			ssn: "123-45-6789",
+			username: "ada",
+			passportNumber: "P123",
+			licenseNumber: "L456",
+		},
+	};
+
+	it("makes an identity, keeping what it doesn't map and hiding document numbers", async () => {
+		const { context } = importContext();
+		const res = await parseBitwarden(json({ items: [item] }), { ...context, identities: true });
+		expect(res.imported[0]).toEqual({
+			type: "identity",
+			name: "Personal",
+			notes: "home",
+			person: { title: "Dr", first: "Ada", middle: "K", last: "Lovelace" },
+			email: "ada@example.com",
+			phone: "+44 20 7946 0000",
+			company: "Analytical Engines",
+			address: {
+				street: "12 St James's Square\nFlat 2",
+				city: "London",
+				region: "Greater London",
+				postalCode: "SW1Y 4JH",
+				country: "GB",
+			},
+			customFields: [
+				{ key: "ssn", value: "123-45-6789", hidden: true },
+				{ key: "username", value: "ada" },
+				{ key: "passportNumber", value: "P123", hidden: true },
+				{ key: "licenseNumber", value: "L456", hidden: true },
+				{ key: "Loyalty", value: "123" },
+			],
+		});
+	});
+
+	it("still makes a note while identities are off", async () => {
+		const { context } = importContext();
+		const res = await parseBitwarden(json({ items: [item] }), context);
+		expect(res.imported[0]?.type).toBe("note");
+	});
+});
