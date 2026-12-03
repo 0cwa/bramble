@@ -132,9 +132,20 @@ function foldedNote(
 				key,
 				value: typeof value === "string" ? value : "",
 			})),
+			...nestedExtras(content),
 			...extra,
 		]),
 	};
+}
+
+/** An identity's lists of extra details and its extra sections, which hold no plain strings. */
+function nestedExtras(content: Record<string, unknown>): RawField[] {
+	const lists = PROTON_EXTRA_LISTS.flatMap((key) => mapExtraFields(extraFieldsOf(content[key])));
+	const sections = Array.isArray(content.extraSections) ? content.extraSections : [];
+	const sectionFields = sections.flatMap((section) =>
+		mapExtraFields(extraFieldsOf((section as { sectionFields?: unknown })?.sectionFields)),
+	);
+	return [...lists, ...sectionFields];
 }
 
 /** Where Proton's identity keys go. */
@@ -174,14 +185,9 @@ function protonIdentity(
 		Object.entries(content).filter((pair): pair is [string, string] => typeof pair[1] === "string"),
 	);
 	const identity = toIdentity(text, PROTON_IDENTITY, { name, langs: ["en"] });
-	const lists = PROTON_EXTRA_LISTS.flatMap((key) => mapExtraFields(extraFieldsOf(content[key])));
-	const sections = Array.isArray(content.extraSections) ? content.extraSections : [];
-	const sectionFields = sections.flatMap((section) =>
-		mapExtraFields(extraFieldsOf((section as { sectionFields?: unknown })?.sectionFields)),
-	);
 	const custom = [
 		...(identity.customFields ?? []),
-		...(toCustomFields([...lists, ...sectionFields, ...extra]) ?? []),
+		...(toCustomFields([...nestedExtras(content), ...extra]) ?? []),
 	];
 	return {
 		...identity,

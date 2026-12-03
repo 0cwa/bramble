@@ -614,11 +614,17 @@ describe("parseProtonPass identities", () => {
 		});
 	});
 
-	it("still makes a note while identities are off", async () => {
+	it("still makes a note while identities are off, keeping the extra details", async () => {
 		const res = await parseProtonPass(
 			ppx({ vaults: { v1: { items: [identityItem] } } }),
 			testParserContext,
 		);
 		expect(res.imported[0]?.type).toBe("note");
+		expect(res.imported[0]?.customFields).toEqual(
+			expect.arrayContaining([
+				{ key: "Nickname", value: "Ada" },
+				{ key: "Number", value: "M-1", hidden: true },
+			]),
+		);
 	});
 });
