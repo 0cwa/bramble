@@ -84,9 +84,13 @@ function check(name, ok, detail) {
 	console.log(`${ok ? "pass" : "FAIL"}  ${name}${ok ? "" : `  ${JSON.stringify(detail)}`}`);
 }
 
+/** `value` as a string literal that stays one literal inside page code. */
+const literal = (value) =>
+	JSON.stringify(value).replace(/[<>\u2028\u2029]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`);
+
 /** The input labelled `label` in an extension page. */
 const labelled = (label) =>
-	`[...document.querySelectorAll("input")].find((i) => [...(i.labels ?? [])].some((l) => l.textContent.trim() === ${JSON.stringify(label)}) || i.getAttribute("aria-label") === ${JSON.stringify(label)})`;
+	`[...document.querySelectorAll("input")].find((i) => [...(i.labels ?? [])].some((l) => l.textContent.trim() === ${literal(label)}) || i.getAttribute("aria-label") === ${literal(label)})`;
 const button = (name) =>
 	`[...document.querySelectorAll("button")].find((b) => ${name}.test(b.textContent) || ${name}.test(b.getAttribute("aria-label") ?? ""))`;
 
