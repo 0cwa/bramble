@@ -1,4 +1,4 @@
-import type { PasskeyCredential } from "../hooks/useVault";
+import type { IdentityAddress, IdentityPerson, PasskeyCredential } from "../hooks/useVault";
 import type { AutofillDensity } from "../util/autofill-density";
 import type { AutofillTrigger } from "../util/autofill-trigger";
 import type { SshKeyForAgent } from "../vault/ssh-keys";
@@ -83,7 +83,26 @@ export interface UnlockKeyIndexEntry {
 	passkey: PasskeyCredential;
 }
 
-export type IndexEntry = LoginIndexEntry | CardIndexEntry | UnlockKeyIndexEntry;
+/** A person's details, offered on any identity form and filled only on an explicit pick. Never its
+ * custom fields: an identity's custom fields don't fill. See docs/identities.md. */
+export interface IdentityIndexEntry {
+	type: "identity";
+	id: string;
+	name: string;
+	person?: IdentityPerson;
+	email?: string;
+	phone?: string;
+	company?: string;
+	address?: IdentityAddress;
+	/** YYYY-MM-DD. */
+	birthday?: string;
+}
+
+export type IndexEntry =
+	| LoginIndexEntry
+	| CardIndexEntry
+	| IdentityIndexEntry
+	| UnlockKeyIndexEntry;
 
 /** Result of a content-script query. Each list is empty when the page has no fields of that kind, or the vault is locked. */
 export interface QueryResult {

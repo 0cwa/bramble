@@ -406,7 +406,7 @@ function queryResult(
 					autofillEnabled: entry.autofillEnabled,
 				});
 			}
-		} else if (hasCard) {
+		} else if (hasCard && entry.type === "card") {
 			// Cards are not hostname-scoped: offered on any payment form (see docs/autofill.md).
 			cards.push({ id: entry.id, name: entry.name, secondary: cardSecondary(entry) });
 		}
@@ -443,6 +443,7 @@ function fetchFill(entryId: string): FillPayload {
 			customFields: entry.customFields,
 		};
 	}
+	if (entry.type !== "card") throw new Error(`entry not fillable here: ${entryId}`);
 	return {
 		kind: "card",
 		cardholderName: entry.cardholderName,
