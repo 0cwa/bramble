@@ -47,8 +47,9 @@ import {
 import { installFrameRelay, type RelayRect } from "./frame-relay";
 import type { AliasRowState } from "./html/dropdown-alias";
 import { t } from "./i18n";
+import { identitiesSeen, watchIdentitiesSeen } from "./identities-seen";
 import { detailKind, type IdentitySection } from "./identity-detect";
-import { cancelIdentityFill, fillIdentity } from "./identity-fill";
+import { cancelIdentityFill, endIdentityFillPass, fillIdentity } from "./identity-fill";
 import { hostIsTrustworthy } from "./legibility";
 import { onTeardown, safeRequest, safeSendMessage } from "./lifecycle";
 import {
@@ -161,7 +162,7 @@ type ActiveFill = {
 	launch?: boolean;
 	/** An identity pick: the entry, its name and the page's languages, for the follow-up a
 	 *  re-render asks and the chip. */
-	identity?: { entryId: string; langs: string[]; name: string };
+	identity?: { entryId: string; slots: IdentitySlot[]; langs: string[]; name: string };
 };
 
 let activeFill: ActiveFill | null = null;
@@ -177,9 +178,17 @@ function cancelSubmit(): void {
 	submitGeneration++;
 }
 
+/** The person moved on: a key, a click, typing, another menu. An identity fill finishes what it
+ *  started and skips its second pass. */
 function cancelOperations(): void {
 	queryGeneration++;
 	cancelFill();
+	endIdentityFillPass();
+}
+
+/** Nothing more is written: a lock, autofill switched off, the page hidden or left. */
+function endOperations(): void {
+	cancelOperations();
 	cancelIdentityFill();
 }
 
@@ -233,8 +242,11 @@ let relayFallback: (() => void) | null = null;
  */
 function placement(field: HTMLInputElement): "relay" | "local" | "none" {
 	if (frameRelay.isTop()) return "local";
-	const card = fieldKind(getPageFields(), field) === "card";
-	if (!card && cachedResult?.sameSiteAsTop !== true) return "local";
+	// A card or an address in a provider's frame is relayed from any site, sized to its fields.
+	const kind = fieldKind(getPageFields(), field);
+	if (kind !== "card" && kind !== "identity" && cachedResult?.sameSiteAsTop !== true) {
+		return "local";
+	}
 	if (!relayUnavailable) return "relay";
 	// Nowhere upstairs: draw here if there is room. A dropdown clipped to nothing helps no one.
 	return frameRelay.needsRelay(rectOf(field)) ? "none" : "local";
@@ -343,6 +355,7 @@ function showMatchesFor(
 		newLogin?: boolean;
 		// An identity menu's last line: what a pick sends.
 		fills?: string;
+		identity?: boolean;
 		skin?: DropdownSkin;
 	},
 ): void {
@@ -537,6 +550,16 @@ function fillsLine(field: HTMLInputElement): string | undefined {
 	return t("identityFills", list);
 }
 
+/** A page's label, at most about 30 characters on the chip: cut at a word where it can be. */
+function shortLabel(label: string): string {
+	const chars = Array.from(label);
+	if (chars.length <= LABEL_MAX) return label;
+	const head = chars.slice(0, LABEL_MAX).join("");
+	const space = head.lastIndexOf(" ");
+	return `${(space >= LABEL_MAX / 2 ? head.slice(0, space) : head).replace(/[\s,;.-]+$/, "")}…`;
+}
+const LABEL_MAX = 30;
+
 /** The chip's second line after an identity pick: the field's own label when one wasn't filled. */
 function notFilledText(
 	slots: readonly IdentitySlot[],
@@ -549,9 +572,10 @@ function notFilledText(
 	const label = el
 		? labelText(el as HTMLInputElement)
 				.replace(/[*:]+/g, " ")
+				.replace(/\s+/g, " ")
 				.trim()
 		: "";
-	const word = label || t(KIND_WORD[detailKind(slot)]);
+	const word = label ? shortLabel(label) : t(KIND_WORD[detailKind(slot)]);
 	return t("identityNotFilledOne", word.charAt(0).toUpperCase() + word.slice(1));
 }
 
@@ -773,12 +797,16 @@ function fillIdentityFrom(
 		return more?.payload.kind === "identity" ? more.payload.values : null;
 	};
 	for (const f of section.fields) filledFields.add(f.el);
-	void fillIdentity(section, values, intent.target, typedFields, fetchMore).then((report) => {
-		refreshMarks();
-		const now = sectionOf(getPageFields(), intent.target) ?? section;
-		const detail = notFilledText(report.notFilled, now);
-		if (detail && intent.target.isConnected) affordance.flash(intent.target, pick.name, detail);
-	});
+	void fillIdentity(section, values, intent.target, typedFields, fetchMore, pick.slots).then(
+		(report) => {
+			refreshMarks();
+			// Cancelled by a lock, leaving the page or another pick: nothing to say about it.
+			if (report.cancelled) return;
+			const now = sectionOf(getPageFields(), intent.target) ?? section;
+			const detail = notFilledText(report.notFilled, now);
+			if (detail && intent.target.isConnected) affordance.flash(intent.target, pick.name, detail);
+		},
+	);
 }
 
 function applySelectResponse(
@@ -1137,6 +1165,7 @@ function selectMatch(
 	// An identity pick names the details its section asks for, and the page's languages.
 	const section = identity ? sectionOf(getPageFields(), target) : null;
 	if (identity && !section) return Promise.resolve(false);
+	const slots = section ? [...new Set(section.fields.map((f) => f.slot))] : [];
 	const langs = pageLanguages();
 	// Manual selection counts as an explicit dismissal; silence auto-redisplay
 	// (e.g. a re-query landing mid-fill) until the user re-engages a field.
@@ -1147,7 +1176,7 @@ function selectMatch(
 		target,
 		targetKind,
 		refresh: true,
-		...(identity ? { identity: { entryId, langs, name: entryName(entryId) ?? "" } } : {}),
+		...(identity ? { identity: { entryId, slots, langs, name: entryName(entryId) ?? "" } } : {}),
 	};
 	cancelFill();
 	activeFill = intent;
@@ -1157,9 +1186,7 @@ function selectMatch(
 	dropRelayed(true);
 	return safeRequest<AutofillSelectResponse>({
 		type: "AUTOFILL_SELECT",
-		payload: section
-			? { entryId, slots: [...new Set(section.fields.map((f) => f.slot))], langs }
-			: { entryId, isAuto, otpOnly },
+		payload: section ? { entryId, slots, langs } : { entryId, isAuto, otpOnly },
 	}).then((response) => applySelectResponse(intent, response, pageIsLive));
 }
 
@@ -1653,6 +1680,7 @@ function handleResult(result: QueryResult | undefined): void {
 			showMatchesFor(identities, target, {
 				carriedId: result.carriedIdentityId,
 				fills: fillsLine(target),
+				identity: true,
 				alias: identityAliasRow(target),
 			});
 		}
@@ -1680,7 +1708,7 @@ function handleResult(result: QueryResult | undefined): void {
 function applyAutofillEnabled(enabled: boolean): void {
 	autofillDisabled = !enabled;
 	if (!enabled) {
-		cancelOperations();
+		endOperations();
 		cachedResult = null;
 		reshowField = null;
 		pendingUnlockField = null;
@@ -1698,7 +1726,7 @@ function queryAutofill(): void {
 	const hasLogin = !!(fields.login.username || fields.login.password);
 	const hasCard = cardFieldsPresent(fields.card);
 	const hasOtp = fields.otp.length > 0;
-	const hasIdentity = fields.identity.length > 0;
+	const hasIdentity = identitiesSeen() && fields.identity.length > 0;
 	if (!hasLogin && !hasCard && !hasOtp && !hasIdentity) return;
 
 	const generation = ++queryGeneration;
@@ -1770,6 +1798,7 @@ function openPickerFor(field: HTMLInputElement): void {
 			showMatchesFor(identities, field, {
 				carriedId: cachedResult.carriedIdentityId,
 				fills: fillsLine(field),
+				identity: true,
 				alias: identityAliasRow(field),
 			});
 		}
@@ -2141,7 +2170,7 @@ onTeardown(() => {
 		clearTimeout(queryTimer);
 		queryTimer = null;
 	}
-	cancelOperations();
+	endOperations();
 	dropRelayed();
 });
 
@@ -2270,7 +2299,7 @@ try {
 			// Either direction invalidates local response and delayed-submit work. A lock→unlock
 			// ABA cannot revive a request that began before the transition: cancellation invalidates
 			// both the pending fill identity and delayed-submit generation.
-			cancelOperations();
+			endOperations();
 			// The background pushes lock changes here since content scripts can't watch
 			// storage.session. Keep the cached flag honest and refresh whatever is open so a
 			// stale "Vault locked" row clears on unlock (and stale matches hide on lock).
@@ -2319,6 +2348,10 @@ try {
 
 /** Runs initial queries and wires up the focus/input/mousedown/scroll listeners that drive the dropdown. */
 function bootstrap(): void {
+	// An identity reaching this device while the page is open: an address form asks then.
+	watchIdentitiesSeen(() => {
+		if (getPageFields().identity.length > 0) queryAutofill();
+	});
 	queryAutofill();
 	queryCornerPrompt();
 	watchForLaunch();
@@ -2445,7 +2478,7 @@ function bootstrap(): void {
 		(e) => {
 			const target = composedTarget(e);
 			if (e.isTrusted && !isPickerInteractionTarget(target)) cancelSubmit();
-			if (e.isTrusted && !isPickerInteractionTarget(target)) cancelIdentityFill();
+			if (e.isTrusted && !isPickerInteractionTarget(target)) endIdentityFillPass();
 			if (e.isTrusted && activeFill && !isPickerInteractionTarget(target)) {
 				cancelOperations();
 			}
@@ -2548,7 +2581,7 @@ function bootstrap(): void {
 	window.addEventListener(
 		"pagehide",
 		() => {
-			cancelOperations();
+			endOperations();
 			// Leaving the document. bfcache freezes the DOM as it stands, so a picker left
 			// open comes back on the return trip showing a match set - and a lock state -
 			// from before the trip.
@@ -2559,7 +2592,7 @@ function bootstrap(): void {
 	);
 	window.addEventListener("pageshow", (e) => {
 		if (e.persisted) {
-			cancelOperations();
+			endOperations();
 			cachedResult = null;
 			affordance.clear();
 			queryAutofill();
@@ -2567,7 +2600,7 @@ function bootstrap(): void {
 	});
 	document.addEventListener("visibilitychange", () => {
 		if (document.visibilityState !== "visible") {
-			cancelOperations();
+			endOperations();
 			return;
 		}
 		// Catch up on whatever the page rebuilt while it was hidden.

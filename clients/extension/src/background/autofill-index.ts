@@ -298,14 +298,12 @@ function issuePickToken(
 	return token;
 }
 
-/** The slots a follow-up may have: those of a kind its pick named. Null when the token doesn't
- *  hold for this sender and entry. */
-function followUpSlots(
+/** The pick `token` stands for, while it holds for this sender and entry. */
+function heldPick(
 	token: string,
 	entryId: string,
-	slots: readonly IdentitySlot[],
 	sender: chrome.runtime.MessageSender,
-): IdentitySlot[] | null {
+): PickToken | null {
 	const pick = pickTokens.get(token);
 	if (!pick) return null;
 	if (Date.now() > pick.expiresAt || !autofillSessionOwnerIsCurrent(pick.owner)) {
@@ -319,7 +317,19 @@ function followUpSlots(
 	) {
 		return null;
 	}
-	return slots.filter((slot) => pick.kinds.has(detailKind(slot)));
+	return pick;
+}
+
+/** The slots a follow-up may have: those of a kind its pick named. Null when the token doesn't
+ *  hold for this sender and entry. */
+function followUpSlots(
+	token: string,
+	entryId: string,
+	slots: readonly IdentitySlot[],
+	sender: chrome.runtime.MessageSender,
+): IdentitySlot[] | null {
+	const pick = heldPick(token, entryId, sender);
+	return pick ? slots.filter((slot) => pick.kinds.has(detailKind(slot))) : null;
 }
 
 function rememberHostname(hostname: string): void {
@@ -395,8 +405,8 @@ async function noteIdentities(entries: Iterable<{ type: string }>): Promise<void
 	if (![...entries].some((entry) => entry.type === "identity")) return;
 	try {
 		const stored = (await api.storage.local.get(IDENTITY_AUTOFILL_SEEN))[IDENTITY_AUTOFILL_SEEN];
-		if (typeof stored === "number") return;
-		await api.storage.local.set({ [IDENTITY_AUTOFILL_SEEN]: Date.now() });
+		if (stored === true) return;
+		await api.storage.local.set({ [IDENTITY_AUTOFILL_SEEN]: true });
 		void reconcileDefaultPasswordManager();
 	} catch {}
 }
@@ -1055,8 +1065,12 @@ async function autofillSelect(
 	if (!autofillSessionIsCurrent(generation)) return { ok: false, error: "unavailable" };
 	// The switch again: an open dropdown from before it was turned off, or an orphaned content
 	// script, must not be able to fill. Nothing here says why - a page learns no more than
-	// "unavailable" from any other refusal.
-	if (!(await getAutofillEnabled()) && !shortcutGrantLive(sender.tab?.id)) {
+	// "unavailable" from any other refusal. A follow-up belongs to a pick that already passed
+	// this, on the switch or on the shortcut's one fill, which the pick spent.
+	const { followUp } = message.payload;
+	const pickHeld =
+		typeof followUp === "string" && heldPick(followUp, message.payload.entryId, sender) !== null;
+	if (!pickHeld && !(await getAutofillEnabled()) && !shortcutGrantLive(sender.tab?.id)) {
 		return { ok: false, error: "unavailable" };
 	}
 	try {
@@ -1067,7 +1081,7 @@ async function autofillSelect(
 		authorizeFill(message.payload.entryId, page.hostname, effectivePort(page));
 		const entry = currentIndex()?.get(message.payload.entryId);
 		if (entry?.type === "identity") {
-			const { slots, langs = [], followUp } = message.payload;
+			const { slots, langs = [] } = message.payload;
 			if (!slots) throw new Error("an identity pick names its slots");
 			const allowed =
 				followUp === undefined ? slots : followUpSlots(followUp, entry.id, slots, sender);

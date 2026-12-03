@@ -178,16 +178,29 @@ vi.mock("./fill", () => ({
 }));
 
 const fillIdentity = vi.fn(
-	async (..._args: unknown[]): Promise<{ written: number; notFilled: string[] }> => ({
+	async (
+		..._args: unknown[]
+	): Promise<{ written: number; notFilled: string[]; cancelled: boolean }> => ({
 		written: 1,
 		notFilled: [],
+		cancelled: false,
 	}),
 );
 const cancelIdentityFill = vi.fn();
+const endIdentityFillPass = vi.fn();
 vi.mock("./identity-fill", () => ({
 	fillIdentity: (...args: unknown[]) => fillIdentity(...args),
 	cancelIdentityFill: () => cancelIdentityFill(),
+	endIdentityFillPass: () => endIdentityFillPass(),
 }));
+
+/** Local storage as the content script sees it: an identity has reached this device. */
+const SEEN = "pref.identityAutofillSeen";
+type StorageListener = (changes: Record<string, { newValue?: unknown }>, area: string) => void;
+const storageListeners: StorageListener[] = [];
+function storageChanged(key: string, newValue: unknown): void {
+	for (const listener of storageListeners) listener({ [key]: { newValue } }, "local");
+}
 
 type MessageListener = (
 	message: unknown,
@@ -207,6 +220,10 @@ let onMessage: MessageListener | null = null;
 		},
 		sendMessage: vi.fn(),
 		getURL: (p: string) => p,
+	},
+	storage: {
+		local: { get: async (key: string) => (key === SEEN ? { [SEEN]: true } : {}) },
+		onChanged: { addListener: (fn: StorageListener) => storageListeners.push(fn) },
 	},
 	i18n: { getMessage: (key: string) => key },
 };
@@ -2833,6 +2850,28 @@ describe("content: identities", () => {
 		);
 	});
 
+	it("asks nothing on a page with only an address form until an identity has reached this device", () => {
+		document.body.innerHTML =
+			'<form><label for="n">Name</label><input id="n"><label for="a">Address</label><input id="a">' +
+			'<label for="c">City</label><input id="c"><label for="z">Postal code</label><input id="z"></form>';
+		invalidatePageFields();
+		storageChanged(SEEN, undefined);
+		try {
+			safeRequest.mockClear();
+			const show = new Event("pageshow");
+			Object.defineProperty(show, "persisted", { value: true });
+			window.dispatchEvent(show);
+			expect(safeRequest).not.toHaveBeenCalledWith(
+				expect.objectContaining({ type: "AUTOFILL_QUERY" }),
+			);
+		} finally {
+			storageChanged(SEEN, true);
+		}
+		expect(safeRequest).toHaveBeenCalledWith(
+			expect.objectContaining({ type: "AUTOFILL_QUERY", hasIdentity: true }),
+		);
+	});
+
 	it("sends exactly the section's slots and the page's languages with a pick", () => {
 		answered();
 		safeRequest.mockClear();
@@ -2881,14 +2920,16 @@ describe("content: identities", () => {
 		pickCb?.("id1", false);
 		replySelect(reply({ kind: "identity", values: VALUES }));
 		expect(fillIdentity).toHaveBeenCalledTimes(1);
-		const [section, values, anchor, typed, fetchMore] = fillIdentity.mock.calls[0] as [
+		const [section, values, anchor, typed, fetchMore, requested] = fillIdentity.mock.calls[0] as [
 			{ fields: { el: Element }[] },
 			unknown,
 			Element,
 			WeakSet<Element>,
 			(slots: string[]) => Promise<unknown>,
+			string[],
 		];
 		expect(section.fields.map((f) => f.el.id)).toEqual(["n", "e", "p"]);
+		expect(requested).toEqual(["name.full", "email", "phone"]);
 		expect(values).toEqual(VALUES);
 		expect(anchor).toBe($("n"));
 		expect(typed.has($("e"))).toBe(true);
@@ -2900,12 +2941,27 @@ describe("content: identities", () => {
 		});
 	});
 
-	it("ends an identity fill on a trusted key or click", () => {
-		dispatchTrustedInteraction("keydown", $("n"), { key: "a" });
+	it("ends only an identity fill's second pass on a trusted key, click or input", () => {
+		endIdentityFillPass.mockClear();
+		for (const [type, target] of [
+			["keydown", $("n")],
+			["pointerdown", $("p")],
+			["input", $("e")],
+		] as const) {
+			dispatchTrustedInteraction(type, target, { key: "a" });
+			expect(endIdentityFillPass).toHaveBeenCalled();
+			endIdentityFillPass.mockClear();
+		}
+		expect(cancelIdentityFill).not.toHaveBeenCalled();
+	});
+
+	it("ends an identity fill outright on a lock or leaving the page", () => {
+		send({ type: "VAULT_LOCK_STATE", payload: { locked: true } });
 		expect(cancelIdentityFill).toHaveBeenCalled();
 		cancelIdentityFill.mockClear();
-		dispatchTrustedInteraction("pointerdown", $("p"));
+		window.dispatchEvent(new Event("pagehide"));
 		expect(cancelIdentityFill).toHaveBeenCalled();
+		send({ type: "VAULT_LOCK_STATE", payload: { locked: false } });
 	});
 });
 
@@ -3146,8 +3202,58 @@ describe("content: the identity menu, its marks and the chip", () => {
 		expect(section.fields.map((f) => f.el.id)).toEqual(["sf", "sl", "se"]);
 	});
 
+	/** Pick Jane from the first name box, with every box laid out. */
+	function pickJane(): void {
+		for (const el of document.querySelectorAll("input, select")) {
+			el.getBoundingClientRect = () =>
+				({
+					x: 10,
+					y: 10,
+					left: 10,
+					top: 10,
+					width: 200,
+					height: 32,
+					right: 210,
+					bottom: 42,
+					toJSON: () => ({}),
+				}) as DOMRect;
+		}
+		$("f").focus();
+		answer({ identities: [JANE], trigger: "focus" });
+		pickerState.anchor = $("f");
+		pickCb?.("id1", false);
+		replySelect({
+			ok: true,
+			data: {
+				payload: { kind: "identity", values: { email: "jane@example.com" } },
+				isAuto: false,
+				otpOnly: false,
+				sessionGeneration: 0,
+			},
+		});
+	}
+	const chipDetail = () =>
+		__shadowRootForTest($("f"))?.querySelector(".pick-detail")?.getAttribute("data-tp-text");
+
+	it("says nothing on the chip about a fill that was cancelled", async () => {
+		fillIdentity.mockResolvedValueOnce({ written: 6, notFilled: ["region"], cancelled: true });
+		pickJane();
+		await vi.waitFor(() => expect(fillIdentity).toHaveBeenCalled());
+		await new Promise((resolve) => setTimeout(resolve, 20));
+		expect(chipDetail() ?? "").toBe("");
+	});
+
+	it("shortens a long label on the chip", async () => {
+		document.querySelector('label[for="r"]')!.textContent =
+			"Province, state, region or territory of residence";
+		invalidatePageFields();
+		fillIdentity.mockResolvedValueOnce({ written: 6, notFilled: ["region"], cancelled: false });
+		pickJane();
+		await vi.waitFor(() => expect(chipDetail()).toBe("Province, state, region or… not filled"));
+	});
+
 	it("says on the chip what a pick couldn't fill", async () => {
-		fillIdentity.mockResolvedValueOnce({ written: 6, notFilled: ["region"] });
+		fillIdentity.mockResolvedValueOnce({ written: 6, notFilled: ["region"], cancelled: false });
 		for (const el of document.querySelectorAll("input, select")) {
 			el.getBoundingClientRect = () =>
 				({

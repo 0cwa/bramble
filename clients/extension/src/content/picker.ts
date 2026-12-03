@@ -63,6 +63,8 @@ type RowOpts = {
 	newLogin?: boolean;
 	// An identity menu's last line: which kinds of detail a pick sends.
 	fills?: string;
+	// An identity menu: the field's identity token is left in place.
+	identity?: boolean;
 	// A first-paint height estimate, so a field near the bottom opens its menu above instead of
 	// below for one frame and then jumping. The real height replaces it on the UI's resize.
 	estimatedHeight?: number;
@@ -91,12 +93,14 @@ function renderKey(matches: MatchSummary[], opts?: RowOpts): string {
 	const m = opts?.more ? "m:1\0" : "";
 	const n = opts?.newLogin ? "n:1\0" : "";
 	const f = opts?.fills ? `f:${opts.fills}\0` : "";
+	const i = opts?.identity ? "i:1\0" : "";
 	return (
 		a +
 		c +
 		m +
 		n +
 		f +
+		i +
 		s +
 		(opts?.suggest ? `s:${opts.suggest.password}\0` : "") +
 		matchesKey(matches)
@@ -138,10 +142,12 @@ function releaseAutocomplete(): void {
 // That is the right way round: an overlapping suggestion is a nuisance, a fill that silently
 // does nothing is a broken feature. Password tokens are still suppressed, because no rung of
 // login detection depends on them (the password's nearest preceding text input carries it).
-// Identity tokens are read the same way: a section's slots come from them. Every one but `email`,
-// which a login's username box carries too and whose identity reading survives on the box's type.
-const LOAD_BEARING_TOKEN_RE =
-	/\bone-time-code\b|\bcc-[a-z]+(-[a-z]+)*\b|\b(name|honorific-prefix|given-name|additional-name|family-name|organization|street-address|address-line[123]|address-level[12]|postal-code|country|country-name|bday(-day|-month|-year)?|tel(-[a-z]+)*)\b/i;
+const LOAD_BEARING_TOKEN_RE = /\bone-time-code\b|\bcc-[a-z]+(-[a-z]+)*\b/i;
+// Under an identity menu its tokens are read the same way: a section's slots come from them. Every
+// one but `email`, which a login's username box carries too and whose identity reading survives on
+// the box's type. Any other menu quiets them, so the browser's own list stays out of its way.
+const IDENTITY_TOKEN_RE =
+	/\b(name|honorific-prefix|given-name|additional-name|family-name|organization|street-address|address-line[123]|address-level[12]|postal-code|country|country-name|bday(-day|-month|-year)?|tel(-[a-z]+)*)\b/i;
 
 // Route every anchorField change through here so the browser's native autofill is
 // suppressed on exactly the field Bramble is handling and restored the moment we release
@@ -150,7 +156,7 @@ const LOAD_BEARING_TOKEN_RE =
 // cache directly; our own host insertion does, and the re-parse that follows reads whatever
 // is on the field then. Best-effort: autocomplete="off" reliably suppresses Firefox and
 // generic Chrome autofill; Chrome's own password UI on a recognized login field may persist.
-function setAnchorField(field: HTMLInputElement | null): void {
+function setAnchorField(field: HTMLInputElement | null, identity = false): void {
 	anchorField = field;
 	// A new anchor is reachable until its own hit test says otherwise.
 	lastHitTest = Number.NaN;
@@ -160,7 +166,11 @@ function setAnchorField(field: HTMLInputElement | null): void {
 		const declared = field.getAttribute("autocomplete");
 		// Nothing to gain and everything to lose: a browser has no stored one-time code to
 		// offer on a desktop, so there is no native dropdown here to get out of the way of.
-		if (declared && LOAD_BEARING_TOKEN_RE.test(declared)) return;
+		if (
+			declared &&
+			(LOAD_BEARING_TOKEN_RE.test(declared) || (identity && IDENTITY_TOKEN_RE.test(declared)))
+		)
+			return;
 		suppressedField = field;
 		suppressedAutocomplete = declared;
 		field.setAttribute("autocomplete", "off");
@@ -462,7 +472,7 @@ function mountDropdown(
 	animate = false,
 ): ShadowRoot {
 	removeDropdown();
-	setAnchorField(field);
+	setAnchorField(field, opts?.identity === true);
 	pickerCompact = opts?.skin?.compact === true;
 	pickerEstimate = opts?.estimatedHeight ?? 0;
 
@@ -643,6 +653,7 @@ type IframeRender =
 			newLogin?: boolean;
 			// An identity menu's last line.
 			fills?: string;
+			identity?: boolean;
 			// True only for a fresh open; a filtered re-render stays still.
 			animate?: boolean;
 			// The menu was placed above the field, so it unfolds from the field's top edge.
@@ -837,6 +848,7 @@ function armReadinessTimeout(): void {
 					more: render.more === true,
 					newLogin: render.newLogin === true,
 					fills: render.fills,
+					identity: render.identity === true,
 					skin: render.skin,
 				});
 			else buildLockedDropdown(field, render.skin);
@@ -849,7 +861,7 @@ function iframeShow(field: HTMLInputElement, render: IframeRender): void {
 	ensureIframeHost();
 	if (!wasVisible) pickerHeight = 0;
 	if (!iframeHostEl) return;
-	setAnchorField(field);
+	setAnchorField(field, render.kind === "matches" && render.identity === true);
 	pickerCompact = render.kind === "matches" && render.skin?.compact === true;
 	pickerEstimate = render.estimatedHeight ?? 0;
 	render.animate = !wasVisible;
@@ -869,6 +881,7 @@ function iframeShow(field: HTMLInputElement, render: IframeRender): void {
 					more: render.more === true,
 					newLogin: render.newLogin === true,
 					fills: render.fills,
+					identity: render.identity === true,
 					skin: render.skin,
 				})
 			: `\0locked${render.skin ? `k:${skinKey(render.skin)}` : ""}`;
@@ -969,6 +982,7 @@ function showMatchesUi(matches: MatchSummary[], field: HTMLInputElement, opts?: 
 		more: opts?.more === true,
 		newLogin: opts?.newLogin === true,
 		fills: opts?.fills,
+		identity: opts?.identity === true,
 		estimatedHeight: opts?.estimatedHeight,
 	});
 }

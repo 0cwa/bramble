@@ -844,10 +844,9 @@ describe("identities", () => {
 		await setAutofillIndex(bg, ENTRIES);
 		expect(bg.state.local["pref.identityAutofillSeen"]).toBeUndefined();
 		await setAutofillIndex(bg, [...ENTRIES, JANE]);
-		const seen = bg.state.local["pref.identityAutofillSeen"];
-		expect(typeof seen).toBe("number");
+		expect(bg.state.local["pref.identityAutofillSeen"]).toBe(true);
 		await setAutofillIndex(bg, [...ENTRIES, JANE, ALEX]);
-		expect(bg.state.local["pref.identityAutofillSeen"]).toBe(seen);
+		expect(bg.state.local["pref.identityAutofillSeen"]).toBe(true);
 	});
 
 	it("offers identities only when the page asks, by name, and never as cards", async () => {

@@ -24,16 +24,13 @@ interface Services {
 	autofillAddressEnabled?: BrowserSetting;
 }
 
-/** When an identity first reached this device's autofill index; from then on the browser's
+/** Set once an identity has reached this device's autofill index; from then on the browser's
  *  address dropdown would open beside Bramble's identity menu. */
 export const IDENTITY_AUTOFILL_SEEN = "pref.identityAutofillSeen";
 
 async function identitiesSeen(): Promise<boolean> {
 	try {
-		return (
-			typeof (await api.storage.local.get(IDENTITY_AUTOFILL_SEEN))[IDENTITY_AUTOFILL_SEEN] ===
-			"number"
-		);
+		return (await api.storage.local.get(IDENTITY_AUTOFILL_SEEN))[IDENTITY_AUTOFILL_SEEN] === true;
 	} catch {
 		return false;
 	}

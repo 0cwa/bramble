@@ -2,11 +2,13 @@ import type { Frame, Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
 import {
 	createVault,
+	enableIdentities,
 	markCenter,
 	onOrigin,
 	openPopup,
 	seedExampleCard,
 	seedExampleLogin,
+	seedIdentity,
 	waitOutPickerClickGuard,
 } from "./helpers";
 
@@ -39,6 +41,25 @@ const CHECKOUT = `<!doctype html><html><head><title>Checkout</title></head>
 			style="height:47px;width:432px;border:0;display:block"></iframe>
 	</div>
 	<button id="elsewhere" type="button">Somewhere else</button>
+</body></html>`;
+
+// An address form in a short cross-site frame, as a payment provider embeds one beside the card.
+const ADDRESS_FRAME = `<!doctype html><html lang="en"><head><title>address</title></head>
+<body style="margin:0">
+	<form style="display:flex;gap:4px">
+		<input id="f" autocomplete="given-name" aria-label="First name" style="width:80px">
+		<input id="l" autocomplete="family-name" aria-label="Last name" style="width:80px">
+		<input id="a" autocomplete="address-line1" aria-label="Address" style="width:80px">
+		<input id="c" autocomplete="address-level2" aria-label="City" style="width:80px">
+		<input id="z" autocomplete="postal-code" aria-label="Postal code" style="width:80px">
+	</form>
+</body></html>`;
+
+const ADDRESS_CHECKOUT = `<!doctype html><html><head><title>Checkout</title></head>
+<body style="margin:0">
+	<div style="height:300px">Order summary</div>
+	<iframe id="addressframe" src="${PCI}/address" frameborder="0" scrolling="no"
+		style="height:40px;width:432px;border:0;display:block"></iframe>
 </body></html>`;
 
 // Shopify's real frame document: one visible field plus hidden decoys that carry real cc-* tokens,
@@ -154,6 +175,9 @@ async function serve(page: Page, opts: ServeOpts = {}): Promise<void> {
 			) {
 				return route.fulfill({ body: LOGIN_FRAME, headers: frameHeaders });
 			}
+			if (onOrigin(url, PCI) && new URL(url).pathname.startsWith("/address")) {
+				return route.fulfill({ body: ADDRESS_FRAME, headers: frameHeaders });
+			}
 			if (onOrigin(url, PCI)) {
 				return route.fulfill({ body: cardFrameHtml, headers: frameHeaders });
 			}
@@ -231,6 +255,46 @@ test("hosts the picker in the top frame for a card field in a short cross-origin
 	// And the host was sized from the UI's height report, so it is actually visible.
 	const box = await page.locator('div[id^="tp-"]').boundingBox();
 	expect(box?.height ?? 0).toBeGreaterThan(20);
+});
+
+test("hosts an identity menu in the top frame for an address form in a short cross-site frame", async ({
+	context,
+	extensionId,
+}) => {
+	const popup = await context.newPage();
+	await createVault(popup, extensionId);
+	await openPopup(popup, extensionId);
+	await enableIdentities(popup);
+	await seedIdentity(popup, {
+		name: "Jane",
+		first: "Jane",
+		last: "Doe",
+		email: "jane@example.com",
+		street: "1 Main St",
+		city: "Toronto",
+		region: "Ontario",
+		postal: "M5V 2T6",
+		country: "CA",
+	});
+	await popup.close();
+	const page = await context.newPage();
+	await serve(page, { topHtml: ADDRESS_CHECKOUT });
+	await page.goto(`${MERCHANT}/`);
+	const addressFrame = () => {
+		const frame = page.frames().find((f) => onOrigin(f.url(), PCI));
+		if (!frame) throw new Error("address frame missing");
+		return frame;
+	};
+
+	await expect(async () => {
+		await addressFrame().locator("#f").focus();
+		await page.keyboard.press("Alt+ArrowDown");
+		expect(uiFrame(page)).toBeDefined();
+	}).toPass({ timeout: 25_000 });
+	const ui = uiFrame(page)!;
+	expect(ui.parentFrame()).toBe(page.mainFrame());
+	expect(await hostCount(addressFrame())).toBe(0);
+	await expect(ui.locator("[data-entry-id]")).toContainText("Jane");
 });
 
 test("picking a card fills the frame that owns the field, decoys included", async ({

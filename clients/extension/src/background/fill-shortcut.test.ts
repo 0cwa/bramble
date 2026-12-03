@@ -66,6 +66,32 @@ describe("the fill shortcut (#215)", () => {
 		expect(bg.state.tabMessages.filter((m) => m.message.type === "AUTOFILL_SHORTCUT")).toEqual([]);
 	});
 
+	it("answers an identity pick's follow-ups after the one fill it allowed", async () => {
+		const jane = {
+			type: "identity",
+			id: "id1",
+			name: "Jane",
+			person: { first: "Jane" },
+			address: { region: "ON", country: "CA" },
+		};
+		const bg = await loadBackground({ sessionSeed: { [TEST_VEK_KEY]: "SEED" }, ...OFF });
+		await setAutofillIndex(bg, [LOGIN, jane]);
+		const identity = async (payload: Record<string, unknown>) =>
+			(
+				await bg.send(
+					{ type: "AUTOFILL_SELECT", payload: { entryId: "id1", langs: ["en"], ...payload } },
+					pageSender("example.com", TAB),
+				)
+			).resp;
+		await press(bg);
+		const pick = await identity({ slots: ["name.first", "country"] });
+		expect(pick.ok).toBe(true);
+		expect(
+			(await identity({ slots: ["region"], followUp: pick.data.pickToken })).data.payload,
+		).toEqual({ kind: "identity", values: { region: ["ON", "Ontario"] } });
+		expect((await identity({ slots: ["region"] })).ok).toBe(false);
+	});
+
 	it("lets that tab fill once while autofill on web pages is off", async () => {
 		const bg = await unlocked(OFF);
 		expect((await query(bg)).data.disabled).toBe(true);

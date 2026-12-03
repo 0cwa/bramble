@@ -200,17 +200,21 @@ afterEach(() => {
 });
 
 describe("the browser's own dropdown", () => {
-	it("is never quieted over an identity token, and still is on a login's email box", async () => {
+	it("is left alone over an identity token under an identity menu, and quieted under any other", async () => {
 		document.body.innerHTML =
-			'<input id="g" autocomplete="given-name"><input id="u" type="email" autocomplete="email">';
+			'<input id="g" autocomplete="given-name"><input id="t" type="tel" autocomplete="tel">' +
+			'<input id="u" type="email" autocomplete="email">';
 		const given = document.getElementById("g") as HTMLInputElement;
+		const tel = document.getElementById("t") as HTMLInputElement;
 		const user = document.getElementById("u") as HTMLInputElement;
-		stubRect(given, BOX);
-		stubRect(user, BOX);
-		picker.showMatches([MATCH], given);
+		for (const el of [given, tel, user]) stubRect(el, BOX);
+		picker.showMatches([MATCH], given, { identity: true });
 		await frame();
 		expect(given.getAttribute("autocomplete")).toBe("given-name");
-		picker.showMatches([MATCH], user);
+		picker.showMatches([MATCH], tel);
+		await frame();
+		expect(tel.getAttribute("autocomplete")).toBe("off");
+		picker.showMatches([MATCH], user, { identity: true });
 		await frame();
 		expect(user.getAttribute("autocomplete")).toBe("off");
 		picker.remove();

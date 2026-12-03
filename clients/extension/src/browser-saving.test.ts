@@ -68,7 +68,7 @@ vi.mock("./platform-api", () => ({
 		},
 		storage: {
 			local: {
-				get: async (key: string) => (h.seen ? { [key]: 1_700_000_000_000 } : {}),
+				get: async (key: string) => (h.seen ? { [key]: true } : {}),
 			},
 		},
 	},
