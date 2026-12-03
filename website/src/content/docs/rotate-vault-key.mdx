@@ -22,6 +22,7 @@ keywords:
   - whose key was changed on another device
   - This vault's key was changed in the desktop app
   - emergency code changed
+  - backup before rotating
   - That device didn't prove it has your master password
   - Your other device didn't answer
 updatedDate: 2026-12-02
@@ -31,6 +32,8 @@ since: "a94f927c"
 If a device with your vault is lost or stolen, first [remove it](/docs/manage-devices#remove-a-device) under **Settings → Sync** on a device you still have. That stops it syncing with the devices that hear about it, but it keeps its copy of the vault and the key to it. Changing the key keeps it from opening anything you save after that.
 
 ## Change the key
+
+Take a backup first, under **Settings → Backups** with **Export a backup**. It still opens with your current master password and emergency code.
 
 1. On a device you still have, open **Settings → Security**.
 2. Under **Rotate secret**, choose **Rotate this vault's secret**.
