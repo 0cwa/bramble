@@ -52,13 +52,15 @@ describe("pairing code", () => {
 	});
 
 	// Issue #283: a vault's codes shared their first 191 characters, so a new one looked like the
-	// last on screen and the user pasted the old one on purpose.
+	// last on screen and the user pasted the old one on purpose. The body opens with `{"psk":"`,
+	// whose base64 is the same 10 characters every time and often 11 or 12 (the 12th matches 1 time
+	// in 64), so the bound leaves room for those and still fails far short of the old 191.
 	it("starts differently every time, so a new code can't pass for the last one", () => {
 		const a = encodePairingCode({ ...code, psk: randomKeyB64() });
 		const b = encodePairingCode({ ...code, psk: randomKeyB64() });
 		let same = 0;
 		while (a[same] === b[same]) same++;
-		expect(same).toBeLessThan("bramble-pair-1.".length + 12);
+		expect(same).toBeLessThan("bramble-pair-1.".length + 24);
 	});
 
 	it("reads a code laid out by an older build", () => {
