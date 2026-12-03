@@ -165,6 +165,13 @@ would never acknowledge, and everything addressed to it would sit against the qu
 activated, and enrollment gave it only the inviter's state at that moment. So activating sends a
 snapshot request (see "Gaps and self-healing"), and it merges the snapshots that answer it.
 
+**Rejoining is an exchange.** A device whose inbox says it is not active, not a member or not
+found (removed and added back, or a server that lost its data) may have posted messages that were
+never delivered, and nobody can tell which: the server's record of deliveries is what went. So on
+rejoining it also queues one snapshot for every member, and forgets when it last asked or
+answered, so the hourly limit doesn't hold the exchange back. A group already in step sends one
+snapshot per device and goes quiet, since merging what a device already has posts nothing.
+
 ### Messages
 
 A message is a sealed envelope of the same shape roster-sync sends, `{entries, roster}`, where
@@ -445,6 +452,7 @@ joined by IP address and timing, and on the hosted service both run on Cloudflar
 | Alter or forge a message | AEAD and the sender's signature fail. Refused. |
 | Replay an old message | The merge is idempotent. No effect. |
 | Drop, withhold or delete early for one device | A sequence gap triggers a snapshot request; P2P is unaffected. Late, not lost. |
+| Lose or wipe everything it holds | Every device finds itself not active or the mailbox not found, rejoins, and sends every member a snapshot. Late, not lost. |
 | Add its own member | Needs an existing member's signature. Cannot. |
 | Name the user | Holds no identifier for a person; see "Accounts and payments". |
 | Refuse service | Denial of service only. P2P still works. |

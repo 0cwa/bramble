@@ -509,3 +509,63 @@ describe("a group on a private server", () => {
 		expect(await engine(a).sync()).toBe("synced");
 	});
 });
+
+describe("a server that lost its data", () => {
+	it("what was waiting there reaches every device, with no new change to show the gap", async () => {
+		const [a, b, c] = (await testGroup(box, ["a", "b", "c"])) as [
+			TestDevice,
+			TestDevice,
+			TestDevice,
+		];
+		await rounds(3, engine(a), engine(b), engine(c));
+		const hash = await attachFile(a, await addLogin(a, "FromA"), new Uint8Array([9, 9, 9]));
+		await engine(a).sync();
+		await addLogin(b, "FromB");
+		await engine(b).sync();
+		// The same address with nothing behind it, as a container restarted without its /data. An
+		// engine keeps the API it was built with, so the engines are built after this.
+		const empty = await startTestMailbox();
+		useAccount(a, empty);
+		useAccount(b, empty);
+		useAccount(c, empty);
+		try {
+			const [A, B, C] = [engine(a), engine(b), engine(c)];
+			await rounds(4, C, A, B);
+			for (const d of [a, b, c]) expect(await names(d)).toEqual(["FromA", "FromB"]);
+			expect(await c.blobs.has(hash)).toBe(true);
+
+			// Swapped once: nobody sends anything more.
+			await rounds(1, A, B, C);
+			expect(await inboxKinds(a)).toEqual([]);
+			expect(await inboxKinds(b)).toEqual([]);
+		} finally {
+			await empty.close();
+		}
+	});
+
+	it("a change whose device was away through the wipe arrives when it comes back", async () => {
+		const [a, b, c] = (await testGroup(box, ["a", "b", "c"])) as [
+			TestDevice,
+			TestDevice,
+			TestDevice,
+		];
+		await rounds(3, engine(a), engine(b), engine(c));
+		await addLogin(b, "OnlyB");
+		await engine(b).sync();
+		// The same address with nothing behind it, as a container restarted without its /data. An
+		// engine keeps the API it was built with, so the engines are built after this.
+		const empty = await startTestMailbox();
+		useAccount(a, empty);
+		useAccount(b, empty);
+		useAccount(c, empty);
+		try {
+			const [A, B, C] = [engine(a), engine(b), engine(c)];
+			await rounds(3, A, C);
+			await rounds(3, B, A, C);
+			expect(await names(a)).toEqual(["OnlyB"]);
+			expect(await names(c)).toEqual(["OnlyB"]);
+		} finally {
+			await empty.close();
+		}
+	});
+});

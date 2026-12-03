@@ -16,6 +16,7 @@ import {
 	postChanges,
 	refusal,
 	requestSnapshot,
+	rosterRecipients,
 } from "./send";
 import { forgetStrangers, type MailboxState, type MailboxStateStore, retryRefused } from "./state";
 
@@ -48,6 +49,14 @@ async function activate(
 		}
 		throw err;
 	}
+}
+
+/** Queue a snapshot for each of `members`, and forget when this device last asked or answered:
+ * a server that lost its data lost those exchanges too. */
+function resendAll(state: MailboxState, members: string[]): void {
+	for (const key of members) state.toAnswer[key] ??= null;
+	state.requested = {};
+	state.answered = {};
 }
 
 export interface MailboxSync {
@@ -97,8 +106,11 @@ export function mailboxSync(
 		}
 		const drain = await drainInbox(ctx, state);
 		if (drain.deactivated) {
-			// Removed, or an old deactivation replayed: activate again and finish next round.
+			// Removed, an old deactivation replayed, or a server that lost its data: activate again
+			// and finish next round. What this device posted may never have been delivered, and
+			// nobody can tell, so it sends every member a snapshot, once.
 			await activate(ctx, state, local.roster, local.waiting);
+			resendAll(state, rosterRecipients(ctx, local.roster));
 			return "retry";
 		}
 		if (drain.interrupted) return "retry";
