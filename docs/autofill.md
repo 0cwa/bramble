@@ -523,7 +523,8 @@ top-right card offering to save or update.
   response. A stale prompt (vault locked then unlocked, page restored from
   bfcache) cannot commit, because its id no longer matches the live stash.
 - An `update-login` prompt lists candidate logins whose stored password differs
-  from the submitted one. More than one candidate shows a radio group.
+  from the submitted one. More than one candidate shows a radio group. When the
+  update would change a username, the card shows the one it will write.
 - On `save`, an unambiguous single update-candidate is upgraded to an update;
   multiple candidates mean the user explicitly chose "Save", so it stays a new
   entry (supports multiple accounts on one site).
@@ -535,6 +536,12 @@ stashed per registrable domain in `chrome.storage.session`; if the page navigate
 away before the prompt is shown, the next page picks the stash back up. The
 commit itself goes through the background, which writes directly to
 `chrome.storage.local` (headless, no gesture; see [storage.md](storage.md)).
+
+A site that replaces `<body>` after a submit takes the card with it, so a save or
+update card is put back until answered. This is capped, so a page that keeps
+removing it cannot loop with the content script. Passkey cards are not put back.
+A redirect to another registrable domain still leaves the card behind, because the
+stash is keyed to the domain that was captured.
 
 ### Typing on the card
 
@@ -972,12 +979,35 @@ The suggestion is generated **in the content script** and passed to the iframe a
 render data, never fetched from the vault. Choosing it (`UI_USE_SUGGESTED`, gated
 by the same anti-clickjacking `pickIsTrustworthy` check as a secret pick):
 
-1. fills the new-password field and any confirm sibling (`fillPasswordFields`,
-   which records the value so a later real submit won't re-prompt), leaving a
-   change form's current-password box for the user, and
+1. fills the new-password field and any confirm sibling (`fillPasswordFields`),
+   leaving a change form's current-password box for the user,
 2. fires a `CORNER_PROMPT_CAPTURE` with whatever username/email the user already
    typed plus the generated password, reusing the entire corner-prompt save path
-   above (including the navigation-surviving stash).
+   above (including the navigation-surviving stash), and
+3. records the password with `noteGeneratedPassword`, so the real submit captures
+   it again.
+
+The second capture exists because the first is early: the username is often not
+typed yet, and the card may be dismissed or lost before the account exists. So
+the first submit captures even if the pick-time card was dismissed.
+
+It fires only while a field on the page still holds the suggestion, and takes the
+username paired with that field (`usernameFieldFor`: the nearest text input
+before it, which also works once a show-password toggle makes it a text field,
+else an `autocomplete` username or email field or a lone email field in the same
+form), not the page's main login form. A submit or button click counts only for the form holding the suggestion,
+and Enter only in a password box that holds it. A `type="button"` Cancel inside
+that form, or any button on a page with no forms, cannot be told from a submit
+and still counts.
+
+It stays pending so a rejected signup can be resubmitted, but after the first
+submit only a username the user typed, and changed, captures again. That drops
+the double send when Enter submits the form, respects a card dismissed since, and
+stops a page script raising the card by assigning the username field's value.
+
+Both captures are flagged `generated`. A random 20-character password identifies
+its login, so once it is saved the background says nothing, or offers an update
+if the username has changed.
 
 The corner prompt's own dedupe then decides the rest: on a signup form (no matching
 login) it offers **Save**; on a change-password form (an existing login for the
