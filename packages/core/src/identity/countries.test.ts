@@ -58,3 +58,11 @@ describe("COUNTRIES", () => {
 		expect(COUNTRIES.find((c) => c.alpha2 === "SH")?.calling).toBe("290");
 	});
 });
+
+describe("fold", () => {
+	it("keeps the marks of scripts that write vowels with them", async () => {
+		const { fold } = await import("./fold");
+		expect(fold("নামের প্রথম অংশ")).toBe("নামের প্রথম অংশ");
+		expect(fold("Téléphone")).toBe("telephone");
+	});
+});

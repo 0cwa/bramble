@@ -1,0 +1,734 @@
+{
+	"$comment": "The words forms use for each identity slot, by language, folded (lower case, Latin diacritics stripped, ß as ss, punctuation as spaces). strong: names the slot alone. weak: counts only with other identity fields beside it. exact: must be the whole label. negative: vetoes the slot. A space matches zero or one whitespace; ASCII terms are word-bounded. Read by the extension (content/identity-terms.ts) and the Android app. See docs/identities.md, \"The lexicon\".",
+	"slots": {
+		"name.first": {
+			"strong": {
+				"en": ["first name", "fname", "given name", "forename", "first names"],
+				"de": ["vorname", "vornamen"],
+				"es": ["primer nombre", "nombre de pila"],
+				"fr": ["prenom", "prenoms"],
+				"it": ["nome di battesimo"],
+				"pt": ["primeiro nome", "nome proprio"],
+				"bn": ["নামের প্রথম অংশ", "প্রথম নাম"],
+				"nl": ["voornaam", "voornamen"],
+				"sv": ["fornamn"],
+				"zh": ["名字"]
+			},
+			"weak": {
+				"en": ["first", "given"],
+				"es": ["nombre"],
+				"it": ["nome"],
+				"pt": ["nome"]
+			},
+			"exact": {
+				"ja": ["名", "めい", "お名前 名"],
+				"zh": ["名"]
+			}
+		},
+		"name.middle": {
+			"strong": {
+				"en": ["middle name", "middle initial", "mname", "middle names"],
+				"de": ["zweiter vorname", "weitere vornamen"],
+				"es": ["segundo nombre"],
+				"fr": ["deuxieme prenom", "second prenom", "autres prenoms"],
+				"it": ["secondo nome"],
+				"pt": ["nome do meio"],
+				"ko": ["중간 이름"],
+				"bn": ["মধ্য নাম"],
+				"nl": ["tussenvoegsel"],
+				"sv": ["mellannamn"]
+			},
+			"exact": {
+				"en": ["mi", "m i", "initial", "middle"]
+			}
+		},
+		"name.last": {
+			"strong": {
+				"en": ["last name", "lname", "surname", "family name", "last names"],
+				"de": ["nachname", "familienname", "zuname"],
+				"es": ["apellido", "apellidos", "primer apellido", "segundo apellido"],
+				"fr": ["nom de famille"],
+				"it": ["cognome"],
+				"pt": ["sobrenome", "apelido"],
+				"ko": ["성씨"],
+				"bn": ["পদবি", "শেষ নাম"],
+				"ja": ["苗字"],
+				"zh": ["姓氏"],
+				"nl": ["achternaam"],
+				"sv": ["efternamn"]
+			},
+			"weak": {
+				"en": ["last", "family"]
+			},
+			"exact": {
+				"fr": ["nom"],
+				"ja": ["姓", "せい", "お名前 姓"],
+				"zh": ["姓"],
+				"ko": ["성"]
+			}
+		},
+		"name.full": {
+			"strong": {
+				"en": [
+					"full name",
+					"your name",
+					"customer name",
+					"contact name",
+					"first and last name",
+					"name and surname",
+					"legal name"
+				],
+				"de": ["vollstandiger name", "vor und nachname", "vor und zuname", "ihr name"],
+				"es": ["nombre completo", "nombre y apellidos", "nombre y apellido"],
+				"fr": ["nom complet", "prenom et nom", "nom et prenom", "votre nom"],
+				"it": ["nome completo", "nome e cognome"],
+				"pt": ["nome completo"],
+				"ko": ["성명", "성함"],
+				"bn": ["পুরো নাম"],
+				"ja": ["氏名", "お名前", "名前"],
+				"zh": ["姓名"],
+				"nl": ["volledige naam", "uw naam"],
+				"sv": ["fullstandigt namn"]
+			},
+			"weak": {
+				"en": ["name"],
+				"de": ["name"],
+				"nl": ["naam"],
+				"sv": ["namn"],
+				"bn": ["নাম"],
+				"ko": ["이름"]
+			}
+		},
+		"name.title": {
+			"weak": {
+				"en": ["title", "salutation", "honorific", "prefix", "courtesy title"],
+				"de": ["anrede", "titel"],
+				"fr": ["civilite", "titre"],
+				"es": ["tratamiento", "titulo"],
+				"it": ["titolo", "appellativo"],
+				"pt": ["tratamento", "titulo"],
+				"ko": ["호칭"],
+				"nl": ["aanhef"],
+				"sv": ["titel"]
+			}
+		},
+		"email": {
+			"strong": {
+				"en": ["email", "e mail", "email address", "e mail address"],
+				"de": ["e mail adresse"],
+				"fr": ["courriel", "adresse electronique", "adresse e mail", "adresse mail"],
+				"es": ["correo electronico", "correo"],
+				"it": ["posta elettronica", "indirizzo email", "indirizzo e mail"],
+				"pt": ["correio eletronico", "endereco de email", "endereco de e mail"],
+				"ko": ["이메일", "전자우편"],
+				"bn": ["ইমেইল", "ই মেইল"],
+				"ja": ["メールアドレス", "メール"],
+				"zh": ["电子邮件", "邮箱", "電子郵件"],
+				"nl": ["e mailadres", "emailadres"],
+				"sv": ["e post", "e postadress"]
+			},
+			"negative": {
+				"en": ["friend s email", "recipient email", "recipients email"]
+			}
+		},
+		"email.confirm": {
+			"strong": {
+				"en": [
+					"confirm",
+					"confirmation",
+					"re enter",
+					"reenter",
+					"repeat",
+					"verify",
+					"retype",
+					"again"
+				],
+				"de": ["bestatigen", "bestatigung", "wiederholen", "wiederholung"],
+				"fr": ["confirmer", "confirmation", "retapez", "ressaisir"],
+				"es": ["confirmar", "confirmacion", "repetir", "repita"],
+				"it": ["conferma", "confermare", "ripeti", "ripetere"],
+				"pt": ["confirmar", "confirmacao", "repetir", "repita"],
+				"ko": ["확인", "재입력"],
+				"ja": ["確認"],
+				"zh": ["确认", "確認"]
+			}
+		},
+		"phone": {
+			"strong": {
+				"en": [
+					"phone",
+					"telephone",
+					"tel",
+					"mobile",
+					"cell",
+					"cellphone",
+					"phone number",
+					"mobile number",
+					"contact number",
+					"daytime phone"
+				],
+				"de": [
+					"telefon",
+					"telefonnummer",
+					"handy",
+					"handynummer",
+					"mobil",
+					"mobilnummer",
+					"rufnummer"
+				],
+				"fr": ["telephone", "portable", "numero de telephone", "mobile"],
+				"es": ["telefono", "movil", "celular", "numero de telefono"],
+				"it": ["telefono", "cellulare", "numero di telefono"],
+				"pt": ["telefone", "celular", "telemovel", "numero de telefone"],
+				"ko": ["전화", "전화번호", "휴대폰", "핸드폰", "휴대전화", "연락처"],
+				"bn": ["ফোন", "মোবাইল", "ফোন নম্বর"],
+				"ja": ["電話番号", "電話", "携帯"],
+				"zh": ["电话", "手机", "电话号码", "電話"],
+				"nl": ["telefoon", "telefoonnummer", "mobiel"],
+				"sv": ["telefon", "mobilnummer", "mobiltelefon"]
+			},
+			"negative": {
+				"en": [
+					"fax",
+					"pager",
+					"phone type",
+					"phone model",
+					"phone brand",
+					"verification code",
+					"phone code",
+					"otp"
+				],
+				"de": ["fax", "telefax"],
+				"fr": ["fax", "telecopie"],
+				"es": ["fax"],
+				"it": ["fax"],
+				"pt": ["fax"]
+			}
+		},
+		"phone.countryCode": {
+			"strong": {
+				"en": [
+					"country code",
+					"dial code",
+					"dialing code",
+					"calling code",
+					"country calling code",
+					"phone prefix"
+				],
+				"de": ["landesvorwahl", "landervorwahl"],
+				"fr": ["indicatif pays", "indicatif du pays", "indicatif international"],
+				"es": ["prefijo internacional", "codigo de pais", "prefijo del pais"],
+				"it": ["prefisso internazionale", "prefisso paese"],
+				"pt": ["codigo do pais", "ddi"],
+				"ko": ["국가 번호", "국가번호"]
+			}
+		},
+		"phone.areaCode": {
+			"strong": {
+				"en": ["area code"],
+				"de": ["vorwahl"],
+				"fr": ["indicatif regional"],
+				"es": ["codigo de area", "prefijo"],
+				"it": ["prefisso"],
+				"pt": ["ddd", "codigo de area"],
+				"ko": ["지역번호", "지역 번호"]
+			}
+		},
+		"phone.extension": {
+			"strong": {
+				"en": ["ext", "extension"],
+				"de": ["durchwahl"],
+				"fr": ["poste"],
+				"es": ["extension", "interno"],
+				"it": ["interno"],
+				"pt": ["ramal"],
+				"ko": ["내선"]
+			}
+		},
+		"company": {
+			"strong": {
+				"en": [
+					"company",
+					"company name",
+					"organization",
+					"organisation",
+					"business name",
+					"employer",
+					"firm"
+				],
+				"de": ["firma", "firmenname", "unternehmen"],
+				"fr": ["societe", "entreprise", "nom de la societe", "raison sociale"],
+				"es": ["empresa", "compania", "razon social", "nombre de la empresa"],
+				"it": ["azienda", "societa", "ragione sociale", "ditta"],
+				"pt": ["empresa", "companhia", "nome da empresa"],
+				"ko": ["회사", "회사명", "상호", "직장"],
+				"bn": ["কোম্পানি", "প্রতিষ্ঠান"],
+				"ja": ["会社名", "会社"],
+				"zh": ["公司", "公司名称"],
+				"nl": ["bedrijf", "bedrijfsnaam"],
+				"sv": ["foretag", "foretagsnamn"]
+			},
+			"negative": {
+				"en": [
+					"company size",
+					"company website",
+					"company email",
+					"number of employees",
+					"industry",
+					"company type",
+					"company registration"
+				]
+			}
+		},
+		"street": {
+			"strong": {
+				"en": [
+					"address",
+					"street",
+					"street address",
+					"address line 1",
+					"address 1",
+					"addr1",
+					"address1",
+					"street and number",
+					"house number and street",
+					"postal address",
+					"mailing address",
+					"home address",
+					"shipping address",
+					"billing address"
+				],
+				"de": [
+					"strasse",
+					"adresse",
+					"anschrift",
+					"strasse und hausnummer",
+					"strasse nr",
+					"strasse hausnummer"
+				],
+				"fr": ["adresse", "rue", "numero et rue", "adresse postale", "voie"],
+				"es": ["direccion", "calle", "domicilio", "calle y numero"],
+				"it": ["indirizzo", "via e numero civico"],
+				"pt": ["endereco", "rua", "logradouro", "morada"],
+				"ko": ["주소", "도로명 주소", "기본 주소", "기본주소"],
+				"bn": ["ঠিকানা"],
+				"ja": ["住所", "番地", "丁目 番地"],
+				"zh": ["地址", "街道", "详细地址"],
+				"nl": ["adres", "straat", "straatnaam en huisnummer"],
+				"sv": ["adress", "gatuadress", "utdelningsadress"]
+			},
+			"weak": {
+				"it": ["via"]
+			},
+			"negative": {
+				"en": [
+					"email address",
+					"e mail address",
+					"ip address",
+					"mac address",
+					"web address",
+					"website address",
+					"url",
+					"wallet",
+					"wallet address",
+					"bitcoin",
+					"btc",
+					"eth",
+					"ethereum",
+					"crypto",
+					"deposit address",
+					"withdrawal address",
+					"withdraw",
+					"contract address",
+					"server address",
+					"address book",
+					"same address",
+					"same as",
+					"lightning",
+					"monero",
+					"usdt"
+				],
+				"de": ["e mail adresse", "ip adresse", "web adresse", "rechnungsadresse identisch"],
+				"fr": ["adresse e mail", "adresse electronique", "adresse ip", "adresse mail"],
+				"es": ["correo electronico", "direccion ip", "direccion de correo"],
+				"it": ["indirizzo email", "indirizzo e mail", "indirizzo ip", "posta elettronica"],
+				"pt": ["endereco de email", "endereco de e mail", "endereco ip"],
+				"ko": ["이메일 주소", "메일 주소", "지갑 주소"]
+			}
+		},
+		"street.line2": {
+			"strong": {
+				"en": [
+					"address line 2",
+					"address 2",
+					"addr2",
+					"address2",
+					"apartment",
+					"apt",
+					"suite",
+					"unit",
+					"building",
+					"floor",
+					"flat",
+					"care of",
+					"address line 2 optional",
+					"apartment suite",
+					"apt suite"
+				],
+				"de": ["adresszusatz", "zusatz", "wohnung", "stockwerk", "etage", "zusatzinformation"],
+				"fr": [
+					"complement d adresse",
+					"complement",
+					"batiment",
+					"appartement",
+					"etage",
+					"residence"
+				],
+				"es": ["piso", "departamento", "puerta", "apartamento", "numero interior", "complemento"],
+				"it": ["interno", "scala", "piano", "presso"],
+				"pt": ["complemento", "apartamento", "andar"],
+				"ko": ["상세주소", "상세 주소", "나머지 주소"],
+				"ja": ["建物名", "部屋番号", "マンション名", "建物名 部屋番号"],
+				"zh": ["门牌号"],
+				"nl": ["toevoeging"],
+				"sv": ["lagenhetsnummer", "c o"]
+			}
+		},
+		"street.line3": {
+			"strong": {
+				"en": ["address line 3", "address 3", "addr3", "address3"]
+			}
+		},
+		"street.number": {
+			"strong": {
+				"en": ["house number", "house no", "street number", "building number"],
+				"de": ["hausnummer", "hausnr"],
+				"fr": ["numero de rue", "numero"],
+				"es": ["numero", "numero de calle"],
+				"it": ["numero civico", "civico"],
+				"pt": ["numero", "numero da casa"],
+				"ko": ["번지"],
+				"nl": ["huisnummer"],
+				"sv": ["husnummer"]
+			},
+			"exact": {
+				"en": ["no", "nr", "n"]
+			},
+			"weak": {
+				"en": ["number"]
+			}
+		},
+		"street.name": {
+			"strong": {
+				"en": ["street name"],
+				"de": ["strassenname"],
+				"fr": ["nom de rue", "nom de la rue"],
+				"es": ["nombre de la calle"],
+				"it": ["nome della via"],
+				"pt": ["nome da rua"],
+				"nl": ["straatnaam"],
+				"sv": ["gatunamn"]
+			}
+		},
+		"city": {
+			"strong": {
+				"en": ["city", "town", "town city", "city town", "suburb", "locality"],
+				"de": ["stadt", "ort", "wohnort", "ortschaft"],
+				"fr": ["ville", "localite", "commune"],
+				"es": ["ciudad", "localidad", "poblacion", "municipio"],
+				"it": ["citta", "comune", "localita"],
+				"pt": ["cidade", "localidade", "municipio"],
+				"ko": ["도시", "시군구"],
+				"bn": ["শহর"],
+				"ja": ["市区町村", "市町村"],
+				"zh": ["城市"],
+				"nl": ["plaats", "woonplaats", "stad"],
+				"sv": ["ort", "stad", "postort"]
+			},
+			"exact": {
+				"ko": ["시"],
+				"zh": ["市"]
+			},
+			"negative": {
+				"en": ["city of birth", "place of birth", "birth city", "birthplace", "birth place"],
+				"de": ["geburtsort"],
+				"fr": ["lieu de naissance", "ville de naissance"],
+				"es": ["lugar de nacimiento", "ciudad de nacimiento"],
+				"it": ["luogo di nascita"],
+				"pt": ["local de nascimento", "cidade natal"],
+				"ko": ["출생지"]
+			}
+		},
+		"region": {
+			"strong": {
+				"en": [
+					"state",
+					"province",
+					"region",
+					"county",
+					"state province",
+					"state province region",
+					"territory",
+					"prefecture",
+					"state region"
+				],
+				"de": ["bundesland", "region", "kanton", "provinz"],
+				"fr": ["province", "region", "departement", "canton"],
+				"es": ["provincia", "region", "departamento", "comunidad autonoma"],
+				"it": ["provincia", "regione"],
+				"pt": ["estado", "provincia", "regiao", "distrito"],
+				"ko": ["시도", "시 도"],
+				"ja": ["都道府県"],
+				"zh": ["省份", "省"],
+				"nl": ["provincie"]
+			},
+			"weak": {
+				"fr": ["etat"],
+				"es": ["estado"],
+				"it": ["stato"]
+			},
+			"negative": {
+				"en": [
+					"statement",
+					"status",
+					"state id",
+					"state tax",
+					"estate",
+					"united states",
+					"marital",
+					"civil status"
+				],
+				"es": ["estado civil"],
+				"it": ["stato civile"],
+				"fr": ["etat civil"],
+				"pt": ["estado civil"]
+			}
+		},
+		"postal": {
+			"strong": {
+				"en": [
+					"postal code",
+					"post code",
+					"postcode",
+					"zip",
+					"zip code",
+					"zipcode",
+					"postal",
+					"zip postal code",
+					"postal zip code",
+					"eircode"
+				],
+				"de": ["postleitzahl", "plz"],
+				"fr": ["code postal"],
+				"es": ["codigo postal"],
+				"it": ["codice postale", "c a p"],
+				"pt": ["cep", "codigo postal"],
+				"ko": ["우편번호"],
+				"bn": ["পোস্ট কোড", "পিন কোড"],
+				"ja": ["郵便番号"],
+				"zh": ["邮政编码", "邮编", "郵遞區號"],
+				"nl": ["postcode"],
+				"sv": ["postnummer"]
+			},
+			"weak": {
+				"en": ["pin code", "pincode"],
+				"fr": ["cp"],
+				"es": ["cp"],
+				"it": ["cap"]
+			},
+			"negative": {
+				"en": ["zip file", "zip archive", "zipped", "zipper"]
+			}
+		},
+		"country": {
+			"strong": {
+				"en": ["country", "country region", "country or region", "nation"],
+				"de": ["land"],
+				"fr": ["pays"],
+				"es": ["pais"],
+				"it": ["paese", "nazione"],
+				"pt": ["pais"],
+				"ko": ["국가", "나라"],
+				"bn": ["দেশ"],
+				"ja": ["国名", "国 地域"],
+				"zh": ["国家", "国家 地区"],
+				"nl": ["land"],
+				"sv": ["land"]
+			},
+			"exact": {
+				"ja": ["国"]
+			},
+			"negative": {
+				"en": [
+					"country of birth",
+					"country of citizenship",
+					"citizenship",
+					"nationality",
+					"country of issue",
+					"issuing country",
+					"country code",
+					"landmark",
+					"landline",
+					"land line",
+					"country club",
+					"country of residence for tax"
+				],
+				"de": ["geburtsland", "staatsangehorigkeit", "landkreis", "landesvorwahl"],
+				"fr": ["pays de naissance", "nationalite", "indicatif"],
+				"es": ["pais de nacimiento", "nacionalidad"],
+				"it": ["paese di nascita", "nazionalita", "cittadinanza"],
+				"pt": ["pais de nascimento", "nacionalidade"]
+			}
+		},
+		"birthday": {
+			"strong": {
+				"en": ["birthday", "birth date", "date of birth", "dob", "birthdate", "born on"],
+				"de": ["geburtsdatum", "geburtstag"],
+				"fr": ["date de naissance", "anniversaire"],
+				"es": ["fecha de nacimiento", "cumpleanos"],
+				"it": ["data di nascita", "compleanno"],
+				"pt": ["data de nascimento", "aniversario"],
+				"ko": ["생년월일", "생일"],
+				"bn": ["জন্ম তারিখ", "জন্মদিন"],
+				"ja": ["生年月日", "誕生日"],
+				"zh": ["出生日期", "生日"],
+				"nl": ["geboortedatum"],
+				"sv": ["fodelsedatum", "fodelsedag"]
+			}
+		},
+		"recipient": {
+			"strong": {
+				"en": ["recipient", "recipient name", "deliver to", "ship to"],
+				"de": ["empfanger", "empfangername"],
+				"fr": ["destinataire"],
+				"es": ["destinatario"],
+				"it": ["destinatario"],
+				"pt": ["destinatario"],
+				"ko": ["받는 사람", "받는분", "받는 분", "수령인", "수취인"],
+				"ja": ["お届け先", "受取人", "お届け先氏名"],
+				"zh": ["收货人", "收件人"]
+			}
+		},
+		"gift": {
+			"strong": {
+				"en": [
+					"gift",
+					"gift message",
+					"gift recipient",
+					"send as a gift",
+					"this is a gift",
+					"send to a friend"
+				],
+				"de": ["geschenk", "geschenknachricht", "als geschenk"],
+				"fr": ["cadeau", "message cadeau"],
+				"es": ["regalo"],
+				"it": ["regalo"],
+				"pt": ["presente"],
+				"ko": ["선물"],
+				"ja": ["ギフト", "贈り物"],
+				"zh": ["礼物", "禮物", "赠送"]
+			}
+		},
+		"notIdentity": {
+			"strong": {
+				"en": [
+					"emergency contact",
+					"emergency",
+					"next of kin",
+					"beneficiary",
+					"spouse",
+					"partner",
+					"referral",
+					"referrer",
+					"reference",
+					"friend",
+					"friends",
+					"cardholder",
+					"card holder",
+					"name on card",
+					"card name",
+					"user name",
+					"username",
+					"display name",
+					"screen name",
+					"nickname",
+					"pet",
+					"account name",
+					"file name",
+					"filename",
+					"project name",
+					"promo",
+					"coupon",
+					"gift card",
+					"search",
+					"captcha",
+					"password",
+					"subject",
+					"message",
+					"comment",
+					"website",
+					"url",
+					"vat",
+					"tax id",
+					"ssn",
+					"social security",
+					"passport",
+					"license",
+					"licence",
+					"id number",
+					"document number",
+					"phonetic",
+					"furigana",
+					"kana",
+					"reading",
+					"login",
+					"sign in"
+				],
+				"de": [
+					"notfallkontakt",
+					"benutzername",
+					"karteninhaber",
+					"ehepartner",
+					"passwort",
+					"kennwort",
+					"suche"
+				],
+				"fr": [
+					"contact d urgence",
+					"nom d utilisateur",
+					"titulaire de la carte",
+					"conjoint",
+					"mot de passe",
+					"recherche"
+				],
+				"es": [
+					"contacto de emergencia",
+					"nombre de usuario",
+					"titular de la tarjeta",
+					"conyuge",
+					"contrasena",
+					"buscar"
+				],
+				"it": [
+					"contatto di emergenza",
+					"nome utente",
+					"titolare della carta",
+					"coniuge",
+					"password",
+					"cerca"
+				],
+				"pt": [
+					"contato de emergencia",
+					"nome de usuario",
+					"titular do cartao",
+					"conjuge",
+					"senha",
+					"pesquisar"
+				],
+				"ko": ["비상 연락처", "아이디", "사용자 이름", "카드 소유자", "비밀번호", "검색", "읽기"],
+				"ja": ["フリガナ", "ふりがな", "カナ", "セイ", "メイ", "よみがな", "パスワード", "検索"],
+				"zh": ["拼音", "密码", "搜索"]
+			}
+		}
+	}
+}

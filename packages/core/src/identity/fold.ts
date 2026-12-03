@@ -8,6 +8,6 @@ export function fold(text: string): string {
 		.normalize("NFC")
 		.replace(/ß/g, "ss")
 		.replace(/&/g, " and ")
-		.replace(/[^\p{L}\p{N}]+/gu, " ")
+		.replace(/[^\p{L}\p{M}\p{N}]+/gu, " ")
 		.trim();
 }
