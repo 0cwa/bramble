@@ -7,6 +7,11 @@ function updateLine(): string {
 	return i18n._(msg`Update Bramble to open this`);
 }
 
+/** The list row of an entry whose own mode couldn't project it. */
+export function brokenRow(): ReturnType<EntryMode["row"]> {
+	return { icon: CircleHelp, secondary: i18n._(msg`Can't show this entry`), copyItems: [] };
+}
+
 function UnknownDetail() {
 	return <p className="text-sm text-muted-foreground">{updateLine()}</p>;
 }

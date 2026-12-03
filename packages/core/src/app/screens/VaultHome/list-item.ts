@@ -11,6 +11,7 @@ import { isWeakScore, type StrengthScore } from "../../../util/password-strength
 import { tagKey } from "../../../vault/tags";
 import { getEntryMode } from "../../entry-modes";
 import { customFieldsCopyItems, customFieldsSearchText } from "../../entry-modes/custom-fields";
+import { brokenRow } from "../../entry-modes/unknown";
 import type { VaultListItem } from "./VaultHome";
 import type { LoginHealth } from "./vault-search";
 
@@ -38,19 +39,33 @@ function loginHealth(
 	return isWeakScore(score) ? "weak" : "strong";
 }
 
+/** A mode's row and search text, or the read-only projection when the entry breaks its mode. */
+function project(entry: Entry) {
+	const mode = getEntryMode(entry.type);
+	try {
+		return { view: mode.row(entry), search: mode.searchText(entry) };
+	} catch {
+		// Shape only: a decrypted entry holds secrets.
+		console.error(
+			`[vault] can't list an entry (type=${entry.type}, keys=${Object.keys(entry).sort().join(",")})`,
+		);
+		return { view: brokenRow(), search: "" };
+	}
+}
+
 /** `showBreaches` off hides the badge without the list having to know why. */
 export function toListItem(
 	entry: Entry,
 	showBreaches: boolean,
 	{ conflict, hasFiles = false, reuseGroup, score }: ListItemContext = {},
 ): VaultListItem {
-	const mode = getEntryMode(entry.type);
-	const { leaked = false, ...view } = mode.row(entry);
+	const { view: row, search } = project(entry);
+	const { leaked = false, ...view } = row;
 	// Ranked in this order while searching (vault-search.ts). Tags join the free text as well as
 	// driving the `#tag` filter, so a plain "work" finds the entries tagged work.
 	const searchTiers = [
 		entry.name,
-		`${mode.searchText(entry)} ${(entry.tags ?? []).join(" ")}`,
+		`${search} ${(entry.tags ?? []).join(" ")}`,
 		`${entry.notes ?? ""} ${customFieldsSearchText(entry.customFields)}`,
 	].map((tier) => tier.toLowerCase());
 	return {
