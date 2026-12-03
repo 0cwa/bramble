@@ -377,8 +377,8 @@ export interface PageScan {
 	inputs: HTMLInputElement[];
 	/** The subset that is neither readonly nor disabled: what most rungs target. */
 	editable: HTMLInputElement[];
-	/** labelText(el), computed at most once per element per scan. */
-	label(el: HTMLInputElement): string;
+	/** labelText(el), computed at most once per element per scan, from one label index per root. */
+	label(el: FormField): string;
 	/** Whether `el` is on screen (CSS only), computed at most once per element per scan. */
 	shown(el: HTMLInputElement): boolean;
 	/**
@@ -390,7 +390,12 @@ export interface PageScan {
 	 * that selector work tracks the number of fields rather than the size of the page.
 	 */
 	selects(): HTMLSelectElement[];
+	/** Every editable `<textarea>`, collected on first ask, for the identity street. */
+	textareas(): HTMLTextAreaElement[];
 }
+
+/** The form controls detection reads. */
+export type FormField = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
 
 /** Inputs from `list` matching `selector`, order preserved. */
 function pick(list: HTMLInputElement[], selector: string): HTMLInputElement[] {
@@ -423,14 +428,29 @@ function shownFirst(scan: PageScan, list: HTMLInputElement[]): HTMLInputElement[
 	return hidden.length === 0 ? list : [...shown, ...hidden];
 }
 
-/** Collect the tree's inputs once, for the detectors to filter. Internal: the detectors build their
- * own, so nothing outside this module holds a scan that could go stale or belong to another doc. */
-function createScan(root: ParentNode = document): PageScan {
+/** Collect the tree's inputs once, for the detectors to filter. Exported for the identity detector,
+ * which parsePageFields hands the same scan, and for tests; nothing should keep one past a parse. */
+export function createScan(root: ParentNode = document): PageScan {
 	const doc = ((root as Node).ownerDocument ?? (root as Document)) as Document;
 	const inputs = deepQueryAll<HTMLInputElement>("input", root);
-	const labels = new Map<HTMLInputElement, string>();
+	const labels = new Map<FormField, string>();
+	const labelIndex = new Map<Document | ShadowRoot, Map<string, HTMLLabelElement[]>>();
 	const visible = new Map<HTMLInputElement, boolean>();
 	let selects: HTMLSelectElement[] | null = null;
+	let textareas: HTMLTextAreaElement[] | null = null;
+	/** Every label[for] in `root`, by the id it names, in document order: one query per root. */
+	const labelsFor = (tree: Document | ShadowRoot) => {
+		let index = labelIndex.get(tree);
+		if (!index) {
+			index = new Map();
+			for (const lbl of tree.querySelectorAll<HTMLLabelElement>("label[for]")) {
+				const id = lbl.getAttribute("for") ?? "";
+				index.set(id, [...(index.get(id) ?? []), lbl]);
+			}
+			labelIndex.set(tree, index);
+		}
+		return index;
+	};
 	return {
 		doc,
 		inputs,
@@ -441,10 +461,19 @@ function createScan(root: ParentNode = document): PageScan {
 			}
 			return selects;
 		},
+		textareas() {
+			if (textareas === null) {
+				textareas = deepQueryAll<HTMLTextAreaElement>(
+					"textarea:not([disabled]):not([readonly])",
+					root,
+				);
+			}
+			return textareas;
+		},
 		label(el) {
 			let text = labels.get(el);
 			if (text === undefined) {
-				text = labelText(el, doc);
+				text = labelText(el, doc, labelsFor);
 				labels.set(el, text);
 			}
 			return text;
@@ -480,12 +509,15 @@ export function attrHint(el: HTMLInputElement): string {
  * they work inside a shadow root.
  */
 export function labelText(
-	el: HTMLInputElement | HTMLSelectElement,
+	el: FormField,
 	doc: Document = document,
+	labelsFor?: (root: Document | ShadowRoot) => Map<string, HTMLLabelElement[]>,
 ): string {
 	const parts: string[] = [];
 	const root = el.getRootNode() as Document | ShadowRoot;
-	if (el.id) {
+	if (el.id && labelsFor) {
+		for (const lbl of labelsFor(root).get(el.id) ?? []) parts.push(lbl.textContent ?? "");
+	} else if (el.id) {
 		const sel = typeof CSS !== "undefined" && CSS.escape ? CSS.escape(el.id) : el.id;
 		try {
 			for (const lbl of root.querySelectorAll<HTMLLabelElement>(`label[for="${sel}"]`)) {
@@ -1088,6 +1120,20 @@ function isVisibleCss(el: Element): boolean {
 }
 
 /** True if `el` is large enough and not hidden via display/visibility/opacity. */
+/**
+ * True if the element is parked outside the document, the `left:-9999px` idiom for hiding a field
+ * from sight while keeping it in the form. `isRendered` can't see this: the box has real dimensions
+ * and is neither `display:none` nor transparent. Compared in DOCUMENT coordinates, so a field
+ * merely scrolled out of view (whose viewport rect is also negative) still counts as on-screen.
+ */
+export function isOffscreen(el: Element): boolean {
+	const rect = el.getBoundingClientRect();
+	const view = el.ownerDocument?.defaultView;
+	const x = rect.left + (view?.scrollX ?? 0);
+	const y = rect.top + (view?.scrollY ?? 0);
+	return x + rect.width <= 0 || y + rect.height <= 0;
+}
+
 export function isRendered(el: Element): boolean {
 	const rect = el.getBoundingClientRect();
 	if (rect.width < 10 || rect.height < 10) return false;

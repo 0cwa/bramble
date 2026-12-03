@@ -20,6 +20,7 @@ import {
 	closestAcrossShadow,
 	deepQuery,
 	deepQueryAll,
+	isOffscreen,
 	isPersonNameField,
 	isRendered,
 	labelText,
@@ -333,21 +334,6 @@ function hasNameField(scope: ParentNode): boolean {
 		'input[type="text"]:not([readonly]):not([disabled]), input:not([type]):not([readonly]):not([disabled])',
 		scope,
 	).some((el) => isPersonNameField(el, labelText(el)));
-}
-
-/**
- * True if the element is parked outside the document, the `left:-9999px` idiom for
- * hiding a field from sight while keeping it in the form. `isRendered` can't see
- * this: the box has real dimensions and is neither `display:none` nor transparent.
- * Compared in DOCUMENT coordinates, so a field merely scrolled out of view (whose
- * viewport rect is also negative) is still counted as on-screen.
- */
-function isOffscreen(el: Element): boolean {
-	const rect = el.getBoundingClientRect();
-	const view = el.ownerDocument?.defaultView;
-	const x = rect.left + (view?.scrollX ?? 0);
-	const y = rect.top + (view?.scrollY ?? 0);
-	return x + rect.width <= 0 || y + rect.height <= 0;
 }
 
 /**
