@@ -185,7 +185,11 @@
 	},
 	"autofillOpenMenu": {
 		"message": "Bramble: compila dalla cassaforte",
-		"description": "Accessible name for the small Bramble mark inside a login field."
+		"description": "Accessible name for Bramble's autofill list on a page."
+	},
+	"autofillShowMenu": {
+		"message": "Bramble: mostra il menu di compilazione automatica",
+		"description": "Accessible name for the Bramble icon inside a field. A click opens the autofill menu; it never fills."
 	},
 	"savedLogin": {
 		"message": "Accesso salvato",

@@ -128,6 +128,11 @@ describe("affordance: the in-field mark", () => {
 		// A suggestion/alias or a locked vault has no entry count, so the icon has no badge.
 		mod.affordance.show(field, { count: 0 });
 		expect(part(".count").hasAttribute("data-tp-text")).toBe(false);
+		// The count rides the button's name, which says what a click does: open the menu.
+		mod.affordance.show(field, { count: 3 });
+		expect(part(".mark").getAttribute("aria-label")).toBe("autofillShowMenu (3)");
+		mod.affordance.show(field, { count: 0 });
+		expect(part(".mark").getAttribute("aria-label")).toBe("autofillShowMenu");
 	});
 
 	it("sizes the icon to the field and sits it as far from the edge as from the top", () => {

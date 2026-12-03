@@ -370,8 +370,8 @@ test("the in-field mark's badge and pick chip are read out, and the page finds a
 		await page.locator("#user").click();
 		await expect(mark).toBeVisible({ timeout: 2000 });
 	}).toPass({ timeout: 20_000 });
-	// The badge's count rides the button's accessible name.
-	await expect.poll(() => accessibleNames(page)).toMatch(/\(1\)/);
+	// The button's name says what a click does, and carries the badge's count.
+	await expect.poll(() => accessibleNames(page)).toContain("Bramble: show the autofill menu (1)");
 
 	const at = markCenter((await page.locator("#user").boundingBox())!);
 	await page.mouse.click(at.x, at.y);

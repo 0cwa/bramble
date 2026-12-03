@@ -292,7 +292,7 @@ function ensureHost(): ShadowRoot | null {
 	host = el;
 	root = shadow;
 	markEl = shadow.querySelector<HTMLButtonElement>(".mark");
-	markEl?.setAttribute("aria-label", t("autofillOpenMenu"));
+	markEl?.setAttribute("aria-label", t("autofillShowMenu"));
 	countEl = shadow.querySelector<HTMLElement>(".count");
 	pickEl = shadow.querySelector<HTMLElement>(".pick");
 	pickChipEl = shadow.querySelector<HTMLElement>(".pick-chip");
@@ -476,8 +476,8 @@ function setCount(count: number | undefined): void {
 	markEl?.setAttribute(
 		"aria-label",
 		n > 0
-			? `${t("autofillOpenMenu")} (${n > COUNT_MAX ? `${COUNT_MAX}+` : n})`
-			: t("autofillOpenMenu"),
+			? `${t("autofillShowMenu")} (${n > COUNT_MAX ? `${COUNT_MAX}+` : n})`
+			: t("autofillShowMenu"),
 	);
 }
 

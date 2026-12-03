@@ -185,7 +185,11 @@
 	},
 	"autofillOpenMenu": {
 		"message": "Bramble: aus dem Tresor ausfüllen",
-		"description": "Accessible name for the small Bramble mark inside a login field."
+		"description": "Accessible name for Bramble's autofill list on a page."
+	},
+	"autofillShowMenu": {
+		"message": "Bramble: Autofill-Menü anzeigen",
+		"description": "Accessible name for the Bramble icon inside a field. A click opens the autofill menu; it never fills."
 	},
 	"savedLogin": {
 		"message": "Gespeicherte Anmeldung",
