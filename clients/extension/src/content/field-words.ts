@@ -26,10 +26,14 @@ function words(raw: string): string {
 		.replace(/([a-z])([A-Z])/g, "$1 $2")
 		.replace(/([A-Z]+)([A-Z][a-z])/g, "$1 $2")
 		.replace(/([A-Za-z])(\d)/g, "$1 $2")
+		.replace(/(\d)([A-Za-z])/g, "$1 $2")
 		.replace(/[_\-.$[\]]+/g, " ");
 }
 
 const PREFIX_WORDS = new Set(PREFIXES);
+
+/** A word that says whose field it is (billing, shipping) rather than what it is. */
+export const isPrefixWord = (word: string): boolean => PREFIX_WORDS.has(word);
 
 function splitPrefix(word: string): string {
 	if (PREFIX_WORDS.has(word)) return word;
@@ -39,6 +43,27 @@ function splitPrefix(word: string): string {
 		}
 	}
 	return word;
+}
+
+/** The last segment of a name or id: `textCity` in `ctl00$Main$AddressDetails$textCity`, the field
+ *  itself rather than its container. Underscores separate segments only in a long path
+ *  (`ctl00_Content_Name_txtFirst`), so `billing_first_name` stays whole. */
+function lastSegment(raw: string): string {
+	const segments = raw.split(/[^A-Za-z0-9_-]+/).filter(Boolean);
+	const last = segments.at(-1) ?? "";
+	const parts = last.split("_").filter(Boolean);
+	return parts.length >= 4 ? (parts.at(-1) ?? last) : last;
+}
+
+const fold = (raw: string) =>
+	foldText(words(raw)).split(" ").filter(Boolean).map(splitPrefix).join(" ");
+
+/** The folded words of the last segment of `el`'s `name`, then of its `id`, read apart. */
+export function ownWords(el: Element): [string, string] {
+	return [
+		fold(lastSegment(el.getAttribute("name") ?? "")),
+		fold(lastSegment(el.getAttribute("id") ?? "")),
+	];
 }
 
 /** The folded words of `el`'s `name` then `id`. */

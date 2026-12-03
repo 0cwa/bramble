@@ -63,6 +63,12 @@ interface Scores {
 	tallies: Record<string, Tally>;
 }
 
+// HEURISTICS_DETAIL=1 prints every row where Bramble and the corpus disagree.
+const DETAIL =
+	(globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env
+		.HEURISTICS_DETAIL === "1";
+const mismatches: string[] = [];
+
 const excluded = new Set(
 	(disagreements as { file: string; name: string }[]).map((d) => `${d.file}|${d.name}`),
 );
@@ -85,6 +91,10 @@ function score(): Scores {
 		const out = outputs[`./heuristics/output/${file}.out`];
 		if (out === undefined) continue;
 		document.body.innerHTML = html;
+		// A few pages were saved with Chromium's own debug titles ("overall type: ..."), which no
+		// real page has.
+		for (const el of document.querySelectorAll('[title^="overall type:"]'))
+			el.removeAttribute("title");
 		resetDomScanForTest();
 		const model = parsePageFields(document, identitySections);
 		const ours = new Map<Element, { slot: IdentitySlot; section: number }>();
@@ -112,6 +122,11 @@ function score(): Scores {
 			const expected = CHROMIUM_TO_SLOT[row.type];
 			const want = expected ? scoreClass(expected) : null;
 			const got = mine ? scoreClass(mine.slot) : null;
+			// Chromium has no birthday type and types a title in few forms: either found where it
+			// expects nothing isn't scored.
+			if (!want && (got?.startsWith("birthday") || got === "name.title")) continue;
+			if (DETAIL && want !== got)
+				mismatches.push(`${file} ${row.name} ${row.type} -> ${got} [${row.label}]`);
 			if (want && got === want) tally(want).tp++;
 			else {
 				if (got) tally(got).fp++;
@@ -158,6 +173,7 @@ beforeAll(() => {
 	console.log(
 		`identity detection vs Chromium's corpus\n${lines.join("\n")}\nsections ${scores.sections}  unaligned rows ${scores.unaligned}`,
 	);
+	if (DETAIL) console.log(mismatches.join("\n"));
 	const { precision, recall, sections } = scores;
 	console.log(`baseline: ${JSON.stringify({ precision, recall, sections })}`);
 });

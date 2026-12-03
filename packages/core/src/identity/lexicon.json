@@ -15,10 +15,7 @@
 				"zh": ["名字"]
 			},
 			"weak": {
-				"en": ["first", "given"],
-				"es": ["nombre"],
-				"it": ["nome"],
-				"pt": ["nome"]
+				"en": ["first", "given"]
 			},
 			"exact": {
 				"ja": ["名", "めい", "お名前 名"],
@@ -96,12 +93,15 @@
 				"nl": ["naam"],
 				"sv": ["namn"],
 				"bn": ["নাম"],
-				"ko": ["이름"]
+				"ko": ["이름"],
+				"es": ["nombre"],
+				"it": ["nome"],
+				"pt": ["nome"]
 			}
 		},
 		"name.title": {
 			"weak": {
-				"en": ["title", "salutation", "honorific", "prefix", "courtesy title"],
+				"en": ["title", "salutation", "honorific", "courtesy title"],
 				"de": ["anrede", "titel"],
 				"fr": ["civilite", "titre"],
 				"es": ["tratamiento", "titulo"],
@@ -120,10 +120,10 @@
 				"es": ["correo electronico", "correo"],
 				"it": ["posta elettronica", "indirizzo email", "indirizzo e mail"],
 				"pt": ["correio eletronico", "endereco de email", "endereco de e mail"],
-				"ko": ["이메일", "전자우편"],
+				"ko": ["이메일", "전자우편", "전자 우편"],
 				"bn": ["ইমেইল", "ই মেইল"],
 				"ja": ["メールアドレス", "メール"],
-				"zh": ["电子邮件", "邮箱", "電子郵件"],
+				"zh": ["电子邮件", "邮箱", "電子郵件", "電郵", "電郵地址", "电邮"],
 				"nl": ["e mailadres", "emailadres"],
 				"sv": ["e post", "e postadress"]
 			},
@@ -165,7 +165,9 @@
 					"phone number",
 					"mobile number",
 					"contact number",
-					"daytime phone"
+					"daytime phone",
+					"landline",
+					"handphone"
 				],
 				"de": [
 					"telefon",
@@ -232,6 +234,9 @@
 				"it": ["prefisso"],
 				"pt": ["ddd", "codigo de area"],
 				"ko": ["지역번호", "지역 번호"]
+			},
+			"negative": {
+				"en": ["incl area code", "including area code", "with area code", "include area code"]
 			}
 		},
 		"phone.extension": {
@@ -346,14 +351,56 @@
 					"same as",
 					"lightning",
 					"monero",
-					"usdt"
+					"usdt",
+					"saved address",
+					"saved shipping address",
+					"select a saved",
+					"saved addresses",
+					"save address",
+					"address type",
+					"type of address",
+					"delivery preferences",
+					"address lookup",
+					"lookup",
+					"address label",
+					"address name",
+					"address nickname",
+					"address title",
+					"name this address",
+					"stored address"
 				],
-				"de": ["e mail adresse", "ip adresse", "web adresse", "rechnungsadresse identisch"],
-				"fr": ["adresse e mail", "adresse electronique", "adresse ip", "adresse mail"],
-				"es": ["correo electronico", "direccion ip", "direccion de correo"],
+				"de": [
+					"e mail adresse",
+					"ip adresse",
+					"web adresse",
+					"rechnungsadresse identisch",
+					"adressname",
+					"adressbezeichnung"
+				],
+				"fr": [
+					"adresse e mail",
+					"adresse electronique",
+					"adresse ip",
+					"adresse mail",
+					"nom de l adresse"
+				],
+				"es": [
+					"correo electronico",
+					"direccion ip",
+					"direccion de correo",
+					"nombre de la direccion",
+					"alias de la direccion"
+				],
 				"it": ["indirizzo email", "indirizzo e mail", "indirizzo ip", "posta elettronica"],
-				"pt": ["endereco de email", "endereco de e mail", "endereco ip"],
-				"ko": ["이메일 주소", "메일 주소", "지갑 주소"]
+				"pt": [
+					"endereco de email",
+					"endereco de e mail",
+					"endereco ip",
+					"identificacao do endereco",
+					"apelido do endereco"
+				],
+				"ko": ["이메일 주소", "메일 주소", "지갑 주소"],
+				"nl": ["adresnaam"]
 			}
 		},
 		"street.line2": {
@@ -384,14 +431,25 @@
 					"etage",
 					"residence"
 				],
-				"es": ["piso", "departamento", "puerta", "apartamento", "numero interior", "complemento"],
+				"es": [
+					"piso",
+					"departamento",
+					"puerta",
+					"apartamento",
+					"numero interior",
+					"complemento",
+					"informacion adicional"
+				],
 				"it": ["interno", "scala", "piano", "presso"],
 				"pt": ["complemento", "apartamento", "andar"],
 				"ko": ["상세주소", "상세 주소", "나머지 주소"],
 				"ja": ["建物名", "部屋番号", "マンション名", "建物名 部屋番号"],
 				"zh": ["门牌号"],
 				"nl": ["toevoeging"],
-				"sv": ["lagenhetsnummer", "c o"]
+				"sv": ["lagenhetsnummer", "c o adress"]
+			},
+			"exact": {
+				"sv": ["c o"]
 			}
 		},
 		"street.line3": {
@@ -403,10 +461,10 @@
 			"strong": {
 				"en": ["house number", "house no", "street number", "building number"],
 				"de": ["hausnummer", "hausnr"],
-				"fr": ["numero de rue", "numero"],
-				"es": ["numero", "numero de calle"],
+				"fr": ["numero de rue"],
+				"es": ["numero de calle", "numero exterior"],
 				"it": ["numero civico", "civico"],
-				"pt": ["numero", "numero da casa"],
+				"pt": ["numero da casa", "numero da residencia", "numero residencial"],
 				"ko": ["번지"],
 				"nl": ["huisnummer"],
 				"sv": ["husnummer"]
@@ -415,7 +473,10 @@
 				"en": ["no", "nr", "n"]
 			},
 			"weak": {
-				"en": ["number"]
+				"fr": ["numero"],
+				"es": ["numero"],
+				"pt": ["numero"],
+				"it": ["numero"]
 			}
 		},
 		"street.name": {
@@ -438,7 +499,7 @@
 				"es": ["ciudad", "localidad", "poblacion", "municipio"],
 				"it": ["citta", "comune", "localita"],
 				"pt": ["cidade", "localidade", "municipio"],
-				"ko": ["도시", "시군구"],
+				"ko": ["도시", "시군구", "시 군 구"],
 				"bn": ["শহর"],
 				"ja": ["市区町村", "市町村"],
 				"zh": ["城市"],
@@ -571,7 +632,8 @@
 					"landline",
 					"land line",
 					"country club",
-					"country of residence for tax"
+					"country of residence for tax",
+					"land mark"
 				],
 				"de": ["geburtsland", "staatsangehorigkeit", "landkreis", "landesvorwahl"],
 				"fr": ["pays de naissance", "nationalite", "indicatif"],
@@ -682,7 +744,23 @@
 					"kana",
 					"reading",
 					"login",
-					"sign in"
+					"sign in",
+					"suffix",
+					"security question",
+					"security answer",
+					"price",
+					"amount",
+					"from",
+					"fax",
+					"membership",
+					"member id",
+					"member number",
+					"certificate",
+					"rewards",
+					"airline",
+					"guests",
+					"time zone",
+					"timezone"
 				],
 				"de": [
 					"notfallkontakt",
@@ -691,7 +769,9 @@
 					"ehepartner",
 					"passwort",
 					"kennwort",
-					"suche"
+					"suche",
+					"ausweisnummer",
+					"personalausweis"
 				],
 				"fr": [
 					"contact d urgence",
@@ -699,7 +779,9 @@
 					"titulaire de la carte",
 					"conjoint",
 					"mot de passe",
-					"recherche"
+					"recherche",
+					"numero de document",
+					"piece d identite"
 				],
 				"es": [
 					"contacto de emergencia",
@@ -707,7 +789,12 @@
 					"titular de la tarjeta",
 					"conyuge",
 					"contrasena",
-					"buscar"
+					"buscar",
+					"numero de documento",
+					"documento",
+					"aerolinea",
+					"dni",
+					"curp"
 				],
 				"it": [
 					"contatto di emergenza",
@@ -715,7 +802,9 @@
 					"titolare della carta",
 					"coniuge",
 					"password",
-					"cerca"
+					"cerca",
+					"codice fiscale",
+					"documento"
 				],
 				"pt": [
 					"contato de emergencia",
@@ -723,11 +812,70 @@
 					"titular do cartao",
 					"conjuge",
 					"senha",
-					"pesquisar"
+					"pesquisar",
+					"numero do documento",
+					"documento",
+					"cpf"
 				],
 				"ko": ["비상 연락처", "아이디", "사용자 이름", "카드 소유자", "비밀번호", "검색", "읽기"],
-				"ja": ["フリガナ", "ふりがな", "カナ", "セイ", "メイ", "よみがな", "パスワード", "検索"],
+				"ja": [
+					"フリガナ",
+					"ふりがな",
+					"カナ",
+					"セイ",
+					"メイ",
+					"よみがな",
+					"パスワード",
+					"検索",
+					"書類番号",
+					"航空会社"
+				],
 				"zh": ["拼音", "密码", "搜索"]
+			}
+		},
+		"card": {
+			"strong": {
+				"en": [
+					"card",
+					"card number",
+					"credit card",
+					"debit card",
+					"cardholder",
+					"card holder",
+					"name on card",
+					"security code",
+					"cvv",
+					"cvc",
+					"csc",
+					"cvv2",
+					"expiry",
+					"expiration",
+					"exp date",
+					"expiration date",
+					"valid thru",
+					"valid until",
+					"detenteur de la carte",
+					"cc",
+					"security number",
+					"c v v",
+					"cv2",
+					"cvs",
+					"card security"
+				],
+				"de": ["karte", "kartennummer", "karteninhaber", "prufnummer", "gultig bis", "ablaufdatum"],
+				"fr": [
+					"carte",
+					"titulaire de la carte",
+					"cryptogramme",
+					"date d expiration",
+					"date d expiration de la carte"
+				],
+				"es": ["tarjeta", "titular de la tarjeta", "vencimiento", "fecha de caducidad"],
+				"it": ["carta di credito", "titolare carta", "titolare della carta", "scadenza"],
+				"pt": ["cartao", "titular do cartao", "validade"],
+				"ko": ["카드", "카드번호", "유효기간"],
+				"ja": ["カード", "カード番号", "カード名義", "有効期限"],
+				"zh": ["信用卡", "卡号", "持卡人", "有效期"]
 			}
 		}
 	}

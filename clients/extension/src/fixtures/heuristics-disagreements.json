@@ -1,1 +1,77 @@
-[]
+[
+	{
+		"file": "137_bug_555010",
+		"name": "id_skAltPUName",
+		"reason": "The name box of the alternate pick-up person (id_skAltPickUpWrap), with its own phone and email, after the card's SELECT THIS CARD button. The corpus types it as the cardholder's name; it is a person's name."
+	},
+	{
+		"file": "082_crbug_74918",
+		"name": "DayPhone",
+		"reason": "A daytime phone box the corpus leaves untyped."
+	},
+	{
+		"file": "082_crbug_74918",
+		"name": "EvePhone",
+		"reason": "An evening phone box the corpus leaves untyped."
+	},
+	{
+		"file": "096_llbean",
+		"name": "JPNPrefecture",
+		"reason": "A Japanese address's prefecture is its region; the corpus leaves it untyped."
+	},
+	{
+		"file": "112_checkout_m_llbean.com",
+		"name": "_1_JPNPrefecture",
+		"reason": "A Japanese address's prefecture is its region; the corpus leaves it untyped."
+	},
+	{
+		"file": "112_checkout_m_llbean.com",
+		"name": "_1_personTitle",
+		"reason": "A select of Mr., Mrs., Ms., Dr. and Sir. The corpus types it as the country."
+	},
+	{
+		"file": "138_cc_checkout_united.com",
+		"name": "PhoneCountryCode",
+		"reason": "The phone number's country list (class phone-country-list), which takes the calling code. The corpus types it as the address's country."
+	},
+	{
+		"file": "031_checkout_macys.com",
+		"name": "currentShipment.shipmentAddress.dayPhone.exchangeNbr",
+		"reason": "Box 2 of a 3-3-4 phone (maxlength 3). The corpus types it as the local number and fills it by its maxlength; it is the exchange."
+	},
+	{
+		"file": "031_checkout_macys.com",
+		"name": "currentShipment.shipmentAddress.dayPhone.subscriberNbr",
+		"reason": "Box 3 of a 3-3-4 phone (maxlength 4). The corpus types it as the whole number and fills it by its maxlength; it is the line number."
+	},
+	{
+		"file": "059_register_macys.com",
+		"name": "MobilePhoneExchangeNbr",
+		"reason": "Box 2 of a 3-3-4 phone. The corpus types it as the local number; it is the exchange."
+	},
+	{
+		"file": "059_register_macys.com",
+		"name": "MobilePhoneSubscriberNbr",
+		"reason": "Box 3 of a 3-3-4 phone. The corpus types it as the whole number; it is the line number."
+	},
+	{
+		"file": "102_checkout_m_macys.com",
+		"name": "user.phone.exchangeNumber",
+		"reason": "Box 2 of a 3-3-4 phone. The corpus types it as the local number; it is the exchange."
+	},
+	{
+		"file": "102_checkout_m_macys.com",
+		"name": "user.phone.subscriberNumber",
+		"reason": "Box 3 of a 3-3-4 phone. The corpus types it as the whole number; it is the line number."
+	},
+	{
+		"file": "146_checkout_store.scholastic.com",
+		"name": "phoneExchange",
+		"reason": "Box 2 of a 3-3-4 phone (maxlength 3). The corpus types it as the local number; it is the exchange."
+	},
+	{
+		"file": "146_checkout_store.scholastic.com",
+		"name": "phoneNumber",
+		"reason": "Box 3 of a 3-3-4 phone (maxlength 4). The corpus types it as the whole number; it is the line number."
+	}
+]
