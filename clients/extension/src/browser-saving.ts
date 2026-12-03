@@ -20,17 +20,36 @@ interface Services {
 	passwordSavingEnabled?: BrowserSetting;
 	/** Chromium only. */
 	autofillCreditCardEnabled?: BrowserSetting;
+	/** Chromium only. Taken over once identities fill forms here (see docs/identities.md). */
+	autofillAddressEnabled?: BrowserSetting;
+}
+
+/** When an identity first reached this device's autofill index; from then on the browser's
+ *  address dropdown would open beside Bramble's identity menu. */
+export const IDENTITY_AUTOFILL_SEEN = "pref.identityAutofillSeen";
+
+async function identitiesSeen(): Promise<boolean> {
+	try {
+		return (
+			typeof (await api.storage.local.get(IDENTITY_AUTOFILL_SEEN))[IDENTITY_AUTOFILL_SEEN] ===
+			"number"
+		);
+	} catch {
+		return false;
+	}
 }
 
 /** Absent without the permission, and in a context created before it was granted. */
 const services = (): Services | undefined =>
 	(api as unknown as { privacy?: { services?: Services } }).privacy?.services;
 
-/** The settings Bramble takes over. */
-function settings(s: Services): BrowserSetting[] {
-	return [s.passwordSavingEnabled, s.autofillCreditCardEnabled].filter((x): x is BrowserSetting =>
-		Boolean(x),
-	);
+/** The settings Bramble takes over: addresses too once identities fill forms here. */
+function settings(s: Services, addresses: boolean): BrowserSetting[] {
+	return [
+		s.passwordSavingEnabled,
+		s.autofillCreditCardEnabled,
+		addresses ? s.autofillAddressEnabled : undefined,
+	].filter((x): x is BrowserSetting => Boolean(x));
 }
 
 export function ownerOf(details: {
@@ -59,9 +78,18 @@ export async function reconcileDefaultPasswordManager(): Promise<DefaultPassword
 		if (!(await api.permissions.contains(PRIVACY))) return "browser";
 		const s = services();
 		if (!s?.passwordSavingEnabled) return "bramble";
+		const addresses = await identitiesSeen();
 		const before = ownerOf(await s.passwordSavingEnabled.get({}));
-		if (before !== "browser") return before;
-		await Promise.allSettled(settings(s).map((x) => x.set({ value: false })));
+		if (before === "locked") return before;
+		// Already the manager: only the address setting can still be due, the first start after
+		// an identity arrived.
+		const due =
+			before === "browser"
+				? settings(s, addresses)
+				: addresses && s.autofillAddressEnabled
+					? [s.autofillAddressEnabled]
+					: [];
+		await Promise.allSettled(due.map((x) => x.set({ value: false })));
 		return ownerOf(await s.passwordSavingEnabled.get({}));
 	} catch {
 		return "browser";
@@ -75,7 +103,7 @@ export async function setDefaultPasswordManager(bramble: boolean): Promise<Defau
 		if (!(await api.permissions.request(PRIVACY))) return "browser";
 	} else if (await api.permissions.contains(PRIVACY)) {
 		const s = services();
-		if (s) await Promise.allSettled(settings(s).map((x) => x.clear({})));
+		if (s) await Promise.allSettled(settings(s, true).map((x) => x.clear({})));
 		await api.permissions.remove(PRIVACY);
 	}
 	return reconcileDefaultPasswordManager();

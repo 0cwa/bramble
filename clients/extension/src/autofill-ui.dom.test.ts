@@ -184,6 +184,29 @@ describe("autofill-ui: clicks need the browser to vouch the picker is visible", 
 	});
 });
 
+describe("autofill-ui: an identity menu on a sign-up's email box", () => {
+	it("lists the identities, then the alias row, and ends with what a pick sends", async () => {
+		if (!adopted) throw new Error("the hand-over case did not leave a port");
+		document.body.innerHTML = "";
+		adopted.port.postMessage({
+			type: "RENDER_MATCHES",
+			matches: [MATCH],
+			alias: { state: "idle" },
+			fills: "Fills name and email",
+		});
+		await vi.waitFor(() => expect(document.querySelector(".tp-fills")).not.toBeNull());
+		const rows = [...document.querySelectorAll(".tp-list > *")].map((el) =>
+			el.classList.contains("tp-fills")
+				? "fills"
+				: el.classList.contains("tp-alias")
+					? "alias"
+					: el.getAttribute("data-entry-id"),
+		);
+		expect(rows).toEqual([MATCH.id, "alias", "fills"]);
+		expect(document.querySelector(".tp-fills")?.textContent).toBe("Fills name and email");
+	});
+});
+
 describe("autofill-ui: the new-login link", () => {
 	function clickNewLogin(): void {
 		const link = document.querySelector("[data-tp-new-login]");

@@ -1084,11 +1084,14 @@ function handleInbound(msg: Inbound | undefined): void {
 			highlight = -1;
 			rows = [];
 			const body: string[] = [];
-			if (msg.alias) {
+			const alias = msg.alias;
+			const pushAlias = (row: AliasRowState) => {
 				// Busy takes no click, so it is not a navigable row either.
-				if (msg.alias.state !== "busy") rows.push({ kind: "alias" });
-				body.push(aliasRow(msg.alias));
-			}
+				if (row.state !== "busy") rows.push({ kind: "alias" });
+				body.push(aliasRow(row));
+			};
+			// The alias row leads a list of its own; under entries (a sign-up's identities) it follows.
+			if (alias && msg.matches.length === 0) pushAlias(alias);
 			if (msg.suggest) {
 				rows.push({ kind: "suggest" });
 				body.push(suggestRow(msg.suggest.password));
@@ -1097,6 +1100,7 @@ function handleInbound(msg: Inbound | undefined): void {
 				rows.push({ kind: "match", id: m.id });
 				body.push(matchRow(m, m.id === msg.carriedId, msg.skin?.compact === true));
 			}
+			if (alias && msg.matches.length > 0) pushAlias(alias);
 			if (msg.more) body.push(moreRow());
 			if (msg.newLogin) body.push(newLoginRow());
 			if (msg.fills) body.push(fillsRow(msg.fills));

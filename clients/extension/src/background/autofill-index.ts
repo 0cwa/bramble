@@ -26,6 +26,7 @@ import { type AutofillTrigger, isAutofillTrigger } from "@core/util/autofill-tri
 import { parseTotp, totpAt } from "@core/util/totp";
 import { identityIndexEntry, loginHosts } from "@core/vault/autofill-index";
 import { normalizeEntryData } from "@core/vault/entry-normalize";
+import { IDENTITY_AUTOFILL_SEEN, reconcileDefaultPasswordManager } from "../browser-saving";
 import { CryptoDecryptIndexResultSchema } from "../crypto/messages";
 import {
 	type DedupeOutcome,
@@ -386,6 +387,18 @@ async function persistKnownHostnames(): Promise<void> {
 	} catch (e) {
 		console.warn("[bramble:bg] persistKnownHostnames failed", e);
 	}
+}
+
+/** Note the first index with an identity in it: from then on the default-manager switch takes the
+ *  browser's address autofill too, so its dropdown stays out of the identity menu's way. */
+async function noteIdentities(entries: Iterable<{ type: string }>): Promise<void> {
+	if (![...entries].some((entry) => entry.type === "identity")) return;
+	try {
+		const stored = (await api.storage.local.get(IDENTITY_AUTOFILL_SEEN))[IDENTITY_AUTOFILL_SEEN];
+		if (typeof stored === "number") return;
+		await api.storage.local.set({ [IDENTITY_AUTOFILL_SEEN]: Date.now() });
+		void reconcileDefaultPasswordManager();
+	} catch {}
 }
 
 /** Drop the in-memory index (called on lock). */
@@ -784,6 +797,7 @@ async function hydrateIndexForOwner(
 			// Notes / ssh-keys are not autofillable.
 		}
 		if (!publishIndex(owner, revision, newIndex)) return false;
+		await noteIdentities(newIndex.values());
 		for (const hostname of discoveredHostnames) rememberHostname(hostname);
 		await persistKnownHostnames();
 		// A transition while persisting host hints makes this result unavailable to callers; the
@@ -843,6 +857,7 @@ async function autofillSetIndex(
 	}
 	cacheRevision++;
 	autofillIndex = { owner, entries: index };
+	await noteIdentities(index.values());
 	await persistKnownHostnames();
 	await scheduleAutoLock();
 	return autofillSessionOwnerIsCurrent(owner) && autofillSessionCapabilityIsCurrent(capability)

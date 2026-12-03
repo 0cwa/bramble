@@ -555,6 +555,11 @@ function notFilledText(
 	return t("identityNotFilledOne", word.charAt(0).toUpperCase() + word.slice(1));
 }
 
+/** A sign-up's email box offers an alias after the identities, in the state it was last in. */
+function identityAliasRow(field: HTMLInputElement): AliasRowState | undefined {
+	return aliasStateFor.get(field) ?? (isAliasBox(field) ? { state: "idle" } : undefined);
+}
+
 /** The first box of each identity section: where its one mark goes. */
 function firstOfSection(model: PageFieldModel, field: HTMLInputElement): boolean {
 	const section = sectionOf(model, field);
@@ -1647,6 +1652,7 @@ function handleResult(result: QueryResult | undefined): void {
 			showMatchesFor(identities, target, {
 				carriedId: result.carriedIdentityId,
 				fills: fillsLine(target),
+				alias: identityAliasRow(target),
 			});
 		}
 		return;
@@ -1763,6 +1769,7 @@ function openPickerFor(field: HTMLInputElement): void {
 			showMatchesFor(identities, field, {
 				carriedId: cachedResult.carriedIdentityId,
 				fills: fillsLine(field),
+				alias: identityAliasRow(field),
 			});
 		}
 		// Re-ask behind it, as for a card: the carry may have moved in another frame.

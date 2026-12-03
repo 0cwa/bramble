@@ -839,6 +839,17 @@ describe("identities", () => {
 		sender = pageSender("shop.example", 21, 3),
 	) => bg.send({ type: "AUTOFILL_SELECT", payload }, sender);
 
+	it("notes the first time an identity reaches the index", async () => {
+		const bg = await loadBackground({ sessionSeed: { [VEK_KEY]: "SEED" } });
+		await setAutofillIndex(bg, ENTRIES);
+		expect(bg.state.local["pref.identityAutofillSeen"]).toBeUndefined();
+		await setAutofillIndex(bg, [...ENTRIES, JANE]);
+		const seen = bg.state.local["pref.identityAutofillSeen"];
+		expect(typeof seen).toBe("number");
+		await setAutofillIndex(bg, [...ENTRIES, JANE, ALEX]);
+		expect(bg.state.local["pref.identityAutofillSeen"]).toBe(seen);
+	});
+
 	it("offers identities only when the page asks, by name, and never as cards", async () => {
 		const bg = await withIdentities();
 		const asked = await bg.send(

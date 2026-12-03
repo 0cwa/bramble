@@ -18,10 +18,15 @@ const h = vi.hoisted(() => ({
 	cards: true,
 	password: { levelOfControl: "controllable_by_this_extension", value: true } as Setting,
 	card: { levelOfControl: "controllable_by_this_extension", value: true } as Setting,
+	/** Chromium's address setting, off in the older suites below. */
+	addresses: false,
+	address: { levelOfControl: "controllable_by_this_extension", value: true } as Setting,
+	/** An identity has been in this device's autofill index. */
+	seen: false,
 	calls: [] as string[],
 }));
 
-function setting(name: "password" | "card") {
+function setting(name: "password" | "card" | "address") {
 	return {
 		get: async () => ({ ...h[name] }),
 		set: async ({ value }: { value: boolean }) => {
@@ -57,8 +62,14 @@ vi.mock("./platform-api", () => ({
 				services: {
 					passwordSavingEnabled: setting("password"),
 					...(h.cards ? { autofillCreditCardEnabled: setting("card") } : {}),
+					...(h.addresses ? { autofillAddressEnabled: setting("address") } : {}),
 				},
 			};
+		},
+		storage: {
+			local: {
+				get: async (key: string) => (h.seen ? { [key]: 1_700_000_000_000 } : {}),
+			},
 		},
 	},
 }));
@@ -74,7 +85,48 @@ beforeEach(() => {
 	h.cards = true;
 	h.password = { levelOfControl: "controllable_by_this_extension", value: true };
 	h.card = { levelOfControl: "controllable_by_this_extension", value: true };
+	h.addresses = false;
+	h.address = { levelOfControl: "controllable_by_this_extension", value: true };
+	h.seen = false;
 	h.calls = [];
+});
+
+describe("the browser's address autofill", () => {
+	beforeEach(() => {
+		h.addresses = true;
+	});
+
+	it("is turned off with the switch once an identity has been in the index", async () => {
+		h.seen = true;
+		expect(await setDefaultPasswordManager(true)).toBe("bramble");
+		expect(h.calls).toEqual([
+			"request",
+			"password.set:false",
+			"card.set:false",
+			"address.set:false",
+		]);
+	});
+
+	it("is left alone before then", async () => {
+		expect(await setDefaultPasswordManager(true)).toBe("bramble");
+		expect(h.calls).toEqual(["request", "password.set:false", "card.set:false"]);
+	});
+
+	it("is turned off at the next start once an identity arrives, Bramble already the manager", async () => {
+		await setDefaultPasswordManager(true);
+		h.calls = [];
+		h.seen = true;
+		expect(await reconcileDefaultPasswordManager()).toBe("bramble");
+		expect(h.calls).toEqual(["address.set:false"]);
+	});
+
+	it("is handed back with the rest", async () => {
+		h.seen = true;
+		await setDefaultPasswordManager(true);
+		h.calls = [];
+		await setDefaultPasswordManager(false);
+		expect(h.calls).toEqual(["password.clear", "card.clear", "address.clear", "remove"]);
+	});
 });
 
 describe("ownerOf", () => {

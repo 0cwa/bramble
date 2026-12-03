@@ -138,7 +138,10 @@ function releaseAutocomplete(): void {
 // That is the right way round: an overlapping suggestion is a nuisance, a fill that silently
 // does nothing is a broken feature. Password tokens are still suppressed, because no rung of
 // login detection depends on them (the password's nearest preceding text input carries it).
-const LOAD_BEARING_TOKEN_RE = /\bone-time-code\b|\bcc-[a-z]+(-[a-z]+)*\b/i;
+// Identity tokens are read the same way: a section's slots come from them. Every one but `email`,
+// which a login's username box carries too and whose identity reading survives on the box's type.
+const LOAD_BEARING_TOKEN_RE =
+	/\bone-time-code\b|\bcc-[a-z]+(-[a-z]+)*\b|\b(name|honorific-prefix|given-name|additional-name|family-name|organization|street-address|address-line[123]|address-level[12]|postal-code|country|country-name|bday(-day|-month|-year)?|tel(-[a-z]+)*)\b/i;
 
 // Route every anchorField change through here so the browser's native autofill is
 // suppressed on exactly the field Bramble is handling and restored the moment we release
@@ -514,7 +517,8 @@ function buildDropdown(matches: MatchSummary[], field: HTMLInputElement, opts?: 
 	// Suggest row (if any) leads, then the matches. Join verbatim (each piece is
 	// already escaped html) rather than interpolating strings, which would re-escape.
 	const parts: string[] = [];
-	if (opts?.alias) parts.push(dropdownAlias(opts.alias));
+	// The alias row leads a list of its own; under entries (a sign-up's identities) it follows.
+	if (opts?.alias && matches.length === 0) parts.push(dropdownAlias(opts.alias));
 	if (opts?.suggest) parts.push(dropdownSuggest(opts.suggest.password));
 	for (const m of matches) {
 		parts.push(
@@ -525,6 +529,7 @@ function buildDropdown(matches: MatchSummary[], field: HTMLInputElement, opts?: 
 			}),
 		);
 	}
+	if (opts?.alias && matches.length > 0) parts.push(dropdownAlias(opts.alias));
 	if (opts?.more) parts.push(dropdownMore());
 	if (opts?.newLogin) parts.push(dropdownNewLogin());
 	if (opts?.fills) parts.push(dropdownFills(opts.fills));

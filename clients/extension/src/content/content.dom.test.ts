@@ -3062,6 +3062,71 @@ describe("content: the identity menu, its marks and the chip", () => {
 		expect(showLocked).toHaveBeenCalled();
 	});
 
+	const SIGNUP =
+		"<form>" +
+		field("sf", "First name", 'autocomplete="given-name"') +
+		field("sl", "Last name", 'autocomplete="family-name"') +
+		field("se", "Email", 'type="email" autocomplete="email"') +
+		field("sp", "Password", 'type="password" autocomplete="new-password"') +
+		field("sp2", "Confirm password", 'type="password" autocomplete="new-password"') +
+		"</form>";
+	function signUp(): void {
+		document.body.innerHTML = SIGNUP;
+		for (const el of document.querySelectorAll("input")) {
+			el.getBoundingClientRect = () =>
+				({
+					x: 10,
+					y: 10,
+					left: 10,
+					top: 10,
+					width: 200,
+					height: 32,
+					right: 210,
+					bottom: 42,
+					toJSON: () => ({}),
+				}) as DOMRect;
+		}
+		invalidatePageFields();
+	}
+
+	it("offers identities on a sign-up's name, and on its email box with the alias row after them", () => {
+		signUp();
+		$("sf").focus();
+		answer({ identities: [JANE], trigger: "focus", aliasReady: true });
+		dispatchTrustedInteraction("focusin", $("sf"));
+		expect(showMatches).toHaveBeenLastCalledWith(
+			[JANE],
+			$("sf"),
+			expect.objectContaining({ fills: "Fills name and email" }),
+		);
+		$("se").focus();
+		dispatchTrustedInteraction("focusin", $("se"));
+		expect(showMatches).toHaveBeenLastCalledWith(
+			[JANE],
+			$("se"),
+			expect.objectContaining({ alias: { state: "idle" } }),
+		);
+	});
+
+	it("fills a sign-up's name and email, and never a password box", () => {
+		signUp();
+		$("sf").focus();
+		answer({ identities: [JANE], trigger: "focus" });
+		pickerState.anchor = $("sf");
+		pickCb?.("id1", false);
+		replySelect({
+			ok: true,
+			data: {
+				payload: { kind: "identity", values: { email: "jane@example.com" } },
+				isAuto: false,
+				otpOnly: false,
+				sessionGeneration: 0,
+			},
+		});
+		const [section] = fillIdentity.mock.calls.at(-1) as [{ fields: { el: Element }[] }];
+		expect(section.fields.map((f) => f.el.id)).toEqual(["sf", "sl", "se"]);
+	});
+
 	it("says on the chip what a pick couldn't fill", async () => {
 		fillIdentity.mockResolvedValueOnce({ written: 6, notFilled: ["region"] });
 		for (const el of document.querySelectorAll("input, select")) {

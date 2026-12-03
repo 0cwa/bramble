@@ -199,6 +199,24 @@ afterEach(() => {
 	delete (document as { elementFromPoint?: unknown }).elementFromPoint;
 });
 
+describe("the browser's own dropdown", () => {
+	it("is never quieted over an identity token, and still is on a login's email box", async () => {
+		document.body.innerHTML =
+			'<input id="g" autocomplete="given-name"><input id="u" type="email" autocomplete="email">';
+		const given = document.getElementById("g") as HTMLInputElement;
+		const user = document.getElementById("u") as HTMLInputElement;
+		stubRect(given, BOX);
+		stubRect(user, BOX);
+		picker.showMatches([MATCH], given);
+		await frame();
+		expect(given.getAttribute("autocomplete")).toBe("given-name");
+		picker.showMatches([MATCH], user);
+		await frame();
+		expect(user.getAttribute("autocomplete")).toBe("off");
+		picker.remove();
+	});
+});
+
 describe("picker: losing the anchor field", () => {
 	it("sits under a field that is still there", async () => {
 		await openOnField();
