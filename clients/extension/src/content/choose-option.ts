@@ -94,3 +94,13 @@ export function chooseOption(el: HTMLSelectElement, candidates: readonly string[
 	}
 	return false;
 }
+
+/** Back to the list's empty choice, when it has one. */
+export function clearOption(el: HTMLSelectElement): boolean {
+	if (![...el.options].some((o) => o.value === "")) return false;
+	if (el.value === "") return true;
+	setNativeSelectValue(el, "");
+	el.dispatchEvent(new Event("input", BUBBLES));
+	el.dispatchEvent(new Event("change", { bubbles: true }));
+	return true;
+}

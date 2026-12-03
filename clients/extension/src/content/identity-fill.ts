@@ -1,16 +1,17 @@
 // Writes one identity into one form section: the country first, the region once the form has
-// settled, the rest in document order, then a short second pass for fields the page empties or
-// adds. The values come from the background, only for the details the section asks for. See
-// docs/identities.md, "Filling a section".
+// settled, the rest in document order, then a short second pass for fields the page empties,
+// rebuilds, adds or reveals. The values come from the background, only for the details the
+// section asks for. See docs/identities.md, "Filling a section".
 
 import type { IdentityFillValues } from "@core/identity/fill-values";
 import type { IdentitySlot } from "@core/identity/slots";
-import { chooseOption } from "./choose-option";
+import { chooseOption, clearOption } from "./choose-option";
 import {
 	closestAcrossShadow,
 	type FormField,
 	isOffscreen,
 	isRendered,
+	labelText,
 	sectionOf,
 } from "./detection";
 import { getPageFields, invalidatePageFields } from "./field-model";
@@ -22,24 +23,37 @@ import { foldText } from "./identity-terms";
 export interface IdentityFillReport {
 	/** Fields written at least once. */
 	written: number;
-	/** Slots the identity has a value for that no form of fitted, or no option matched. */
+	/** Slots the identity has a value for that no form of fitted, no option matched, or the page
+	 *  emptied again. */
 	notFilled: IdentitySlot[];
+	/** Ended by a lock, the page going away or another pick before it finished. */
+	cancelled: boolean;
 }
 
 const SETTLE_QUIET_MS = 100;
 const SETTLE_MAX_MS = 1000;
 const SECOND_PASS_MS = 1500;
 const TICK_MS = 100;
-/** A field the page empties is written once more, and no more. */
+/** A field the page empties or rebuilds is written once more, and no more. */
 const MAX_WRITES = 2;
+/** The attributes a page shows or hides a field with. */
+const REVEALS = ["class", "style", "hidden", "aria-hidden", "disabled", "readonly", "type"];
 
 let generation = 0;
+let pass = 0;
 const stops = new Set<() => void>();
+/** What the last pick wrote in each field, taken back when the next identity has nothing for it. */
+const pickWritten = new WeakMap<FormField, string>();
 
-/** End a fill in progress: a lock, the page hidden or left, or the person taking over. */
+/** End a fill in progress: a lock, the page hidden or left, or another pick. */
 export function cancelIdentityFill(): void {
 	generation++;
 	for (const stop of [...stops]) stop();
+}
+
+/** End only the second pass: the person has taken over the form. */
+export function endIdentityFillPass(): void {
+	pass++;
 }
 
 /** Resolves after `ms`, or at once when the fill is cancelled. */
@@ -92,9 +106,13 @@ function fitLines(lines: readonly string[], boxes: number): string[] {
 interface Context {
 	/** How many street line boxes the section has. */
 	lineBoxes: number;
-	/** A single phone box takes the national form. */
-	nationalPhone: boolean;
+	/** Which form a single phone box takes first. */
+	phone: "national" | "international" | "typed";
 	lang: string;
+	/** A postal code's two boxes, when it has them. */
+	postalBoxes: (FormField | undefined)[];
+	/** The identity's country, as a code. */
+	country: string;
 }
 
 function contextOf(section: IdentitySection, values: IdentityFillValues): Context {
@@ -112,12 +130,20 @@ function contextOf(section: IdentitySection, values: IdentityFillValues): Contex
 				? [country.value]
 				: [];
 	const ours = new Set((values.country?.candidates ?? []).map(foldText));
+	const box = (slot: IdentitySlot) => section.fields.find((f) => f.slot === slot)?.el;
 	return {
 		lineBoxes: lines.length > 0 ? Math.max(...lines) : 1,
-		nationalPhone:
+		// With no country anywhere in the section, the number as the person stored it.
+		phone:
 			section.fields.some((f) => f.slot === "phone.countryCode") ||
-			shown.some((s) => s !== "" && ours.has(foldText(s))),
+			shown.some((s) => s !== "" && ours.has(foldText(s)))
+				? "national"
+				: country
+					? "international"
+					: "typed",
 		lang: document.documentElement.lang || navigator.language || "en",
+		postalBoxes: [box("postal.part1"), box("postal.part2")],
+		country: values.country?.code ?? "",
 	};
 }
 
@@ -168,34 +194,59 @@ function localeOrder(lang: string): DatePart[] {
 	return ["m", "d", "y"];
 }
 
+/** A date format written out in a label: "(DD/MM/YYYY)", "TT.MM.JJJJ". */
+const FORMAT_RE = /(?<![A-Z])[DMYTJA]{2,4}([./-])[DMYTJA]{2,4}\1[DMYTJA]{2,4}(?![A-Z])/;
+
 function birthdayForms(el: FormField, iso: string, lang: string): string[] {
 	if (el instanceof HTMLInputElement && el.type === "date") return [iso];
 	const [y = "", m = "", d = ""] = iso.split("-");
 	const placeholder = el.getAttribute("placeholder") ?? "";
-	const order =
+	const said = FORMAT_RE.exec(
+		`${labelText(el)} ${el.getAttribute("aria-label") ?? ""}`.toUpperCase(),
+	)?.[0];
+	const hinted =
 		hintOrder(`${placeholder} ${el.getAttribute("pattern") ?? ""}`.toUpperCase()) ??
-		localeOrder(lang);
-	const separator = /[./-]/.exec(placeholder)?.[0] ?? (order[0] === "y" ? "-" : "/");
+		(said ? hintOrder(said) : null);
+	// English without a region doesn't say which comes first; a date both ways could be read
+	// wrong, so it goes in the one order nobody misreads.
+	if (!hinted && lang.toLowerCase() === "en" && Number(d) <= 12 && Number(m) <= 12) return [iso];
+	const order = hinted ?? localeOrder(lang);
+	const separator =
+		/[./-]/.exec(placeholder)?.[0] ?? said?.match(/[./-]/)?.[0] ?? (order[0] === "y" ? "-" : "/");
 	const part = { y, m, d };
 	return [order.map((p) => part[p]).join(separator), iso];
 }
 
-/** A split postal box's share: the code's pieces where it has a space or hyphen, else by length. */
-function postalPart(slot: IdentitySlot, el: FormField, code: string | undefined): string[] | null {
-	if (!code) return null;
-	const pieces = code.trim().split(/[\s-]+/);
+/** Where a postal code with no space or hyphen divides between two boxes: by either box's
+ *  length limit, else by its shape, else before the last three. */
+function postalSplit(code: string, ctx: Context): number {
+	const [first, second] = ctx.postalBoxes.map((el) =>
+		el instanceof HTMLInputElement && el.maxLength > 0 && el.maxLength < code.length
+			? el.maxLength
+			: 0,
+	);
+	if (first) return first;
+	if (second) return code.length - second;
+	if (/^\d{9}$/.test(code)) return 5;
+	if (ctx.country === "JP" && /^\d{7}$/.test(code)) return 3;
+	if (/^\d{4}[A-Z]{2}$/i.test(code)) return 4;
+	return Math.max(code.length - 3, 1);
+}
+
+/** A split postal box's share: the code's pieces where it has a space or hyphen, else split. */
+function postalPart(slot: IdentitySlot, code: string | undefined, ctx: Context): string[] | null {
+	const trimmed = code?.trim();
+	if (!trimmed) return null;
+	const pieces = trimmed.split(/[\s-]+/);
+	const at = postalSplit(trimmed, ctx);
 	const value =
 		pieces.length >= 2
 			? slot === "postal.part1"
 				? pieces[0]
 				: pieces.slice(1).join("")
-			: el instanceof HTMLSelectElement || el.maxLength <= 0
-				? slot === "postal.part1"
-					? code
-					: ""
-				: slot === "postal.part1"
-					? code.slice(0, el.maxLength)
-					: code.slice(-el.maxLength);
+			: slot === "postal.part1"
+				? trimmed.slice(0, at)
+				: trimmed.slice(at);
 	return value ? [value] : null;
 }
 
@@ -241,7 +292,7 @@ function formsFor(
 			return list(v.postal);
 		case "postal.part1":
 		case "postal.part2":
-			return postalPart(slot, el, v.postal?.[0]);
+			return postalPart(slot, v.postal?.[0], ctx);
 		case "country": {
 			const candidates = v.country?.candidates;
 			if (!candidates?.length) return null;
@@ -263,9 +314,10 @@ function formsFor(
 		case "phone": {
 			const p = v.phone;
 			if (!p) return null;
-			return ctx.nationalPhone && !inDialWidget(el)
-				? [...p.national, ...p.international]
-				: [...p.international, ...p.national];
+			if (inDialWidget(el)) return [...p.international, ...p.national];
+			if (ctx.phone === "national") return [...p.national, ...p.international];
+			if (ctx.phone === "international") return [...p.international, ...p.national];
+			return [p.typed, ...p.national, ...p.international].filter(Boolean);
 		}
 		case "phone.national":
 			return list(v.phone?.national);
@@ -298,11 +350,11 @@ function formsFor(
 	}
 }
 
-/** Visible and real, not disabled or read-only, not typed into by the person (except the anchor).
- *  A select a dropdown widget drew over counts by the widget. */
+/** Visible and real, not disabled or read-only, not holding what the person typed (except the
+ *  anchor). A select a dropdown widget drew over counts by the widget. */
 function writable(el: FormField, anchor: Element, typed: WeakSet<Element>): boolean {
 	if (el.disabled || (!(el instanceof HTMLSelectElement) && el.readOnly)) return false;
-	if (el !== anchor && typed.has(el)) return false;
+	if (el !== anchor && typed.has(el) && !isEmpty(el)) return false;
 	const shown = el instanceof HTMLSelectElement ? (selectWidget(el) ?? el) : el;
 	return isRendered(shown) && !isOffscreen(shown);
 }
@@ -315,18 +367,41 @@ function isEmpty(el: FormField): boolean {
 
 /** Writes the first form the field takes; false when none does. */
 function write(el: FormField, forms: string[]): boolean {
-	if (el instanceof HTMLSelectElement) return chooseOption(el, forms);
-	const value = fitValue(el, forms);
-	if (value === null) return false;
-	if (el.value !== value) fillField(el, value);
-	return true;
+	const done =
+		el instanceof HTMLSelectElement
+			? chooseOption(el, forms)
+			: (() => {
+					const value = fitValue(el, forms);
+					if (value === null) return false;
+					if (el.value !== value) fillField(el, value);
+					return true;
+				})();
+	if (done) pickWritten.set(el, el.value);
+	return done;
+}
+
+/** Takes back what the last pick wrote, if it is still there. */
+function takeBack(el: FormField): void {
+	const was = pickWritten.get(el);
+	if (was === undefined || el.value !== was || was === "") return;
+	pickWritten.delete(el);
+	if (el instanceof HTMLSelectElement) clearOption(el);
+	else fillField(el, "");
+}
+
+interface Attempt {
+	writes: number;
+	/** The last try found no form that fits or no option that matches. */
+	failed: boolean;
 }
 
 /**
- * Fill `section` from `values`. The country goes first; once the form has settled, the section is
- * read again and the region and the rest are written. For 1.5 s after, a field the page empties or
- * adds is written once more, and a field asking for a detail the pick didn't fetch is asked for
- * through `fetchMore`, once per slot. Focus doesn't move.
+ * Fill `section` from `values`, fetched for `requested` (the section's slots when not given). The
+ * country goes first; once the form has settled, the section is read again and the region and the
+ * rest are written. For 1.5 s after, a field the page empties or rebuilds is written once more, a
+ * field that failed is tried again when the page changes, and a field asking for a detail the
+ * pick didn't fetch is asked for through `fetchMore`, once per slot. A field the last pick wrote
+ * that this identity has nothing for, or nothing that fits, is emptied. Focus doesn't move.
  */
 export async function fillIdentity(
 	section: IdentitySection,
@@ -334,34 +409,53 @@ export async function fillIdentity(
 	anchor: HTMLInputElement,
 	typed: WeakSet<Element>,
 	fetchMore: (slots: IdentitySlot[]) => Promise<IdentityFillValues | null>,
+	requested: readonly IdentitySlot[] = section.fields.map((f) => f.slot),
 ): Promise<IdentityFillReport> {
 	cancelIdentityFill();
 	const run = generation;
+	const ours = pass;
 	const live = () => run === generation;
+	const passing = () => live() && ours === pass;
 	let v = values;
 	let current = section;
-	const asked = new Set<IdentitySlot>(section.fields.map((f) => f.slot));
-	const writes = new Map<FormField, number>();
-	const tried = new Set<FormField>();
-	const notFilled = new Set<IdentitySlot>();
+	const asked = new Set<IdentitySlot>(requested);
+	// A field is known by its slot and its place among the section's fields with that slot, so a
+	// box the page rebuilds counts as the same field.
+	let keys = new Map<FormField, string>();
+	const attempts = new Map<string, Attempt>();
 	const root: Node = closestAcrossShadow(anchor, "form") ?? anchor.ownerDocument.body;
-	const report = (): IdentityFillReport => ({ written: writes.size, notFilled: [...notFilled] });
+	let mutated = false;
 
+	const index = (): void => {
+		const seen = new Map<IdentitySlot, number>();
+		keys = new Map(
+			current.fields.map((f) => {
+				const n = seen.get(f.slot) ?? 0;
+				seen.set(f.slot, n + 1);
+				return [f.el, `${f.slot}#${n}`];
+			}),
+		);
+	};
+	const attemptOf = (f: IdentityField): Attempt | undefined => attempts.get(keys.get(f.el) ?? "");
 	const put = (f: IdentityField): void => {
-		tried.add(f.el);
+		const key = keys.get(f.el) ?? "";
+		const attempt = attempts.get(key) ?? { writes: 0, failed: false };
+		attempts.set(key, attempt);
 		if (!writable(f.el, anchor, typed)) return;
 		const forms = formsFor(f.slot, f.el, v, contextOf(current, v));
-		if (!forms) return;
-		if (write(f.el, forms)) {
-			writes.set(f.el, (writes.get(f.el) ?? 0) + 1);
-			notFilled.delete(f.slot);
-		} else {
-			notFilled.add(f.slot);
+		if (!forms) {
+			takeBack(f.el);
+			return;
 		}
+		attempt.failed = !write(f.el, forms);
+		if (attempt.failed) takeBack(f.el);
+		else attempt.writes++;
 	};
 	const reread = (): void => {
+		mutated = false;
 		invalidatePageFields();
 		current = sectionOf(getPageFields(), anchor) ?? current;
+		index();
 	};
 	const fetchMissing = async (): Promise<void> => {
 		const missing = [...new Set(current.fields.map((f) => f.slot))].filter(
@@ -372,40 +466,66 @@ export async function fillIdentity(
 		const more = await fetchMore(missing).catch(() => null);
 		if (more && live()) v = { ...v, ...more };
 	};
+	const report = (): IdentityFillReport => {
+		const notFilled = new Set<IdentitySlot>();
+		for (const f of current.fields) {
+			const attempt = attemptOf(f);
+			if (!attempt || !writable(f.el, anchor, typed)) continue;
+			if (attempt.failed || (attempt.writes > 0 && isEmpty(f.el))) notFilled.add(f.slot);
+		}
+		let written = 0;
+		for (const attempt of attempts.values()) if (attempt.writes > 0) written++;
+		return { written, notFilled: [...notFilled], cancelled: !live() };
+	};
 
-	// The country first: changing it often rebuilds the rest of the form.
-	const countries = current.fields.filter((f) => f.slot === "country");
-	for (const f of countries) put(f);
-	if (countries.some((f) => writes.has(f.el))) {
-		await settle(root);
-		if (!live()) return report();
-		reread();
-		await fetchMissing();
-		if (!live()) return report();
-	}
-	for (const f of current.fields) if (f.slot === "region") put(f);
-	for (const f of current.fields) if (!tried.has(f.el)) put(f);
-
-	// The second pass: a province list that arrives late, a field a change handler emptied.
-	let mutated = false;
+	index();
+	// Watched from before the first write: a change handler that rebuilds or reveals fields acts
+	// at once, during the first pass.
 	const observer = new MutationObserver(() => {
 		mutated = true;
 	});
-	observer.observe(root, { childList: true, subtree: true });
+	observer.observe(root, {
+		childList: true,
+		subtree: true,
+		attributes: true,
+		attributeFilter: REVEALS,
+	});
 	try {
-		for (let elapsed = 0; elapsed < SECOND_PASS_MS && live(); elapsed += TICK_MS) {
+		// Fields that appeared between the pick and its answer.
+		await fetchMissing();
+		if (!live()) return report();
+		// The country first: changing it often rebuilds the rest of the form.
+		const countries = current.fields.filter((f) => f.slot === "country");
+		for (const f of countries) put(f);
+		if (countries.some((f) => (attemptOf(f)?.writes ?? 0) > 0)) {
+			await settle(root);
+			if (!live()) return report();
+			reread();
+			await fetchMissing();
+			if (!live()) return report();
+		}
+		for (const f of current.fields) if (f.slot === "region") put(f);
+		for (const f of current.fields) if (!attemptOf(f)) put(f);
+
+		// The second pass: a province list that arrives late, a row shown after the country, a
+		// field a change handler emptied or rebuilt. Retries are bounded by the deadline.
+		const deadline = Date.now() + SECOND_PASS_MS;
+		while (passing() && Date.now() < deadline) {
 			await wait(TICK_MS);
-			if (!live()) break;
-			if (mutated) {
-				mutated = false;
+			if (!passing()) break;
+			const changed = mutated;
+			if (changed) {
 				reread();
 				await fetchMissing();
-				if (!live()) break;
+				if (!passing()) break;
 			}
 			for (const f of current.fields) {
-				const count = writes.get(f.el) ?? 0;
-				if (count >= MAX_WRITES) continue;
-				if (count > 0 ? isEmpty(f.el) : !tried.has(f.el)) put(f);
+				const attempt = attemptOf(f);
+				const again =
+					attempt !== undefined &&
+					attempt.writes < MAX_WRITES &&
+					(attempt.writes > 0 ? isEmpty(f.el) : changed);
+				if (!attempt || again) put(f);
 			}
 		}
 	} finally {

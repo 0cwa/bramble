@@ -11,7 +11,7 @@ import { detailKind, type IdentitySlot } from "@core/identity/slots";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { sectionOf } from "./detection";
 import { getPageFields, invalidatePageFields } from "./field-model";
-import { cancelIdentityFill, fillIdentity } from "./identity-fill";
+import { cancelIdentityFill, endIdentityFillPass, fillIdentity } from "./identity-fill";
 
 const JANE: IdentityIndexEntry = {
 	type: "identity",
@@ -67,6 +67,10 @@ const PROVINCES = options([
 	["ON", "Ontario"],
 	["QC", "Québec"],
 ]);
+
+/** A labelled box. */
+const field = (id: string, label: string, attrs = "") =>
+	`<label for="${id}">${label}</label><input id="${id}" ${attrs}>`;
 
 function shipping(p = "s", mode = "shipping"): string {
 	const ac = (token: string) => `autocomplete="${mode} ${token}"`;
@@ -142,7 +146,7 @@ describe("fillIdentity", () => {
 		]);
 		expect(["bf", "bl", "ba", "bc", "bz"].map((id) => $(id).value)).toEqual(["", "", "", "", ""]);
 		expect($<HTMLSelectElement>("br").value).toBe("");
-		expect(report).toEqual({ written: 9, notFilled: [] });
+		expect(report).toEqual({ written: 9, notFilled: [], cancelled: false });
 	});
 
 	it("fills only what an identity holds, and reports nothing it doesn't hold (Review Focus 1)", async () => {
@@ -166,7 +170,7 @@ describe("fillIdentity", () => {
 			"",
 			"",
 		]);
-		expect(report).toEqual({ written: 3, notFilled: [] });
+		expect(report).toEqual({ written: 3, notFilled: [], cancelled: false });
 	});
 
 	it("replaces what the page put in, keeps what the person typed, and always writes the anchor (Review Focus 2)", async () => {
@@ -398,5 +402,236 @@ describe("fillIdentity", () => {
 		await done;
 		expect(document.activeElement).toBe(anchor);
 		expect($("sl").value).toBe("Doe");
+	});
+});
+
+describe("fillIdentity, on forms that fight back", () => {
+	it("writes a box the page rebuilds at most twice, and says so when it ends empty", async () => {
+		const city = '<input id="sc" autocomplete="shipping address-level2">';
+		const html =
+			`<form id="form"><input id="email" type="email" autocomplete="email"><input id="sf" autocomplete="shipping given-name">` +
+			`<input id="sl" autocomplete="shipping family-name"><input id="sa" autocomplete="shipping address-line1">` +
+			`<span id="slot">${city}</span><input id="sz" autocomplete="shipping postal-code"></form>`;
+		const { anchor, section, slots } = setUp(html, "sf");
+		let cityWrites = 0;
+		$("form").addEventListener("input", (e) => {
+			if ((e.target as Element).id === "sc") cityWrites++;
+		});
+		$("form").addEventListener("change", () => {
+			$("slot").innerHTML = city;
+		});
+		const done = fillIdentity(
+			section,
+			identityFillValues(JANE, slots, ["en"]),
+			anchor,
+			new WeakSet(),
+			background(JANE, slots),
+		);
+		await vi.advanceTimersByTimeAsync(3000);
+		const report = await done;
+		expect(cityWrites).toBeLessThanOrEqual(2);
+		expect(report.notFilled).toContain("city");
+	});
+
+	it("tries again a province list the page fills in after the country", async () => {
+		const html = `<form>${field("f", "First name", 'autocomplete="given-name"')}${field("l", "Last name", 'autocomplete="family-name"')}<select id="co" autocomplete="country">${COUNTRIES}</select><select id="r" autocomplete="address-level1"><option value="">Province</option></select><input id="z" autocomplete="postal-code"></form>`;
+		const { anchor, section, slots } = setUp(html, "f");
+		$("co").addEventListener("change", () => {
+			setTimeout(() => {
+				$("r").insertAdjacentHTML(
+					"beforeend",
+					'<option value="ON">Ontario</option><option value="QC">Québec</option>',
+				);
+			}, 300);
+		});
+		const done = fillIdentity(
+			section,
+			identityFillValues(JANE, slots, ["en"]),
+			anchor,
+			new WeakSet(),
+			background(JANE, slots),
+		);
+		await vi.advanceTimersByTimeAsync(3000);
+		const report = await done;
+		expect($<HTMLSelectElement>("r").value).toBe("ON");
+		expect(report.notFilled).toEqual([]);
+	});
+
+	it("writes a province row the page reveals after the country", async () => {
+		const html = `<form>${field("f", "First name", 'autocomplete="given-name"')}${field("l", "Last name", 'autocomplete="family-name"')}<input id="z" autocomplete="postal-code"><select id="co" autocomplete="country">${COUNTRIES}</select><div id="row" style="display:none"><select id="r" autocomplete="address-level1">${PROVINCES}</select></div></form>`;
+		const { anchor, section, slots } = setUp(html, "f");
+		$("co").addEventListener("change", () => {
+			setTimeout(() => $("row").setAttribute("style", "display:block"), 300);
+		});
+		const fetchMore = background(JANE, slots);
+		const done = fillIdentity(
+			section,
+			identityFillValues(JANE, slots, ["en"]),
+			anchor,
+			new WeakSet(),
+			fetchMore,
+		);
+		await vi.advanceTimersByTimeAsync(3000);
+		await done;
+		expect($<HTMLSelectElement>("r").value).toBe("ON");
+	});
+
+	it("clears what the last pick wrote where the next identity has nothing, or nothing that fits", async () => {
+		const html = `<form>${field("f", "First name", 'autocomplete="given-name"')}${field("e", "Email", 'type="email" autocomplete="email"')}${field("p", "Phone", 'type="tel" autocomplete="tel"')}${field("c", "City", 'autocomplete="address-level2"')}<select id="r" autocomplete="address-level1">${PROVINCES}</select><select id="co" autocomplete="country">${COUNTRIES}</select></form>`;
+		await fill(JANE, html, "f");
+		expect([
+			$("p").value,
+			$<HTMLSelectElement>("r").value,
+			$<HTMLSelectElement>("co").value,
+		]).not.toContain("");
+		const work: IdentityIndexEntry = {
+			type: "identity",
+			id: "id3",
+			name: "Work",
+			person: { first: "Jay" },
+			email: "jay@work.example",
+			address: { country: "FR" },
+		};
+		const { anchor, section, slots } = (() => {
+			invalidatePageFields();
+			const a = $("f");
+			const s = sectionOf(getPageFields(), a)!;
+			return { anchor: a, section: s, slots: s.fields.map((x) => x.slot) };
+		})();
+		const done = fillIdentity(
+			section,
+			identityFillValues(work, slots, ["en"]),
+			anchor,
+			new WeakSet(),
+			background(work, slots),
+		);
+		await vi.advanceTimersByTimeAsync(3000);
+		await done;
+		expect([
+			$("f").value,
+			$("e").value,
+			$("p").value,
+			$("c").value,
+			$<HTMLSelectElement>("r").value,
+			$<HTMLSelectElement>("co").value,
+		]).toEqual(["Jay", "jay@work.example", "", "", "", ""]);
+	});
+
+	it("writes the phone as stored on a form that names no country", async () => {
+		const local: IdentityIndexEntry = { ...JANE, phone: "416-555-0100" };
+		await fill(
+			local,
+			`<form>${field("f", "First name", 'autocomplete="given-name"')}${field("e", "Email", 'type="email" autocomplete="email"')}${field("p", "Phone", 'type="tel" autocomplete="tel"')}</form>`,
+			"f",
+		);
+		expect($("p").value).toBe("416-555-0100");
+	});
+
+	it("reads a birthday's order off its label, and writes ISO when plain English can't say", async () => {
+		const born: IdentityIndexEntry = { ...JANE, birthday: "1990-03-04" };
+		const form = (label: string, attrs = "") =>
+			`<form>${field("f", "First name", 'autocomplete="given-name"')}${field("e", "Email", 'type="email" autocomplete="email"')}${field("b", label, `autocomplete="bday" ${attrs}`)}</form>`;
+		document.documentElement.lang = "en";
+		try {
+			await fill(born, form("Date of birth (DD/MM/YYYY)"), "f");
+			expect($("b").value).toBe("04/03/1990");
+			await fill(born, form("Birthday (DD.MM.YYYY)", 'placeholder="Your birthday"'), "f");
+			expect($("b").value).toBe("04.03.1990");
+			await fill(born, form("Date of birth"), "f");
+			expect($("b").value).toBe("1990-03-04");
+		} finally {
+			document.documentElement.lang = "";
+		}
+	});
+
+	it("finishes the fill when the person clicks while the form settles, and stops only the second pass", async () => {
+		const { anchor, section, slots } = setUp(
+			`<form><input id="email" type="email" autocomplete="email">${shipping("s")}</form>`,
+			"sf",
+		);
+		const done = fillIdentity(
+			section,
+			identityFillValues(JANE, slots, ["en"]),
+			anchor,
+			new WeakSet(),
+			background(JANE, slots),
+		);
+		await vi.advanceTimersByTimeAsync(10);
+		endIdentityFillPass();
+		await vi.advanceTimersByTimeAsync(3000);
+		const report = await done;
+		expect([$("sf").value, $("sc").value, $("email").value]).toEqual([
+			"Jane",
+			"Toronto",
+			"jane@example.com",
+		]);
+		expect(report.cancelled).toBe(false);
+	});
+
+	it("says a fill was cancelled", async () => {
+		const { anchor, section, slots } = setUp(
+			`<form><input id="email" type="email" autocomplete="email">${shipping("s")}</form>`,
+			"sf",
+		);
+		const done = fillIdentity(
+			section,
+			identityFillValues(JANE, slots, ["en"]),
+			anchor,
+			new WeakSet(),
+			background(JANE, slots),
+		);
+		await vi.advanceTimersByTimeAsync(10);
+		cancelIdentityFill();
+		await vi.advanceTimersByTimeAsync(3000);
+		expect((await done).cancelled).toBe(true);
+	});
+
+	it("fills a box the person typed in and then emptied", async () => {
+		const { anchor, section, slots } = setUp(
+			`<form>${field("f", "First name", 'autocomplete="given-name"')}${field("e", "Email", 'type="email" autocomplete="email"')}${field("c", "City", 'autocomplete="address-level2"')}</form>`,
+			"f",
+		);
+		const done = fillIdentity(
+			section,
+			identityFillValues(JANE, slots, ["en"]),
+			anchor,
+			new WeakSet<Element>([$("c")]),
+			background(JANE, slots),
+		);
+		await vi.advanceTimersByTimeAsync(3000);
+		await done;
+		expect($("c").value).toBe("Toronto");
+	});
+
+	it("splits a postal code across two boxes with no separator to go by", async () => {
+		const zip: IdentityIndexEntry = {
+			...JANE,
+			address: { ...JANE.address, postalCode: "123456789", country: "US" },
+		};
+		await fill(
+			zip,
+			`<form>${field("f", "First name", 'autocomplete="given-name"')}${field("e", "Email", 'type="email" autocomplete="email"')}${field("a", "Address", 'autocomplete="address-line1"')}<input id="z1" name="zip5" autocomplete="postal-code"><input id="z2" name="zip4" maxlength="4"></form>`,
+			"f",
+		);
+		expect([$("z1").value, $("z2").value]).toEqual(["12345", "6789"]);
+	});
+
+	it("asks for a slot the section has that the pick didn't ask for", async () => {
+		const html = `<form>${field("f", "First name", 'autocomplete="given-name"')}${field("e", "Email", 'type="email" autocomplete="email"')}${field("c", "City", 'autocomplete="address-level2"')}</form>`;
+		const { anchor, section } = setUp(html, "f");
+		const asked: IdentitySlot[] = ["name.first", "email"];
+		const fetchMore = background(JANE, ["name.first", "email", "city"]);
+		const done = fillIdentity(
+			section,
+			identityFillValues(JANE, asked, ["en"]),
+			anchor,
+			new WeakSet(),
+			fetchMore,
+			asked,
+		);
+		await vi.advanceTimersByTimeAsync(3000);
+		await done;
+		expect(fetchMore).toHaveBeenCalledWith(["city"]);
+		expect($("c").value).toBe("Toronto");
 	});
 });
