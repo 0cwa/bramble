@@ -60,6 +60,23 @@ const FULL: Record<string, EntryData> = {
 		cvv: "123",
 	},
 	note: { type: "note", name: "Note", notes: "n" },
+	identity: {
+		type: "identity",
+		name: "Personal",
+		notes: "n",
+		person: { title: "Dr", first: "Ada", middle: "K", last: "Lovelace" },
+		email: "ada@example.com",
+		phone: "+44 20 7946 0000",
+		company: "Analytical Engines",
+		address: {
+			street: "12 St James's Square",
+			city: "London",
+			region: "Greater London",
+			postalCode: "SW1Y 4JH",
+			country: "GB",
+		},
+		birthday: "1815-12-10",
+	},
 	"ssh-key": {
 		type: "ssh-key",
 		name: "Deploy",

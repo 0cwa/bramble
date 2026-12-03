@@ -2,7 +2,7 @@ import { Trans, useLingui } from "@lingui/react/macro";
 import { ChevronDown, Plus } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { EntryType } from "../../hooks/useVault";
-import { modeList } from "../entry-modes";
+import { useModeList } from "../entry-modes/use-mode-list";
 import { Button } from "./ui/button";
 
 interface AddDropdownProps {
@@ -11,6 +11,7 @@ interface AddDropdownProps {
 
 export function AddDropdown({ onCreate }: AddDropdownProps) {
 	const { t } = useLingui();
+	const modes = useModeList();
 	const [isOpen, setIsOpen] = useState(false);
 	const dropdownRef = useRef<HTMLDivElement>(null);
 
@@ -55,7 +56,7 @@ export function AddDropdown({ onCreate }: AddDropdownProps) {
 			{isOpen && (
 				// 16rem, so it widens with the text; never past the window.
 				<div className="absolute right-0 mt-2 w-[16rem] max-w-[calc(100vw_-_2rem)] rounded-lg border border-border/50 bg-card shadow-xl shadow-black/10 overflow-hidden z-50">
-					{modeList.map((mode) => {
+					{modes.map((mode) => {
 						const Icon = mode.icon;
 						return (
 							<button

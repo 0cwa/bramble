@@ -216,18 +216,18 @@ describe("an entry the list can't project", () => {
 		expect(item.name).toBe("x");
 	});
 
-	it("an identity lists as one to update for", () => {
-		const identity = { id: "i1", type: "identity", name: "Personal", person: { first: "A" } };
-		const item = toListItem(identity as unknown as Entry, true);
+	it("a type a newer build made lists as one to update for", () => {
+		const wifi = { id: "w1", type: "wifi", name: "Home", network: { ssid: "home" } };
+		const item = toListItem(wifi as unknown as Entry, true);
 		expect(item.secondary).toBe("Update Bramble to open this");
 		expect(item.copyItems).toEqual([]);
 	});
 });
 
 describe("read-only rows", () => {
-	it("an identity's row is read-only, a login's isn't", () => {
-		const identity = { id: "i1", type: "identity", name: "Personal" };
-		expect(toListItem(identity as unknown as Entry, true).readOnly).toBe(true);
+	it("a newer type's row is read-only, a login's isn't", () => {
+		const wifi = { id: "w1", type: "wifi", name: "Home" };
+		expect(toListItem(wifi as unknown as Entry, true).readOnly).toBe(true);
 		expect(toListItem(login(), true).readOnly).toBeUndefined();
 	});
 });

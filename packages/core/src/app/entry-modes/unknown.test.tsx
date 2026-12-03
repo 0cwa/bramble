@@ -11,7 +11,7 @@ beforeAll(() => {
 
 describe("an entry of a type this build doesn't know", () => {
 	it("projects without reading its fields", () => {
-		const entry = { id: "1", type: "identity", name: "Personal" } as unknown as Entry;
+		const entry = { id: "1", type: "wifi", name: "Home" } as unknown as Entry;
 		const mode = getEntryMode(entry.type);
 		expect(mode).toBe(unknownMode);
 		const row = mode.row(entry);
@@ -37,7 +37,7 @@ describe("known types", () => {
 
 	it("are told apart from unknown ones", () => {
 		expect(isKnownEntryType("card")).toBe(true);
-		expect(isKnownEntryType("identity")).toBe(false);
+		expect(isKnownEntryType("wifi")).toBe(false);
 		expect(isKnownEntryType("unlock-key")).toBe(false);
 	});
 });

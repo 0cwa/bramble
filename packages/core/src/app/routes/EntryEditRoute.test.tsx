@@ -44,7 +44,7 @@ vi.mock("../hooks/usePopOut", () => ({
 vi.mock("../hooks/useRouteBack", () => ({ useRouteBack: () => h.back }));
 vi.mock("../entry-modes", () => ({
 	getEntryMode: (type: string) =>
-		type === "identity" ? { label: "Item", readOnly: true } : { label: "Login" },
+		type === "wifi" ? { label: "Item", readOnly: true } : { label: "Login" },
 }));
 vi.mock("../screens/CreateEntry/EntryForm", () => ({
 	EntryForm: (props: FormProps) => {
@@ -178,7 +178,7 @@ it("cancel and save leave through the route's back, not a fresh push", () => {
 // Editing an entry a newer Bramble made would rewrite it as something this build understands.
 it("editing an entry of a type this build doesn't know goes back to its detail", () => {
 	h.form = null;
-	h.entries = [{ id: "e", type: "identity", name: "Personal" }];
+	h.entries = [{ id: "e", type: "wifi", name: "Home" }];
 	h.openVersion.mockReturnValue(undefined);
 	render(<EntryEditRoute />);
 	expect(h.form).toBeNull();

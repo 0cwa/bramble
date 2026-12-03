@@ -23,7 +23,7 @@ import { tagKey } from "../../../vault/tags";
 import { Button } from "../../components/ui/button";
 import { ScrollEdgeFades, useScrollEdges } from "../../components/ui/scroll-edges";
 import { TextField } from "../../components/ui/text-field";
-import { modeList } from "../../entry-modes";
+import { useModeList } from "../../entry-modes/use-mode-list";
 import {
 	completeTagFragment,
 	type SortKey,
@@ -143,6 +143,7 @@ export function VaultSearchBar({
 	trailing,
 }: VaultSearchBarProps) {
 	const { t } = useLingui();
+	const modes = useModeList();
 	const chipStrip = useScrollEdges<HTMLDivElement>();
 	const menuId = useId();
 	const wrapRef = useRef<HTMLDivElement>(null);
@@ -155,9 +156,9 @@ export function VaultSearchBar({
 		() => [
 			{ value: "all", label: t`All` },
 			// The add menu's names, so the two can't drift apart in translation (#203).
-			...modeList.map((mode) => ({ value: mode.type, label: mode.label })),
+			...modes.map((mode) => ({ value: mode.type, label: mode.label })),
 		],
-		[t],
+		[t, modes],
 	);
 
 	const sortOptions = useMemo<{ value: SortKey; label: string }[]>(
