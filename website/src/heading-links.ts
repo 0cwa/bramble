@@ -7,9 +7,17 @@ const ID = /\sid="([^"]*)"/;
 
 const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" };
 
+function stripTags(html: string): string {
+	let text = html;
+	for (let prev = ""; prev !== text; ) {
+		prev = text;
+		text = text.replace(/<[^>]*>/g, "");
+	}
+	return text;
+}
+
 function plainText(html: string): string {
-	return html
-		.replace(/<[^>]*>/g, "")
+	return stripTags(html)
 		.replace(/&(#x[\da-f]+|#\d+|[a-z]+);/gi, (entity, name: string) => {
 			if (name[0] !== "#") return ENTITIES[name.toLowerCase()] ?? entity;
 			const hex = name[1] === "x" || name[1] === "X";
@@ -19,7 +27,11 @@ function plainText(html: string): string {
 }
 
 function escapeAttr(text: string): string {
-	return text.replace(/&/g, "&amp;").replace(/"/g, "&quot;");
+	return text
+		.replace(/&/g, "&amp;")
+		.replace(/"/g, "&quot;")
+		.replace(/</g, "&lt;")
+		.replace(/>/g, "&gt;");
 }
 
 export function slugify(text: string): string {
