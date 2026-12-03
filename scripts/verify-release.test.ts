@@ -71,6 +71,19 @@ describe("what each published copy leaves out or adds", () => {
 		assert.equal(inReleaseZip("package.json"), true);
 	});
 
+	it("leaves out everything the bundle scripts' zip -x lists", () => {
+		const { scripts } = JSON.parse(
+			readFileSync(join(import.meta.dirname, "../clients/extension/package.json"), "utf8"),
+		);
+		for (const name of ["bundle:chromium", "bundle:firefox"]) {
+			const list = / -x ((?:'[^']+' ?)+)/.exec(scripts[name])?.[1];
+			assert.ok(list, `${name} has a zip -x list`);
+			for (const [, pattern] of list.matchAll(/'([^']+)'/g)) {
+				assert.equal(inReleaseZip(pattern.replace("*", "dir/")), false, `${name}: ${pattern}`);
+			}
+		}
+	});
+
 	it("sets aside only an APK's v1 signature files", () => {
 		assert.equal(apkSignatureFile("META-INF/CERT.RSA"), true);
 		assert.equal(apkSignatureFile("META-INF/MANIFEST.MF"), true);

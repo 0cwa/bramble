@@ -75,6 +75,7 @@ export function inReleaseZip(path: string): boolean {
 	return !(
 		path.endsWith(".d.ts") ||
 		path === "wasm/package.json" ||
+		path === "wasm-scrub/package.json" ||
 		name === ".gitignore" ||
 		name === ".DS_Store"
 	);
