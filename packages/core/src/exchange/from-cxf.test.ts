@@ -385,3 +385,55 @@ describe("parseCxf: robustness", () => {
 		expect(res.imported).toHaveLength(1);
 	});
 });
+
+// docs/identities.md, "Importing and exporting". CXF's person-name and address credentials, each
+// field an EditableField as the spec writes it.
+describe("parseCxf: identities", () => {
+	const personName = {
+		type: "person-name",
+		title: { fieldType: "string", value: "Dr" },
+		given: { fieldType: "string", value: "Ada" },
+		given2: { fieldType: "string", value: "King" },
+		surnamePrefix: { fieldType: "string", value: "de" },
+		surname: { fieldType: "string", value: "Lovelace" },
+		generation: { fieldType: "string", value: "II" },
+	};
+	const address = {
+		type: "address",
+		streetAddress: { fieldType: "string", value: "12 St James's Square\nFlat 2" },
+		postalCode: { fieldType: "string", value: "SW1Y 4JH" },
+		city: { fieldType: "string", value: "London" },
+		territory: { fieldType: "subdivision-code", value: "Greater London" },
+		country: { fieldType: "country-code", value: "GB" },
+		tel: { fieldType: "string", value: "+44 20 7946 0000" },
+	};
+
+	it("make an identity from a name and an address", async () => {
+		const res = await parseCxf(payload(personName, address), {
+			...testParserContext,
+			identities: true,
+		});
+		expect(res.imported[0]).toMatchObject({
+			type: "identity",
+			name: "GitHub",
+			person: { title: "Dr", first: "Ada", middle: "King", last: "de Lovelace" },
+			phone: "+44 20 7946 0000",
+			address: {
+				street: "12 St James's Square\nFlat 2",
+				city: "London",
+				region: "Greater London",
+				postalCode: "SW1Y 4JH",
+				country: "GB",
+			},
+		});
+		expect(res.imported[0]?.customFields).toEqual([{ key: "generation", value: "II" }]);
+		expect(res.warnings).toEqual([]);
+	});
+
+	it("keep every value as a custom field while identities are off", async () => {
+		const { entry } = await first(address);
+		expect(entry?.type).toBe("note");
+		expect(entry?.customFields).toContainEqual({ key: "city", value: "London" });
+		expect(entry?.customFields).toContainEqual({ key: "country", value: "GB" });
+	});
+});

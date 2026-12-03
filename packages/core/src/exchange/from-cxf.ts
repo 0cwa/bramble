@@ -6,6 +6,7 @@
 
 import type { PasskeyImportResult, PasskeyPrfSecrets } from "../adapters/crypto";
 import type { EntryData, PasskeyCredential } from "../hooks/useVault";
+import { type IdentityFieldMap, toIdentity } from "../import/identity";
 import {
 	bareBase64UrlToBase64,
 	type ConversionTally,
@@ -46,6 +47,9 @@ interface Grouped {
 	totp?: Extract<CxfCredential, { type: "totp" }>;
 	card?: Extract<CxfCredential, { type: "credit-card" }>;
 	ssh?: Extract<CxfCredential, { type: "ssh-key" }>;
+	/** Not in the modelled schema: read field by field when identities are on. */
+	personName?: Record<string, unknown>;
+	address?: Record<string, unknown>;
 	passkeys: Extract<CxfCredential, { type: "passkey" }>[];
 	notes: string[];
 	fields: RawField[];
@@ -63,6 +67,13 @@ function hidden(f: CxfEditableField | undefined): boolean {
 function group(credentials: readonly unknown[]): Grouped {
 	const g: Grouped = { passkeys: [], notes: [], fields: [], unknownTypes: [] };
 	for (const raw of credentials) {
+		const kind = (raw as { type?: unknown } | null)?.type;
+		if (kind === "person-name" || kind === "address") {
+			const record = raw as Record<string, unknown>;
+			if (kind === "person-name") g.personName ??= record;
+			else g.address ??= record;
+			continue;
+		}
 		const known = cxfCredentialSchema.safeParse(raw);
 		if (!known.success) {
 			salvage(raw, g);
@@ -109,9 +120,59 @@ function salvage(raw: unknown, g: Grouped): void {
 	if (!other.success) return;
 	g.unknownTypes.push(other.data.type);
 	for (const [key, v] of Object.entries(other.data)) {
-		if (key !== "type" && typeof v === "string") g.fields.push({ key, value: v });
+		if (key === "type") continue;
+		if (typeof v === "string") g.fields.push({ key, value: v });
+		const field = editable(v);
+		if (field) g.fields.push({ key, value: field.value, hidden: field.concealed || undefined });
 	}
 }
+
+/** An EditableField's text, the shape every CXF credential field takes. */
+function editable(v: unknown): { value: string; concealed: boolean } | null {
+	if (!v || typeof v !== "object") return null;
+	const f = v as { value?: unknown; fieldType?: unknown };
+	return typeof f.value === "string"
+		? { value: f.value, concealed: f.fieldType === "concealed-string" }
+		: null;
+}
+
+/** A person-name and an address credential as one identity's source values. */
+function identitySource(g: Grouped): Record<string, string> {
+	const text = (record: Record<string, unknown> | undefined, key: string) =>
+		editable(record?.[key])?.value ?? "";
+	const pn = g.personName;
+	const a = g.address;
+	return {
+		title: text(pn, "title"),
+		given: text(pn, "given"),
+		given2: text(pn, "given2"),
+		last: [text(pn, "surnamePrefix"), text(pn, "surname"), text(pn, "surname2")]
+			.filter(Boolean)
+			.join(" "),
+		givenInformal: text(pn, "givenInformal"),
+		credentials: text(pn, "credentials"),
+		generation: text(pn, "generation"),
+		streetAddress: text(a, "streetAddress"),
+		city: text(a, "city"),
+		territory: text(a, "territory"),
+		postalCode: text(a, "postalCode"),
+		country: text(a, "country"),
+		tel: text(a, "tel"),
+	};
+}
+
+const CXF_IDENTITY: IdentityFieldMap = {
+	title: "title",
+	first: "given",
+	middle: "given2",
+	last: "last",
+	phone: ["tel"],
+	street: ["streetAddress"],
+	city: "city",
+	region: ["territory"],
+	postalCode: "postalCode",
+	country: "country",
+};
 
 /**
  * Split a passkey's `fido2Extensions` into the PRF secrets we use and the members we keep verbatim
@@ -258,8 +319,24 @@ async function entryFor(
 		...(tags ? { tags } : {}),
 	};
 
+	if ((g.personName || g.address) && !context.identities) {
+		if (g.personName) salvage(g.personName, g);
+		if (g.address) salvage(g.address, g);
+	}
+
 	for (const t of new Set(g.unknownTypes)) {
 		warnings.push(`"${name}" holds a ${t} credential, which became custom fields.`);
+	}
+
+	if ((g.personName || g.address) && context.identities) {
+		const identity = toIdentity(identitySource(g), CXF_IDENTITY, { name, langs: ["en"] });
+		const customFields = [...(identity.customFields ?? []), ...(toCustomFields(g.fields) ?? [])];
+		return {
+			...identity,
+			notes,
+			...common,
+			customFields: customFields.length > 0 ? customFields : undefined,
+		};
 	}
 
 	if (g.basicAuth || g.totp || g.passkeys.length > 0) {
