@@ -7,6 +7,7 @@ import { z } from "zod";
 import type { CardEntryData, EntryData, LoginEntryData } from "../hooks/useVault";
 import { cardBrand, cardBrandNamed } from "../util/card";
 import { normalizeTags } from "../vault/tags";
+import { type IdentityFieldMap, toIdentity } from "./identity";
 import {
 	asText,
 	type Expiry,
@@ -16,7 +17,7 @@ import {
 	summarize,
 	toCustomFields,
 } from "./shared";
-import type { ImportResult } from "./types";
+import type { ImportParserContext, ImportResult } from "./types";
 
 // 0/1 in every export seen; booleans tolerated.
 const flag = z.union([z.number(), z.boolean()]).nullish();
@@ -116,6 +117,66 @@ function toLogin(fields: Field[], base: Base): LoginEntryData {
 	};
 }
 
+/** Which part of an identity an Enpass label names, compared lower-cased. */
+const IDENTITY_LABELS: [RegExp, keyof IdentityFieldMap][] = [
+	[/^title$/, "title"],
+	[/^first name$/, "first"],
+	[/^middle name$/, "middle"],
+	[/^(last name|surname)$/, "last"],
+	[/^(full )?name$/, "full"],
+	[/^(company|organi[sz]ation)$/, "company"],
+	[/^(address|street|street address|address line ?1|address line ?2|apartment)$/, "street"],
+	[/^(city|town)$/, "city"],
+	[/^(state|province|region|county)$/, "region"],
+	[/^(zip|zip code|postal code|postcode)$/, "postalCode"],
+	[/^country$/, "country"],
+	[/birth/, "birthday"],
+];
+
+const LIST_PARTS = new Set<keyof IdentityFieldMap>([
+	"email",
+	"phone",
+	"company",
+	"street",
+	"region",
+]);
+
+/** The identity template, read by label and field type; repeated labels kept apart. */
+function toIdentityEntry(fields: Field[], base: Base): EntryData {
+	const source: Record<string, string> = {};
+	const labels = new Map<string, string>();
+	const map: Record<string, string | string[]> = {};
+	const hidden: string[] = [];
+	const assign = (part: keyof IdentityFieldMap, key: string) => {
+		if (LIST_PARTS.has(part)) map[part] = [...((map[part] as string[] | undefined) ?? []), key];
+		else map[part] ??= key;
+	};
+	for (const f of fields) {
+		let key = f.label;
+		for (let n = 2; key in source; n++) key = `${f.label} (${n})`;
+		source[key] = f.value;
+		labels.set(key, f.label);
+		if (f.hidden) hidden.push(key);
+		if (f.type === "email") assign("email", key);
+		else if (f.type === "phone") assign("phone", key);
+		else {
+			const label = f.label.toLowerCase();
+			const part = IDENTITY_LABELS.find(([re]) => re.test(label))?.[1];
+			if (part) assign(part, key);
+		}
+	}
+	const identity = toIdentity(
+		source,
+		{ ...(map as IdentityFieldMap), hidden },
+		{ name: base.name, langs: ["en"] },
+	);
+	const customFields = identity.customFields?.map((c) => ({
+		...c,
+		key: labels.get(c.key) ?? c.key,
+	}));
+	return { ...identity, ...base, customFields };
+}
+
 function toCard(fields: Field[], base: Base): CardEntryData {
 	let cardholderName = "";
 	let number = "";
@@ -166,7 +227,10 @@ function folderPaths(folders: Folders): (uuid: string) => string[] {
 const seconds = (s: number | null | undefined): number | undefined => (s ? s * 1000 : undefined);
 
 /** Parse an Enpass .json export into Bramble entries. Throws on non-Enpass input. */
-export function parseEnpass(raw: string | Uint8Array): ImportResult {
+export function parseEnpass(
+	raw: string | Uint8Array,
+	context: Pick<ImportParserContext, "identities"> = {},
+): ImportResult {
 	let json: unknown;
 	try {
 		json = JSON.parse(asText(raw));
@@ -203,6 +267,8 @@ export function parseEnpass(raw: string | Uint8Array): ImportResult {
 		const template = item.template_type ?? "";
 		if (template.startsWith("creditcard.")) {
 			imported.push(toCard(fields, base));
+		} else if (template === "identity.default" && context.identities) {
+			imported.push(toIdentityEntry(fields, base));
 		} else if (
 			template.startsWith("login.") ||
 			template.startsWith("password.") ||

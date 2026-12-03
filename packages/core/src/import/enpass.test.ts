@@ -480,3 +480,59 @@ describe("file checks", () => {
 		);
 	});
 });
+
+// docs/identities.md, "Importing and exporting". Enpass labels fields freely, so the identity
+// template is read by label and by field type.
+describe("identities", () => {
+	const personal = item({
+		title: "Personal",
+		category: "identity",
+		template_type: "identity.default",
+		note: "home",
+		fields: [
+			field("text", "Title", "Dr"),
+			field("text", "First name", "Ada"),
+			field("text", "Last name", "Lovelace"),
+			field("email", "E-mail", "ada@example.com"),
+			field("phone", "Phone", "+44 20 7946 0000"),
+			field("phone", "Phone", "+44 7700 900123"),
+			field("text", "Company", "Analytical Engines"),
+			field("text", "Street", "12 St James's Square"),
+			field("text", "City", "London"),
+			field("text", "Zip", "SW1Y 4JH"),
+			field("text", "Country", "United Kingdom"),
+			field("date", "Birthday", "651369600"),
+			field("text", "Social security number", "123-45-6789", { sensitive: 1 }),
+		],
+	});
+
+	it("map the identity template by label and type", () => {
+		const res = parseEnpass(file([personal]), { identities: true });
+		expect(res.imported[0]).toMatchObject({
+			type: "identity",
+			name: "Personal",
+			notes: "home",
+			person: { title: "Dr", first: "Ada", last: "Lovelace" },
+			email: "ada@example.com",
+			phone: "+44 20 7946 0000",
+			company: "Analytical Engines",
+			address: {
+				street: "12 St James's Square",
+				city: "London",
+				postalCode: "SW1Y 4JH",
+				country: "GB",
+			},
+			birthday: "1990-08-23",
+		});
+		expect(res.imported[0]?.customFields).toEqual([
+			{ key: "Phone", value: "+44 7700 900123" },
+			{ key: "Social security number", value: "123-45-6789", hidden: true },
+		]);
+	});
+
+	it("leave other identity templates, and everything with identities off, as notes", () => {
+		const passport = item({ title: "Passport", template_type: "identity.passport", fields: [] });
+		expect(parseEnpass(file([passport]), { identities: true }).imported[0]?.type).toBe("note");
+		expect(parseEnpass(file([personal])).imported[0]?.type).toBe("note");
+	});
+});
