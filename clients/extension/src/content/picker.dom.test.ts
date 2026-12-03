@@ -341,6 +341,15 @@ describe("picker: only the iframe's port can pick", () => {
 		expect(picks).toEqual([]);
 	});
 
+	it("passes what an identity pick fills to the iframe", async () => {
+		const { posts, field } = await setup();
+		picker.showMatches([MATCH], field, { fills: "Fills name and email" });
+		await settle();
+		expect(posts).toContainEqual(
+			expect.objectContaining({ type: "RENDER_MATCHES", fills: "Fills name and email" }),
+		);
+	});
+
 	// #213: the new-login row rides the same port, and a render with it counts one more row.
 	it("passes the new-login row to the iframe and reports its choice", async () => {
 		const { uiPort, posts, field } = await setup();

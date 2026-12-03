@@ -6,7 +6,7 @@
 // user actions back through callbacks.
 
 import type { IdentityFillValues } from "@core/identity/fill-values";
-import type { IdentitySlot } from "@core/identity/slots";
+import type { DetailKind, IdentitySlot } from "@core/identity/slots";
 import type { AutofillDensity } from "@core/util/autofill-density";
 import type { AutofillTrigger } from "@core/util/autofill-trigger";
 import { affordance } from "./affordance";
@@ -21,10 +21,11 @@ import {
 	deepActiveElement,
 	deepQueryAll,
 	hasInteractiveCaptcha,
-	isCandidate,
 	isOnScreen,
 	isRendered,
+	type KindOptions,
 	kindOf,
+	labelText,
 	type PageFieldModel,
 	pageUsesShadowDom,
 	sectionOf,
@@ -46,6 +47,7 @@ import {
 import { installFrameRelay, type RelayRect } from "./frame-relay";
 import type { AliasRowState } from "./html/dropdown-alias";
 import { t } from "./i18n";
+import { detailKind, type IdentitySection } from "./identity-detect";
 import { cancelIdentityFill, fillIdentity } from "./identity-fill";
 import { hostIsTrustworthy } from "./legibility";
 import { onTeardown, safeRequest, safeSendMessage } from "./lifecycle";
@@ -157,8 +159,9 @@ type ActiveFill = {
 	refresh: boolean;
 	/** A launch claim, which nobody clicked for, so a page script moving focus doesn't cancel it. */
 	launch?: boolean;
-	/** An identity pick: the entry and the page's languages, for the follow-up a re-render asks. */
-	identity?: { entryId: string; langs: string[] };
+	/** An identity pick: the entry, its name and the page's languages, for the follow-up a
+	 *  re-render asks and the chip. */
+	identity?: { entryId: string; langs: string[]; name: string };
 };
 
 let activeFill: ActiveFill | null = null;
@@ -230,7 +233,7 @@ let relayFallback: (() => void) | null = null;
  */
 function placement(field: HTMLInputElement): "relay" | "local" | "none" {
 	if (frameRelay.isTop()) return "local";
-	const card = kindOf(getPageFields(), field) === "card";
+	const card = fieldKind(getPageFields(), field) === "card";
 	if (!card && cachedResult?.sameSiteAsTop !== true) return "local";
 	if (!relayUnavailable) return "relay";
 	// Nowhere upstairs: draw here if there is room. A dropdown clipped to nothing helps no one.
@@ -338,6 +341,8 @@ function showMatchesFor(
 		carriedId?: string;
 		// A trailing "new login" row, under a login field's matches (#213).
 		newLogin?: boolean;
+		// An identity menu's last line: what a pick sends.
+		fills?: string;
 		skin?: DropdownSkin;
 	},
 ): void {
@@ -358,6 +363,7 @@ function showMatchesFor(
 			(opts?.suggest ? 60 : 0) +
 			(opts?.alias ? 60 : 0) +
 			(more ? 24 : 0) +
+			(opts?.fills ? 24 : 0) +
 			14,
 	);
 	const where = placement(field);
@@ -384,6 +390,7 @@ function showMatchesFor(
 		skin,
 		more,
 		newLogin: opts?.newLogin === true,
+		fills: opts?.fills,
 	});
 	armRelayFallback(() => showMatchesFor(matches, field, opts));
 }
@@ -478,6 +485,84 @@ function currentTargetKind(target: HTMLInputElement, identity = false): TargetKi
 	});
 	return kind === "identity" ? kind : null;
 }
+
+/** kindOf as this person reads the page: an identity field counts only with an identity to offer,
+ *  which a locked vault never has. */
+function kindOptions(): KindOptions {
+	return {
+		identities: (cachedResult?.identities?.length ?? 0) > 0,
+		createsAccount: isOnAccountCreationForm,
+	};
+}
+
+function fieldKind(model: PageFieldModel, el: EventTarget | null): TargetKind | null {
+	return kindOf(model, el, kindOptions());
+}
+
+function isFieldCandidate(model: PageFieldModel, el: EventTarget | null): el is HTMLInputElement {
+	return fieldKind(model, el) !== null;
+}
+
+/** The kinds of detail an identity menu's last line names, in this order. */
+const KIND_ORDER: readonly DetailKind[] = [
+	"name",
+	"email",
+	"phone",
+	"company",
+	"address",
+	"birthday",
+];
+const KIND_WORD: Record<DetailKind, string> = {
+	name: "identityPartName",
+	email: "identityPartEmail",
+	phone: "identityPartPhone",
+	company: "identityPartCompany",
+	address: "identityPartAddress",
+	birthday: "identityPartBirthday",
+};
+
+/** "Fills name, email and address": what a pick on `field` sends, read off its section. */
+function fillsLine(field: HTMLInputElement): string | undefined {
+	const section = sectionOf(getPageFields(), field);
+	if (!section) return undefined;
+	const kinds = new Set(section.fields.map((f) => detailKind(f.slot)));
+	const words = KIND_ORDER.filter((kind) => kinds.has(kind)).map((kind) => t(KIND_WORD[kind]));
+	if (words.length === 0) return undefined;
+	let list: string;
+	try {
+		list = new Intl.ListFormat(pageLanguages()[0] ?? "en", { type: "conjunction" }).format(words);
+	} catch {
+		list = words.join(", ");
+	}
+	return t("identityFills", list);
+}
+
+/** The chip's second line after an identity pick: the field's own label when one wasn't filled. */
+function notFilledText(
+	slots: readonly IdentitySlot[],
+	section: IdentitySection,
+): string | undefined {
+	const [slot] = slots;
+	if (!slot) return undefined;
+	if (slots.length > 1) return t("identityNotFilledMany", String(slots.length));
+	const el = section.fields.find((f) => f.slot === slot)?.el;
+	const label = el
+		? labelText(el as HTMLInputElement)
+				.replace(/[*:]+/g, " ")
+				.trim()
+		: "";
+	const word = label || t(KIND_WORD[detailKind(slot)]);
+	return t("identityNotFilledOne", word.charAt(0).toUpperCase() + word.slice(1));
+}
+
+/** The first box of each identity section: where its one mark goes. */
+function firstOfSection(model: PageFieldModel, field: HTMLInputElement): boolean {
+	const section = sectionOf(model, field);
+	return section?.fields.find((f) => f.el instanceof HTMLInputElement)?.el === field;
+}
+
+/** Fields of a section an identity pick filled this visit: focus mode doesn't open on them again. */
+const filledFields = new WeakSet<Element>();
 
 /** The page's language, then the browser's, at most six: how an identity's values are named. */
 function pageLanguages(): string[] {
@@ -681,8 +766,12 @@ function fillIdentityFrom(
 		const more = response?.ok ? responsePayload(response.data) : null;
 		return more?.payload.kind === "identity" ? more.payload.values : null;
 	};
-	void fillIdentity(section, values, intent.target, typedFields, fetchMore).then(() => {
+	for (const f of section.fields) filledFields.add(f.el);
+	void fillIdentity(section, values, intent.target, typedFields, fetchMore).then((report) => {
 		refreshMarks();
+		const now = sectionOf(getPageFields(), intent.target) ?? section;
+		const detail = notFilledText(report.notFilled, now);
+		if (detail && intent.target.isConnected) affordance.flash(intent.target, pick.name, detail);
 	});
 }
 
@@ -1052,7 +1141,7 @@ function selectMatch(
 		target,
 		targetKind,
 		refresh: true,
-		...(identity ? { identity: { entryId, langs } } : {}),
+		...(identity ? { identity: { entryId, langs, name: entryName(entryId) ?? "" } } : {}),
 	};
 	cancelFill();
 	activeFill = intent;
@@ -1180,7 +1269,7 @@ function launchTopCheck(size: { frameWidth: number; frameHeight: number }): {
 
 function focusedCandidate(): HTMLInputElement | null {
 	const focused = deepActiveElement();
-	return focused instanceof HTMLInputElement && isCandidate(getPageFields(), focused)
+	return focused instanceof HTMLInputElement && isFieldCandidate(getPageFields(), focused)
 		? focused
 		: null;
 }
@@ -1234,6 +1323,11 @@ async function fillFromShortcut(): Promise<void> {
 	if (!document.hasFocus() || deepActiveElement() instanceof HTMLIFrameElement) return;
 	invalidatePageFields();
 	const focused = focusedCandidate();
+	// An identity is never filled without a pick: the shortcut opens the menu on its field.
+	if (focused && fieldKind(getPageFields(), focused) === "identity") {
+		openPickerFor(focused);
+		return;
+	}
 	if (focused && currentTargetKind(focused) === "otp" && isOnScreen(focused)) {
 		const [first] = (await freshMatches(true)) ?? [];
 		if (first) fillAndReport(focused, first.id, first.name, { otpOnly: true });
@@ -1266,7 +1360,11 @@ function offerFor(field: HTMLInputElement): FieldOffer | null {
 	if (!cachedResult) return null;
 	const locked = cachedResult.locked;
 	if (!locked) {
-		const kind = kindOf(getPageFields(), field);
+		const kind = fieldKind(getPageFields(), field);
+		if (kind === "identity") {
+			const n = cachedResult.identities?.length ?? 0;
+			return n > 0 ? { hint: t("hintIdentities"), count: n } : null;
+		}
 		if (kind === "card") {
 			const n = cachedResult.cards.length;
 			return n > 0 ? { hint: t("hintCards"), count: n } : null;
@@ -1302,7 +1400,10 @@ function otpMarkField(model: PageFieldModel): HTMLInputElement | null {
 /** Whether `field` takes a mark at all. A code widget's boxes share one, and a one-character
  *  password box is a PIN's, which no saved login fills. */
 function takesMark(model: PageFieldModel, field: HTMLInputElement): boolean {
-	if (kindOf(model, field) === "otp") return field === otpMarkField(model);
+	const kind = fieldKind(model, field);
+	if (kind === "otp") return field === otpMarkField(model);
+	// One mark per identity section, on its first box, and one on the box the person is in.
+	if (kind === "identity") return firstOfSection(model, field) || field === deepActiveElement();
 	if (field.type === "password" && field.maxLength === 1) return field === model.login.password;
 	return true;
 }
@@ -1339,6 +1440,14 @@ function markCandidates(): HTMLInputElement[] {
 		if (el instanceof HTMLInputElement) out.add(el);
 	}
 	for (const el of deepQueryAll<HTMLInputElement>('input[type="password"]')) out.add(el);
+	if ((cachedResult?.identities?.length ?? 0) > 0) {
+		for (const section of model.identity) {
+			const first = section.fields.find((f) => f.el instanceof HTMLInputElement)?.el;
+			if (first instanceof HTMLInputElement) out.add(first);
+		}
+		const focused = deepActiveElement();
+		if (focused instanceof HTMLInputElement && sectionOf(model, focused)) out.add(focused);
+	}
 	if (cachedResult?.aliasReady) {
 		for (const el of deepQueryAll<HTMLInputElement>("input")) {
 			if (!out.has(el) && couldBeCandidate(el) && isAliasBox(el)) out.add(el);
@@ -1346,7 +1455,9 @@ function markCandidates(): HTMLInputElement[] {
 	}
 	return [...out].filter(
 		(el) =>
-			couldBeCandidate(el) && (isCandidate(model, el) || isAliasBox(el)) && takesMark(model, el),
+			couldBeCandidate(el) &&
+			(isFieldCandidate(model, el) || isAliasBox(el)) &&
+			takesMark(model, el),
 	);
 }
 
@@ -1529,7 +1640,17 @@ function handleResult(result: QueryResult | undefined): void {
 		return;
 	}
 
-	const kind = kindOf(getPageFields(), target);
+	const kind = fieldKind(getPageFields(), target);
+	if (kind === "identity") {
+		const identities = entriesForKind(result, "identity");
+		if (identities.length > 0) {
+			showMatchesFor(identities, target, {
+				carriedId: result.carriedIdentityId,
+				fills: fillsLine(target),
+			});
+		}
+		return;
+	}
 	if (kind === "card") {
 		const cards = cardRows(result);
 		if (cards.matches.length > 0) showMatchesFor(cards.matches, target, cards.opts);
@@ -1608,6 +1729,15 @@ function showFor(field: HTMLInputElement, opts?: { explicit?: boolean }): void {
 			if (pickerIsOpen() && anchorField() === field) openPickerFor(field);
 			return;
 		}
+		// Focus mode opens an identity menu only on an empty box of a section no pick has filled
+		// this visit: moving through a filled form must not keep throwing a menu up.
+		if (
+			fieldKind(getPageFields(), field) === "identity" &&
+			(field.value !== "" || filledFields.has(field))
+		) {
+			updateMarkFor(field);
+			return;
+		}
 	}
 	openPickerFor(field);
 }
@@ -1626,7 +1756,19 @@ function openPickerFor(field: HTMLInputElement): void {
 		showLockedPicker(field, cachedResult.hasPotentialMatch);
 		return;
 	}
-	const kind = kindOf(getPageFields(), field);
+	const kind = fieldKind(getPageFields(), field);
+	if (kind === "identity") {
+		const identities = entriesForKind(cachedResult, "identity");
+		if (identities.length > 0) {
+			showMatchesFor(identities, field, {
+				carriedId: cachedResult.carriedIdentityId,
+				fills: fillsLine(field),
+			});
+		}
+		// Re-ask behind it, as for a card: the carry may have moved in another frame.
+		queryAutofill();
+		return;
+	}
 	if (kind === "card") {
 		const cards = cardRows(cachedResult);
 		if (cards.matches.length > 0) showMatchesFor(cards.matches, field, cards.opts);
@@ -1706,11 +1848,11 @@ function touchesFields(records: MutationRecord[]): boolean {
 const rechecked = new WeakSet<HTMLInputElement>();
 
 function isKnownCandidate(el: HTMLInputElement): boolean {
-	if (isCandidate(getPageFields(), el) || isAliasBox(el)) return true;
+	if (isFieldCandidate(getPageFields(), el) || isAliasBox(el)) return true;
 	if (rechecked.has(el)) return false;
 	rechecked.add(el);
 	invalidatePageFields();
-	return isCandidate(getPageFields(), el);
+	return isFieldCandidate(getPageFields(), el);
 }
 
 const REQUERY_MS = 500;
@@ -1783,7 +1925,7 @@ picker.onPointer((x, y) => {
 		.elementsFromPoint(x, y)
 		.find(
 			(el): el is HTMLInputElement =>
-				el instanceof HTMLInputElement && el !== anchor && isCandidate(getPageFields(), el),
+				el instanceof HTMLInputElement && el !== anchor && isFieldCandidate(getPageFields(), el),
 		);
 	if (!field || !affordance.isMarkSwitchZone(field, x, y)) return;
 	swallowPickFor = { field, at: performance.now() };
@@ -2249,7 +2391,7 @@ function bootstrap(): void {
 				typedFields.add(target);
 			}
 			if (!couldBeCandidate(target)) return;
-			if (!isCandidate(getPageFields(), target) && !isAliasBox(target)) {
+			if (!isFieldCandidate(getPageFields(), target) && !isAliasBox(target)) {
 				// An email box stops being offered an alias once the user types their own address.
 				if (target === anchorField()) removePicker();
 				affordance.hide(target);
@@ -2274,7 +2416,7 @@ function bootstrap(): void {
 			if (target.value && !cachedResult.locked) {
 				// User is typing their own value: get out of the way unless there are
 				// multiple matches of this field's kind to disambiguate.
-				const kind = kindOf(getPageFields(), target);
+				const kind = fieldKind(getPageFields(), target);
 				const count = entriesForKind(cachedResult, kind).length;
 				if (count <= 1 && kind !== "login") {
 					removePicker();
@@ -2381,7 +2523,7 @@ function bootstrap(): void {
 			if (!e.isTrusted || autofillDisabled || autofillTrigger === "shortcut") return;
 			const target = composedTarget(e);
 			if (!(target instanceof HTMLInputElement)) return;
-			if (!couldBeCandidate(target) || !isCandidate(getPageFields(), target)) return;
+			if (!couldBeCandidate(target) || !isFieldCandidate(getPageFields(), target)) return;
 			// In icon mode the zone is a mark's: a code widget's later boxes and a PIN's boxes have
 			// none, and a click at their end is the user fixing a digit.
 			if (autofillTrigger === "icon" && !affordance.hasMark(target)) return;

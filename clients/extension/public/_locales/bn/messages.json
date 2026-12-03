@@ -234,5 +234,63 @@
 	"hudFillRefused": {
 		"message": "পূরণ করা যায়নি",
 		"description": "HUD shown when a keyboard pick cannot fill, such as when the vault is locked or the site no longer matches."
+	},
+	"hintIdentities": {
+		"message": "সংরক্ষিত পরিচয়",
+		"description": "One-time hint beside the in-field Bramble mark on a form asking for a name, an address or other personal details."
+	},
+	"identityFills": {
+		"message": "$LIST$ পূরণ করে",
+		"description": "Last line of the identity menu: which kinds of detail a pick sends to the page. LIST is a list like \"name, email and address\".",
+		"placeholders": {
+			"list": {
+				"content": "$1",
+				"example": "name, email and address"
+			}
+		}
+	},
+	"identityPartName": {
+		"message": "নাম",
+		"description": "A kind of detail in the identity menu's \"Fills\" line, lower case inside a sentence."
+	},
+	"identityPartEmail": {
+		"message": "ইমেইল",
+		"description": "A kind of detail in the identity menu's \"Fills\" line, lower case inside a sentence."
+	},
+	"identityPartPhone": {
+		"message": "ফোন",
+		"description": "A kind of detail in the identity menu's \"Fills\" line, lower case inside a sentence."
+	},
+	"identityPartCompany": {
+		"message": "কোম্পানি",
+		"description": "A kind of detail in the identity menu's \"Fills\" line, lower case inside a sentence."
+	},
+	"identityPartAddress": {
+		"message": "ঠিকানা",
+		"description": "A kind of detail in the identity menu's \"Fills\" line, lower case inside a sentence."
+	},
+	"identityPartBirthday": {
+		"message": "জন্মদিন",
+		"description": "A kind of detail in the identity menu's \"Fills\" line, lower case inside a sentence."
+	},
+	"identityNotFilledOne": {
+		"message": "$FIELD$ পূরণ হয়নি",
+		"description": "Second line of the chip after an identity pick when one field couldn't be filled. FIELD is the field's own label on the page, like \"Province\".",
+		"placeholders": {
+			"field": {
+				"content": "$1",
+				"example": "Province"
+			}
+		}
+	},
+	"identityNotFilledMany": {
+		"message": "$COUNT$টি ক্ষেত্র পূরণ হয়নি",
+		"description": "Second line of the chip after an identity pick when several fields couldn't be filled.",
+		"placeholders": {
+			"count": {
+				"content": "$1",
+				"example": "2"
+			}
+		}
 	}
 }

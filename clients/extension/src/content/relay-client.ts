@@ -47,6 +47,8 @@ export type RelayRender =
 			more?: boolean;
 			// A trailing "new login" row, under a login field's matches (#213).
 			newLogin?: boolean;
+			// An identity menu's last line: what a pick sends.
+			fills?: string;
 	  }
 	| { kind: "locked"; skin?: DropdownSkin };
 
@@ -118,6 +120,7 @@ function flush(): void {
 		skin: render.skin,
 		more: render.more === true,
 		newLogin: render.newLogin === true,
+		fills: render.fills,
 	});
 }
 

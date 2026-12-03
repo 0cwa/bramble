@@ -6,6 +6,7 @@ import { anchorIsLive } from "./detection";
 import { extensionOrigins } from "./ext-origin";
 import { hostOffset } from "./host-offset";
 import { type AliasRowState, dropdownAlias } from "./html/dropdown-alias";
+import { dropdownFills } from "./html/dropdown-fills";
 import { dropdownItem } from "./html/dropdown-item";
 import { dropdownLocked } from "./html/dropdown-locked";
 import { dropdownMore } from "./html/dropdown-more";
@@ -60,6 +61,8 @@ type RowOpts = {
 	more?: boolean;
 	// A trailing "new login" row, under a login field's matches (#213).
 	newLogin?: boolean;
+	// An identity menu's last line: which kinds of detail a pick sends.
+	fills?: string;
 	// A first-paint height estimate, so a field near the bottom opens its menu above instead of
 	// below for one frame and then jumping. The real height replaces it on the UI's resize.
 	estimatedHeight?: number;
@@ -87,8 +90,16 @@ function renderKey(matches: MatchSummary[], opts?: RowOpts): string {
 	const s = opts?.skin ? `k:${skinKey(opts.skin)}\0` : "";
 	const m = opts?.more ? "m:1\0" : "";
 	const n = opts?.newLogin ? "n:1\0" : "";
+	const f = opts?.fills ? `f:${opts.fills}\0` : "";
 	return (
-		a + c + m + n + s + (opts?.suggest ? `s:${opts.suggest.password}\0` : "") + matchesKey(matches)
+		a +
+		c +
+		m +
+		n +
+		f +
+		s +
+		(opts?.suggest ? `s:${opts.suggest.password}\0` : "") +
+		matchesKey(matches)
 	);
 }
 
@@ -466,7 +477,11 @@ function mountDropdown(
 	watchTextScale();
 	applyTextScale(shadow, shadow.querySelector(".tp-dropdown") as HTMLElement);
 	const listEl = shadow.querySelector<HTMLElement>(".tp-dropdown");
-	if (listEl?.querySelector(".tp-more")) listEl.setAttribute("aria-describedby", "tp-more-note");
+	// The notes under the rows describe the list: the capped-list note, and what an identity sends.
+	const notes = [".tp-more", ".tp-fills"]
+		.map((sel) => listEl?.querySelector(sel)?.id)
+		.filter((id): id is string => !!id);
+	if (listEl && notes.length > 0) listEl.setAttribute("aria-describedby", notes.join(" "));
 	dropdownShadow = shadow;
 	shadowHighlight = -1;
 	shadowOtpOnly = opts?.otpOnly === true;
@@ -512,6 +527,7 @@ function buildDropdown(matches: MatchSummary[], field: HTMLInputElement, opts?: 
 	}
 	if (opts?.more) parts.push(dropdownMore());
 	if (opts?.newLogin) parts.push(dropdownNewLogin());
+	if (opts?.fills) parts.push(dropdownFills(opts.fills));
 	// A changed list on an already-open menu (the user typing) re-mounts the host; only a fresh
 	// open gets the entrance animation, or every keystroke would replay it.
 	const fresh = !dropdownEl || anchorField !== field || openDropdownKind !== "matches";
@@ -620,6 +636,8 @@ type IframeRender =
 			more?: boolean;
 			// A trailing "new login" row, under a login field's matches (#213).
 			newLogin?: boolean;
+			// An identity menu's last line.
+			fills?: string;
 			// True only for a fresh open; a filtered re-render stays still.
 			animate?: boolean;
 			// The menu was placed above the field, so it unfolds from the field's top edge.
@@ -777,6 +795,7 @@ function flushPendingRender(): void {
 			skin: render.skin,
 			more: render.more === true,
 			newLogin: render.newLogin === true,
+			fills: render.fills,
 			animate: render.animate === true,
 			above: render.above === true,
 			maxHeight: pickerMaxHeight,
@@ -812,6 +831,7 @@ function armReadinessTimeout(): void {
 					alias: render.alias,
 					more: render.more === true,
 					newLogin: render.newLogin === true,
+					fills: render.fills,
 					skin: render.skin,
 				});
 			else buildLockedDropdown(field, render.skin);
@@ -843,6 +863,7 @@ function iframeShow(field: HTMLInputElement, render: IframeRender): void {
 					carriedId: render.carriedId,
 					more: render.more === true,
 					newLogin: render.newLogin === true,
+					fills: render.fills,
 					skin: render.skin,
 				})
 			: `\0locked${render.skin ? `k:${skinKey(render.skin)}` : ""}`;
@@ -942,6 +963,7 @@ function showMatchesUi(matches: MatchSummary[], field: HTMLInputElement, opts?: 
 		skin: opts?.skin,
 		more: opts?.more === true,
 		newLogin: opts?.newLogin === true,
+		fills: opts?.fills,
 		estimatedHeight: opts?.estimatedHeight,
 	});
 }

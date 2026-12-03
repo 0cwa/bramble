@@ -311,6 +311,12 @@ export const dropdownStyles = html`
 				line-height: 1.3;
 				color: var(--tp-muted);
 			}
+			.tp-fills {
+				padding: 6px 10px 4px;
+				font-size: 11px;
+				line-height: 1.3;
+				color: var(--tp-muted);
+			}
 			.tp-regenerate {
 				margin-left: auto;
 				flex-shrink: 0;

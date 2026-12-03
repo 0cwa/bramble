@@ -325,6 +325,21 @@ describe("affordance: the in-field mark", () => {
 		expect(css.replace(/\s+/g, " ")).toContain("button { font-family: inherit; }");
 	});
 
+	it("puts what a pick couldn't fill on the chip's second line, and reads both out", async () => {
+		const field = input();
+		mod.affordance.show(field, { count: 2 });
+		mod.affordance.flash(field, "Jane", "Province not filled");
+		await Promise.resolve();
+		expect(root(field).querySelector(".pick-detail")!.getAttribute("data-tp-text")).toBe(
+			"Province not filled",
+		);
+		expect(mod.__liveRootForTest()!.querySelector(".live")!.getAttribute("data-tp-text")).toBe(
+			"Jane. Province not filled",
+		);
+		mod.affordance.flash(field, "Jane");
+		expect(root(field).querySelector(".pick-detail")!.hasAttribute("data-tp-text")).toBe(false);
+	});
+
 	it("keeps the field's text in no text node of its own", async () => {
 		const field = input();
 		mod.affordance.show(field, { count: 3 });

@@ -12,6 +12,7 @@ import { describe, expect, it } from "vitest";
 import uiSource from "../autofill-ui.ts?raw";
 import { html as uiHtml } from "../autofill-ui-template";
 import aliasSource from "./html/dropdown-alias.ts?raw";
+import fillsSource from "./html/dropdown-fills.ts?raw";
 import itemSource from "./html/dropdown-item.ts?raw";
 import moreSource from "./html/dropdown-more.ts?raw";
 import newLoginSource from "./html/dropdown-new-login.ts?raw";
@@ -176,6 +177,20 @@ describe("the capped-list note is in both renderers", () => {
 		expect(moreSource).toContain('class="tp-more"');
 		expect(moreSource).toContain('t("menuMore")');
 		expect(stylesSource).toContain(".tp-more {");
+	});
+});
+
+// An identity menu's last line, what a pick will send. In one renderer only, a person on the other
+// picks without seeing which of their details leave.
+describe("the identity Fills line is in both renderers", () => {
+	it("is drawn by the iframe renderer", () => {
+		expect(uiSource).toContain('class="tp-fills"');
+		expect(uiSource).toContain(".tp-fills {");
+	});
+
+	it("is drawn by the shadow renderer", () => {
+		expect(fillsSource).toContain('class="tp-fills"');
+		expect(stylesSource).toContain(".tp-fills {");
 	});
 });
 

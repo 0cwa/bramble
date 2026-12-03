@@ -2,6 +2,7 @@
  * @vitest-environment jsdom
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import en from "../../public/_locales/en/messages.json";
 import {
 	defaultOffscreen,
 	extensionSender,
@@ -176,7 +177,12 @@ vi.mock("./fill", () => ({
 	submitFromField,
 }));
 
-const fillIdentity = vi.fn(async (..._args: unknown[]) => ({ written: 1, notFilled: [] }));
+const fillIdentity = vi.fn(
+	async (..._args: unknown[]): Promise<{ written: number; notFilled: string[] }> => ({
+		written: 1,
+		notFilled: [],
+	}),
+);
 const cancelIdentityFill = vi.fn();
 vi.mock("./identity-fill", () => ({
 	fillIdentity: (...args: unknown[]) => fillIdentity(...args),
@@ -227,6 +233,8 @@ document.addEventListener = ((
 }) as typeof document.addEventListener;
 await import("./content");
 document.addEventListener = nativeAddEventListener;
+// The content script's own affordance, imported once its chrome stub and mocks are in place.
+const { __shadowRootForTest, affordance } = await import("./affordance");
 const askedLiveAtLoad = safeRequest.mock.calls.some(
 	([m]) => (m as { type?: string }).type === "AUTOFILL_LAUNCH_LIVE",
 );
@@ -2849,6 +2857,8 @@ describe("content: identities", () => {
 	it("hands a valid one to the writer with the anchored section, and asks again with the pick's token", () => {
 		answered();
 		dispatchTrustedInteraction("input", $("e"));
+		// Typing in an identity box opens its menu there; the person goes back to the name to pick.
+		pickerState.anchor = $("n");
 		pickCb?.("id1", false);
 		replySelect(reply({ kind: "identity", values: VALUES }));
 		expect(fillIdentity).toHaveBeenCalledTimes(1);
@@ -2877,5 +2887,214 @@ describe("content: identities", () => {
 		cancelIdentityFill.mockClear();
 		dispatchTrustedInteraction("pointerdown", $("p"));
 		expect(cancelIdentityFill).toHaveBeenCalled();
+	});
+});
+
+describe("content: the identity menu, its marks and the chip", () => {
+	type Message = { message: string; placeholders?: Record<string, { content: string }> };
+	/** chrome.i18n.getMessage over the English catalog, placeholders and all. */
+	function message(key: string, subs?: string | string[]): string {
+		const entry = (en as Record<string, Message>)[key];
+		if (!entry) return key;
+		const list = subs === undefined ? [] : Array.isArray(subs) ? subs : [subs];
+		return entry.message.replace(/\$([A-Za-z_]+)\$/g, (_, name: string) =>
+			(entry.placeholders?.[name.toLowerCase()]?.content ?? "").replace(
+				/\$(\d)/g,
+				(_m, n) => list[Number(n) - 1] ?? "",
+			),
+		);
+	}
+	const i18n = (globalThis as unknown as { chrome: { i18n: { getMessage: unknown } } }).chrome.i18n;
+	const echo = i18n.getMessage;
+	const JANE = { id: "id1", name: "Jane", secondary: "Jane Doe" };
+	const ALEX = { id: "id2", name: "Alex", secondary: "alex@example.com" };
+	const $ = (id: string) => document.getElementById(id) as HTMLInputElement;
+	const field = (id: string, label: string, attrs = "") =>
+		`<label for="${id}">${label}</label><input id="${id}" ${attrs}>`;
+	const SECTION =
+		"<form>" +
+		field("f", "First name") +
+		field("l", "Last name") +
+		field("e", "Email", 'type="email"') +
+		field("p", "Phone", 'type="tel"') +
+		field("a", "Address") +
+		field("a2", "Apartment") +
+		field("c", "City") +
+		'<label for="r">Province</label><select id="r"><option value="">Province</option><option value="ON">Ontario</option></select>' +
+		field("z", "Postal code") +
+		'<label for="co">Country</label><select id="co"><option value="CA">Canada</option></select></form>';
+
+	/** The page asks (as it does coming back from the back-forward cache) and gets `over`. */
+	function answer(over: Record<string, unknown>): void {
+		const show = new Event("pageshow");
+		Object.defineProperty(show, "persisted", { value: true });
+		window.dispatchEvent(show);
+		send({ type: "AUTOFILL_MATCHES", payload: result(over) });
+	}
+	const badge = (el: HTMLInputElement) =>
+		__shadowRootForTest(el)?.querySelector(".count")?.getAttribute("data-tp-text");
+
+	beforeEach(() => {
+		i18n.getMessage = message;
+		document.documentElement.lang = "en-GB";
+		showMatches.mockClear();
+		showLocked.mockClear();
+		fillIdentity.mockClear();
+		safeRequest.mockClear();
+		pendingQueryResponses.length = 0;
+		pendingSelectResponses.length = 0;
+		pickerState.host = null;
+		pickerState.anchor = null;
+		document.body.innerHTML = SECTION;
+		invalidatePageFields();
+		vi.spyOn(document, "hasFocus").mockReturnValue(true);
+	});
+	afterEach(() => {
+		i18n.getMessage = echo;
+		document.documentElement.lang = "";
+		affordance.clear();
+	});
+
+	it("marks a section once, on its first box, and the box in focus, with the identity count", () => {
+		for (const el of document.querySelectorAll("input, select")) {
+			el.getBoundingClientRect = () =>
+				({
+					x: 10,
+					y: 10,
+					left: 10,
+					top: 10,
+					width: 200,
+					height: 32,
+					right: 210,
+					bottom: 42,
+					toJSON: () => ({}),
+				}) as DOMRect;
+		}
+		$("c").focus();
+		answer({ identities: [JANE, ALEX], trigger: "icon" });
+		expect(
+			["f", "l", "e", "p", "a", "a2", "c", "z"].filter((id) => affordance.hasMark($(id))),
+		).toEqual(["f", "c"]);
+		expect(badge($("f"))).toBe("2");
+	});
+
+	it("draws no mark and opens no menu for someone with no identities", () => {
+		$("f").focus();
+		answer({ identities: [], trigger: "icon" });
+		expect(affordance.hasMark($("f"))).toBe(false);
+		answer({ identities: [], trigger: "focus" });
+		dispatchTrustedInteraction("focusin", $("f"));
+		expect(showMatches).not.toHaveBeenCalled();
+	});
+
+	it("ends the menu with what a pick will send", () => {
+		document.body.innerHTML =
+			"<form>" +
+			field("n", "Name") +
+			field("e", "Email", 'type="email"') +
+			field("p", "Phone", 'type="tel"') +
+			field("a", "Address") +
+			field("c", "City") +
+			field("z", "Postal code") +
+			"</form>";
+		invalidatePageFields();
+		$("n").focus();
+		answer({ identities: [JANE], trigger: "focus" });
+		dispatchTrustedInteraction("focusin", $("n"));
+		expect(showMatches).toHaveBeenLastCalledWith(
+			[JANE],
+			$("n"),
+			expect.objectContaining({ fills: "Fills name, email, phone and address" }),
+		);
+	});
+
+	it("doesn't open again on a section a pick filled", async () => {
+		$("f").focus();
+		answer({ identities: [JANE], trigger: "focus" });
+		dispatchTrustedInteraction("focusin", $("f"));
+		pickerState.anchor = $("f");
+		pickCb?.("id1", false);
+		replySelect({
+			ok: true,
+			data: {
+				payload: { kind: "identity", values: { email: "jane@example.com" } },
+				isAuto: false,
+				otpOnly: false,
+				sessionGeneration: 0,
+			},
+		});
+		await vi.waitFor(() => expect(fillIdentity).toHaveBeenCalled());
+		showMatches.mockClear();
+		$("e").focus();
+		dispatchTrustedInteraction("focusin", $("e"));
+		expect(showMatches).not.toHaveBeenCalled();
+	});
+
+	it("opens the menu on the fill shortcut and writes nothing, even with one identity and a carry", async () => {
+		$("f").focus();
+		answer({ identities: [JANE], carriedIdentityId: "id1", trigger: "icon" });
+		showMatches.mockClear();
+		safeRequest.mockClear();
+		send({ type: "AUTOFILL_SHORTCUT" });
+		await vi.waitFor(() =>
+			expect(showMatches).toHaveBeenCalledWith([JANE], $("f"), expect.anything()),
+		);
+		expect(safeRequest).not.toHaveBeenCalledWith(
+			expect.objectContaining({ type: "AUTOFILL_SELECT" }),
+		);
+	});
+
+	it("draws nothing on an identity field while locked, and keeps a login field's locked row", () => {
+		document.body.insertAdjacentHTML(
+			"afterbegin",
+			'<form><input id="user" type="email" name="email" autocomplete="username"><input id="pass" type="password" name="password"></form>',
+		);
+		invalidatePageFields();
+		$("f").focus();
+		answer({ locked: true, hasPotentialMatch: true, trigger: "icon" });
+		expect(affordance.hasMark($("f"))).toBe(false);
+		expect(affordance.hasMark($("pass"))).toBe(true);
+		answer({ locked: true, hasPotentialMatch: true, trigger: "focus" });
+		dispatchTrustedInteraction("focusin", $("f"));
+		expect(showLocked).not.toHaveBeenCalled();
+		$("pass").focus();
+		dispatchTrustedInteraction("focusin", $("pass"));
+		expect(showLocked).toHaveBeenCalled();
+	});
+
+	it("says on the chip what a pick couldn't fill", async () => {
+		fillIdentity.mockResolvedValueOnce({ written: 6, notFilled: ["region"] });
+		for (const el of document.querySelectorAll("input, select")) {
+			el.getBoundingClientRect = () =>
+				({
+					x: 10,
+					y: 10,
+					left: 10,
+					top: 10,
+					width: 200,
+					height: 32,
+					right: 210,
+					bottom: 42,
+					toJSON: () => ({}),
+				}) as DOMRect;
+		}
+		$("f").focus();
+		answer({ identities: [JANE], trigger: "focus" });
+		pickerState.anchor = $("f");
+		pickCb?.("id1", false);
+		replySelect({
+			ok: true,
+			data: {
+				payload: { kind: "identity", values: { email: "jane@example.com" } },
+				isAuto: false,
+				otpOnly: false,
+				sessionGeneration: 0,
+			},
+		});
+		await vi.waitFor(() =>
+			expect(
+				__shadowRootForTest($("f"))?.querySelector(".pick-detail")?.getAttribute("data-tp-text"),
+			).toBe("Province not filled"),
+		);
 	});
 });

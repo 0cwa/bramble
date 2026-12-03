@@ -46,6 +46,8 @@ type Inbound =
 			more?: boolean;
 			// A trailing "new login" row, under a login field's matches (#213).
 			newLogin?: boolean;
+			// An identity menu's last line: what a pick sends.
+			fills?: string;
 	  }
 	| {
 			type: "RENDER_LOCKED";
@@ -440,6 +442,13 @@ const STYLE = `
 				line-height: 1.3;
 				color: var(--tp-muted);
 			}
+			/* An identity menu's last line: what a pick sends. Not a row either. */
+			.tp-fills {
+				padding: 6px 10px 4px;
+				font-size: calc(11px * var(--tp-text-scale, 1));
+				line-height: 1.3;
+				color: var(--tp-muted);
+			}
 			/* The keyboard fallback when the picker cannot vouch for a click. */
 			.tp-hint {
 				padding: 8px 12px;
@@ -722,6 +731,11 @@ function suggestRow(password: string): string {
 }
 
 /** The note after a capped match list. Not a row: it takes no keys and no clicks. */
+/** An identity menu's last line (twin of content/html/dropdown-fills.ts). */
+function fillsRow(text: string): string {
+	return html`<div class="tp-fills" id="tp-fills-note" role="note">${text}</div>`;
+}
+
 function moreRow(): string {
 	return html`<div class="tp-more" id="tp-more-note" role="note">${t("menuMore")}</div>`;
 }
@@ -782,8 +796,11 @@ function render(
 	list.innerHTML = bodyHtml;
 	// The note is a description of the list, not an option: point the listbox at it instead of
 	// leaving a note role inside the option set where some screen readers drop it.
-	const more = list.querySelector(".tp-more");
-	if (more) list.setAttribute("aria-describedby", "tp-more-note");
+	// The notes under the rows describe the list: the capped-list note, and what an identity sends.
+	const notes = [".tp-more", ".tp-fills"]
+		.map((sel) => list.querySelector(sel)?.id)
+		.filter((id): id is string => !!id);
+	if (notes.length > 0) list.setAttribute("aria-describedby", notes.join(" "));
 	else list.removeAttribute("aria-describedby");
 	list.style.transformOrigin = above ? "bottom center" : "top center";
 	applySkin(list, skin);
@@ -1082,6 +1099,7 @@ function handleInbound(msg: Inbound | undefined): void {
 			}
 			if (msg.more) body.push(moreRow());
 			if (msg.newLogin) body.push(newLoginRow());
+			if (msg.fills) body.push(fillsRow(msg.fills));
 			render(body.join(""), msg.skin, msg.animate === true, msg.above === true, msg.maxHeight);
 			settledAt = performance.now();
 			post({ type: "UI_HIGHLIGHT", active: false });

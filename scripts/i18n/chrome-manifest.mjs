@@ -47,6 +47,12 @@ export async function run() {
 		for (const [key, entry] of Object.entries(src)) {
 			out[key] = { message: existing[key]?.message ?? filled[key] };
 			if (entry.description) out[key].description = entry.description;
+			// A named placeholder ($LIST$) is only substituted where the locale's own entry defines
+			// it, so the definitions travel with every translation.
+			if (entry.placeholders) out[key].placeholders = entry.placeholders;
+			const tokens = entry.message.match(/\$[A-Za-z_]+\$/g) ?? [];
+			const lost = tokens.filter((token) => !out[key].message?.includes(token));
+			if (lost.length) console.warn(`  ${chromeCode}: ${key} lost ${lost.join(", ")}; fix it by hand`);
 		}
 		mkdirSync(dir, { recursive: true });
 		writeFileSync(target, `${JSON.stringify(out, null, "\t")}\n`);

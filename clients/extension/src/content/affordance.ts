@@ -18,6 +18,8 @@ interface MarkUi {
 	pick: HTMLElement;
 	chip: HTMLElement;
 	name: HTMLElement;
+	/** The chip's second line: what a pick couldn't fill. */
+	detail: HTMLElement;
 	hint: HTMLElement;
 	hintText: HTMLElement;
 }
@@ -318,6 +320,11 @@ const STYLE = `
 		box-shadow: 0 2px 8px -4px rgba(0, 0, 0, 0.25);
 	}
 	.pick-name { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+	/* A second line, for what a pick couldn't fill: the chip grows to two lines. */
+	.pick-detail { overflow: hidden; text-overflow: ellipsis; max-width: 100%; font-weight: 500; }
+	.pick-detail:not([data-tp-text]) { display: none; }
+	.pick.two { height: auto; }
+	.pick.two .pick-chip { flex-direction: column; align-items: flex-start; gap: 2px; padding: 3px 8px; }
 	.hint {
 		position: absolute;
 		inset-inline-end: 0;
@@ -405,7 +412,7 @@ function build(mark: Mark): MarkUi {
 	root.innerHTML = `<style>${STYLE}</style>
 		<div class="wrap">
 			<button class="mark" type="button" tabindex="-1"><span class="berry">${BERRY_SVG}<span class="count" aria-hidden="true"></span></span></button>
-			<span class="pick" aria-hidden="true"><span class="pick-chip"><span class="pick-name"></span></span></span>
+			<span class="pick" aria-hidden="true"><span class="pick-chip"><span class="pick-name"></span><span class="pick-detail"></span></span></span>
 			<div class="hint" aria-hidden="true">${BERRY_SVG}<span class="hint-text"></span></div>
 		</div>`;
 	(document.body ?? document.documentElement).appendChild(el);
@@ -419,6 +426,7 @@ function build(mark: Mark): MarkUi {
 		pick: part(".pick"),
 		chip: part(".pick-chip"),
 		name: part(".pick-name"),
+		detail: part(".pick-detail"),
 		hint: part(".hint"),
 		hintText: part(".hint-text"),
 	};
@@ -712,9 +720,10 @@ function clearPick(): void {
 	}
 	const ui = pickMark?.ui;
 	if (ui) {
-		ui.pick.classList.remove("show");
+		ui.pick.classList.remove("show", "two");
 		ui.chip.style.transform = "";
 		ui.name.removeAttribute("data-tp-text");
+		ui.detail.removeAttribute("data-tp-text");
 	}
 	pickMark = null;
 }
@@ -949,7 +958,7 @@ function isMarkSwitchZone(target: HTMLInputElement, x: number, y: number): boole
  * A field with no mark (the quiet modes, or a field with nothing to offer) gets a host for the
  * chip alone, gone when the chip is.
  */
-function flash(field: HTMLInputElement, name: string): void {
+function flash(field: HTMLInputElement, name: string, detail?: string): void {
 	const mark = marks.get(field) ?? addMark(field, false);
 	listen();
 	place(mark, field.getBoundingClientRect());
@@ -965,9 +974,12 @@ function flash(field: HTMLInputElement, name: string): void {
 	pickMark = mark;
 	ui.wrap.classList.toggle("no-mark", !(mark.wanted && markAllowed));
 	ui.name.dataset.tpText = name;
+	if (detail) ui.detail.dataset.tpText = detail;
+	else ui.detail.removeAttribute("data-tp-text");
+	ui.pick.classList.toggle("two", !!detail);
 	ui.pick.classList.add("show");
 	// The live region is the screen-reader confirmation; the chip is the visual one.
-	announce(name);
+	announce(detail ? `${name}. ${detail}` : name);
 	nudge();
 	const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches === true;
 	const shift = window.getComputedStyle(ui.chip).getPropertyValue("--pick-shift").trim() || "100%";
