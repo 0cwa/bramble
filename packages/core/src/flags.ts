@@ -18,6 +18,8 @@ export interface Flags {
 	/** Offer Rotate secret (Settings > Security) and Pair again (Settings > Sync). See
 	 * docs/vault-key-rotation.md. */
 	rotateVaultSecret: boolean;
+	/** Offer Identity entries: create, and import from other formats. See docs/identities.md. */
+	identityEntries: boolean;
 }
 
 export const flags: Flags = flagsJson;

@@ -1,5 +1,6 @@
 {
 	"rosterRequireSignatures": true,
 	"rosterRequireAdmission": true,
-	"rotateVaultSecret": true
+	"rotateVaultSecret": true,
+	"identityEntries": false
 }
