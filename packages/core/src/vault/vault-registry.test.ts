@@ -10,6 +10,7 @@ import {
 	recolorVault,
 	removeVault,
 	renameVault,
+	repaletteVault,
 	type VaultRegistry,
 } from "./vault-registry";
 
@@ -203,5 +204,21 @@ describe("a vault's colour", () => {
 	it("survives a round trip through storage", () => {
 		const reg = recolorVault(addVault(EMPTY_REGISTRY, rec("a")), "a", "honey");
 		expect(findVault(parseRegistry(JSON.parse(JSON.stringify(reg))), "a")?.color).toBe("honey");
+	});
+});
+
+describe("a vault's palette", () => {
+	it("is set and cleared on the one vault, and survives a round trip through storage", () => {
+		const reg = addVault(addVault(EMPTY_REGISTRY, rec("a")), rec("b"));
+		const set = repaletteVault(reg, "b", "catppuccin-mocha");
+		const stored = parseRegistry(JSON.parse(JSON.stringify(set)));
+		expect(findVault(stored, "b")?.palette).toBe("catppuccin-mocha");
+		expect(findVault(stored, "a")?.palette).toBeUndefined();
+		expect(findVault(repaletteVault(set, "b", undefined), "b")).not.toHaveProperty("palette");
+	});
+
+	it("is dropped when it isn't a string, without losing the vault", () => {
+		const reg = parseRegistry({ vaults: [{ id: "a", label: "", createdAt: 1, palette: 7 }] });
+		expect(reg.vaults).toEqual([expect.objectContaining({ id: "a", palette: undefined })]);
 	});
 });

@@ -75,7 +75,7 @@ comments point here instead of repeating it.
 | [update-transparency.md](update-transparency.md) | Desktop updates install only if logged in public Sigsum logs: the targeted-update threat, the proof check, the monitor, and the keys |
 | [apt-releases.md](apt-releases.md) | The Debian/Ubuntu channel end to end: R2 behind apt.bramble.sh, the container build, signing the index with a YubiKey-held key, and every failure hit getting there |
 | [display-accessibility.md](display-accessibility.md) | Plan: following the OS text size, contrast, bold text, motion and transparency settings on every surface, plus a Text size setting in Bramble; why text scales through the root with spacing pinned, the layout rules the spike found, and each platform's source |
-| [themes.md](themes.md) | Color palettes (#48): the shareable JSON format, how a palette applies and yields to Increase contrast, the WCAG AA pairs every built-in palette must pass, and how the Catppuccin flavors map |
+| [themes.md](themes.md) | Color palettes per vault (#48): the shareable JSON format, how a vault's palette syncs, applies and yields to Increase contrast, the WCAG AA pairs every built-in palette must pass, and how the Catppuccin flavors map |
 | [i18n.md](i18n.md) | Localization across core/iOS/Android/fastlane: Lingui macros, the LLM translation pipeline, commands, and CI/release gates |
 | [store-reviews.md](store-reviews.md) | The review ask: the one object holding every threshold, why iOS gets the OS prompt and no card while the browser gets a card and no API, and what to check before shipping a change |
 

@@ -1454,8 +1454,8 @@ msgid "Colors"
 msgstr "Colors"
 
 #: packages/core/src/app/screens/Settings/components/AppearanceSection.tsx
-msgid "Colors, and light or dark mode"
-msgstr "Colors, and light or dark mode"
+#~ msgid "Colors, and light or dark mode"
+#~ msgstr "Colors, and light or dark mode"
 
 #: packages/core/src/app/screens/Settings/components/TwoVaultsPrompt.tsx
 msgid "Combine into one"
@@ -5551,6 +5551,10 @@ msgstr "This vault has no password set."
 #: packages/core/src/app/screens/Settings/components/DesktopLinkSection.tsx
 msgid "This vault syncs with the desktop app."
 msgstr "This vault syncs with the desktop app."
+
+#: packages/core/src/app/screens/Settings/components/AppearanceSection.tsx
+msgid "This vault's colors, and light or dark mode"
+msgstr "This vault's colors, and light or dark mode"
 
 #: packages/core/src/app/hooks/useDesktopLink.tsx
 msgid "This vault's entries didn't copy into the desktop's vault. They are still in the old vault."

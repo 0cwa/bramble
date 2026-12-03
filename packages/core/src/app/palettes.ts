@@ -1,5 +1,5 @@
-// Color palettes for Settings > Appearance > Theme: a palette replaces the theme tokens it names
-// for light, dark or both. The format is plain JSON so palettes can be shared; see docs/themes.md.
+// A vault's color palette (Settings > Appearance > Theme): it replaces the theme tokens it names for
+// light, dark or both. The format is plain JSON so palettes can be shared; see docs/themes.md.
 
 import catppuccinFrappe from "@vault/theme/palettes/catppuccin-frappe.json";
 import catppuccinMacchiato from "@vault/theme/palettes/catppuccin-macchiato.json";
@@ -57,8 +57,6 @@ export const PALETTES = {
 
 export type PaletteId = keyof typeof PALETTES;
 
-export const PALETTE_KEY = "vault-palette";
-
 /** The palettes in menu order, a family's together under its name. */
 export function paletteGroups(): { family?: string; ids: PaletteId[] }[] {
 	const groups: { family?: string; ids: PaletteId[] }[] = [];
@@ -71,14 +69,9 @@ export function paletteGroups(): { family?: string; ids: PaletteId[] }[] {
 	return groups;
 }
 
-export function readPalette(): PaletteId {
-	const stored = localStorage.getItem(PALETTE_KEY);
-	return stored && Object.hasOwn(PALETTES, stored) ? (stored as PaletteId) : "bramble";
-}
-
-export function writePalette(id: PaletteId): void {
-	if (id === "bramble") localStorage.removeItem(PALETTE_KEY);
-	else localStorage.setItem(PALETTE_KEY, id);
+/** A stored or synced palette id. One this build doesn't have (a newer build's) reads as Bramble. */
+export function parsePaletteId(raw: unknown): PaletteId {
+	return typeof raw === "string" && Object.hasOwn(PALETTES, raw) ? (raw as PaletteId) : "bramble";
 }
 
 /** Sets the palette's colors for the scheme on <html>, and clears any token it leaves to Bramble. */

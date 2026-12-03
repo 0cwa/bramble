@@ -1442,8 +1442,8 @@ msgid "Colors"
 msgstr "রং"
 
 #: packages/core/src/app/screens/Settings/components/AppearanceSection.tsx
-msgid "Colors, and light or dark mode"
-msgstr "রং, এবং লাইট বা ডার্ক মোড"
+#~ msgid "Colors, and light or dark mode"
+#~ msgstr "রং, এবং লাইট বা ডার্ক মোড"
 
 #: packages/core/src/app/screens/Settings/components/TwoVaultsPrompt.tsx
 msgid "Combine into one"
@@ -5522,6 +5522,10 @@ msgstr "এই ভল্টে কোনো পাসওয়ার্ড স�
 #: packages/core/src/app/screens/Settings/components/DesktopLinkSection.tsx
 msgid "This vault syncs with the desktop app."
 msgstr "এই ভল্ট ডেস্কটপ অ্যাপের সাথে সিঙ্ক হয়।"
+
+#: packages/core/src/app/screens/Settings/components/AppearanceSection.tsx
+msgid "This vault's colors, and light or dark mode"
+msgstr "এই ভল্টের রং, এবং লাইট বা ডার্ক মোড"
 
 #: packages/core/src/app/hooks/useDesktopLink.tsx
 msgid "This vault's entries didn't copy into the desktop's vault. They are still in the old vault."

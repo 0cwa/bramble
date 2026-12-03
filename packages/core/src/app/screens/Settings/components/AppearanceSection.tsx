@@ -16,13 +16,16 @@ import { SelectField } from "../../../components/ui/select-field";
 import { TEXT_SIZE_STEPS } from "../../../display";
 import { useDisplay } from "../../../hooks/useDisplay";
 import { type ThemeMode, useTheme } from "../../../hooks/useTheme";
+import { useSetVaultPalette, useVaultPalette } from "../../../hooks/useVaultName";
 import { PALETTES, type PaletteId, paletteGroups } from "../../../palettes";
 import { Row, Section } from "./primitives";
 
 /** Appearance (theme, text size, contrast, language, and the in-page menu's row density). Shown
  *  under the General tab. */
 export function AppearanceSection() {
-	const { themeMode, setThemeMode, palette, setPalette } = useTheme();
+	const { themeMode, setThemeMode } = useTheme();
+	const palette = useVaultPalette();
+	const setPalette = useSetVaultPalette();
 	const { prefs, update } = usePrefs();
 	const { shell } = usePlatform();
 	const hasAutofillToggle = useCan("autofillToggle");
@@ -46,7 +49,7 @@ export function AppearanceSection() {
 			<Row
 				icon={<Palette className="w-4 h-4 text-primary" />}
 				title={t`Theme`}
-				subtitle={t`Colors, and light or dark mode`}
+				subtitle={t`This vault's colors, and light or dark mode`}
 			>
 				<div className="w-44 space-y-4">
 					<SelectField
@@ -61,7 +64,7 @@ export function AppearanceSection() {
 					<SelectField
 						label={t`Colors`}
 						value={palette}
-						onChange={(e) => setPalette(e.target.value as PaletteId)}
+						onChange={(e) => void setPalette(e.target.value as PaletteId)}
 					>
 						{paletteGroups().flatMap(({ family, ids }) => {
 							const options = ids.map((id) => (

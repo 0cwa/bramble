@@ -1338,8 +1338,8 @@ msgid "Colors"
 msgstr "색상"
 
 #: packages/core/src/app/screens/Settings/components/AppearanceSection.tsx
-msgid "Colors, and light or dark mode"
-msgstr "색상 및 밝은 모드 또는 어두운 모드"
+#~ msgid "Colors, and light or dark mode"
+#~ msgstr "색상 및 밝은 모드 또는 어두운 모드"
 
 #: packages/core/src/app/screens/Settings/components/TwoVaultsPrompt.tsx
 msgid "Combine into one"
@@ -5138,6 +5138,10 @@ msgstr "이 보관함에는 설정된 비밀번호가 없습니다."
 #: packages/core/src/app/screens/Settings/components/DesktopLinkSection.tsx
 msgid "This vault syncs with the desktop app."
 msgstr "이 보관함은 데스크톱 앱과 동기화됩니다."
+
+#: packages/core/src/app/screens/Settings/components/AppearanceSection.tsx
+msgid "This vault's colors, and light or dark mode"
+msgstr "이 보관함의 색상 및 라이트/다크 모드"
 
 #: packages/core/src/app/hooks/useDesktopLink.tsx
 msgid "This vault's entries didn't copy into the desktop's vault. They are still in the old vault."

@@ -1,6 +1,6 @@
 import { createContext, type ReactNode, useContext, useEffect, useState } from "react";
 import { usePlatform } from "../../context/PlatformContext";
-import { applyPalette, type PaletteId, readPalette, writePalette } from "../palettes";
+import { applyPalette, type PaletteId } from "../palettes";
 
 const STORAGE_KEY = "vault-theme";
 
@@ -9,8 +9,8 @@ export type ThemeMode = "light" | "dark" | "system";
 interface ThemeContextValue {
 	themeMode: ThemeMode;
 	setThemeMode: (mode: ThemeMode) => void;
-	palette: PaletteId;
-	setPalette: (id: PaletteId) => void;
+	/** Draw with this palette: the shown vault's, or Bramble's where no vault is (useShowVaultPalette). */
+	showPalette: (id: PaletteId) => void;
 }
 
 const ThemeContext = createContext<ThemeContextValue | null>(null);
@@ -23,7 +23,7 @@ function readMode(): ThemeMode {
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
 	const [themeMode, setThemeModeState] = useState<ThemeMode>(readMode);
-	const [palette, setPaletteState] = useState<PaletteId>(readPalette);
+	const [palette, showPalette] = useState<PaletteId>("bramble");
 	const [systemDark, setSystemDark] = useState(
 		() =>
 			typeof window !== "undefined" && window.matchMedia("(prefers-color-scheme: dark)").matches,
@@ -54,13 +54,8 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
 		localStorage.setItem(STORAGE_KEY, mode);
 	};
 
-	const setPalette = (id: PaletteId) => {
-		setPaletteState(id);
-		writePalette(id);
-	};
-
 	return (
-		<ThemeContext.Provider value={{ themeMode, setThemeMode, palette, setPalette }}>
+		<ThemeContext.Provider value={{ themeMode, setThemeMode, showPalette }}>
 			{children}
 		</ThemeContext.Provider>
 	);

@@ -291,6 +291,8 @@ Settings, under the vault's name.
 An older build strips `color` from the registry when it rewrites it (zod drops unknown keys).
 The next open on a current build puts it back from the synced setting.
 
+A vault's palette (themes.md) is stored the same way: `vault.palette`, cached as `palette`.
+
 ## Moving and copying entries between vaults
 
 "Move to vault" is a bulk action and a button on an entry. One dialog does both moving and copying:

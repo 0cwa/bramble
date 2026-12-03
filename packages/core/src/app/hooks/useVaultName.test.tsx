@@ -1,15 +1,20 @@
 /** @vitest-environment happy-dom */
-import { cleanup, render, waitFor } from "@testing-library/react";
+import { act, cleanup, render, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { type Platform, PlatformProvider } from "../../context/PlatformContext";
 import { type SyncedSettingsAccess, SyncedSettingsContext } from "../../hooks/synced-settings";
 import type { SyncedSettings } from "../../sync";
+import { ThemeProvider } from "./useTheme";
 import {
 	useRenameVault,
 	useSetVaultColor,
+	useSetVaultPalette,
+	useShowVaultPalette,
 	useVaultIdentitySync,
 	VAULT_COLOR_KEY,
 	VAULT_NAME_KEY,
+	VAULT_PALETTE_KEY,
 } from "./useVaultName";
 
 // The vault's name rides sync; the registry holds the copy shown while locked. These pin which
@@ -18,19 +23,27 @@ import {
 const h = vi.hoisted(() => ({
 	label: "",
 	color: undefined as string | undefined,
+	palette: undefined as string | undefined,
+	activeId: "v1" as string | undefined,
 	others: [] as { id: string; label: string; createdAt: number; color?: string }[],
 	calls: [] as string[],
 }));
 
 vi.mock("../../hooks/useVaultRegistry", () => ({
 	useVaultRegistry: () => ({
-		activeId: "v1",
-		vaults: [{ id: "v1", label: h.label, createdAt: 1, color: h.color }, ...h.others],
+		activeId: h.activeId,
+		vaults: [
+			{ id: "v1", label: h.label, createdAt: 1, color: h.color, palette: h.palette },
+			...h.others,
+		],
 		rename: async (label: string) => {
 			h.calls.push(`rename:${label}`);
 		},
 		recolor: async (color?: string) => {
 			h.calls.push(`recolor:${color}`);
+		},
+		repalette: async (palette?: string) => {
+			h.calls.push(`repalette:${palette}`);
 		},
 	}),
 }));
@@ -59,6 +72,8 @@ function Sync() {
 beforeEach(() => {
 	h.label = "";
 	h.color = undefined;
+	h.palette = undefined;
+	h.activeId = "v1";
 	h.others = [];
 	h.calls = [];
 });
@@ -169,5 +184,82 @@ describe("useRenameVault", () => {
 		mount(access({}), <Grab />);
 		await rename?.("Household");
 		expect(h.calls).toEqual([`set:${VAULT_NAME_KEY}=Household`, "rename:Household"]);
+	});
+});
+
+describe("useVaultIdentitySync: the palette", () => {
+	const chosen = (value: unknown) => ({ [VAULT_PALETTE_KEY]: { hlc: stamp, value } });
+
+	it("adopts the palette another device synced", async () => {
+		mount(access(chosen("catppuccin-frappe")), <Sync />);
+		await waitFor(() => expect(h.calls).toEqual(["repalette:catppuccin-frappe"]));
+	});
+
+	it("keeps no copy of Bramble's, or of a palette this build doesn't have", async () => {
+		h.palette = "catppuccin-mocha";
+		mount(access(chosen("bramble")), <Sync />);
+		await waitFor(() => expect(h.calls).toEqual(["repalette:undefined"]));
+		cleanup();
+		h.calls = [];
+		mount(access(chosen("rose-pine")), <Sync />);
+		await waitFor(() => expect(h.calls).toEqual(["repalette:undefined"]));
+	});
+
+	it("does nothing while the vault is locked, or when none was ever chosen", async () => {
+		h.palette = "catppuccin-mocha";
+		mount(access(chosen("bramble"), false), <Sync />);
+		cleanup();
+		mount(access({}), <Sync />);
+		await new Promise((r) => setTimeout(r, 10));
+		expect(h.calls).toEqual([]);
+	});
+});
+
+describe("useSetVaultPalette", () => {
+	it("writes the synced palette before the registry, which keeps no copy of Bramble's", async () => {
+		let set: ((id: "catppuccin-mocha" | "bramble") => Promise<void>) | undefined;
+		function Grab() {
+			set = useSetVaultPalette();
+			return null;
+		}
+		mount(access({}), <Grab />);
+		await set?.("catppuccin-mocha");
+		await set?.("bramble");
+		expect(h.calls).toEqual([
+			`set:${VAULT_PALETTE_KEY}=catppuccin-mocha`,
+			"repalette:catppuccin-mocha",
+			`set:${VAULT_PALETTE_KEY}=bramble`,
+			"repalette:undefined",
+		]);
+	});
+});
+
+describe("useShowVaultPalette", () => {
+	const background = () => document.documentElement.style.getPropertyValue("--background");
+	function Show() {
+		useShowVaultPalette();
+		return null;
+	}
+	const show = () =>
+		render(
+			<PlatformProvider platform={{ shell: {} } as unknown as Platform}>
+				<ThemeProvider>
+					<Show />
+				</ThemeProvider>
+			</PlatformProvider>,
+		);
+	afterEach(() => document.documentElement.removeAttribute("style"));
+
+	it("draws with the chosen vault's palette, even while it is locked", () => {
+		h.palette = "catppuccin-mocha";
+		act(() => void show());
+		expect(background()).not.toBe("");
+	});
+
+	it("draws with Bramble's with no vault chosen, as on the picker", () => {
+		h.palette = "catppuccin-mocha";
+		h.activeId = undefined;
+		act(() => void show());
+		expect(background()).toBe("");
 	});
 });

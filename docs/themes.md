@@ -2,7 +2,8 @@
 
 Discussion #48 asked for a themable UI, with themes as JSON or YAML that people can share. This
 is the first step: a palette format, Catppuccin as the built-in palettes, and a Colors choice
-under Settings > Appearance > Theme, beside the light/dark Mode.
+for each vault under Settings > Appearance > Theme, beside the light/dark Mode. A palette per vault
+also says which vault is open, which the discussion asked for too.
 
 **Status (2026-12-02):** preliminary. Built-in palettes only; nothing reads a palette from a file
 or a paste yet.
@@ -33,9 +34,20 @@ A palette is a JSON file in `packages/theme/palettes/`:
 
 ## How it applies
 
+A palette belongs to a vault, and is stored like its name and color (multiple-vaults.md "Vault
+colours"): a synced setting, `vault.palette`, holding the palette's id, so the vault looks the
+same on every device, and a copy on its registry record (`palette`) for the screens that show it
+locked. `useVaultIdentitySync` keeps the copy in step while the vault is open. An id this build
+doesn't have, such as one a newer build synced, reads as Bramble's and is left alone in sync.
+The Mode stays a device setting.
+
+The app draws with the chosen vault's palette, on its unlock screen and while it is open
+(`useShowVaultPalette`, mounted once at the app's root). With no vault chosen, on the picker and
+the first-run screen, it is Bramble's. So is the setup view (creating, joining or restoring a
+vault, and importing), which is its own root with no vault.
+
 `ThemeProvider` calls `applyPalette`, which sets the current mode's colors as inline custom
-properties on `<html>` and removes the rest, so they beat `:root` and `.dark` in theme.css. The
-choice is a device setting in localStorage (`vault-palette`), like the Mode, and is never synced.
+properties on `<html>` and removes the rest, so they beat `:root` and `.dark` in theme.css.
 
 Increase contrast wins over a palette: its token overrides in `packages/core/src/styles/theme.css`
 are `!important`, which beats an inline value.
@@ -72,12 +84,13 @@ Mantle clear 4.6:1.
 ## Not yet
 
 - Importing a palette (a file or a paste), so community palettes don't need a release.
-- A palette per vault (the discussion's other idea).
 - Surfaces outside the React UI: the extension's in-page save card and picker, the native AutoFill
   sheets and the desktop's Quick Access window. None follows the Mode either.
 - About 90 hard-coded Tailwind colors in `packages/core` (vault colors, password strength, badges)
   stay as they are.
-- The pre-mount paint in theme.css is Bramble's, so until the app mounts, a dark palette shows
-  Bramble's dark background.
+- The pre-mount paint in theme.css is Bramble's, so until the registry loads, a vault's unlock
+  screen shows Bramble's background.
+- An older build drops `palette` from the registry when it rewrites it, as it does `color`; the
+  next open on a current build puts it back from sync.
 
 The Catppuccin colors are from [catppuccin/palette](https://github.com/catppuccin/palette) (MIT).

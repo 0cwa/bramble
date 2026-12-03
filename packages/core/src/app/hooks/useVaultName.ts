@@ -2,11 +2,15 @@ import { useCallback, useEffect } from "react";
 import { useSyncedSettings } from "../../hooks/synced-settings";
 import { useVaultRegistry } from "../../hooks/useVaultRegistry";
 import { nextFreeColor, parseVaultColor, type VaultColor } from "../../vault/vault-colors";
+import { type PaletteId, parsePaletteId } from "../palettes";
+import { useTheme } from "./useTheme";
 
 /** The synced setting holding the vault's name. */
 export const VAULT_NAME_KEY = "vault.name";
 /** The synced setting holding the vault's colour, cached like the name. */
 export const VAULT_COLOR_KEY = "vault.color";
+/** The synced setting holding the vault's palette (app/palettes.ts), cached like the name. */
+export const VAULT_PALETTE_KEY = "vault.palette";
 
 /**
  * Keep the open vault's name and colour the same on every device in its sync group.
@@ -23,10 +27,11 @@ export const VAULT_COLOR_KEY = "vault.color";
  *
  * The colour is kept the same way, except that a vault with none gets one once this device has a
  * second vault, so a single-vault install looks as it did (docs/multiple-vaults.md "Vault colours").
+ * The palette is kept the same way too, and only ever taken from sync: it is written there first.
  */
 export function useVaultIdentitySync(): void {
 	const synced = useSyncedSettings();
-	const { activeId, vaults, rename, recolor } = useVaultRegistry();
+	const { activeId, vaults, rename, recolor, repalette } = useVaultRegistry();
 	const current = vaults.find((v) => v.id === activeId);
 	const local = current?.label;
 	const record = synced.settings?.[VAULT_NAME_KEY];
@@ -68,7 +73,20 @@ export function useVaultIdentitySync(): void {
 		if ((remoteColor ?? undefined) !== localColor)
 			void recolor(remoteColor ?? undefined).catch(() => {});
 	}, [synced.ready, synced.set, local, localColor, remoteColor, several, othersColors, recolor]);
+
+	const localPalette = parsePaletteId(current?.palette);
+	const paletteRecord = synced.settings?.[VAULT_PALETTE_KEY];
+	const remotePalette = paletteRecord && parsePaletteId(paletteRecord.value);
+
+	useEffect(() => {
+		if (!synced.ready || local === undefined || remotePalette === undefined) return;
+		if (remotePalette !== localPalette)
+			void repalette(cachedPalette(remotePalette)).catch(() => {});
+	}, [synced.ready, local, localPalette, remotePalette, repalette]);
 }
+
+/** Bramble's own colors are the absence of a palette, so the registry keeps no copy of them. */
+const cachedPalette = (id: PaletteId) => (id === "bramble" ? undefined : id);
 
 /**
  * Rename the open vault on every device. The synced name is written first, so useVaultIdentitySync
@@ -97,4 +115,34 @@ export function useSetVaultColor(): (color: VaultColor) => Promise<void> {
 		},
 		[synced, recolor],
 	);
+}
+
+/** Set the open vault's palette on every device; synced first, as with a rename. */
+export function useSetVaultPalette(): (id: PaletteId) => Promise<void> {
+	const synced = useSyncedSettings();
+	const { repalette } = useVaultRegistry();
+	return useCallback(
+		async (id: PaletteId) => {
+			if (synced.ready) await synced.set(VAULT_PALETTE_KEY, id);
+			await repalette(cachedPalette(id));
+		},
+		[synced, repalette],
+	);
+}
+
+/** The chosen vault's palette, from the registry's copy, so it is there while the vault is locked. */
+export function useVaultPalette(): PaletteId {
+	const { activeId, vaults } = useVaultRegistry();
+	return parsePaletteId(vaults.find((v) => v.id === activeId)?.palette);
+}
+
+/**
+ * Draw with the chosen vault's palette: on its unlock screen and while it is open. With no vault
+ * chosen (the picker, first run) it is Bramble's, as on every screen of the setup view, which has
+ * no vault of its own. Mounted once, at the app's root.
+ */
+export function useShowVaultPalette(): void {
+	const palette = useVaultPalette();
+	const { showPalette } = useTheme();
+	useEffect(() => showPalette(palette), [palette, showPalette]);
 }

@@ -21,6 +21,7 @@ import {
 	recolorVault,
 	removeVault,
 	renameVault,
+	repaletteVault,
 	VAULT_REGISTRY_KEY,
 	type VaultRecord,
 	type VaultRegistry,
@@ -54,6 +55,8 @@ export interface VaultRegistryValue {
 	rename: (label: string) => Promise<void>;
 	/** Set or clear the active vault's cached colour. */
 	recolor: (color: VaultColor | undefined) => Promise<void>;
+	/** Set or clear the active vault's cached palette. */
+	repalette: (palette: string | undefined) => Promise<void>;
 	// Low-level state cleanup, NOT a delete: forget the active vault's registry record and
 	// deselect it. It does not erase the blob and does not re-authenticate. The only place a
 	// vault is actually deleted is useVault.deleteVault(), which re-auths, erases the blob,
@@ -87,6 +90,7 @@ const DEFAULT: VaultRegistryValue = {
 	createRecord: async () => "",
 	rename: async () => {},
 	recolor: async () => {},
+	repalette: async () => {},
 	dropActiveRecord: async () => {},
 	refresh: async () => {},
 	hide: async () => {},
@@ -186,13 +190,21 @@ export function VaultRegistryProvider({
 		},
 		[storage, persist, activeId],
 	);
-	const recolor = useCallback(
-		async (color: VaultColor | undefined) => {
+	const cacheOnActive = useCallback(
+		async (update: (reg: VaultRegistry, id: string) => VaultRegistry) => {
 			if (!activeId) return;
 			const current = parseRegistry(await storage.getMeta(VAULT_REGISTRY_KEY));
-			await persist(recolorVault(current, activeId, color));
+			await persist(update(current, activeId));
 		},
 		[storage, persist, activeId],
+	);
+	const recolor = useCallback(
+		(color: VaultColor | undefined) => cacheOnActive((reg, id) => recolorVault(reg, id, color)),
+		[cacheOnActive],
+	);
+	const repalette = useCallback(
+		(palette: string | undefined) => cacheOnActive((reg, id) => repaletteVault(reg, id, palette)),
+		[cacheOnActive],
 	);
 	// State only: forget the active vault's record and deselect it (selecting the only vault left,
 	// as on launch). The blob is erased by
@@ -244,6 +256,7 @@ export function VaultRegistryProvider({
 			createRecord,
 			rename,
 			recolor,
+			repalette,
 			dropActiveRecord,
 			refresh,
 			hide,
@@ -260,6 +273,7 @@ export function VaultRegistryProvider({
 			createRecord,
 			rename,
 			recolor,
+			repalette,
 			dropActiveRecord,
 			refresh,
 			hide,

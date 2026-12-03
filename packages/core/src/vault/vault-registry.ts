@@ -20,6 +20,8 @@ const VaultRecordSchema = z.object({
 	/** A cached copy of the vault's synced colour (vault-colors.ts), for the locked screens. Anything
 	 * else reads as none, so a bad value can't fail the parse and empty the list. */
 	color: z.string().optional().catch(undefined),
+	/** A cached copy of the vault's synced palette (app/palettes.ts), for the locked screens. */
+	palette: z.string().optional().catch(undefined),
 	/** Set on a vault combined into the desktop app's: off every list, still on disk. Local to this
 	 * device. */
 	hidden: z
@@ -105,12 +107,30 @@ export function recolorVault(
 	id: string,
 	color: VaultColor | undefined,
 ): VaultRegistry {
+	return setCached(reg, id, "color", color);
+}
+
+/** Set or clear a vault's cached palette. */
+export function repaletteVault(
+	reg: VaultRegistry,
+	id: string,
+	palette: string | undefined,
+): VaultRegistry {
+	return setCached(reg, id, "palette", palette);
+}
+
+function setCached(
+	reg: VaultRegistry,
+	id: string,
+	field: "color" | "palette",
+	value: string | undefined,
+): VaultRegistry {
 	return {
 		...reg,
 		vaults: reg.vaults.map((v) => {
 			if (v.id !== id) return v;
-			const { color: _color, ...rest } = v;
-			return color ? { ...rest, color } : rest;
+			const { [field]: _old, ...rest } = v;
+			return value ? { ...rest, [field]: value } : rest;
 		}),
 	};
 }

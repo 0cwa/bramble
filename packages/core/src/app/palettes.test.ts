@@ -8,14 +8,10 @@ import {
 	type PaletteToken,
 	paletteGroups,
 	paletteSchema,
-	readPalette,
-	writePalette,
+	parsePaletteId,
 } from "./palettes";
 
-afterEach(() => {
-	localStorage.clear();
-	document.documentElement.removeAttribute("style");
-});
+afterEach(() => document.documentElement.removeAttribute("style"));
 
 // WCAG 2.x relative luminance and contrast ratio, for #rgb / #rrggbb.
 function luminance(hex: string): number {
@@ -88,13 +84,12 @@ describe("the palette format", () => {
 	});
 });
 
-describe("the palette setting", () => {
-	it("is Bramble until one is chosen, and reads an unknown id as Bramble", () => {
-		expect(readPalette()).toBe("bramble");
-		writePalette("catppuccin-mocha");
-		expect(readPalette()).toBe("catppuccin-mocha");
-		localStorage.setItem("vault-palette", "toString");
-		expect(readPalette()).toBe("bramble");
+describe("a vault's palette", () => {
+	it("reads anything but a palette this build has as Bramble's", () => {
+		expect(parsePaletteId("catppuccin-mocha")).toBe("catppuccin-mocha");
+		for (const raw of [undefined, null, 3, "", "toString", "rose-pine"]) {
+			expect(parsePaletteId(raw)).toBe("bramble");
+		}
 	});
 
 	it("lists Catppuccin's flavors under one heading", () => {

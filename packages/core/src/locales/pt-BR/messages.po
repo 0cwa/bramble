@@ -1447,8 +1447,8 @@ msgid "Colors"
 msgstr "Cores"
 
 #: packages/core/src/app/screens/Settings/components/AppearanceSection.tsx
-msgid "Colors, and light or dark mode"
-msgstr "Cores e modo claro ou escuro"
+#~ msgid "Colors, and light or dark mode"
+#~ msgstr "Cores e modo claro ou escuro"
 
 #: packages/core/src/app/screens/Settings/components/TwoVaultsPrompt.tsx
 msgid "Combine into one"
@@ -5528,6 +5528,10 @@ msgstr "Este cofre não possui senha definida."
 #: packages/core/src/app/screens/Settings/components/DesktopLinkSection.tsx
 msgid "This vault syncs with the desktop app."
 msgstr "Este cofre sincroniza com o app para desktop."
+
+#: packages/core/src/app/screens/Settings/components/AppearanceSection.tsx
+msgid "This vault's colors, and light or dark mode"
+msgstr "Cores deste cofre e modo claro ou escuro"
 
 #: packages/core/src/app/hooks/useDesktopLink.tsx
 msgid "This vault's entries didn't copy into the desktop's vault. They are still in the old vault."
