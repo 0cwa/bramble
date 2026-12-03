@@ -1016,6 +1016,9 @@ Which fields may relay:
 - **Cards relay from every frame.** Cards are offered on every site, so the top page learns
   nothing from a hosted card picker beyond how many cards there are and whether the vault is
   locked.
+- **Identities relay from every frame too**, for the same reason: they are offered on every
+  site, so a hosted identity menu tells the top page nothing a form of its own wouldn't. A payment
+  provider's address form sits in a frame sized to its fields, as its card field does.
 - **Logins relay only from a same-site frame.** The top page can read a picker it hosts off its
   own DOM (it appears, it has a height), which for a sign-in frame from another site would say
   whether the user has logins saved for that site. Same-site is decided by the background from

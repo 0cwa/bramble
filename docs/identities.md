@@ -259,7 +259,9 @@ section, and of twin forms the one on screen is taken ([field-detection.md](fiel
 
 ### When a section is an identity form
 
-A section is offered when its rendered fields have:
+Until an identity has reached this device's autofill index (`pref.identityAutofillSeen`), a page
+whose only fillable fields are identity fields asks the background nothing; it asks the moment one
+arrives. A section is offered when its rendered fields have:
 
 - two different address slots (street, city, region, postal code, country), or
 - three different slots of any kind, with first and last name counting separately and a split phone
@@ -317,11 +319,13 @@ writes them, because only the page knows each field's limits and options.
   or the widget's container sits beside it, the Select2 and Chosen pattern). The widget follows the
   select's `change`, and a select can only take an option the page itself offers.
 - Not `disabled`, not `readonly`.
-- **Not typed into by the person** in this page visit (a trusted `input` event on it), except the
-  field the pick came from, which is always written.
-- **Values an earlier pick wrote are replaced** (`autoFilledFields`), so switching identities swaps
-  everything.
-- A slot the identity has nothing for leaves its field as it is.
+- **Not holding what the person typed** in this page visit (a trusted `input` event on it), except
+  the field the pick came from, which is always written. A box they typed in and emptied again is
+  written.
+- **Values an earlier pick wrote are replaced**, so switching identities swaps everything. Where the
+  new identity has nothing for a field the last pick wrote, or nothing that fits it, the field is
+  emptied: one identity's details are never left in another's form.
+- A slot the identity has nothing for otherwise leaves its field as it is.
 
 ### Values
 
@@ -335,10 +339,10 @@ writes them, because only the page knows each field's limits and options.
 | street name, house number | only when a form asks for them apart: line 1 split where the number is written for the identity's country (first in North America, the UK, Ireland, France and Australia; last in Germany, Austria, Switzerland, the Netherlands, Belgium, Scandinavia, Italy, Spain, Portugal and Brazil). If line 1 doesn't split cleanly, the street name box gets the whole line and the number box stays empty |
 | city | as stored |
 | region | as stored, or its code or full name for countries with a list (Canada, the United States and Australia to start) |
-| postal code | as stored, or without its space. A ZIP+4 gives its first five digits to a five-digit box. Split boxes take the code by their `maxlength`s |
+| postal code | as stored, or without its space. A ZIP+4 gives its first five digits to a five-digit box. Split boxes take the code at its space or hyphen, else by either box's `maxlength`, else by its shape: five and four for a ZIP+4, three and four for a Japanese code, four and two for a Dutch one, otherwise all but the last three |
 | country | the code, the three-letter code, the numeric code, its name in the page's language, the browser's language and English, its ISO short name ("Korea, Republic of"), and a short list of other names ("USA", "UK", "Holland") |
 | phone | see below |
-| birthday | `YYYY-MM-DD` in a date box; in a text box, the order its placeholder or pattern shows ("MM/DD/YYYY", "TT.MM.JJJJ", "JJ/MM/AAAA"), else the page language's date order. Selects take the day, the month (as a number or a name) and the year |
+| birthday | `YYYY-MM-DD` in a date box; in a text box, the order its placeholder or pattern shows ("MM/DD/YYYY", "TT.MM.JJJJ", "JJ/MM/AAAA") or its label spells out ("Date of birth (DD/MM/YYYY)"), else the page language's date order. English without a region (`en`) doesn't say which comes first, so there a date whose day and month could be read either way goes in as `YYYY-MM-DD`. Selects take the day, the month (as a number or a name) and the year |
 | email | as stored, in the confirmation box too |
 | company | as stored |
 
@@ -349,7 +353,9 @@ and the national number without its trunk prefix), national (as typed when it wa
 code with and without `+`, and for a North American number its area code, prefix and line number.
 An extension typed after "ext" or "x" goes to an extension box and is left out of the rest. A single
 phone box takes the national form when the section has its own country code field or the section's
-country is the identity's, and the international form otherwise. A phone box inside a dial-code
+country is the identity's, and the international form when its country is another. A section with
+no country and no country code field gets the number as the person typed it, extension aside: there
+is nothing to say which form the site expects. A phone box inside a dial-code
 widget (a flag button beside the box) takes the international form, which those widgets read to set
 their own country.
 
@@ -392,10 +398,19 @@ changes, fields appear. So the country is written first. The fill then waits unt
 had no DOM changes for 100 ms (at most 1 s), reads the section again, writes the region, then
 everything else in document order.
 
-For 1.5 s after that, a field of the section that the page empties or adds is written once more (a
-province list that arrives late). A trusted keypress, click or input anywhere on the page ends this,
-as do a lock, `pagehide` and a navigation, the rules that end a pending login fill today. No field is
-written twice by one pick.
+For 1.5 s after that (by the clock), a field of the section that the page empties, rebuilds, adds or
+reveals is written once more, and a field nothing fitted is tried again whenever the page changes
+(a province list that arrives late, or is filled in where it stands). A field is known by its slot
+and its place among the section's fields with that slot, so a box the page replaces on every change
+is still the same field: no field is written more than twice by one pick, and one the page leaves
+empty is named on the chip as not filled. The page is watched from before the first write, the
+attributes that show and hide fields (`class`, `style`, `hidden`, `aria-hidden`, `disabled`,
+`readonly`, `type`) included.
+
+A trusted keypress, click or input anywhere on the page, or the window losing focus, ends the second
+pass: the person has taken over, and what the first pass started still finishes. A lock, autofill
+switched off, `pagehide`, the page hidden and another pick end the whole fill, and a fill ended that
+way says nothing on the chip.
 
 A field that appears after the pick may ask for a detail the pick never fetched: a German shop's
 form has no province until a Canadian identity's country is written. The first answer carries a
@@ -483,8 +498,9 @@ of those:
 
 While the picker is anchored it writes `autocomplete="off"` on its field so the browser's own
 dropdown stays out of the way, but never over a token that detection reads (`LOAD_BEARING_TOKEN_RE`,
-[autofill.md](autofill.md)). Identity tokens join that list, so on those fields the browser's address
-dropdown would open beside Bramble's. On Chromium the **Default password manager** switch therefore
+[autofill.md](autofill.md)). Under an identity menu the identity tokens are kept the same way
+(`IDENTITY_TOKEN_RE`, every one but `email`), so on those fields the browser's address dropdown
+would open beside Bramble's. Any other menu on such a box quiets them, as before. On Chromium the **Default password manager** switch therefore
 also turns the browser's address autofill off (`autofillAddressEnabled`), from the first time an
 identity is in this device's autofill index. Until then it leaves addresses alone, as
 [default-password-manager.md](default-password-manager.md) says today. Firefox has no API for its
