@@ -808,3 +808,187 @@ describe("AUTOFILL_SELECT session transitions", () => {
 		expect(resp).toEqual({ ok: false, error: "unavailable" });
 	});
 });
+
+describe("identities", () => {
+	const JANE = {
+		type: "identity",
+		id: "id1",
+		name: "Jane",
+		person: { first: "Jane", last: "Doe" },
+		email: "jane@example.com",
+		phone: "+1 416 555 0100",
+		address: {
+			street: "1 Main St",
+			city: "Toronto",
+			region: "ON",
+			postalCode: "M5V 2T6",
+			country: "CA",
+		},
+		birthday: "1990-08-15",
+	};
+	const ALEX = { type: "identity", id: "id2", name: "Alex", email: "alex@example.com" };
+
+	async function withIdentities(): Promise<BackgroundHarness> {
+		const bg = await loadBackground({ sessionSeed: { [VEK_KEY]: "SEED" } });
+		await setAutofillIndex(bg, [...ENTRIES, JANE, ALEX]);
+		return bg;
+	}
+	const select = (
+		bg: BackgroundHarness,
+		payload: unknown,
+		sender = pageSender("shop.example", 21, 3),
+	) => bg.send({ type: "AUTOFILL_SELECT", payload }, sender);
+
+	it("offers identities only when the page asks, by name, and never as cards", async () => {
+		const bg = await withIdentities();
+		const asked = await bg.send(
+			{ type: "AUTOFILL_QUERY", hasCard: true, hasIdentity: true },
+			pageSender("shop.example", 21),
+		);
+		expect(asked.resp.data.cards.map((c: { id: string }) => c.id)).toEqual(["card1"]);
+		expect(asked.resp.data.identities).toEqual([
+			{ id: "id2", name: "Alex", secondary: "alex@example.com" },
+			{ id: "id1", name: "Jane", secondary: "Jane Doe · Toronto" },
+		]);
+		const notAsked = await bg.send(
+			{ type: "AUTOFILL_QUERY", hasCard: true },
+			pageSender("shop.example", 21),
+		);
+		expect(notAsked.resp.data.identities).toBeUndefined();
+		expect(
+			(
+				await bg.send(
+					{ type: "AUTOFILL_QUERY", hasIdentity: "yes" },
+					pageSender("shop.example", 21),
+				)
+			).resp,
+		).toEqual({ ok: false, error: "invalid_request" });
+	});
+
+	it("returns only the details a pick asks for, with a pick token", async () => {
+		const bg = await withIdentities();
+		const { resp } = await select(bg, { entryId: "id1", slots: ["email"], langs: ["en"] });
+		expect(resp.data.payload).toEqual({ kind: "identity", values: { email: "jane@example.com" } });
+		expect(resp.data.pickToken).toMatch(/^[A-Za-z0-9_-]{22}$/);
+	});
+
+	it("refuses an unknown slot, more than 40 slots, or none", async () => {
+		const bg = await withIdentities();
+		for (const slots of [["email", "shoe.size"], Array(41).fill("email"), []]) {
+			expect((await select(bg, { entryId: "id1", slots, langs: ["en"] })).resp).toEqual({
+				ok: false,
+				error: "invalid_request",
+			});
+		}
+		expect(
+			(await select(bg, { entryId: "id1", slots: ["email"], langs: Array(7).fill("en") })).resp,
+		).toEqual({
+			ok: false,
+			error: "invalid_request",
+		});
+		expect((await select(bg, { entryId: "id1" })).resp).toEqual({
+			ok: false,
+			error: "unavailable",
+		});
+	});
+
+	describe("a follow-up with the pick's token", () => {
+		async function picked(slots: string[] = ["country"]) {
+			const bg = await withIdentities();
+			const first = await select(bg, { entryId: "id1", slots, langs: ["en"] });
+			return { bg, token: first.resp.data.pickToken as string };
+		}
+		const followUp = (token: string, slots: string[], entryId = "id1") => ({
+			entryId,
+			slots,
+			langs: ["en"],
+			followUp: token,
+		});
+
+		it("answers a detail of a kind the pick named, and nothing of another kind", async () => {
+			const { bg, token } = await picked();
+			expect((await select(bg, followUp(token, ["region"]))).resp.data.payload).toEqual({
+				kind: "identity",
+				values: { region: ["ON", "Ontario"] },
+			});
+			expect((await select(bg, followUp(token, ["birthday", "region"]))).resp.data.payload).toEqual(
+				{
+					kind: "identity",
+					values: { region: ["ON", "Ontario"] },
+				},
+			);
+			expect((await select(bg, followUp(token, ["birthday"]))).resp.data.payload).toEqual({
+				kind: "identity",
+				values: {},
+			});
+		});
+
+		it("answers nothing from another frame, for another entry, or with a made-up token", async () => {
+			const { bg, token } = await picked();
+			const refused = { ok: false, error: "unavailable" };
+			expect(
+				(await select(bg, followUp(token, ["region"]), pageSender("shop.example", 21, 4))).resp,
+			).toEqual(refused);
+			expect(
+				(await select(bg, followUp(token, ["region"]), pageSender("shop.example", 22, 3))).resp,
+			).toEqual(refused);
+			expect((await select(bg, followUp(token, ["region"], "id2"))).resp).toEqual(refused);
+			expect((await select(bg, followUp("AAAAAAAAAAAAAAAAAAAAAA", ["region"]))).resp).toEqual(
+				refused,
+			);
+		});
+
+		it("answers nothing after 3 seconds", async () => {
+			const realNow = Date.now();
+			const clock = vi.spyOn(Date, "now").mockReturnValue(realNow);
+			try {
+				const { bg, token } = await picked();
+				clock.mockReturnValue(realNow + 3001);
+				expect((await select(bg, followUp(token, ["region"]))).resp).toEqual({
+					ok: false,
+					error: "unavailable",
+				});
+			} finally {
+				clock.mockRestore();
+			}
+		});
+
+		it("answers nothing after a lock", async () => {
+			const { bg, token } = await picked();
+			await bg.send({ type: "CRYPTO_LOCK" });
+			await bg.chrome.storage.session.set({ "vault.activeId": "v1" });
+			await bg.send({ type: "CRYPTO_UNLOCK_WITH_VEK", payload: { vekB64: "NEW" } });
+			await setAutofillIndex(bg, [...ENTRIES, JANE, ALEX]);
+			expect((await select(bg, followUp(token, ["region"]))).resp).toEqual({
+				ok: false,
+				error: "unavailable",
+			});
+		});
+	});
+
+	it("leads the next visit to the site with the identity used there, until a lock", async () => {
+		const bg = await withIdentities();
+		await select(
+			bg,
+			{ entryId: "id1", slots: ["email"], langs: ["en"] },
+			pageSender("www.shop.example", 21),
+		);
+		const next = await bg.send(
+			{ type: "AUTOFILL_QUERY", hasIdentity: true },
+			pageSender("checkout.shop.example", 22),
+		);
+		expect(next.resp.data.carriedIdentityId).toBe("id1");
+		expect(next.resp.data.identities.map((i: { id: string }) => i.id)).toEqual(["id1", "id2"]);
+		expect(bg.state.session["autofill.identityCarry"]).toBeDefined();
+
+		await bg.send({ type: "CRYPTO_LOCK" });
+		await bg.chrome.storage.session.set({ "vault.activeId": "v1" });
+		await bg.send({ type: "CRYPTO_UNLOCK_WITH_VEK", payload: { vekB64: "NEW" } });
+		await setAutofillIndex(bg, [...ENTRIES, JANE, ALEX]);
+		const after = await bg.send(
+			{ type: "AUTOFILL_QUERY", hasIdentity: true },
+			pageSender("checkout.shop.example", 22),
+		);
+		expect(after.resp.data.carriedIdentityId).toBeUndefined();
+	});
+});

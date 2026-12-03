@@ -12,11 +12,19 @@ import type {
 type BrowserIndexEntry = Exclude<IndexEntry, { type: "unlock-key" }>;
 
 import { AliasError } from "@core/aliases";
+import { identityFillValues } from "@core/identity/fill-values";
+import { fullName } from "@core/identity/names";
+import {
+	type DetailKind,
+	detailKind,
+	type IdentitySlot,
+	isIdentitySlot,
+} from "@core/identity/slots";
 import { decodeEntriesPayload } from "@core/sync";
 import { type AutofillDensity, isAutofillDensity } from "@core/util/autofill-density";
 import { type AutofillTrigger, isAutofillTrigger } from "@core/util/autofill-trigger";
 import { parseTotp, totpAt } from "@core/util/totp";
-import { loginHosts } from "@core/vault/autofill-index";
+import { identityIndexEntry, loginHosts } from "@core/vault/autofill-index";
 import { normalizeEntryData } from "@core/vault/entry-normalize";
 import { CryptoDecryptIndexResultSchema } from "../crypto/messages";
 import {
@@ -156,78 +164,161 @@ function watchCardCarry(): void {
 }
 watchCardCarry();
 
-/** The login last filled on a site, so the next visit's list leads with it. Memory-only, opaque
- *  id only, cleared on lock. */
-type LoginCarry = Readonly<{
+/** The entry last filled on a site (its registrable domain), so the next visit's list leads with
+ *  it. Opaque ids only, kept for the browser session, scoped to the vault that wrote them, cleared
+ *  on lock. One for logins and one for identities. */
+type SiteCarryRecord = Readonly<{
 	vaultId: string;
 	entryId: string;
 	at: number;
 }>;
-const LOGIN_CARRY_KEY = "autofill.loginCarry";
-const loginCarry = new Map<string, LoginCarry>();
-const LOGIN_CARRY_TTL_MS = 30 * 24 * 60 * 60 * 1000;
-const MAX_LOGIN_CARRIES = 100;
+const SITE_CARRY_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+const MAX_SITE_CARRIES = 100;
 
-let loginCarryHydrated: Promise<void> | null = null;
-/** Load the session-backed map once. A stored entry never replaces one this worker already wrote. */
-function hydrateLoginCarry(): Promise<void> {
-	if (loginCarryHydrated) return loginCarryHydrated;
-	loginCarryHydrated = (async () => {
-		try {
-			const stored = (await api.storage.session.get(LOGIN_CARRY_KEY))[LOGIN_CARRY_KEY];
-			if (!stored || typeof stored !== "object") return;
-			for (const [site, value] of Object.entries(stored as Record<string, unknown>)) {
-				if (!site || !value || typeof value !== "object") continue;
-				const { vaultId, entryId, at } = value as Partial<LoginCarry>;
-				if (typeof vaultId !== "string" || typeof entryId !== "string" || typeof at !== "number") {
-					continue;
+function siteCarry(storageKey: string) {
+	const carries = new Map<string, SiteCarryRecord>();
+	let hydrated: Promise<void> | null = null;
+	/** Load the session-backed map once. A stored entry never replaces one this worker already wrote. */
+	const hydrate = (): Promise<void> => {
+		if (hydrated) return hydrated;
+		hydrated = (async () => {
+			try {
+				const stored = (await api.storage.session.get(storageKey))[storageKey];
+				if (!stored || typeof stored !== "object") return;
+				for (const [site, value] of Object.entries(stored as Record<string, unknown>)) {
+					if (!site || !value || typeof value !== "object") continue;
+					const { vaultId, entryId, at } = value as Partial<SiteCarryRecord>;
+					if (
+						typeof vaultId !== "string" ||
+						typeof entryId !== "string" ||
+						typeof at !== "number"
+					) {
+						continue;
+					}
+					if (!carries.has(site)) carries.set(site, { vaultId, entryId, at });
 				}
-				if (!loginCarry.has(site)) loginCarry.set(site, { vaultId, entryId, at });
-			}
+			} catch {}
+		})();
+		return hydrated;
+	};
+	void hydrate();
+	const persist = async (): Promise<void> => {
+		try {
+			await hydrate();
+			await api.storage.session.set({ [storageKey]: Object.fromEntries(carries) });
 		} catch {}
-	})();
-	return loginCarryHydrated;
+	};
+	return {
+		/** Remember a fill for its registrable domain, evicting the least recently written site. */
+		remember(entryId: string, hostname: string): void {
+			const owner = autofillSessionOwner();
+			if (!owner) return;
+			const site = registrableDomain(hostname);
+			if (!site) return;
+			// Delete-then-set moves the site to the tail, so the cap evicts the site written longest ago.
+			carries.delete(site);
+			carries.set(site, { vaultId: owner.vaultId, entryId, at: Date.now() });
+			while (carries.size > MAX_SITE_CARRIES) {
+				const oldest = carries.keys().next().value;
+				if (oldest === undefined) break;
+				carries.delete(oldest);
+			}
+			void persist();
+		},
+		/** The carried entry for `hostname`, dropping one from another vault or past its TTL. */
+		async carried(hostname: string): Promise<string | null> {
+			await hydrate();
+			const site = registrableDomain(hostname);
+			if (!site) return null;
+			const carry = carries.get(site);
+			if (!carry) return null;
+			const owner = autofillSessionOwner();
+			if (!owner || owner.vaultId !== carry.vaultId || Date.now() - carry.at > SITE_CARRY_TTL_MS) {
+				carries.delete(site);
+				return null;
+			}
+			return carry.entryId;
+		},
+		clear(): void {
+			carries.clear();
+			void Promise.resolve(api.storage.session?.remove?.(storageKey)).catch(() => {});
+		},
+	};
 }
-void hydrateLoginCarry();
 
-async function persistLoginCarry(): Promise<void> {
-	try {
-		await hydrateLoginCarry();
-		await api.storage.session.set({ [LOGIN_CARRY_KEY]: Object.fromEntries(loginCarry) });
-	} catch {}
-}
+const loginCarry = siteCarry("autofill.loginCarry");
+const identityCarry = siteCarry("autofill.identityCarry");
 
-/** Remember a login fill for its registrable domain, evicting the least recently written site. */
-function rememberLoginCarry(kind: FillPayload["kind"], entryId: string, hostname: string): void {
-	if (kind !== "login") return;
+/**
+ * A pick's leave to ask again for fields that appear after it: a region list drawn once the
+ * country is written, an address revealed by a postal code lookup. Only from the same tab and
+ * frame, for the same entry, for the kinds of detail the pick named, within 3 seconds, in the
+ * session that made it. Memory only.
+ */
+const PICK_TOKEN_TTL_MS = 3000;
+const MAX_PICK_TOKENS = 64;
+type PickToken = Readonly<{
+	owner: AutofillSessionOwner;
+	tabId: number;
+	frameId: number;
+	entryId: string;
+	kinds: ReadonlySet<DetailKind>;
+	expiresAt: number;
+}>;
+const pickTokens = new Map<string, PickToken>();
+
+function issuePickToken(
+	entryId: string,
+	slots: readonly IdentitySlot[],
+	sender: chrome.runtime.MessageSender,
+): string | undefined {
 	const owner = autofillSessionOwner();
-	if (!owner) return;
-	const site = registrableDomain(hostname);
-	if (!site) return;
-	// Delete-then-set moves the site to the tail, so the cap evicts the site written longest ago.
-	loginCarry.delete(site);
-	loginCarry.set(site, { vaultId: owner.vaultId, entryId, at: Date.now() });
-	while (loginCarry.size > MAX_LOGIN_CARRIES) {
-		const oldest = loginCarry.keys().next().value;
+	const tabId = sender.tab?.id;
+	if (!owner || tabId === undefined) return undefined;
+	const now = Date.now();
+	for (const [token, pick] of pickTokens) if (now > pick.expiresAt) pickTokens.delete(token);
+	while (pickTokens.size >= MAX_PICK_TOKENS) {
+		const oldest = pickTokens.keys().next().value;
 		if (oldest === undefined) break;
-		loginCarry.delete(oldest);
+		pickTokens.delete(oldest);
 	}
-	void persistLoginCarry();
+	const token = bytesToBase64(crypto.getRandomValues(new Uint8Array(16)))
+		.replace(/\+/g, "-")
+		.replace(/\//g, "_")
+		.replace(/=+$/, "");
+	pickTokens.set(token, {
+		owner,
+		tabId,
+		frameId: sender.frameId ?? 0,
+		entryId,
+		kinds: new Set(slots.map(detailKind)),
+		expiresAt: now + PICK_TOKEN_TTL_MS,
+	});
+	return token;
 }
 
-/** The carried login for `hostname`, dropping one from another vault or past its TTL. */
-async function carriedLoginId(hostname: string): Promise<string | null> {
-	await hydrateLoginCarry();
-	const site = registrableDomain(hostname);
-	if (!site) return null;
-	const carry = loginCarry.get(site);
-	if (!carry) return null;
-	const owner = autofillSessionOwner();
-	if (!owner || owner.vaultId !== carry.vaultId || Date.now() - carry.at > LOGIN_CARRY_TTL_MS) {
-		loginCarry.delete(site);
+/** The slots a follow-up may have: those of a kind its pick named. Null when the token doesn't
+ *  hold for this sender and entry. */
+function followUpSlots(
+	token: string,
+	entryId: string,
+	slots: readonly IdentitySlot[],
+	sender: chrome.runtime.MessageSender,
+): IdentitySlot[] | null {
+	const pick = pickTokens.get(token);
+	if (!pick) return null;
+	if (Date.now() > pick.expiresAt || !autofillSessionOwnerIsCurrent(pick.owner)) {
+		pickTokens.delete(token);
 		return null;
 	}
-	return carry.entryId;
+	if (
+		pick.tabId !== sender.tab?.id ||
+		pick.frameId !== (sender.frameId ?? 0) ||
+		pick.entryId !== entryId
+	) {
+		return null;
+	}
+	return slots.filter((slot) => pick.kinds.has(detailKind(slot)));
 }
 
 function rememberHostname(hostname: string): void {
@@ -303,7 +394,8 @@ export function clearIndex(): void {
 	cacheRevision++;
 	cardCarry = null;
 	loginCarry.clear();
-	void Promise.resolve(api.storage.session?.remove?.(LOGIN_CARRY_KEY)).catch(() => {});
+	identityCarry.clear();
+	pickTokens.clear();
 }
 
 /** The index entry for `id`, or undefined when the index is absent/missing it. */
@@ -346,6 +438,14 @@ function cardSecondary(entry: Extract<BrowserIndexEntry, { type: "card" }>): str
 	return [entry.brand, tail].filter(Boolean).join(" ");
 }
 
+/** An identity's second line in the list: its name and city, else its email (Task 1.7's row rule;
+ *  the list draws its own fallback label). */
+function identitySecondary(entry: Extract<BrowserIndexEntry, { type: "identity" }>): string {
+	const name = fullName(entry.person);
+	const city = entry.address?.city?.trim();
+	return [name, city].filter(Boolean).join(" · ") || entry.email || "";
+}
+
 /** What a page is told while the autofill switch is off: nothing to show, and don't ask again.
  * Deliberately not `locked`, which would put the "unlock to autofill" row back on screen. */
 function disabledResult(trigger: AutofillTrigger, density: AutofillDensity): QueryResult {
@@ -368,6 +468,7 @@ function queryResult(
 	hasLogin: boolean,
 	hasCard: boolean,
 	hasOtp: boolean,
+	hasIdentity = false,
 ): QueryResult {
 	const index = currentIndex();
 	if (!index || vaultLocked()) {
@@ -384,6 +485,7 @@ function queryResult(
 	const logins: MatchSummary[] = [];
 	const cards: MatchSummary[] = [];
 	const otps: MatchSummary[] = [];
+	const identities: MatchSummary[] = [];
 	const rank = new Map<string, number>();
 	for (const entry of index.values()) {
 		if (entry.type === "login") {
@@ -406,9 +508,14 @@ function queryResult(
 					autofillEnabled: entry.autofillEnabled,
 				});
 			}
-		} else if (hasCard && entry.type === "card") {
+		} else if (entry.type === "card") {
 			// Cards are not hostname-scoped: offered on any payment form (see docs/autofill.md).
-			cards.push({ id: entry.id, name: entry.name, secondary: cardSecondary(entry) });
+			if (hasCard) cards.push({ id: entry.id, name: entry.name, secondary: cardSecondary(entry) });
+		} else if (entry.type === "identity") {
+			// Nor are identities: offered on any identity form.
+			if (hasIdentity) {
+				identities.push({ id: entry.id, name: entry.name, secondary: identitySecondary(entry) });
+			}
 		}
 	}
 	// The page's own host first, then the nearest (#183). Stable, so ties keep vault order.
@@ -416,7 +523,15 @@ function queryResult(
 		(rank.get(a.id) ?? 0) - (rank.get(b.id) ?? 0);
 	logins.sort(closest);
 	otps.sort(closest);
-	return { logins, cards, otps, locked: false, hasPotentialMatch: logins.length > 0 };
+	const result: QueryResult = {
+		logins,
+		cards,
+		otps,
+		locked: false,
+		hasPotentialMatch: logins.length > 0,
+	};
+	if (hasIdentity) result.identities = identities.sort((a, b) => a.name.localeCompare(b.name));
+	return result;
 }
 
 /**
@@ -495,7 +610,7 @@ function pageSenderHostname(sender: chrome.runtime.MessageSender): string | null
 }
 
 function validQueryFlags(message: any): boolean {
-	return ["hasLogin", "hasCard", "hasOtp"].every(
+	return ["hasLogin", "hasCard", "hasOtp", "hasIdentity"].every(
 		(key) => !(key in message) || typeof message[key] === "boolean",
 	);
 }
@@ -504,6 +619,11 @@ function validSelectPayload(payload: unknown): payload is {
 	entryId: string;
 	isAuto?: boolean;
 	otpOnly?: boolean;
+	/** An identity pick: the slots its section asks for, the page's languages, and for a
+	 *  follow-up the first pick's token. */
+	slots?: IdentitySlot[];
+	langs?: string[];
+	followUp?: string;
 } {
 	if (!payload || typeof payload !== "object") return false;
 	const p = payload as Record<string, unknown>;
@@ -512,7 +632,18 @@ function validSelectPayload(payload: unknown): payload is {
 		p.entryId.length > 0 &&
 		p.entryId.length <= 256 &&
 		(p.isAuto === undefined || typeof p.isAuto === "boolean") &&
-		(p.otpOnly === undefined || typeof p.otpOnly === "boolean")
+		(p.otpOnly === undefined || typeof p.otpOnly === "boolean") &&
+		(p.slots === undefined ||
+			(Array.isArray(p.slots) &&
+				p.slots.length >= 1 &&
+				p.slots.length <= 40 &&
+				p.slots.every(isIdentitySlot))) &&
+		(p.langs === undefined ||
+			(Array.isArray(p.langs) &&
+				p.langs.length <= 6 &&
+				p.langs.every((lang) => typeof lang === "string" && lang.length <= 35))) &&
+		(p.followUp === undefined ||
+			(typeof p.followUp === "string" && p.followUp.length > 0 && p.followUp.length <= 64))
 	);
 }
 
@@ -543,7 +674,8 @@ function validClearIndexPayload(payload: unknown): payload is { owner: AutofillS
 	return validSessionCapability((payload as Record<string, unknown>).owner);
 }
 
-/** A login may be filled only on a page its hostname matches; cards are site-agnostic. See docs/autofill.md. */
+/** A login may be filled only on a page its hostname matches; cards and identities are site-agnostic.
+ *  See docs/autofill.md. */
 function authorizeFill(entryId: string, pageHostname: string, pagePort: string): void {
 	const entry = currentIndex()?.get(entryId);
 	if (entry?.type === "login" && !hostnameMatches(entry, pageHostname, pagePort)) {
@@ -645,6 +777,9 @@ async function hydrateIndexForOwner(
 					cvv: data.cvv,
 					customFields: projectedCustomFields,
 				});
+			} else if (data.type === "identity") {
+				// Core's projection, so an identity's custom fields stay out here too.
+				newIndex.set(enc.id, identityIndexEntry({ ...data, id: enc.id }));
 			}
 			// Notes / ssh-keys are not autofillable.
 		}
@@ -826,7 +961,15 @@ async function autofillQuery(
 		const hasLogin = message.hasLogin !== false;
 		const hasCard = message.hasCard === true;
 		const hasOtp = message.hasOtp === true;
-		const result = queryResult(page.hostname, effectivePort(page), hasLogin, hasCard, hasOtp);
+		const hasIdentity = message.hasIdentity === true;
+		const result = queryResult(
+			page.hostname,
+			effectivePort(page),
+			hasLogin,
+			hasCard,
+			hasOtp,
+			hasIdentity,
+		);
 		result.sameSiteAsTop = sameSiteAsTop(sender);
 		if (hasLogin && !result.locked && launchGrantFor(sender, page)) result.launch = true;
 		// How the list is asked for rides on the same answer, so the content script never has to
@@ -843,8 +986,17 @@ async function autofillQuery(
 		// The login last used on this site leads its list, under the same "already in the response"
 		// rule as the card carry. Keyed by registrable domain, so a login used on login.example.com
 		// is still the default on www.example.com when it matches both.
+		// The identity last used on this site leads its list, by the same rule.
+		if (result.identities && !result.locked) {
+			const carried = await identityCarry.carried(page.hostname);
+			const at = carried ? result.identities.findIndex((i) => i.id === carried) : -1;
+			if (carried && at >= 0) {
+				result.carriedIdentityId = carried;
+				result.identities.unshift(...result.identities.splice(at, 1));
+			}
+		}
 		if (hasLogin && !result.locked) {
-			const carried = await carriedLoginId(page.hostname);
+			const carried = await loginCarry.carried(page.hostname);
 			if (carried && result.logins.some((l) => l.id === carried)) {
 				result.carriedLoginId = carried;
 			}
@@ -898,9 +1050,33 @@ async function autofillSelect(
 		// Do every authorization and plaintext operation synchronously after the last await.
 		if (!autofillSessionIsCurrent(generation)) return { ok: false, error: "unavailable" };
 		authorizeFill(message.payload.entryId, page.hostname, effectivePort(page));
+		const entry = currentIndex()?.get(message.payload.entryId);
+		if (entry?.type === "identity") {
+			const { slots, langs = [], followUp } = message.payload;
+			if (!slots) throw new Error("an identity pick names its slots");
+			const allowed =
+				followUp === undefined ? slots : followUpSlots(followUp, entry.id, slots, sender);
+			if (!allowed) throw new Error("no such pick");
+			const data: Record<string, unknown> = {
+				payload: {
+					kind: "identity",
+					values: identityFillValues(entry, allowed, langs),
+				} satisfies FillPayload,
+				isAuto: false,
+				otpOnly: false,
+				sessionGeneration: generation,
+			};
+			if (followUp === undefined) {
+				identityCarry.remember(entry.id, page.hostname);
+				spendShortcutGrant(sender.tab?.id);
+				const token = issuePickToken(entry.id, slots, sender);
+				if (token) data.pickToken = token;
+			}
+			return { ok: true, data };
+		}
 		const payload = fetchFill(message.payload.entryId);
 		rememberCardCarry(payload.kind, message.payload.entryId, sender.tab?.id);
-		rememberLoginCarry(payload.kind, message.payload.entryId, page.hostname);
+		if (payload.kind === "login") loginCarry.remember(message.payload.entryId, page.hostname);
 		spendShortcutGrant(sender.tab?.id);
 		// The user chose for this tab, so a launch must not fill over it later.
 		if (payload.kind === "login" && !message.payload.otpOnly && sender.tab?.id !== undefined) {

@@ -101,6 +101,83 @@ function archivedOffscreen(msg: Record<string, any>): OffscreenResponse {
 	};
 }
 
+/** A disk with two identities, one archived; the live one has a custom field that never fills. */
+function identityOffscreen(msg: Record<string, any>): OffscreenResponse {
+	const enc = (id: string) => ({
+		id,
+		ciphertext: "c",
+		iv: "i",
+		wrappedDek: "w",
+		dekIv: "d",
+		hlc: { wall: 1, counter: 0, node: "seed" },
+	});
+	switch (msg.type) {
+		case "CRYPTO_DECRYPT_OUTER":
+			return {
+				ok: true,
+				data: JSON.stringify({ entries: [enc("id1"), enc("id2")], tombstones: [] }),
+			};
+		case "CRYPTO_DECRYPT_INDEX":
+			return {
+				ok: true,
+				data: [
+					{
+						id: "id1",
+						plaintext: JSON.stringify({
+							type: "identity",
+							name: "Jane",
+							person: { first: "Jane", last: "Doe" },
+							email: "jane@example.com",
+							customFields: [{ key: "Passport", value: "X123" }],
+						}),
+					},
+					{
+						id: "id2",
+						plaintext: JSON.stringify({
+							type: "identity",
+							name: "Old",
+							email: "old@example.com",
+							archivedAt: 5,
+						}),
+					},
+				],
+			};
+		default:
+			return defaultOffscreen(msg);
+	}
+}
+
+describe("identities rebuilt from disk", () => {
+	it("offers the live identity, never the archived one, and fills no custom field", async () => {
+		const bg = await loadBackground({
+			sessionSeed: { [TEST_VEK_KEY]: "SEED" },
+			offscreen: identityOffscreen,
+		});
+		const query = await bg.send(
+			{ type: "AUTOFILL_QUERY", hasIdentity: true },
+			pageSender("shop.example", 4),
+		);
+		await bg.flush();
+		expect(query.resp.data.identities).toEqual([
+			{ id: "id1", name: "Jane", secondary: "Jane Doe" },
+		]);
+		const pick = await bg.send(
+			{
+				type: "AUTOFILL_SELECT",
+				payload: { entryId: "id1", slots: ["name.full", "email"], langs: ["en"] },
+			},
+			pageSender("shop.example", 4),
+		);
+		expect(pick.resp.data.payload).toEqual({
+			kind: "identity",
+			values: {
+				name: { full: "Jane Doe", first: "Jane", last: "Doe", last1: "Doe" },
+				email: "jane@example.com",
+			},
+		});
+	});
+});
+
 describe("autofill query with no pushed index (rebuild from disk)", () => {
 	// This path projects the decrypted entry itself instead of consuming core's
 	// toAutofillIndex, so it carries the archived rule separately and can drift from it.

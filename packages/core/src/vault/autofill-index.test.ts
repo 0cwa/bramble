@@ -40,6 +40,32 @@ describe("loginHosts", () => {
 });
 
 describe("toAutofillIndex", () => {
+	it("projects an identity without its custom fields or notes, and skips an archived one", () => {
+		const identity = {
+			type: "identity",
+			id: "i1",
+			name: "Jane",
+			person: { first: "Jane", last: "Doe" },
+			email: "jane@example.com",
+			address: { city: "Toronto", country: "CA" },
+			birthday: "1990-08-15",
+			notes: "private",
+			customFields: [{ key: "Passport", value: "X123" }],
+		} as unknown as Entry;
+		const archived = { ...identity, id: "i2", archivedAt: 1 } as unknown as Entry;
+		expect(toAutofillIndex([identity, archived])).toEqual([
+			{
+				type: "identity",
+				id: "i1",
+				name: "Jane",
+				person: { first: "Jane", last: "Doe" },
+				email: "jane@example.com",
+				address: { city: "Toronto", country: "CA" },
+				birthday: "1990-08-15",
+			},
+		]);
+	});
+
 	it("carries a login's ports into its index entry", () => {
 		const login = {
 			type: "login",

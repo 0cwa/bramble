@@ -3,8 +3,14 @@
 // in useVault) because both useVault (on load) and the entry-mutations module (on
 // every persist) project the same way and must not drift.
 
-import type { IndexEntry } from "../adapters/autofill";
-import type { CardEntry, CustomField, Entry, LoginEntry } from "../hooks/useVault";
+import type { IdentityIndexEntry, IndexEntry } from "../adapters/autofill";
+import type {
+	CardEntry,
+	CustomField,
+	Entry,
+	IdentityEntryData,
+	LoginEntry,
+} from "../hooks/useVault";
 import { withScheme } from "../util/url";
 import { isReservedRpId } from "./reserved-rp";
 
@@ -125,8 +131,21 @@ function cardIndexEntry(entry: CardEntry): IndexEntry {
 	};
 }
 
+/** An identity as autofill holds it: what a form may ask for, never its notes or custom fields.
+ *  Shared with the extension background, which projects entries it decrypts itself. */
+export function identityIndexEntry(entry: IdentityEntryData & { id: string }): IdentityIndexEntry {
+	const out: IdentityIndexEntry = { type: "identity", id: entry.id, name: entry.name };
+	if (entry.person) out.person = entry.person;
+	if (entry.email) out.email = entry.email;
+	if (entry.phone) out.phone = entry.phone;
+	if (entry.company) out.company = entry.company;
+	if (entry.address) out.address = entry.address;
+	if (entry.birthday) out.birthday = entry.birthday;
+	return out;
+}
+
 /**
- * Project logins and cards into the autofill index (notes/ssh keys excluded).
+ * Project logins, cards and identities into the autofill index (notes/ssh keys excluded).
  *
  * Archived entries are dropped here, which is what takes them out of autofill on every
  * surface fed by this index: the extension popup, the iOS credential provider (and the
@@ -140,6 +159,7 @@ export function toAutofillIndex(entries: Entry[]): IndexEntry[] {
 		if (entry.archivedAt !== undefined) continue;
 		if (entry.type === "login") out.push(loginIndexEntry(entry));
 		else if (entry.type === "card") out.push(cardIndexEntry(entry));
+		else if (entry.type === "identity") out.push(identityIndexEntry(entry));
 		else if (entry.type === "unlock-key")
 			out.push({ type: "unlock-key", id: entry.id, passkey: entry.passkey });
 	}
