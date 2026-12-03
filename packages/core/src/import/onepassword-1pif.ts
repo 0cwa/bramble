@@ -8,8 +8,9 @@ import type { CardEntryData, EntryData, LoginEntryData } from "../hooks/useVault
 import { cardBrand } from "../util/card";
 import { mimeFor } from "../vault/mime";
 import { normalizeTags } from "../vault/tags";
+import { type IdentityFieldMap, toIdentity } from "./identity";
 import { hostLabel, type RawField, summarize, toCustomFields } from "./shared";
-import type { ImportAttachment, ImportResult } from "./types";
+import type { ImportAttachment, ImportParserContext, ImportResult } from "./types";
 
 export const PIF_FORMAT_ERROR = "This doesn't look like a 1Password .1pux or .1pif export.";
 
@@ -93,6 +94,7 @@ interface Contents extends z.infer<typeof contentsSchema> {
 const LOGIN = new Set(["webforms.WebForm", "001"]);
 const PASSWORD = new Set(["passwords.Password", "005"]);
 const CARD = new Set(["wallet.financial.CreditCard", "002"]);
+const IDENTITY = new Set(["identities.Identity", "004"]);
 const FOLDER = "system.folder.Regular";
 
 // The record separator. 1Password writes one fixed uuid; any is accepted.
@@ -317,6 +319,68 @@ function mapCard(c: Contents, base: Base): CardEntryData {
 	};
 }
 
+/** Where an Identity's field ids go; its address arrives as address.street and so on. Items
+ *  without sections (the oldest exports) carry the same ids as flat keys. */
+const PIF_IDENTITY: IdentityFieldMap = {
+	first: "firstname",
+	middle: "initial",
+	last: "lastname",
+	email: ["email"],
+	phone: ["defphone", "cellphone", "homephone", "busphone"],
+	company: ["company"],
+	street: ["address.street", "address1", "address2"],
+	city: "address.city",
+	region: ["address.state"],
+	postalCode: "address.zip",
+	country: "address.country",
+	birthday: "birthdate",
+};
+
+function mapIdentity(item: PifItem, c: Contents, base: Base): EntryData {
+	const source: Record<string, string> = {};
+	const labels = new Map<string, string>();
+	const hidden: string[] = [];
+	if (c.sectionFields.length > 0) {
+		for (const f of c.sectionFields) {
+			const id = f.n ?? "";
+			if (!id) continue;
+			if (f.k === "address" && f.v && typeof f.v === "object") {
+				const a = f.v as Record<string, unknown>;
+				for (const part of ["street", "city", "state", "zip", "country"]) {
+					const value = a[part];
+					if (typeof value === "string") source[`address.${part}`] = value;
+				}
+				continue;
+			}
+			source[id] = fieldText(f);
+			labels.set(id, f.t || id);
+			if (f.k === "concealed") hidden.push(id);
+		}
+	} else {
+		for (const [key, value] of Object.entries(c.raw)) {
+			if (NOT_A_VALUE.has(key) || (typeof value !== "string" && typeof value !== "number"))
+				continue;
+			const id = ["city", "state", "zip", "country"].includes(key) ? `address.${key}` : key;
+			source[id] = String(value);
+		}
+	}
+	const identity = toIdentity(
+		source,
+		{ ...PIF_IDENTITY, hidden },
+		{ name: base.name, langs: ["en"] },
+	);
+	const sites = urlsOf(item, c).map((value) => ({ key: "URL", value }));
+	const customFields = [
+		...(identity.customFields ?? []).map((f) => ({ ...f, key: labels.get(f.key) ?? f.key })),
+		...(toCustomFields(sites) ?? []),
+	];
+	return {
+		...identity,
+		...base,
+		customFields: customFields.length > 0 ? customFields : undefined,
+	};
+}
+
 function mapNote(item: PifItem, c: Contents, base: Base): EntryData {
 	// Websites on an item that isn't a login (a router, a licence) are kept, never filled.
 	const sites = urlsOf(item, c).map((value) => ({ key: "URL", value }));
@@ -370,6 +434,7 @@ export function pifPaths(files: Record<string, Uint8Array>): string[] {
 export function parseOnePif(
 	text: string,
 	zipped?: { files: Record<string, Uint8Array>; path: string },
+	context: Pick<ImportParserContext, "identities"> = {},
 ): ImportResult {
 	const { items, unreadable } = readRecords(text);
 	if (items.length === 0) throw new Error(PIF_FORMAT_ERROR);
@@ -403,7 +468,9 @@ export function parseOnePif(
 				? mapLogin(item, c, base)
 				: CARD.has(kind)
 					? mapCard(c, base)
-					: mapNote(item, c, base);
+					: IDENTITY.has(kind) && context.identities
+						? mapIdentity(item, c, base)
+						: mapNote(item, c, base);
 		imported.push(entry);
 		for (const { name, bytes } of stored.get(item.uuid ?? "") ?? []) {
 			attachments.push({

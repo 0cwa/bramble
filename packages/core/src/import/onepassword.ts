@@ -4,6 +4,7 @@ import { cardBrand } from "../util/card";
 import { deriveKeyType } from "../util/ssh";
 import { mimeFor } from "../vault/mime";
 import { normalizeTags } from "../vault/tags";
+import { type IdentityFieldMap, toIdentity } from "./identity";
 import { PIF_FORMAT_ERROR, parseOnePif, pifPaths } from "./onepassword-1pif";
 import {
 	asText,
@@ -14,7 +15,7 @@ import {
 	toCustomFields,
 	unzipCapped,
 } from "./shared";
-import type { ImportAttachment, ImportResult } from "./types";
+import type { ImportAttachment, ImportParserContext, ImportResult } from "./types";
 
 // 1Password .1pux = a zip whose export.data is JSON (accounts > vaults > items), with each file
 // under files/, named by the documentId export.data refers to it by.
@@ -35,6 +36,16 @@ const valueSchema = z.object({
 	url: z.string().nullish(),
 	date: z.number().nullish(),
 	file: fileSchema.nullish(),
+	// An Identity's address, one structured value.
+	address: z
+		.object({
+			street: z.string().nullish(),
+			city: z.string().nullish(),
+			state: z.string().nullish(),
+			zip: z.string().nullish(),
+			country: z.string().nullish(),
+		})
+		.nullish(),
 });
 const fieldSchema = z.object({
 	id: z.string().nullish(),
@@ -85,6 +96,57 @@ const CAT_LOGIN = "001";
 const CAT_CARD = "002";
 const CAT_PASSWORD = "005";
 const CAT_SSH_KEY = "114";
+const CAT_IDENTITY = "004";
+
+/** Where an Identity's field ids go; its address arrives as address.street and so on. */
+const ONE_PASSWORD_IDENTITY: IdentityFieldMap = {
+	first: "firstname",
+	middle: "initial",
+	last: "lastname",
+	email: ["email"],
+	phone: ["defphone", "cellphone", "homephone", "busphone"],
+	company: ["company"],
+	street: ["address.street"],
+	city: "address.city",
+	region: ["address.state"],
+	postalCode: "address.zip",
+	country: "address.country",
+	birthday: "birthdate",
+};
+
+/** An Identity item; whatever it holds besides stays a custom field under its title. */
+function mapIdentity(item: OpItem, name: string, notes: string | undefined): EntryData {
+	const source: Record<string, string> = {};
+	const titles = new Map<string, string>();
+	const hidden: string[] = [];
+	for (const section of item.details?.sections ?? []) {
+		for (const f of section.fields ?? []) {
+			const id = f.id ?? "";
+			if (!id) continue;
+			const address = f.value?.address;
+			if (address) {
+				for (const part of ["street", "city", "state", "zip", "country"] as const) {
+					source[`address.${part}`] = address[part] ?? "";
+				}
+				continue;
+			}
+			const value = readValue(f.value);
+			source[id] = value.text;
+			titles.set(id, f.title || id);
+			if (value.hidden) hidden.push(id);
+		}
+	}
+	const identity = toIdentity(
+		source,
+		{ ...ONE_PASSWORD_IDENTITY, hidden },
+		{ name, langs: ["en"] },
+	);
+	const customFields = identity.customFields?.map((c) => ({
+		...c,
+		key: titles.get(c.key) ?? c.key,
+	}));
+	return { ...identity, notes, customFields };
+}
 // Secure note (003) and every other category fall through to the note mapping.
 
 // Collapse a section field's polymorphic value into text + masking + optional TOTP.
@@ -105,6 +167,11 @@ function readValue(v: OpValue | null | undefined): {
 	if (typeof v.email === "string") return { text: v.email, hidden: false };
 	if (v.email && typeof v.email === "object")
 		return { text: v.email.email_address ?? "", hidden: false };
+	if (v.address) {
+		const { street, city, state, zip, country } = v.address;
+		const text = [street, city, state, zip, country].filter(Boolean).join(", ");
+		return { text, hidden: false };
+	}
 	return { text: "", hidden: false };
 }
 
@@ -278,8 +345,11 @@ const isZip = (raw: string | Uint8Array): raw is Uint8Array =>
  * Parse a 1Password export: a .1pux (1Password 8), or 1Password 7's .1pif, picked as its
  * data.1pif or as the export folder zipped up, which brings its attachments too.
  */
-export function parseOnePassword(raw: string | Uint8Array): ImportResult {
-	if (!isZip(raw)) return parseOnePif(asText(raw));
+export function parseOnePassword(
+	raw: string | Uint8Array,
+	context: Pick<ImportParserContext, "identities"> = {},
+): ImportResult {
+	if (!isZip(raw)) return parseOnePif(asText(raw), undefined, context);
 	const files = unzipCapped(raw, "Couldn't read this file. It may be corrupt.");
 	const exportData =
 		files["export.data"] ?? Object.entries(files).find(([p]) => p.endsWith("export.data"))?.[1];
@@ -289,7 +359,7 @@ export function parseOnePassword(raw: string | Uint8Array): ImportResult {
 	}
 	const pif = pifs[0];
 	if (!exportData && pif) {
-		return parseOnePif(asText(files[pif] ?? new Uint8Array()), { files, path: pif });
+		return parseOnePif(asText(files[pif] ?? new Uint8Array()), { files, path: pif }, context);
 	}
 	const parsed = parseZippedJson(files, {
 		findData: () => exportData,
@@ -322,6 +392,11 @@ export function parseOnePassword(raw: string | Uint8Array): ImportResult {
 						break;
 					case CAT_SSH_KEY:
 						entry = mapSshKey(item, name, notes);
+						break;
+					case CAT_IDENTITY:
+						entry = context.identities
+							? mapIdentity(item, name, notes)
+							: mapNote(item, name, notes);
 						break;
 					default:
 						entry = mapNote(item, name, notes);

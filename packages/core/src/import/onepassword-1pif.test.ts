@@ -429,3 +429,67 @@ describe("parseOnePassword zipped .1pif folder", () => {
 		);
 	});
 });
+
+// docs/identities.md, "Importing and exporting". An Identity as 1Password 7 writes it: section
+// fields by id, the address one structured value, the birth date in Unix seconds.
+describe("1pif identities", () => {
+	const record = {
+		typeName: "identities.Identity",
+		title: "Personal",
+		secureContents: {
+			firstname: "Ada",
+			sections: [
+				{
+					title: "Identification",
+					fields: [
+						{ k: "string", n: "firstname", t: "first name", v: "Ada" },
+						{ k: "string", n: "lastname", t: "last name", v: "Lovelace" },
+						{ k: "menu", n: "sex", t: "sex", v: "female" },
+						{ k: "date", n: "birthdate", t: "birth date", v: 651369600 },
+						{ k: "string", n: "company", t: "company", v: "Analytical Engines" },
+					],
+				},
+				{
+					title: "Address",
+					fields: [
+						{
+							k: "address",
+							n: "address",
+							t: "address",
+							v: { street: "12 St James's Square", city: "London", zip: "SW1Y 4JH", country: "gb" },
+						},
+						{ k: "phone", n: "defphone", t: "default phone", v: "+44 20 7946 0000" },
+					],
+				},
+				{
+					title: "Internet Details",
+					fields: [{ k: "string", n: "email", t: "email", v: "ada@example.com" }],
+				},
+			],
+		},
+	};
+
+	it("become identities, their other fields kept under their labels", () => {
+		const res = parseOnePassword(pif(record), { identities: true });
+		expect(res.imported[0]).toEqual({
+			type: "identity",
+			name: "Personal",
+			person: { first: "Ada", last: "Lovelace" },
+			email: "ada@example.com",
+			phone: "+44 20 7946 0000",
+			company: "Analytical Engines",
+			address: {
+				street: "12 St James's Square",
+				city: "London",
+				postalCode: "SW1Y 4JH",
+				country: "GB",
+			},
+			birthday: "1990-08-23",
+			customFields: [{ key: "sex", value: "female" }],
+		});
+	});
+
+	it("stay notes while identities are off", () => {
+		expect(parseOnePassword(pif(record)).imported[0]?.type).toBe("note");
+	});
+});
