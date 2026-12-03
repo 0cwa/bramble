@@ -13,6 +13,8 @@ afterEach(() => {
 	document.body.innerHTML = "";
 });
 
+const $ = (id: string) => document.getElementById(id);
+
 const field = (id: string, label: string, attrs = "") =>
 	`<label for="${id}">${label}</label><input id="${id}" ${attrs}>`;
 
@@ -110,6 +112,35 @@ describe("the gate", () => {
 		expect(
 			sectionsOf(`<form action="/flight-search/book/billinginfo/rev">${address("s")}</form>`),
 		).toEqual([{ sf: "name.first", sl: "name.last", sa: "street", sc: "city", sz: "postal" }]);
+	});
+
+	it("counts no box nobody can see toward the gate", () => {
+		document.body.innerHTML = `<form>${field("f", "First name")}${field("e", "Email", 'type="email"')}<input id="hp" name="phone" type="tel"><input id="tiny" name="company"></form>`;
+		const box = (left: number, width: number, height: number) => () =>
+			({
+				x: left,
+				y: 10,
+				left,
+				top: 10,
+				width,
+				height,
+				right: left + width,
+				bottom: 10 + height,
+				toJSON: () => ({}),
+			}) as DOMRect;
+		($("f") as HTMLElement).getBoundingClientRect = box(10, 200, 30);
+		($("e") as HTMLElement).getBoundingClientRect = box(10, 200, 30);
+		($("hp") as HTMLElement).getBoundingClientRect = box(-9999, 200, 30);
+		($("tiny") as HTMLElement).getBoundingClientRect = box(10, 1, 1);
+		resetDomScanForTest();
+		expect(parsePageFields(document, identitySections).identity).toEqual([]);
+	});
+
+	it("drops a one-time-code box from a section", () => {
+		const sections = sectionsOf(
+			`<form>${field("n", "Name")}${field("e", "Email", 'type="email"')}${field("p", "Phone", 'type="tel"')}<input id="otp" autocomplete="one-time-code" inputmode="numeric" maxlength="6"></form>`,
+		);
+		expect(sections).toEqual([{ n: "name.full", e: "email", p: "phone" }]);
 	});
 
 	it("leaves a cardholder name out", () => {

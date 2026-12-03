@@ -4,7 +4,7 @@
 import type { IdentitySlot } from "@core/identity/slots";
 import { afterEach, describe, expect, it } from "vitest";
 import { createScan, resetDomScanForTest } from "./detection";
-import { classifyFields } from "./identity-detect";
+import { classifyFields, selectWidget } from "./identity-detect";
 
 afterEach(() => {
 	document.body.innerHTML = "";
@@ -288,6 +288,29 @@ describe("classifyFields", () => {
 				'<select id="dial" autocomplete="tel-country-code"><option>+1</option><option>+44</option></select>',
 			),
 		).toEqual({ dial: "phone.countryCode" });
+	});
+
+	it("reads a tel box as a phone only when what people read on it says phone, or nothing", () => {
+		expect(
+			slotsOf(
+				'<label for="v">Verification code</label><input id="v" type="tel">' +
+					'<label for="pin">PIN</label><input id="pin" type="tel">' +
+					'<label for="acct">Account number</label><input id="acct" type="tel">' +
+					'<label for="m">Mobile</label><input id="m" type="tel">' +
+					'<input id="x" type="tel" placeholder="(555) 555-5555">',
+			),
+		).toEqual({ v: null, pin: null, acct: null, m: "phone", x: "phone" });
+	});
+
+	it("knows a dropdown widget's select by how it is hidden and what sits beside it", () => {
+		document.body.innerHTML =
+			'<span><select id="a" aria-hidden="true" tabindex="-1"></select><span class="select2-container"><span role="combobox"></span></span></span>' +
+			'<div><select id="b"></select><div class="lookup"><input role="combobox"></div></div>' +
+			'<div><select id="c" tabindex="-1"></select><p>Pick one</p><span role="combobox"></span></div>';
+		const el = (id: string) => document.getElementById(id) as HTMLSelectElement;
+		expect(selectWidget(el("a"))).not.toBeNull();
+		expect(selectWidget(el("b"))).toBeNull();
+		expect(selectWidget(el("c"))).toBeNull();
 	});
 
 	it("reads an unlabelled email box by its type", () => {

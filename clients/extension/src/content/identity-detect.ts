@@ -7,6 +7,7 @@ import {
 	closestAcrossShadow,
 	deepQueryAll,
 	type FormField,
+	isOffscreen,
 	isVisibleCss,
 	type PageFieldModel,
 	type PageScan,
@@ -136,12 +137,23 @@ const WIDGET = '[role="combobox"], .select2-container, .chosen-container';
 /** The control a dropdown widget (Select2, Chosen) drew beside a select it hid, or null. The widget
  *  follows the select's change event, so writing the select is how it is filled. */
 export function selectWidget(el: Element): Element | null {
-	if (!(el instanceof HTMLSelectElement) || !el.parentElement) return null;
-	for (const sibling of el.parentElement.children) {
-		if (sibling !== el && (sibling.matches(WIDGET) || sibling.querySelector('[role="combobox"]')))
+	if (!(el instanceof HTMLSelectElement)) return null;
+	// Hidden the way the widgets hide it: out of the tab order or the accessibility tree.
+	if (el.tabIndex !== -1 && el.getAttribute("aria-hidden") !== "true") return null;
+	for (const sibling of [el.nextElementSibling, el.previousElementSibling]) {
+		if (sibling && (sibling.matches(WIDGET) || sibling.querySelector('[role="combobox"]')))
 			return sibling;
 	}
 	return null;
+}
+
+/** On screen for real: not parked off it and at least 10 pixels square, a dropdown widget's select
+ *  judged by its widget. A box with no layout at all (a test document) can't be judged and counts. */
+function laidOut(el: FormField): boolean {
+	const shown = el instanceof HTMLSelectElement ? (selectWidget(el) ?? el) : el;
+	const r = shown.getBoundingClientRect();
+	if (r.width === 0 && r.height === 0) return true;
+	return r.width >= 10 && r.height >= 10 && !isOffscreen(shown);
 }
 
 /** Where a field's words come from, most telling first: the label people read, the hints in the
@@ -460,7 +472,11 @@ function readField(el: FormField, scan: PageScan, cards?: Set<Element>): Reading
 	}
 	// A tel box is a phone unless its words name something else: a ZIP code on a number pad.
 	const namesOther = found?.strong === true && !found.slot.startsWith("phone");
-	if (type === "tel" && vetoed === 0 && !namesOther) {
+	// What people read on it ("Verification code", "PIN", "Account number") decides a tel box
+	// that says anything at all; a box with no words, or only a number's shape, is a phone.
+	const worded = [sources.label, sources.hint, sources.nearby].some((text) => /\p{L}/u.test(text));
+	const telIsPhone = !worded || found?.slot.startsWith("phone") === true;
+	if (type === "tel" && vetoed === 0 && !namesOther && telIsPhone) {
 		const part = found?.slot.startsWith("phone.") ? found.slot : "phone";
 		return { slot: part, strong: true };
 	}
@@ -728,13 +744,20 @@ export function identitySections(
 	const card = [number, name, expCombined, expMonth, expYear, cvv].filter((el) => el !== null);
 	const found = classifyFields(scan, card);
 	for (const el of card) found.delete(el as FormField);
+	// So are the one-time-code detector's boxes, unless their own words or token name another
+	// detail outright: that detector also takes a five-digit ZIP box now and then, and a phone
+	// number must never land in a code box.
+	for (const el of model.otp) {
+		const reading = found.get(el);
+		if (!reading?.strong || reading.slot.startsWith("phone")) found.delete(el);
+	}
 	// A sign-in's username box is the login's, so it starts no section.
 	const { username, password } = model.login;
 	if (username && password && isCurrentPassword(password)) found.delete(username);
 
 	const forms = new Map<Element | Document, [FormField, FieldSlot][]>();
 	for (const entry of [...found].sort(([a], [b]) => order(a, b))) {
-		if (!isVisibleCss(entry[0])) continue;
+		if (!isVisibleCss(entry[0]) || !laidOut(entry[0])) continue;
 		const form = formOf(entry[0]);
 		forms.set(form, [...(forms.get(form) ?? []), entry]);
 	}
