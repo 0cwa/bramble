@@ -2854,6 +2854,25 @@ describe("content: identities", () => {
 		expect(fillIdentity).not.toHaveBeenCalled();
 	});
 
+	it("accepts a phone with the number as stored", () => {
+		answered();
+		pickCb?.("id1", false);
+		replySelect(
+			reply({
+				kind: "identity",
+				values: {
+					phone: {
+						international: ["+1 416 555 0100"],
+						national: ["416 555 0100"],
+						countryCode: ["+1", "1"],
+						typed: "416-555-0100",
+					},
+				},
+			}),
+		);
+		expect(fillIdentity).toHaveBeenCalledTimes(1);
+	});
+
 	it("hands a valid one to the writer with the anchored section, and asks again with the pick's token", () => {
 		answered();
 		dispatchTrustedInteraction("input", $("e"));

@@ -22,7 +22,8 @@ export interface IdentityFillValues {
 		last2?: string;
 	};
 	email?: string;
-	phone?: PhoneForms;
+	/** The phone's forms, and the number as the person stored it (its extension aside). */
+	phone?: PhoneForms & { typed: string };
 	company?: string;
 	street?: { lines: string[]; name?: string; number?: string };
 	city?: string;
@@ -32,14 +33,20 @@ export interface IdentityFillValues {
 	birthday?: { iso: string; monthNames: string[] };
 }
 
+/** An extension typed after the number: "ext 22", "x22", "#22". */
+const EXTENSION_RE = /\s*(?:ext\.?|extension|x|#)\s*\d+\s*$/i;
+
 const dedupe = (values: (string | undefined)[]) => [
 	...new Set(values.filter((v): v is string => !!v)),
 ];
 
 /** Honorifics by meaning, then by language. */
+// Mrs, Ms and Miss stay apart: a list offering all three must get the one the person chose.
 const HONORIFICS: Record<string, Record<string, string[]>> = {
 	mr: { en: ["Mr", "Mister"], de: ["Herr"], fr: ["M."], es: ["Sr."], it: ["Sig."], pt: ["Sr."] },
-	ms: { en: ["Ms", "Mrs"], de: ["Frau"], fr: ["Mme"], es: ["Sra."], it: ["Sig.ra"], pt: ["Sra."] },
+	mrs: { en: ["Mrs"], de: ["Frau"], fr: ["Mme"], es: ["Sra."], it: ["Sig.ra"], pt: ["Sra."] },
+	ms: { en: ["Ms"], de: ["Frau"], fr: ["Mme"], es: ["Sra."], it: ["Sig.ra"], pt: ["Sra."] },
+	miss: { en: ["Miss"], de: ["Frau"], fr: ["Mlle"], es: ["Srta."], it: ["Sig.na"], pt: ["Srta."] },
 	dr: { en: ["Dr", "Dr."], de: ["Dr."], fr: ["Dr"], es: ["Dr."], it: ["Dr."], pt: ["Dr."] },
 };
 
@@ -51,13 +58,16 @@ const MEANING: Record<string, string> = {
 	sr: "mr",
 	sig: "mr",
 	ms: "ms",
-	mrs: "ms",
-	miss: "ms",
 	frau: "ms",
-	mme: "ms",
-	madame: "ms",
-	sra: "ms",
-	sigra: "ms",
+	mrs: "mrs",
+	mme: "mrs",
+	madame: "mrs",
+	sra: "mrs",
+	sigra: "mrs",
+	miss: "miss",
+	mlle: "miss",
+	srta: "miss",
+	signa: "miss",
 	dr: "dr",
 };
 
@@ -127,7 +137,7 @@ export function identityFillValues(
 	if (families.has("email") && entry.email) out.email = entry.email;
 	if (families.has("phone") && entry.phone) {
 		const forms = phoneForms(entry.phone, alpha2);
-		if (forms) out.phone = forms;
+		if (forms) out.phone = { ...forms, typed: entry.phone.replace(EXTENSION_RE, "").trim() };
 	}
 	if (families.has("company") && entry.company) out.company = entry.company;
 	if (families.has("street")) {

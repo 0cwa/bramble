@@ -91,6 +91,25 @@ describe("identityFillValues", () => {
 		]);
 	});
 
+	it("keeps Mrs, Ms and Miss apart", () => {
+		const title = (stored: string, langs = ["en"]) =>
+			identityFillValues({ ...jane, person: { title: stored } }, ["name.title"], langs).name?.title;
+		expect(title("Mrs")).toEqual(["Mrs", "Mrs."]);
+		expect(title("Ms")).toEqual(["Ms", "Ms."]);
+		expect(title("Miss")).toEqual(["Miss", "Miss."]);
+		expect(title("Frau", ["en"])).toEqual(["Frau", "Frau.", "Ms"]);
+	});
+
+	it("carries the number as stored, without its extension", () => {
+		const phone = identityFillValues(
+			{ ...jane, phone: "416-555-0100 ext 22" },
+			["phone"],
+			["en"],
+		).phone;
+		expect(phone?.typed).toBe("416-555-0100");
+		expect(phone?.extension).toBe("22");
+	});
+
 	it("gives the phone's forms and the region's code and name", () => {
 		const values = identityFillValues(jane, ["phone", "region"], ["en"]);
 		expect(values.phone?.international[0]).toBe("+1 416 555 0100");

@@ -664,6 +664,7 @@ function validIdentityValues(values: unknown): boolean {
 				localPrefix: isString,
 				localSuffix: isString,
 				extension: isString,
+				typed: isString,
 			}),
 		company: isString,
 		street: (v) => shaped(v, { lines: isStrings, name: isString, number: isString }),
