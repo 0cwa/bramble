@@ -2,11 +2,13 @@ import type { Frame, Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
 import {
 	createVault,
+	enableIdentities,
 	lock,
 	openPopup,
 	STRONG_PW,
 	seedExampleCard,
 	seedExampleLogin,
+	seedIdentity,
 	waitOutPickerClickGuard,
 } from "./helpers";
 
@@ -115,6 +117,52 @@ const HOSTILE_LOGIN = LOGIN.replace(
 	});
 </script></body>`,
 );
+
+// A contact form, for the same attacks on an identity menu.
+const CONTACT = `<!doctype html><html><head><title>Contact</title></head><body>
+	<form>
+		<label for="f">First name</label><input id="f" autocomplete="given-name" />
+		<label for="l">Last name</label><input id="l" autocomplete="family-name" />
+		<label for="e">Email</label><input id="e" type="email" autocomplete="email" />
+		<label for="t">Phone</label><input id="t" type="tel" autocomplete="tel" />
+		<button type="submit">Send</button>
+	</form>
+</body></html>`;
+
+// The same page script, plus a pick it makes up, posted every way it can.
+const HOSTILE_CONTACT = CONTACT.replace(
+	"</body>",
+	`<script>
+	window.__drove = 0;
+	window.addEventListener("message", (e) => {
+		if (!e.source || e.source === window) return;
+		const ui = e.source;
+		const { port1, port2 } = new MessageChannel();
+		ui.postMessage({ type: "UI_CONNECT" }, "*", [port2]);
+		for (const key of ["ArrowDown", "Enter"]) {
+			ui.postMessage({ type: "UI_KEY", key }, "*");
+			port1.postMessage({ type: "UI_KEY", key });
+		}
+		port1.postMessage({ type: "UI_PICK", entryId: "any", otpOnly: false });
+		window.__drove++;
+	});
+</script></body>`,
+);
+
+async function seedJane(popup: Page): Promise<void> {
+	await enableIdentities(popup);
+	await seedIdentity(popup, {
+		name: "Jane",
+		first: "Jane",
+		last: "Doe",
+		email: "jane@example.com",
+		street: "1 Main St",
+		city: "Toronto",
+		region: "Ontario",
+		postal: "M5V 2T6",
+		country: "CA",
+	});
+}
 
 async function serve(page: Page, html: string): Promise<void> {
 	await page
@@ -548,4 +596,62 @@ test("click-to-unlock from the iframe: the pop-out closes and the match replaces
 	await waitOutPickerClickGuard(page);
 	await shown!.locator("[data-entry-id]").click();
 	await expect(page.locator("#user")).toHaveValue("alice@example.com", { timeout: 10_000 });
+});
+
+test("a page cannot drive an identity menu or make up a pick", async ({ context, extensionId }) => {
+	const popup = await context.newPage();
+	await createVault(popup, extensionId);
+	await openPopup(popup, extensionId);
+	await seedJane(popup);
+
+	const page = await context.newPage();
+	await serve(page, HOSTILE_CONTACT);
+	await page.goto("https://example.com/");
+	await expect(async () => {
+		await page.evaluate(() => {
+			(document.activeElement as HTMLElement | null)?.blur();
+			document.getElementById("f")?.focus();
+		});
+		expect(pickerFrame(page)).toBeDefined();
+	}).toPass({ timeout: 20_000 });
+	await expect
+		.poll(() => page.evaluate(() => (window as unknown as { __drove: number }).__drove))
+		.toBeGreaterThan(0);
+
+	await page.waitForTimeout(1500);
+	for (const id of ["#f", "#l", "#e", "#t"]) await expect(page.locator(id)).toHaveValue("");
+});
+
+test("a click through a decoy fills no identity; the keyboard still does", async ({
+	context,
+	extensionId,
+}) => {
+	const popup = await context.newPage();
+	await createVault(popup, extensionId);
+	await openPopup(popup, extensionId);
+	await seedJane(popup);
+
+	const page = await context.newPage();
+	await serve(page, CONTACT);
+	await page.goto("https://example.com/");
+	const frame = await openPickerIframe(page, "#f");
+	const row = frame.locator("[data-entry-id]");
+	await expect(row).toBeVisible({ timeout: 10_000 });
+	await page.evaluate(() => {
+		const decoy = document.createElement("div");
+		decoy.style.cssText =
+			"position:fixed;inset:0;z-index:2147483647;pointer-events:none;background:rgba(255,255,255,0.6)";
+		document.body.appendChild(decoy);
+	});
+	await page.waitForTimeout(600);
+
+	await row.click();
+	await page.waitForTimeout(500);
+	await expect(page.locator("#f")).toHaveValue("");
+	await expect(frame.locator(".tp-hint")).toBeVisible();
+
+	await page.keyboard.press("ArrowDown");
+	await page.keyboard.press("Enter");
+	await expect(page.locator("#e")).toHaveValue("jane@example.com", { timeout: 10_000 });
+	await expect(page.locator("#f")).toHaveValue("Jane");
 });

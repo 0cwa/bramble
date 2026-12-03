@@ -166,6 +166,50 @@ export async function seedExampleCard(popup: Page) {
 	await expect(popup.getByText("Personal Visa")).toBeVisible();
 }
 
+/** Turn identities on for this install (the identityEntries flag is off until its flip) and reload
+ *  the popup so its add menu offers them. */
+export async function enableIdentities(popup: Page) {
+	await popup.evaluate(() =>
+		chrome.storage.local.set({ "dev.flagOverrides": { identityEntries: true } }),
+	);
+	await popup.reload();
+	await expect(popup.locator("#root")).not.toBeEmpty();
+}
+
+export interface SeededIdentity {
+	name: string;
+	first: string;
+	last: string;
+	email: string;
+	street: string;
+	city: string;
+	region: string;
+	postal: string;
+	/** ISO 3166-1 alpha-2. */
+	country: string;
+}
+
+/** Add an identity through the popup's editor, as a person would. */
+export async function seedIdentity(popup: Page, who: SeededIdentity) {
+	await popup.getByRole("button", { name: /Add New/i }).click();
+	await popup.getByRole("button", { name: /Name, address, phone and email/i }).click();
+	await popup.getByLabel("Name", { exact: true }).fill(who.name);
+	await popup.getByLabel("First name", { exact: true }).fill(who.first);
+	await popup.getByLabel("Last name", { exact: true }).fill(who.last);
+	await popup.getByLabel("Email", { exact: true }).fill(who.email);
+	await popup.getByLabel("Country or region", { exact: true }).selectOption(who.country);
+	await popup.getByLabel("Street address", { exact: true }).fill(who.street);
+	await popup.getByLabel("City", { exact: true }).fill(who.city);
+	await popup
+		.getByLabel(who.country === "US" ? "State" : "Province", { exact: true })
+		.fill(who.region);
+	await popup
+		.getByLabel(who.country === "US" ? "ZIP code" : "Postal code", { exact: true })
+		.fill(who.postal);
+	await popup.getByRole("button", { name: /^Save/i }).click();
+	await expect(popup.getByText(who.name, { exact: true }).first()).toBeVisible();
+}
+
 /** A second card, so a pick has something to be switched away from (and an order to change). */
 export async function seedSecondCard(popup: Page) {
 	await popup.getByRole("button", { name: /Add New/i }).click();
