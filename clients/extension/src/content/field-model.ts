@@ -5,6 +5,7 @@
 // element reference can't survive an SPA re-render. See CONTEXT.md.
 
 import { invalidateDomScan, type PageFieldModel, parsePageFields } from "./detection";
+import { identitySections } from "./identity-detect";
 
 let cached: PageFieldModel | null = null;
 
@@ -22,12 +23,12 @@ export function invalidatePageFields(): void {
  */
 export function getPageFields(): PageFieldModel {
 	if (cached && !isStale(cached)) return cached;
-	cached = parsePageFields();
+	cached = parsePageFields(document, identitySections);
 	return cached;
 }
 
 /** Every non-null element the model references, for the staleness check. */
-function referencedFields(m: PageFieldModel): HTMLInputElement[] {
+function referencedFields(m: PageFieldModel): Element[] {
 	const els = [
 		m.login.username,
 		m.login.password,
@@ -38,8 +39,9 @@ function referencedFields(m: PageFieldModel): HTMLInputElement[] {
 		m.card.expYear,
 		m.card.cvv,
 		...m.otp,
+		...m.identity.flatMap((section) => section.fields.map((f) => f.el)),
 	];
-	return els.filter((el): el is HTMLInputElement => el !== null);
+	return els.filter((el): el is NonNullable<typeof el> => el !== null);
 }
 
 function isStale(m: PageFieldModel): boolean {

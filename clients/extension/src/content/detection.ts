@@ -1,3 +1,5 @@
+import type { IdentitySection } from "./identity-detect";
+
 export interface LoginFields {
 	username: HTMLInputElement | null;
 	password: HTMLInputElement | null;
@@ -1233,24 +1235,31 @@ export function matchesField(el: HTMLInputElement, m: FieldMatcher): boolean {
 	return false;
 }
 
-/** The page's fillable fields, parsed once: login, card, and one-time-code inputs. */
+/** The page's fillable fields, parsed once: login, card, one-time-code inputs and identity sections. */
 export interface PageFieldModel {
 	login: LoginFields;
 	card: CardFields;
 	otp: HTMLInputElement[];
+	identity: IdentitySection[];
 }
+
+/** The identity pass, handed in by its caller (field-model.ts) so this module doesn't import it. */
+export type IdentityPass = (
+	scan: PageScan,
+	model: Omit<PageFieldModel, "identity">,
+) => IdentitySection[];
 
 /**
  * Parse the page's fillable fields in a single pass. The content cluster reads
  * this model (cached in field-model.ts) instead of each call site re-scanning
  * the DOM. The card scan is shared with the OTP detection.
  */
-export function parsePageFields(doc: Document = document): PageFieldModel {
+export function parsePageFields(doc: Document = document, identity?: IdentityPass): PageFieldModel {
 	const scan = createScan(doc);
 	const card = detectCardFields(doc, scan);
 	const login = detectLoginFields(doc, scan);
 	const otp = otpInputs(doc, card, scan);
-	return { login, card, otp };
+	return { login, card, otp, identity: identity ? identity(scan, { login, card, otp }) : [] };
 }
 
 /**
