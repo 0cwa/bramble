@@ -320,3 +320,20 @@ describe("carrying backup targets", () => {
 		expect(await readCarriedTargets([], keyed("old"))).toEqual({ targets: [], unreadable: 0 });
 	});
 });
+
+// Combining vaults carries an entry of a type a newer build made exactly as it is.
+describe("combining an unknown type", () => {
+	it("carries it whole", async () => {
+		const identity = {
+			id: "i1",
+			type: "identity",
+			name: "Personal",
+			address: { city: "Toronto" },
+		} as unknown as Entry;
+		const carry = await collectCarry([identity], [], null);
+		const placed = placeCarry([], carry);
+		expect(placed.items).toEqual([
+			{ type: "identity", name: "Personal", address: { city: "Toronto" } },
+		]);
+	});
+});

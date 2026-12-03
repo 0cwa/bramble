@@ -141,6 +141,18 @@ describe("normalizeEntryData — Zod tripwire", () => {
 		expect(consoleError).not.toHaveBeenCalled();
 	});
 
+	// A type a newer build made is expected, not a write bug: it stays quiet and stays whole.
+	it("stays quiet about a type this build doesn't know, and keeps it whole", () => {
+		const identity = {
+			type: "identity",
+			name: "P",
+			person: { first: "A" },
+			birthday: "1990-08-23",
+		};
+		expect(normalizeEntryData({ ...identity })).toEqual(identity);
+		expect(consoleError).not.toHaveBeenCalled();
+	});
+
 	it("logs a shape-only warning when the entry is malformed", () => {
 		normalizeEntryData({
 			type: "login",

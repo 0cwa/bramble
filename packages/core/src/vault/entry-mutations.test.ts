@@ -360,6 +360,43 @@ describe("createEntryMutations", () => {
 		]);
 	});
 
+	// An entry of a type a newer build made passes through untouched: moving, copying and
+	// importing it here must not refuse it or drop what this build doesn't understand.
+	const identity = {
+		type: "identity",
+		name: "Personal",
+		person: { first: "Ada", last: "Lovelace" },
+		address: { street: "1 Main St", city: "Toronto", country: "CA" },
+	} as unknown as EntryData;
+
+	it("importMany keeps an unknown type byte for byte", async () => {
+		const h = harness();
+		const next = await h.mutations.importMany(empty(), [identity]);
+		const { id, createdAt, updatedAt, partStamps, partStampsAt, itemStamps, ...kept } = next
+			.entries[0] as Entry & Record<string, unknown>;
+		expect(kept).toEqual(identity);
+		expect(h.writes()).toBe(1);
+	});
+
+	it("archive and restore leave an unknown type as it was", async () => {
+		const h = harness();
+		const state = await h.mutations.importMany(empty(), [identity]);
+		const id = state.entries[0]!.id;
+		const archived = await h.mutations.setArchived(state, [id], true);
+		const restored = await h.mutations.setArchived(archived, [id], false);
+		const entry = restored.entries[0] as unknown as Record<string, unknown>;
+		expect(entry.person).toEqual({ first: "Ada", last: "Lovelace" });
+		expect(entry.address).toEqual({ street: "1 Main St", city: "Toronto", country: "CA" });
+		expect(entry.archivedAt).toBeUndefined();
+	});
+
+	it("still rejects a known type that fails its schema", async () => {
+		const h = harness();
+		const bad = { type: "card", name: "x" } as unknown as EntryData;
+		await expect(h.mutations.importMany(empty(), [bad])).rejects.toThrow(/entry failed validation/);
+		expect(h.writes()).toBe(0);
+	});
+
 	it("rejects invalid entry data before writing", async () => {
 		const h = harness();
 		const bad = { type: "login", name: "x" } as unknown as EntryData; // missing urls/username/password
