@@ -1654,7 +1654,8 @@ picker.onUseAlias(() => {
 	});
 });
 picker.onOpenEntry((entryId) => {
-	if (switchToSwallowedField()) return;
+	// The open button is drawn where the click landed; a covered field's mark under it is not.
+	takeSwallowedField();
 	openEntryDetails(entryId);
 });
 picker.onNewLogin(openNewLogin);

@@ -268,11 +268,11 @@ collapsing over the field, or the pointer has just arrived. This is what makes t
 field's mark work immediately after the username menu closes, instead of the click only focusing
 the field.
 
-While a menu is open it can cover the next field's mark. A click on the left half of that mark
-switches the menu to the field instead of picking the row under the pointer. The row's own "Open
-in Bramble" button sits over the mark's right half, so only the left half means switch; the button
-keeps the rest of its hit area. The content script maps the click from the iframe to the page and
-checks the field under it, so the switch works in both the iframe and shadow renderers.
+While a menu is open it can cover the next field's mark. A click on a row over that mark switches
+the menu to the field instead of picking the row. The row's own "Open in Bramble" button, drawn
+where the click lands, keeps its click even over the mark: it opens the entry. The content script
+maps the click from the iframe to the page and checks the field under it, so the switch works in
+both the iframe and shadow renderers.
 
 The mark and chip use the field's inline end (`inset-inline-end`), not a physical side. On an RTL
 field the mark sits at the left, the chip slides in from the left with `-100%`, and the mark-zone

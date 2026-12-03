@@ -165,8 +165,12 @@ async function clickMarkIn(page: Page, selector: string): Promise<void> {
 /** Click the mark at the inset it was actually drawn at, after a site control may have moved it. */
 async function clickMarkAt(page: Page, selector: string): Promise<void> {
 	const field = page.locator(selector);
-	await field.click();
-	await field.hover();
+	const rtl = await field.evaluate((el) => getComputedStyle(el).direction === "rtl");
+	// Click the field at its text start: on a narrow field the mark covers the middle.
+	const size = (await field.boundingBox())!;
+	const start = { x: rtl ? size.width - 3 : 3, y: size.height / 2 };
+	await field.click({ position: start });
+	await field.hover({ position: start });
 	await expect(markHost(page)).toHaveCount(1, { timeout: 10_000 });
 	const box = await field.boundingBox();
 	expect(box).not.toBeNull();
@@ -174,7 +178,6 @@ async function clickMarkAt(page: Page, selector: string): Promise<void> {
 		Number.parseFloat(getComputedStyle(el).getPropertyValue("--mark-inset")),
 	);
 	const half = markMetrics(box!.height).button / 2;
-	const rtl = await field.evaluate((el) => getComputedStyle(el).direction === "rtl");
 	const x = rtl ? box!.x + inset + half : box!.x + box!.width - inset - half;
 	await page.mouse.click(x, box!.y + box!.height / 2);
 }
@@ -979,10 +982,13 @@ test("clicking the password mark switches the open username menu", async ({
 	const frame = pickerFrame(page)!;
 	await expect(frame.locator(".tp-item-compact")).toHaveCount(1, { timeout: 10_000 });
 
-	// The menu covers the password field. A click on the left half of the password mark must switch
-	// the menu to the password instead of picking the row (or its open button) under the pointer.
+	// The menu covers the password field. A click on the row over the password mark must switch the
+	// menu to the password instead of picking the row. The row's open button keeps its own click, so
+	// aim at the mark's part right of it: the open button ends 14px inside the menu's edge.
 	await waitOutPickerClickGuard(page);
-	await clickMarkIn(page, "#pass");
+	const pass = (await page.locator("#pass").boundingBox())!;
+	const { inset } = markMetrics(pass.height);
+	await page.mouse.click(pass.x + pass.width - inset - 4, pass.y + pass.height / 2);
 	await expect
 		.poll(() =>
 			page.evaluate(() =>
@@ -1388,9 +1394,10 @@ test("the mark shows on a narrow field and overlaps the text", async ({ context,
 	const page = await context.newPage();
 	await serve(page, NARROW_LOGIN);
 	await page.goto("https://example.com/");
-	await page.locator("#user").click();
+	// At the text start: once the pointer is over this field the mark covers its middle.
+	await page.locator("#user").click({ position: { x: 3, y: 12 } });
 	// The field is 40px wide, under the old 88px floor. The mark overlaps the text instead of
-	// disappearing, and its small inset keeps the 26px button inside the field.
+	// disappearing, and its inset keeps the button inside the field.
 	await expect(markHost(page)).toBeVisible({ timeout: 10_000 });
 
 	await clickMarkAt(page, "#user");

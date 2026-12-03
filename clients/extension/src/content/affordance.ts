@@ -533,44 +533,28 @@ function setExpanded(open: boolean): void {
 /** True when a page click at viewport (x, y) lands inside the mark's button on `target`.
  *  The host is the click target when it is there; this covers the moment it is not (a menu is
  *  collapsing, or the pointer just arrived on the field), where the click reaches the input. */
-/** The mark zone, or its half away from the row's open button when the menu covers it. */
-function markZoneAt(
-	rect: DOMRect,
-	rtl: boolean,
-	x: number,
-	y: number,
-	inset: number,
-	half: "full" | "switch",
-): boolean {
+function markZoneAt(rect: DOMRect, rtl: boolean, x: number, y: number, inset: number): boolean {
 	const { button } = markMetrics(rect.height);
 	const edge = rtl ? rect.left + inset : rect.right - inset;
 	const centerY = rect.top + rect.height / 2;
-	const inX =
-		half === "full"
-			? rtl
-				? x >= edge && x <= edge + button
-				: x >= edge - button && x <= edge
-			: rtl
-				? x >= edge + button / 2 - 1 && x <= edge + button
-				: x >= edge - button && x <= edge - button / 2 + 1;
+	const inX = rtl ? x >= edge && x <= edge + button : x >= edge - button && x <= edge;
 	return inX && y >= centerY - button / 2 && y <= centerY + button / 2;
 }
 
 function isMarkZone(target: HTMLInputElement, x: number, y: number): boolean {
 	const rect = target.getBoundingClientRect();
 	const rtl = getComputedStyle(target).direction === "rtl";
-	return markZoneAt(rect, rtl, x, y, insetFor(target, rect), "full");
+	return markZoneAt(rect, rtl, x, y, insetFor(target, rect));
 }
 
-/** The left half of the mark button. Used when the menu covers the field: the row's own open
- *  button sits over the mark's right half, so only the left half means "switch fields" and the
- *  button keeps the rest of its hit area. */
+/** The mark's zone on a field the menu covers. A click on a row there switches the menu to the
+ *  field; the row's own open button keeps its click (content.ts `onOpenEntry`). */
 function isMarkSwitchZone(target: HTMLInputElement, x: number, y: number): boolean {
 	const rect = target.getBoundingClientRect();
 	const rtl = getComputedStyle(target).direction === "rtl";
 	// The menu covers the field here; reuse the inset the mark was last drawn at rather than
 	// hit-testing through the menu.
-	return markZoneAt(rect, rtl, x, y, insetFor(target, rect, false), "switch");
+	return markZoneAt(rect, rtl, x, y, insetFor(target, rect, false));
 }
 
 /** True for a light `rgb()`/`rgba()` colour: a field drawn in light text sits on a dark fill. */
