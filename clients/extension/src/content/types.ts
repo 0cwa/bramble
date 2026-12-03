@@ -2,6 +2,7 @@
 // duplicated here to keep the content script a flat bundle with no cross-package
 // runtime imports.
 
+import type { IdentityFillValues } from "@core/identity/fill-values";
 import type { AutofillDensity } from "@core/util/autofill-density";
 import type { AutofillTrigger } from "@core/util/autofill-trigger";
 
@@ -32,6 +33,11 @@ export interface QueryResult {
 	carriedLoginId?: string;
 	// Hostname-matched logins with a TOTP key (offered on a one-time-code field).
 	otps: MatchSummary[];
+	// Every identity, the one last used on this site first, when the page asked and the vault is
+	// unlocked. Absent otherwise and from an older background.
+	identities?: MatchSummary[];
+	// The identity last filled on this site, when it is one of `identities`.
+	carriedIdentityId?: string;
 	locked: boolean;
 	hasPotentialMatch: boolean;
 	// The user turned page autofill off: show nothing and stop querying.
@@ -81,6 +87,12 @@ export type FillPayload =
 			cvv: string;
 			customFields?: CustomFieldData[];
 			isAuto?: boolean;
+	  }
+	| {
+			kind: "identity";
+			// Only the details the section asked for.
+			values: IdentityFillValues;
+			customFields?: undefined;
 	  };
 
 export type AutofillQueryResponse = { ok: true; data: QueryResult } | { ok: false; error: string };
@@ -100,6 +112,8 @@ export type AutofillSelectResponse =
 				isAuto: boolean;
 				otpOnly: boolean;
 				sessionGeneration: number;
+				// An identity pick's leave to ask again for fields that appear after it.
+				pickToken?: string;
 			};
 	  }
 	| { ok: false; error: string };

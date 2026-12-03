@@ -176,6 +176,13 @@ vi.mock("./fill", () => ({
 	submitFromField,
 }));
 
+const fillIdentity = vi.fn(async (..._args: unknown[]) => ({ written: 1, notFilled: [] }));
+const cancelIdentityFill = vi.fn();
+vi.mock("./identity-fill", () => ({
+	fillIdentity: (...args: unknown[]) => fillIdentity(...args),
+	cancelIdentityFill: () => cancelIdentityFill(),
+}));
+
 type MessageListener = (
 	message: unknown,
 	sender: unknown,
@@ -2774,5 +2781,101 @@ describe("content: marks that go when their field has nothing left to offer", ()
 		await settle();
 		expect(email.value).toBe("w40myp02@anonaddy.com");
 		expect(email.hasAttribute("aria-haspopup")).toBe(false);
+	});
+});
+
+describe("content: identities", () => {
+	const CONTACT =
+		'<form><label for="n">Name</label><input id="n"><label for="e">Email</label><input id="e" type="email">' +
+		'<label for="p">Phone</label><input id="p" type="tel"></form>';
+	const JANE = { id: "id1", name: "Jane", secondary: "Jane Doe" };
+	const $ = (id: string) => document.getElementById(id) as HTMLInputElement;
+	const reply = (payload: unknown) => ({
+		ok: true,
+		data: { payload, isAuto: false, otpOnly: false, sessionGeneration: 0, pickToken: "tok" },
+	});
+	const VALUES = { name: { full: "Jane Doe" }, email: "jane@example.com" };
+
+	beforeEach(() => {
+		fillIdentity.mockClear();
+		cancelIdentityFill.mockClear();
+		safeRequest.mockClear();
+		pendingQueryResponses.length = 0;
+		pendingSelectResponses.length = 0;
+		pickerState.host = null;
+		pickerState.anchor = null;
+		document.body.innerHTML = CONTACT;
+		invalidatePageFields();
+		vi.spyOn(document, "hasFocus").mockReturnValue(true);
+	});
+
+	/** The page comes back from the back-forward cache, asks, and gets one identity. */
+	function answered(): void {
+		const show = new Event("pageshow");
+		Object.defineProperty(show, "persisted", { value: true });
+		window.dispatchEvent(show);
+		send({ type: "AUTOFILL_MATCHES", payload: result({ identities: [JANE] }) });
+		pickerState.anchor = $("n");
+	}
+
+	it("asks for identities on a page with a contact form", () => {
+		answered();
+		expect(safeRequest).toHaveBeenCalledWith(
+			expect.objectContaining({ type: "AUTOFILL_QUERY", hasIdentity: true }),
+		);
+	});
+
+	it("sends exactly the section's slots and the page's languages with a pick", () => {
+		answered();
+		safeRequest.mockClear();
+		pickCb?.("id1", false);
+		expect(safeRequest).toHaveBeenCalledWith({
+			type: "AUTOFILL_SELECT",
+			payload: { entryId: "id1", slots: ["name.full", "email", "phone"], langs: expect.any(Array) },
+		});
+	});
+
+	it("refuses a malformed identity payload", () => {
+		answered();
+		pickCb?.("id1", false);
+		replySelect(reply({ kind: "identity", values: { email: 42 } }));
+		expect(fillIdentity).not.toHaveBeenCalled();
+		answered();
+		pickCb?.("id1", false);
+		replySelect(reply({ kind: "identity", values: { email: "a@b.example", shoeSize: "9" } }));
+		expect(fillIdentity).not.toHaveBeenCalled();
+	});
+
+	it("hands a valid one to the writer with the anchored section, and asks again with the pick's token", () => {
+		answered();
+		dispatchTrustedInteraction("input", $("e"));
+		pickCb?.("id1", false);
+		replySelect(reply({ kind: "identity", values: VALUES }));
+		expect(fillIdentity).toHaveBeenCalledTimes(1);
+		const [section, values, anchor, typed, fetchMore] = fillIdentity.mock.calls[0] as [
+			{ fields: { el: Element }[] },
+			unknown,
+			Element,
+			WeakSet<Element>,
+			(slots: string[]) => Promise<unknown>,
+		];
+		expect(section.fields.map((f) => f.el.id)).toEqual(["n", "e", "p"]);
+		expect(values).toEqual(VALUES);
+		expect(anchor).toBe($("n"));
+		expect(typed.has($("e"))).toBe(true);
+		safeRequest.mockClear();
+		void fetchMore(["region"]);
+		expect(safeRequest).toHaveBeenCalledWith({
+			type: "AUTOFILL_SELECT",
+			payload: { entryId: "id1", slots: ["region"], langs: expect.any(Array), followUp: "tok" },
+		});
+	});
+
+	it("ends an identity fill on a trusted key or click", () => {
+		dispatchTrustedInteraction("keydown", $("n"), { key: "a" });
+		expect(cancelIdentityFill).toHaveBeenCalled();
+		cancelIdentityFill.mockClear();
+		dispatchTrustedInteraction("pointerdown", $("p"));
+		expect(cancelIdentityFill).toHaveBeenCalled();
 	});
 });

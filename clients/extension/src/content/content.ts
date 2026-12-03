@@ -5,6 +5,8 @@
 // (the cached query result and the auto-open silence flag); the picker reports
 // user actions back through callbacks.
 
+import type { IdentityFillValues } from "@core/identity/fill-values";
+import type { IdentitySlot } from "@core/identity/slots";
 import type { AutofillDensity } from "@core/util/autofill-density";
 import type { AutofillTrigger } from "@core/util/autofill-trigger";
 import { affordance } from "./affordance";
@@ -25,6 +27,7 @@ import {
 	kindOf,
 	type PageFieldModel,
 	pageUsesShadowDom,
+	sectionOf,
 	splitOtpFields,
 	usernameFieldFor,
 } from "./detection";
@@ -43,6 +46,7 @@ import {
 import { installFrameRelay, type RelayRect } from "./frame-relay";
 import type { AliasRowState } from "./html/dropdown-alias";
 import { t } from "./i18n";
+import { cancelIdentityFill, fillIdentity } from "./identity-fill";
 import { hostIsTrustworthy } from "./legibility";
 import { onTeardown, safeRequest, safeSendMessage } from "./lifecycle";
 import {
@@ -82,7 +86,11 @@ import type {
 } from "./types";
 
 /** The entries a field's kind would show, before the typed-login filter and the card carry. */
-function entriesForKind(result: QueryResult, kind: ReturnType<typeof kindOf>): MatchSummary[] {
+function entriesForKind(
+	result: QueryResult,
+	kind: ReturnType<typeof kindOf> | "identity",
+): MatchSummary[] {
+	if (kind === "identity") return result.identities ?? [];
 	if (kind === "card") return result.cards;
 	if (kind === "otp") return result.otps ?? [];
 	return result.logins;
@@ -139,7 +147,7 @@ let missedWhileHidden = false;
 let queryGeneration = 0;
 let submitGeneration = 0;
 
-type TargetKind = "login" | "card" | "otp";
+type TargetKind = "login" | "card" | "otp" | "identity";
 type ActiveFill = {
 	target: HTMLInputElement;
 	targetKind: TargetKind;
@@ -149,6 +157,8 @@ type ActiveFill = {
 	refresh: boolean;
 	/** A launch claim, which nobody clicked for, so a page script moving focus doesn't cancel it. */
 	launch?: boolean;
+	/** An identity pick: the entry and the page's languages, for the follow-up a re-render asks. */
+	identity?: { entryId: string; langs: string[] };
 };
 
 let activeFill: ActiveFill | null = null;
@@ -167,7 +177,11 @@ function cancelSubmit(): void {
 function cancelOperations(): void {
 	queryGeneration++;
 	cancelFill();
+	cancelIdentityFill();
 }
+
+/** Fields the person typed into during this visit: an identity pick leaves them as they are. */
+const typedFields = new WeakSet<Element>();
 
 function documentIsActive(): boolean {
 	return document.visibilityState === "visible" && document.hasFocus();
@@ -446,7 +460,8 @@ function showLockedFor(field: HTMLInputElement): void {
 	armRelayFallback(() => showLockedFor(field));
 }
 
-function currentTargetKind(target: HTMLInputElement): TargetKind | null {
+/** The target's kind now. For an identity pick, read as someone with identities reads it. */
+function currentTargetKind(target: HTMLInputElement, identity = false): TargetKind | null {
 	invalidatePageFields();
 	if (
 		!target.isConnected ||
@@ -456,7 +471,21 @@ function currentTargetKind(target: HTMLInputElement): TargetKind | null {
 	) {
 		return null;
 	}
-	return kindOf(getPageFields(), target);
+	if (!identity) return kindOf(getPageFields(), target);
+	const kind = kindOf(getPageFields(), target, {
+		identities: true,
+		createsAccount: isOnAccountCreationForm,
+	});
+	return kind === "identity" ? kind : null;
+}
+
+/** The page's language, then the browser's, at most six: how an identity's values are named. */
+function pageLanguages(): string[] {
+	const langs = [document.documentElement.lang, ...(navigator.languages ?? [navigator.language])];
+	return [...new Set(langs.filter((lang): lang is string => !!lang && lang.length <= 35))].slice(
+		0,
+		6,
+	);
 }
 
 function isPickerInteractionTarget(target: EventTarget | null): boolean {
@@ -470,6 +499,7 @@ function responsePayload(v: unknown): {
 	isAuto: boolean;
 	otpOnly: boolean;
 	sessionGeneration: number;
+	pickToken?: string;
 } | null {
 	if (!v || typeof v !== "object") return null;
 	const data = v as Record<string, unknown>;
@@ -479,11 +509,19 @@ function responsePayload(v: unknown): {
 		return null;
 	const payload = data.payload as FillPayload | undefined;
 	if (!validFillPayload(payload)) return null;
+	const token = data.pickToken;
+	if (
+		token !== undefined &&
+		(typeof token !== "string" || token.length === 0 || token.length > 64)
+	) {
+		return null;
+	}
 	return {
 		payload,
 		isAuto: data.isAuto,
 		otpOnly: data.otpOnly,
 		sessionGeneration: data.sessionGeneration as number,
+		...(token ? { pickToken: token } : {}),
 	};
 }
 
@@ -501,9 +539,60 @@ function validCustomFields(value: unknown): boolean {
 	);
 }
 
+const isString = (v: unknown): v is string => typeof v === "string";
+const isStrings = (v: unknown): v is string[] => Array.isArray(v) && v.every(isString);
+const isRecord = (v: unknown): v is Record<string, unknown> =>
+	!!v && typeof v === "object" && !Array.isArray(v);
+
+/** Only keys it knows, each with the type it should have, or absent. */
+function shaped(v: unknown, shape: Record<string, (value: unknown) => boolean>): boolean {
+	return isRecord(v) && Object.entries(v).every(([key, value]) => shape[key]?.(value) === true);
+}
+
+/** An identity's values as the background builds them (core's identityFillValues): nothing else
+ *  reaches the writer. */
+function validIdentityValues(values: unknown): boolean {
+	return shaped(values, {
+		name: (v) =>
+			shaped(v, {
+				full: isString,
+				title: isStrings,
+				first: isString,
+				middle: isString,
+				last: isString,
+				last1: isString,
+				last2: isString,
+			}),
+		email: isString,
+		phone: (v) =>
+			shaped(v, {
+				international: isStrings,
+				national: isStrings,
+				countryCode: isStrings,
+				areaCode: isString,
+				local: isString,
+				localPrefix: isString,
+				localSuffix: isString,
+				extension: isString,
+			}),
+		company: isString,
+		street: (v) => shaped(v, { lines: isStrings, name: isString, number: isString }),
+		city: isString,
+		region: isStrings,
+		postal: isStrings,
+		country: (v) => shaped(v, { code: isString, candidates: isStrings }),
+		birthday: (v) =>
+			shaped(v, {
+				iso: (s) => isString(s) && /^\d{4}-\d{2}-\d{2}$/.test(s),
+				monthNames: isStrings,
+			}),
+	});
+}
+
 function validFillPayload(payload: FillPayload | undefined): payload is FillPayload {
 	if (!payload || typeof payload !== "object" || !validCustomFields(payload.customFields))
 		return false;
+	if (payload.kind === "identity") return validIdentityValues(payload.values);
 	if (payload.kind === "login") {
 		return (
 			typeof payload.username === "string" &&
@@ -527,6 +616,7 @@ function payloadMatchesTarget(
 	payload: FillPayload,
 	otpOnly: boolean,
 ): boolean {
+	if (targetKind === "identity") return payload.kind === "identity" && !otpOnly;
 	if (targetKind === "card") return payload.kind === "card" && !otpOnly;
 	if (targetKind === "otp") return payload.kind === "login" && otpOnly;
 	return payload.kind === "login" && !otpOnly;
@@ -571,6 +661,31 @@ async function continueAutoSubmit(
 	submitFromField(passwordField);
 }
 
+/** Hand an identity pick to the writer. A field that appears after it asks for its detail with
+ *  the pick's token, which the background honours only for this frame, this entry and the kinds
+ *  of detail the pick named. */
+function fillIdentityFrom(
+	intent: ActiveFill,
+	values: IdentityFillValues,
+	pickToken: string | undefined,
+): void {
+	const section = sectionOf(getPageFields(), intent.target);
+	const pick = intent.identity;
+	if (!section || !pick) return;
+	const fetchMore = async (slots: IdentitySlot[]): Promise<IdentityFillValues | null> => {
+		if (!pickToken) return null;
+		const response = await safeRequest<AutofillSelectResponse>({
+			type: "AUTOFILL_SELECT",
+			payload: { entryId: pick.entryId, slots, langs: pick.langs, followUp: pickToken },
+		});
+		const more = response?.ok ? responsePayload(response.data) : null;
+		return more?.payload.kind === "identity" ? more.payload.values : null;
+	};
+	void fillIdentity(section, values, intent.target, typedFields, fetchMore).then(() => {
+		refreshMarks();
+	});
+}
+
 function applySelectResponse(
 	intent: ActiveFill,
 	response: AutofillSelectResponse | undefined,
@@ -581,11 +696,19 @@ function applySelectResponse(
 	activeFill = null;
 	if (!response?.ok) return false;
 	const data = responsePayload(response.data);
-	if (!data || !pageIsLive() || currentTargetKind(intent.target) !== intent.targetKind)
+	if (
+		!data ||
+		!pageIsLive() ||
+		currentTargetKind(intent.target, intent.targetKind === "identity") !== intent.targetKind
+	)
 		return false;
 	if (!payloadMatchesTarget(intent.targetKind, data.payload, data.otpOnly)) return false;
 
 	picker.removeDropdown();
+	if (data.payload.kind === "identity") {
+		fillIdentityFrom(intent, data.payload.values, data.pickToken);
+		return true;
+	}
 	if (data.payload.kind === "card") {
 		fillCard(data.payload, data.isAuto);
 		fillCustomFields(data.payload.customFields, data.isAuto);
@@ -913,8 +1036,13 @@ function selectMatch(
 	pageIsLive: () => boolean = documentIsActive,
 ): Promise<boolean> {
 	const target = into;
-	const targetKind = target ? currentTargetKind(target) : null;
+	const identity = !!cachedResult?.identities?.some((entry) => entry.id === entryId);
+	const targetKind = target ? currentTargetKind(target, identity) : null;
 	if (!target || !targetKind) return Promise.resolve(false);
+	// An identity pick names the details its section asks for, and the page's languages.
+	const section = identity ? sectionOf(getPageFields(), target) : null;
+	if (identity && !section) return Promise.resolve(false);
+	const langs = pageLanguages();
 	// Manual selection counts as an explicit dismissal; silence auto-redisplay
 	// (e.g. a re-query landing mid-fill) until the user re-engages a field.
 	if (!isAuto) silenceAutoOpen = true;
@@ -924,6 +1052,7 @@ function selectMatch(
 		target,
 		targetKind,
 		refresh: true,
+		...(identity ? { identity: { entryId, langs } } : {}),
 	};
 	cancelFill();
 	activeFill = intent;
@@ -933,7 +1062,9 @@ function selectMatch(
 	dropRelayed(true);
 	return safeRequest<AutofillSelectResponse>({
 		type: "AUTOFILL_SELECT",
-		payload: { entryId, isAuto, otpOnly },
+		payload: section
+			? { entryId, slots: [...new Set(section.fields.map((f) => f.slot))], langs }
+			: { entryId, isAuto, otpOnly },
 	}).then((response) => applySelectResponse(intent, response, pageIsLive));
 }
 
@@ -1269,7 +1400,12 @@ function fillAndReport(
 /** The name of the entry a picker row named. The id came from the same query response. */
 function entryName(id: string): string | undefined {
 	if (!cachedResult) return undefined;
-	const all = [...cachedResult.logins, ...cachedResult.cards, ...(cachedResult.otps ?? [])];
+	const all = [
+		...cachedResult.logins,
+		...cachedResult.cards,
+		...(cachedResult.otps ?? []),
+		...(cachedResult.identities ?? []),
+	];
 	return all.find((match) => match.id === id)?.name;
 }
 
@@ -1434,7 +1570,8 @@ function queryAutofill(): void {
 	const hasLogin = !!(fields.login.username || fields.login.password);
 	const hasCard = cardFieldsPresent(fields.card);
 	const hasOtp = fields.otp.length > 0;
-	if (!hasLogin && !hasCard && !hasOtp) return;
+	const hasIdentity = fields.identity.length > 0;
+	if (!hasLogin && !hasCard && !hasOtp && !hasIdentity) return;
 
 	const generation = ++queryGeneration;
 	void safeRequest<AutofillQueryResponse>({
@@ -1442,6 +1579,7 @@ function queryAutofill(): void {
 		hasLogin,
 		hasCard,
 		hasOtp,
+		hasIdentity,
 	}).then((response) => {
 		if (generation !== queryGeneration || !response?.ok) return;
 		handleResult(response.data);
@@ -2106,6 +2244,10 @@ function bootstrap(): void {
 			if (!e.isTrusted) return;
 			cancelOperations();
 			const target = composedTarget(e);
+			// What the person typed stays as typed; the browser's own autofill doesn't count.
+			if (target instanceof Element && (e as InputEvent).inputType !== "insertReplacementText") {
+				typedFields.add(target);
+			}
 			if (!couldBeCandidate(target)) return;
 			if (!isCandidate(getPageFields(), target) && !isAliasBox(target)) {
 				// An email box stops being offered an alias once the user types their own address.
@@ -2153,6 +2295,7 @@ function bootstrap(): void {
 		(e) => {
 			const target = composedTarget(e);
 			if (e.isTrusted && !isPickerInteractionTarget(target)) cancelSubmit();
+			if (e.isTrusted && !isPickerInteractionTarget(target)) cancelIdentityFill();
 			if (e.isTrusted && activeFill && !isPickerInteractionTarget(target)) {
 				cancelOperations();
 			}
