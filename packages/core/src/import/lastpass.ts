@@ -8,6 +8,7 @@ import { cardBrand, cardBrandNamed } from "../util/card";
 import { deriveKeyType, normalizeHost } from "../util/ssh";
 import { normalizeTags } from "../vault/tags";
 import { assertFormat, headerLabels, LASTPASS_CSV } from "./csv-format";
+import { type IdentityFieldMap, toIdentity } from "./identity";
 import {
 	asText,
 	hostLabel,
@@ -16,7 +17,7 @@ import {
 	summarize,
 	toCustomFields,
 } from "./shared";
-import type { ImportResult } from "./types";
+import type { ImportParserContext, ImportResult } from "./types";
 
 /** The URL LastPass writes on a secure note. */
 const SECURE_NOTE_URL = "http://sn";
@@ -274,13 +275,60 @@ function leftovers(fields: Map<string, string>, used: readonly string[]): RawFie
 	return out;
 }
 
+/** Where an Address note's fields go. */
+const LASTPASS_IDENTITY: IdentityFieldMap = {
+	title: "Title",
+	first: "First Name",
+	middle: "Middle Name",
+	last: "Last Name",
+	email: ["Email Address"],
+	phone: ["Phone", "Mobile Phone", "Evening Phone"],
+	company: ["Company"],
+	street: ["Address 1", "Address 2", "Address 3"],
+	city: "City / Town",
+	region: ["State", "County"],
+	postalCode: "Zip / Postal Code",
+	country: "Country",
+	birthday: "Birthday",
+};
+
+const PHONE_FIELDS = new Set(["Phone", "Evening Phone", "Mobile Phone", "Fax"]);
+
+/** An Address note's phone, written as {"num", "ext", "cc3l"} where `num` carries the calling
+ *  code: "+48404505606 ext 11". A value that isn't that JSON is kept as it is. */
+function lastPassPhone(value: string): string {
+	try {
+		const parsed = JSON.parse(value) as { num?: unknown; ext?: unknown };
+		const num = typeof parsed.num === "string" ? parsed.num.trim() : "";
+		if (!num) return value;
+		const ext =
+			typeof parsed.ext === "string" && parsed.ext.trim() ? ` ext ${parsed.ext.trim()}` : "";
+		return `${/^\d/.test(num) ? "+" : ""}${num}${ext}`;
+	} catch {
+		return value;
+	}
+}
+
 const CARD_FIELDS = ["Name on Card", "Number", "Security Code", "Expiration Date"];
 const SSH_FIELDS = ["Public Key", "Private Key", "Passphrase"];
 
 /** Map a typed secure note onto the closest vault type, falling back to a note with custom fields. */
-function fromNoteBlock(block: NoteBlock, name: string, tags: string[] | undefined): EntryData {
+function fromNoteBlock(
+	block: NoteBlock,
+	name: string,
+	tags: string[] | undefined,
+	identities: boolean,
+): EntryData {
 	const f = block.fields;
 	const notes = block.notes || undefined;
+
+	if (block.noteType === "Address" && identities) {
+		const source: Record<string, string> = {};
+		for (const [key, value] of f) {
+			if (!blankish(value)) source[key] = PHONE_FIELDS.has(key) ? lastPassPhone(value) : value;
+		}
+		return { ...toIdentity(source, LASTPASS_IDENTITY, { name, langs: ["en"] }), notes, tags };
+	}
 
 	if (block.noteType === "Credit Card") {
 		const number = f.get("Number") ?? "";
@@ -333,7 +381,10 @@ function fromNoteBlock(block: NoteBlock, name: string, tags: string[] | undefine
 }
 
 /** Parse a LastPass CSV export (`url,username,password,[totp,]extra,name,grouping,fav`). */
-export function parseLastPass(raw: string | Uint8Array): ImportResult {
+export function parseLastPass(
+	raw: string | Uint8Array,
+	context: Pick<ImportParserContext, "identities"> = {},
+): ImportResult {
 	const rows = parseCsvRows(asText(raw));
 	const header = headerLabels(rows[0]);
 	assertFormat(LASTPASS_CSV, header);
@@ -379,7 +430,7 @@ export function parseLastPass(raw: string | Uint8Array): ImportResult {
 			const block = parseNoteBlock(extra);
 			imported.push(
 				block
-					? fromNoteBlock(block, name, tags)
+					? fromNoteBlock(block, name, tags, context.identities === true)
 					: { type: "note", name, notes: extra || undefined, tags },
 			);
 			continue;

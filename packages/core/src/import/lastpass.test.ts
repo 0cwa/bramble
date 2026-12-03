@@ -286,3 +286,43 @@ describe("wrong file", () => {
 		);
 	});
 });
+
+// docs/identities.md, "Importing and exporting". The Address note as LastPass writes it, with
+// phones as {num, ext, cc3l}, num carrying the calling code.
+describe("Address notes as identities", () => {
+	const address = note(
+		'NoteType:Address\nLanguage:en-GB\nTitle:mrs\nFirst Name:Zoë\nMiddle Name:Ann\nLast Name:Example\nUsername:zoe\nGender:f\nBirthday:August,23,1990\nCompany:Example Ltd\nAddress 1:12 Rue de la Paix\nAddress 2:\nAddress 3:\nCity / Town:Kraków\nCounty:Małopolskie\nState:\nZip / Postal Code:30-001\nCountry:PL\nTimezone:+01:00,1\nEmail Address:zoe@example.com\nPhone:{"num":"48404505606","ext":"11","cc3l":"POL"}\nEvening Phone:\nMobile Phone:{"num":"44111222333","ext":"12","cc3l":"GBR"}\nFax:\nNotes:Home address',
+		"Zoë Example",
+	);
+
+	it("become identities, with phones read from LastPass's JSON", () => {
+		const entry = parseLastPass(csv(address), { identities: true }).imported[0];
+		expect(entry).toEqual({
+			type: "identity",
+			name: "Zoë Example",
+			notes: "Home address",
+			person: { title: "mrs", first: "Zoë", middle: "Ann", last: "Example" },
+			email: "zoe@example.com",
+			phone: "+48404505606 ext 11",
+			company: "Example Ltd",
+			address: {
+				street: "12 Rue de la Paix",
+				city: "Kraków",
+				region: "Małopolskie",
+				postalCode: "30-001",
+				country: "PL",
+			},
+			birthday: "1990-08-23",
+			customFields: [
+				{ key: "Username", value: "zoe" },
+				{ key: "Gender", value: "f" },
+				{ key: "Timezone", value: "+01:00,1" },
+				{ key: "Mobile Phone", value: "+44111222333 ext 12" },
+			],
+		});
+	});
+
+	it("stay notes while identities are off", () => {
+		expect(parseLastPass(csv(address)).imported[0]?.type).toBe("note");
+	});
+});
