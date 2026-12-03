@@ -1,6 +1,6 @@
 /** @vitest-environment happy-dom */
 import { act, cleanup, render } from "@testing-library/react";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { type Platform, PlatformProvider } from "../../context/PlatformContext";
 import { ThemeProvider, useTheme } from "./useTheme";
 
@@ -11,24 +11,31 @@ const setSystemBarsDark = vi.fn();
 const platform = { shell: { setSystemBarsDark } } as unknown as Platform;
 
 let setMode: ReturnType<typeof useTheme>["setThemeMode"] = () => {};
+let showPalette: ReturnType<typeof useTheme>["showPalette"] = () => {};
 function Probe() {
-	setMode = useTheme().setThemeMode;
+	({ setThemeMode: setMode, showPalette } = useTheme());
 	return null;
 }
 
-const mount = () =>
+const mount = (remember = false) =>
 	render(
 		<PlatformProvider platform={platform}>
-			<ThemeProvider>
+			<ThemeProvider remember={remember}>
 				<Probe />
 			</ThemeProvider>
 		</PlatformProvider>,
 	);
 
+const background = () => document.documentElement.style.getPropertyValue("--background");
+
 afterEach(() => {
 	cleanup();
 	localStorage.clear();
 	setSystemBarsDark.mockClear();
+	const root = document.documentElement;
+	root.removeAttribute("style");
+	root.removeAttribute("data-reduce-motion");
+	Reflect.deleteProperty(document, "startViewTransition");
 });
 
 it("tells the shell the theme the user picked, not the OS's", () => {
@@ -44,4 +51,38 @@ it("follows the OS scheme under the system setting", () => {
 	const osDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
 	mount();
 	expect(setSystemBarsDark).toHaveBeenLastCalledWith(osDark);
+});
+
+describe("the palette", () => {
+	it("starts with the one last drawn at the app's root, and keeps the new one for next time", () => {
+		localStorage.setItem("vault-palette-last", "catppuccin-mocha");
+		mount(true);
+		expect(background()).not.toBe("");
+		act(() => showPalette("bramble"));
+		expect(background()).toBe("");
+		expect(localStorage.getItem("vault-palette-last")).toBeNull();
+	});
+
+	it("starts with Bramble's in the setup view, and remembers nothing there", () => {
+		localStorage.setItem("vault-palette-last", "catppuccin-mocha");
+		mount();
+		expect(background()).toBe("");
+		act(() => showPalette("catppuccin-frappe"));
+		expect(localStorage.getItem("vault-palette-last")).toBe("catppuccin-mocha");
+	});
+
+	it("fades into a change, but not into the first frame, and not under Reduce Motion", () => {
+		const fade = vi.fn((draw: () => void) => draw());
+		Object.assign(document, { startViewTransition: fade });
+		mount();
+		expect(fade).not.toHaveBeenCalled();
+		act(() => showPalette("catppuccin-mocha"));
+		expect(fade).toHaveBeenCalledTimes(1);
+		expect(background()).not.toBe("");
+
+		document.documentElement.setAttribute("data-reduce-motion", "");
+		act(() => showPalette("bramble"));
+		expect(fade).toHaveBeenCalledTimes(1);
+		expect(background()).toBe("");
+	});
 });

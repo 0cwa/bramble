@@ -25,6 +25,7 @@ const h = vi.hoisted(() => ({
 	color: undefined as string | undefined,
 	palette: undefined as string | undefined,
 	activeId: "v1" as string | undefined,
+	ready: true,
 	others: [] as { id: string; label: string; createdAt: number; color?: string }[],
 	calls: [] as string[],
 }));
@@ -32,6 +33,7 @@ const h = vi.hoisted(() => ({
 vi.mock("../../hooks/useVaultRegistry", () => ({
 	useVaultRegistry: () => ({
 		activeId: h.activeId,
+		ready: h.ready,
 		vaults: [
 			{ id: "v1", label: h.label, createdAt: 1, color: h.color, palette: h.palette },
 			...h.others,
@@ -74,6 +76,7 @@ beforeEach(() => {
 	h.color = undefined;
 	h.palette = undefined;
 	h.activeId = "v1";
+	h.ready = true;
 	h.others = [];
 	h.calls = [];
 });
@@ -243,17 +246,28 @@ describe("useShowVaultPalette", () => {
 	const show = () =>
 		render(
 			<PlatformProvider platform={{ shell: {} } as unknown as Platform}>
-				<ThemeProvider>
+				<ThemeProvider remember>
 					<Show />
 				</ThemeProvider>
 			</PlatformProvider>,
 		);
-	afterEach(() => document.documentElement.removeAttribute("style"));
+	afterEach(() => {
+		document.documentElement.removeAttribute("style");
+		localStorage.clear();
+	});
 
 	it("draws with the chosen vault's palette, even while it is locked", () => {
 		h.palette = "catppuccin-mocha";
 		act(() => void show());
 		expect(background()).not.toBe("");
+	});
+
+	it("keeps the palette last drawn until the vault list has loaded", () => {
+		localStorage.setItem("vault-palette-last", "catppuccin-frappe");
+		h.ready = false;
+		act(() => void show());
+		expect(background()).not.toBe("");
+		expect(localStorage.getItem("vault-palette-last")).toBe("catppuccin-frappe");
 	});
 
 	it("draws with Bramble's with no vault chosen, as on the picker", () => {

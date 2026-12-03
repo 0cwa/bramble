@@ -46,6 +46,13 @@ The app draws with the chosen vault's palette, on its unlock screen and while it
 the first-run screen, it is Bramble's. So is the setup view (creating, joining or restoring a
 vault, and importing), which is its own root with no vault.
 
+At launch the vault list loads from storage, so the app's root starts with the palette it last
+drew with (`vault-palette-last` in localStorage, written by `ThemeProvider remember`) and keeps it
+until the list is in. The app reopens on the vault it last showed, so that is nearly always the
+right one, and the first frame React draws is already in it. Any change after that (a palette
+picked in Settings, another vault chosen, light or dark) cross-fades over 250 ms through
+`document.startViewTransition`, where the webview has it, and is instant under Reduce Motion.
+
 `ThemeProvider` calls `applyPalette`, which sets the current mode's colors as inline custom
 properties on `<html>` and removes the rest, so they beat `:root` and `.dark` in theme.css.
 
@@ -88,8 +95,8 @@ Mantle clear 4.6:1.
   sheets and the desktop's Quick Access window. None follows the Mode either.
 - About 90 hard-coded Tailwind colors in `packages/core` (vault colors, password strength, badges)
   stay as they are.
-- The pre-mount paint in theme.css is Bramble's, so until the registry loads, a vault's unlock
-  screen shows Bramble's background.
+- Before any script runs, the page is blank in theme.css's pre-mount color, which follows the OS
+  scheme and Bramble's colors (about 40 ms in a dev build), then switches without a fade.
 - An older build drops `palette` from the registry when it rewrites it, as it does `color`; the
   next open on a current build puts it back from sync.
 

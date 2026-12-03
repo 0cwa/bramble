@@ -74,6 +74,18 @@ export function parsePaletteId(raw: unknown): PaletteId {
 	return typeof raw === "string" && Object.hasOwn(PALETTES, raw) ? (raw as PaletteId) : "bramble";
 }
 
+const LAST_KEY = "vault-palette-last";
+
+/** The palette the app last drew with: a launch paints with it before the vault list has loaded. */
+export function lastPalette(): PaletteId {
+	return parsePaletteId(localStorage.getItem(LAST_KEY));
+}
+
+export function rememberPalette(id: PaletteId): void {
+	if (id === "bramble") localStorage.removeItem(LAST_KEY);
+	else localStorage.setItem(LAST_KEY, id);
+}
+
 /** Sets the palette's colors for the scheme on <html>, and clears any token it leaves to Bramble. */
 export function applyPalette(id: PaletteId, dark: boolean): void {
 	const palette: Palette = PALETTES[id];

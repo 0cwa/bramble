@@ -1,6 +1,15 @@
-import { createContext, type ReactNode, useContext, useEffect, useState } from "react";
+import {
+	createContext,
+	type ReactNode,
+	useContext,
+	useEffect,
+	useLayoutEffect,
+	useRef,
+	useState,
+} from "react";
 import { usePlatform } from "../../context/PlatformContext";
-import { applyPalette, type PaletteId } from "../palettes";
+import { reducedMotion } from "../display";
+import { applyPalette, lastPalette, type PaletteId, rememberPalette } from "../palettes";
 
 const STORAGE_KEY = "vault-theme";
 
@@ -21,9 +30,17 @@ function readMode(): ThemeMode {
 	return stored === "light" || stored === "dark" ? stored : "system";
 }
 
-export function ThemeProvider({ children }: { children: ReactNode }) {
+/** `remember`: start with the palette last drawn and keep the one drawn now for next time. The
+ * app's root does; the setup view, which has no vault, doesn't. */
+export function ThemeProvider({
+	children,
+	remember = false,
+}: {
+	children: ReactNode;
+	remember?: boolean;
+}) {
 	const [themeMode, setThemeModeState] = useState<ThemeMode>(readMode);
-	const [palette, showPalette] = useState<PaletteId>("bramble");
+	const [palette, showPalette] = useState<PaletteId>(() => (remember ? lastPalette() : "bramble"));
 	const [systemDark, setSystemDark] = useState(
 		() =>
 			typeof window !== "undefined" && window.matchMedia("(prefers-color-scheme: dark)").matches,
@@ -40,14 +57,29 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
 	const darkMode = themeMode === "system" ? systemDark : themeMode === "dark";
 	const { shell } = usePlatform();
 
-	useEffect(() => {
+	// Before paint, so the first frame is already in these colors. A change after that fades in.
+	const drawn = useRef<string | null>(null);
+	useLayoutEffect(() => {
 		const root = document.documentElement;
-		root.classList.toggle("dark", darkMode);
-		applyPalette(palette, darkMode);
+		const draw = () => {
+			root.classList.toggle("dark", darkMode);
+			applyPalette(palette, darkMode);
+		};
+		const look = `${palette}:${darkMode}`;
+		if (drawn.current !== null && drawn.current !== look && canFade()) {
+			document.startViewTransition(draw);
+		} else {
+			draw();
+		}
+		drawn.current = look;
 		// Disarm the pre-mount OS-scheme background (theme.css); the .dark class now owns it.
 		root.classList.add("theme-ready");
 		shell.setSystemBarsDark?.(darkMode);
 	}, [darkMode, palette, shell]);
+
+	useEffect(() => {
+		if (remember) rememberPalette(palette);
+	}, [remember, palette]);
 
 	const setThemeMode = (mode: ThemeMode) => {
 		setThemeModeState(mode);
@@ -66,3 +98,5 @@ export function useTheme(): ThemeContextValue {
 	if (!ctx) throw new Error("useTheme called outside ThemeProvider");
 	return ctx;
 }
+
+const canFade = () => typeof document.startViewTransition === "function" && !reducedMotion();

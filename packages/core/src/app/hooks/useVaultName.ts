@@ -142,7 +142,11 @@ export function useVaultPalette(): PaletteId {
  * no vault of its own. Mounted once, at the app's root.
  */
 export function useShowVaultPalette(): void {
+	const { ready } = useVaultRegistry();
 	const palette = useVaultPalette();
 	const { showPalette } = useTheme();
-	useEffect(() => showPalette(palette), [palette, showPalette]);
+	// Until the list has loaded, the palette last drawn stands (ThemeProvider's `remember`).
+	useEffect(() => {
+		if (ready) showPalette(palette);
+	}, [ready, palette, showPalette]);
 }

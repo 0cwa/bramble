@@ -182,7 +182,7 @@ export default function App({
 		<ErrorBoundary>
 			<DisplayProvider>
 				<LocaleGate preferredLocale={preferredLocale}>
-					<ThemeProvider>
+					<ThemeProvider remember>
 						<ToastProvider>
 							{/* Mounted here, not in AppLayout: the background commits an "Unlock & save"
 							    DURING unlock, before the app chrome renders, so a listener scoped to the
