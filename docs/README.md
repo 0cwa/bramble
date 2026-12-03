@@ -26,6 +26,7 @@ comments point here instead of repeating it.
 | [default-password-manager.md](default-password-manager.md) | Extension: switching the browser's own password saving and card autofill off (#135); the optional `privacy` permission as the stored choice |
 | [field-detection.md](field-detection.md) | Page field detection heuristics and fixtures |
 | [field-inventory.md](field-inventory.md) | Plan: collapse the repeated whole-page detector walks into one composed-preorder inventory per parse, without moving any detector result |
+| [identities.md](identities.md) | Design: the Identity entry type (#175) and filling forms with it: slots, sections, the gate, fitting each value to its field, the public corpus that scores detection, and a guard release so older apps survive a new entry type |
 | [storage.md](storage.md) | The chrome.storage.local vault backend, crash recovery, legacy FSA migration, durability |
 | [encrypted-import.md](encrypted-import.md) | Encrypted imports: the `.bramble` portable vault, KDBX4 internals, Bitwarden encrypted-JSON handling, and the dedup every import shares |
 | [firefox-import.md](firefox-import.md) | The Firefox CSV export: every value quoted, epoch-ms dates, the HTTP realm, and Firefox's own account row (its Sync key) left out |
