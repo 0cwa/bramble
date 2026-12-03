@@ -262,6 +262,16 @@ describe("classifyFields", () => {
 		).toEqual({ HomePrefix: null, f: "name.first", l: "name.last" });
 	});
 
+	it("leaves out an autofill honeypot hidden from people", () => {
+		expect(
+			slotsOf(
+				'<label for="a">Address</label><input id="a" autocomplete="shipping address-line1">' +
+					'<input id="h" aria-hidden="true" tabindex="-1" data-autofill-honeypot="true" autocomplete="shipping address-line1">' +
+					'<div aria-hidden="true"><input id="t" autocomplete="shipping postal-code"></div>',
+			),
+		).toEqual({ a: "street.line1", h: null, t: null });
+	});
+
 	it("reads an unlabelled email box by its type", () => {
 		expect(slotsOf('<input id="e" type="email">')).toEqual({ e: "email" });
 	});

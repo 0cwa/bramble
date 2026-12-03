@@ -237,6 +237,15 @@ describe("Portuguese", () => {
 });
 
 describe("Japanese", () => {
+	it("never reads a name's kana boxes as the name, whatever their names say", () => {
+		expect(
+			slotsOf(
+				'<input id="e" name="email" type="email"><input id="l" name="lname"><input id="f" name="fname">' +
+					'<input id="lk" name="lname_kana"><input id="fk" name="fname_kana">',
+			),
+		).toEqual({ e: "email", l: "name.last", f: "name.first", lk: null, fk: null });
+	});
+
 	it("reads the family and given name, and never fills the reading box", () => {
 		expect(
 			slotsOf(

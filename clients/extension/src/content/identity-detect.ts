@@ -124,7 +124,8 @@ function isCandidate(el: FormField): boolean {
 	if (el instanceof HTMLInputElement) {
 		if (el.readOnly || !TEXT_TYPES.has(el.type)) return false;
 	}
-	return closestAcrossShadow(el, "[role=search]") === null;
+	// A box hidden from people (Shopify's autofill honeypots) is no one's to fill.
+	return closestAcrossShadow(el, '[role=search], [aria-hidden="true"]') === null;
 }
 
 /** Where a field's words come from, most telling first: the label people read, the hints in the
@@ -422,6 +423,10 @@ function readField(el: FormField, scan: PageScan, cards?: Set<Element>): Reading
 			cards?.add(el);
 		return null;
 	}
+	// A name's reading (furigana, kana, phonetic) is never filled: an identity has no readings.
+	const reading = IDENTITY_TERMS.reading;
+	if (human.some((t) => reading?.strong?.test(t) === true || reading?.exact.has(t) === true))
+		return null;
 	const vetoed = notIdentity(human);
 	const recipient = Math.max(
 		0,
