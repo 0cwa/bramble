@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { parseKeePass } from "./keepass";
+import { toKdbxEntries } from "../export/kdbx";
+import type { EntryData } from "../hooks/useVault";
+import { mapKeepassFields, parseKeePass } from "./keepass";
+import type { RawField } from "./shared";
 
 /** No fixture here carries a passkey, so reaching the crypto bridge would itself be the bug. */
 const noPasskeys = {
@@ -189,5 +192,74 @@ describe("XML entity decoding", () => {
 		// normalizeTags slugifies the spaces; the point is the "&", which read "&amp;" before.
 		const res = await parseKeePass(xml("pw", "Work &amp; Home"), noPasskeys);
 		expect((res.imported[0] as { tags: string[] }).tags).toContain("Work-&-Home");
+	});
+});
+
+// docs/identities.md, "Importing and exporting". KeePass has no identity type: Bramble writes an
+// identity as an entry of named strings, and a person may keep their details the same way.
+describe("identities", () => {
+	const ada: EntryData = {
+		type: "identity",
+		name: "Personal",
+		notes: "home",
+		tags: ["family"],
+		person: { title: "Dr", first: "Ada", middle: "King", last: "Lovelace" },
+		email: "ada@example.com",
+		phone: "+44 20 7946 0000",
+		company: "Analytical Engines",
+		address: {
+			street: "12 St James's Square\nFlat 2",
+			city: "London",
+			region: "Greater London",
+			postalCode: "SW1Y 4JH",
+			country: "GB",
+		},
+		birthday: "1815-12-10",
+		customFields: [{ key: "Passport number", value: "P1", hidden: true }],
+	};
+	const exported = (e: EntryData): RawField[] =>
+		(toKdbxEntries([e])[0]?.strings ?? []).map((s) => ({
+			key: s.key,
+			value: s.value,
+			hidden: s.protected,
+		}));
+
+	it("come back from Bramble's own KeePass export as they went", () => {
+		expect(mapKeepassFields(exported(ada), true)).toEqual(ada);
+	});
+
+	it("read an entry of contact details someone kept themselves", () => {
+		const fields: RawField[] = [
+			{ key: "Title", value: "Home", hidden: false },
+			{ key: "First Name", value: "Ada", hidden: false },
+			{ key: "Last Name", value: "Lovelace", hidden: false },
+			{ key: "Street", value: "12 St James's Square", hidden: false },
+			{ key: "Postal Code", value: "SW1Y 4JH", hidden: false },
+			{ key: "Country", value: "United Kingdom", hidden: false },
+			{ key: "Fax", value: "+44 20 7946 0009", hidden: false },
+		];
+		expect(mapKeepassFields(fields, true)).toEqual({
+			type: "identity",
+			name: "Home",
+			person: { first: "Ada", last: "Lovelace" },
+			address: { street: "12 St James's Square", postalCode: "SW1Y 4JH", country: "GB" },
+			customFields: [{ key: "Fax", value: "+44 20 7946 0009" }],
+		});
+	});
+
+	it("leave an entry with a password, or one detail, a login, and every entry while identities are off", () => {
+		const login: RawField[] = [
+			{ key: "Title", value: "Mail", hidden: false },
+			{ key: "Password", value: "pw", hidden: true },
+			{ key: "Email", value: "ada@example.com", hidden: false },
+			{ key: "Phone", value: "+44 20 7946 0000", hidden: false },
+		];
+		const oneDetail: RawField[] = [
+			{ key: "Title", value: "Recovery", hidden: false },
+			{ key: "Email", value: "ada@example.com", hidden: false },
+		];
+		expect(mapKeepassFields(login, true).type).toBe("login");
+		expect(mapKeepassFields(oneDetail, true).type).toBe("login");
+		expect(mapKeepassFields(exported(ada)).type).toBe("login");
 	});
 });

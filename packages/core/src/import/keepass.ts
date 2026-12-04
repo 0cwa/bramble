@@ -1,6 +1,7 @@
 import { XMLParser } from "fast-xml-parser";
 import type { EntryData } from "../hooks/useVault";
 import { normalizeTags } from "../vault/tags";
+import { type IdentityFieldMap, toIdentity } from "./identity";
 import { convertKeepassPasskey } from "./keepass-passkey";
 import type { ConversionTally } from "./passkey-fields";
 import { systemicFailureWarning } from "./passkey-fields";
@@ -97,7 +98,73 @@ function collectEntries(group: XmlGroup, parents: string[] = []): FoundEntry[] {
 }
 
 /** Map flat KeePass String fields to a login entry. Shared by the XML export and decrypted .kdbx paths. */
-export function mapKeepassFields(fields: RawField[]): EntryData {
+/** The names Bramble writes an identity's details under (export/kdbx.ts), in lower case. */
+const IDENTITY_KEYS: Readonly<Record<string, keyof IdentityFieldMap>> = {
+	honorific: "title",
+	"first name": "first",
+	"middle name": "middle",
+	"last name": "last",
+	email: "email",
+	phone: "phone",
+	company: "company",
+	street: "street",
+	city: "city",
+	region: "region",
+	"postal code": "postalCode",
+	country: "country",
+	birthday: "birthday",
+};
+const LIST_PARTS: ReadonlySet<keyof IdentityFieldMap> = new Set([
+	"email",
+	"phone",
+	"company",
+	"street",
+	"region",
+]);
+const LOGIN_KEYS = new Set(["UserName", "Password", "URL", "otp", "TOTP Seed"]);
+
+/** An entry with no sign-in that holds two or more of an identity's details by those names. */
+function isIdentityEntry(fields: readonly RawField[]): boolean {
+	const filled = fields.filter((f) => f.value.trim());
+	if (filled.some((f) => LOGIN_KEYS.has(f.key) || EXTRA_URL.test(f.key))) return false;
+	const parts = new Set(filled.map((f) => IDENTITY_KEYS[f.key.toLowerCase()]).filter(Boolean));
+	return parts.size >= 2;
+}
+
+function mapKeepassIdentity(fields: readonly RawField[]): EntryData {
+	let name = "";
+	let notes = "";
+	const tags: string[] = [];
+	const source: Record<string, string> = {};
+	const labels = new Map<string, string>();
+	const map: Record<string, string | string[]> = {};
+	const hidden: string[] = [];
+	fields.forEach((f, i) => {
+		if (f.key === "Title") name = f.value;
+		else if (f.key === "Notes") notes = f.value;
+		else if (f.key === "Tags") tags.push(...f.value.split(/[,;]/));
+		else if (f.key === "Group") tags.push(...f.value.split("/"));
+		else {
+			const key = `field:${i}`;
+			source[key] = f.value;
+			labels.set(key, f.key);
+			if (f.hidden) hidden.push(key);
+			const part = IDENTITY_KEYS[f.key.toLowerCase()];
+			if (part && !(part in map)) map[part] = LIST_PARTS.has(part) ? [key] : key;
+		}
+	});
+	const identity = toIdentity(source, { ...(map as IdentityFieldMap), hidden }, { name });
+	const customFields = identity.customFields?.map((c) => ({
+		...c,
+		key: labels.get(c.key) ?? c.key,
+	}));
+	return { ...identity, notes: notes || undefined, customFields, tags: normalizeTags(tags) };
+}
+
+/** One entry's String pairs as a login, or as an identity when `identities` is on and the entry
+ *  is one (see isIdentityEntry). */
+export function mapKeepassFields(fields: RawField[], identities = false): EntryData {
+	if (identities && isIdentityEntry(fields)) return mapKeepassIdentity(fields);
 	let name = "";
 	let username = "";
 	let password = "";
@@ -195,7 +262,8 @@ export async function mapKeepassEntry(
 		warnings,
 		tally,
 	);
-	const data = mapKeepassFields(kept);
+	// A passkey only a login can hold keeps its entry a login.
+	const data = mapKeepassFields(kept, context.identities === true && !credential);
 	if (!credential || data.type !== "login") return data;
 	return { ...data, passkeys: [credential] };
 }
