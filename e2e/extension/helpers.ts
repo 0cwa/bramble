@@ -50,9 +50,13 @@ export async function createVault(page: Page, extensionId: string, password = ST
 	await expect(page.getByRole("heading", { name: /Vault ready/i })).toBeVisible();
 }
 
-/** Open the popup UI and wait for the app to mount. */
-export async function openPopup(page: Page, extensionId: string) {
-	await page.goto(popupUrl(extensionId));
+/** Open the popup UI and wait for the app to mount. `detached` opens it as the pop-out window. */
+export async function openPopup(
+	page: Page,
+	extensionId: string,
+	opts: { detached?: boolean } = {},
+) {
+	await page.goto(`${popupUrl(extensionId)}${opts.detached ? "?detached=1" : ""}`);
 	await expect(page.locator("#root")).not.toBeEmpty();
 }
 

@@ -24,6 +24,15 @@ function asHandoff(value: unknown): WebauthnHandoff | null {
 }
 
 /**
+ * Chromium's popup survives the passkey sheet on macOS, where it was measured. On Linux it closed
+ * during a security key's PIN and touch prompts (#281), which ends the ceremony as silently as
+ * Firefox's popup does. The target alone can't say which OS this is, so the user agent does.
+ */
+function chromiumPopupCloses(): boolean {
+	return /Linux/.test(navigator.userAgent);
+}
+
+/**
  * Hands a WebAuthn ceremony to the detached window where the popup cannot host it, and resumes
  * one that was handed over. `onResume` fires at most once, in the detached window.
  *
@@ -44,8 +53,9 @@ export function useWebauthnHandoff(
 	/** Open the detached window and resume this ceremony there. */
 	handOff: (intent: WebauthnHandoff) => void;
 } {
-	const needsWindow = useCan("webauthnNeedsWindow");
-	const { shell } = usePlatform();
+	const { shell, target } = usePlatform();
+	const needsWindow =
+		useCan("webauthnNeedsWindow") || (target === "chromium" && chromiumPopupCloses());
 	const { popOutWith, takeInitialDraft } = usePopOut();
 	// Only the attached popup is fatal. The detached window is a real window, and so is a tab.
 	const mustHandOff = needsWindow && !shell.isDetached();

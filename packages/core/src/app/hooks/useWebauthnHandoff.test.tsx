@@ -61,11 +61,19 @@ function mount(
 
 const mustHandOff = () => document.querySelector("button")?.dataset.must === "true";
 
+const MAC_CHROME =
+	"Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/148.0.0.0 Safari/537.36";
+const LINUX_CHROME =
+	"Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/148.0.0.0 Safari/537.36";
+
 beforeEach(() => {
 	h.popOutWith.mockClear();
 	h.draft = undefined;
 });
-afterEach(cleanup);
+afterEach(() => {
+	cleanup();
+	vi.restoreAllMocks();
+});
 
 describe("where a webauthn ceremony is allowed to run", () => {
 	it("hands off from Firefox's attached popup", () => {
@@ -73,11 +81,20 @@ describe("where a webauthn ceremony is allowed to run", () => {
 		expect(mustHandOff()).toBe(true);
 	});
 
-	it("runs in place on Chromium, whose popup survives the dialog", () => {
+	it("runs in place on Chromium on macOS, whose popup survives the dialog", () => {
 		// Measured on a device: Chromium registers and unlocks from the attached popup with no
 		// trouble, so sending its users to a second window would be a regression.
+		vi.spyOn(navigator, "userAgent", "get").mockReturnValue(MAC_CHROME);
 		mount("chromium");
 		expect(mustHandOff()).toBe(false);
+	});
+
+	it("hands off from Chromium's popup on Linux, which closes during a security key's prompts", () => {
+		// #281: Chrome on NixOS (Wayland) closed the popup after the key's PIN and touch, so the
+		// key never registered and nothing said why. The detached window completed it.
+		vi.spyOn(navigator, "userAgent", "get").mockReturnValue(LINUX_CHROME);
+		mount("chromium");
+		expect(mustHandOff()).toBe(true);
 	});
 
 	it("runs in place once already detached, or it would pop out forever", () => {

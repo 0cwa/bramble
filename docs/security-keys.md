@@ -172,8 +172,16 @@ The ceremony has to happen in a window.
 So on Firefox the button hands the ceremony to the **detached window** rather than running it:
 `useWebauthnHandoff` (gated on `webauthnNeedsWindow` in `flags.ts`) sends the intent through the
 existing pop-out handoff, and the detached window resumes it on mount. Chromium's popup survives
-the dialog - measured on a device - and deliberately keeps running in place, since sending those
-users to a second window would be a regression.
+the dialog on macOS - measured on a device - and deliberately keeps running in place there, since
+sending those users to a second window would be a regression.
+
+On Linux it does not. Chrome on NixOS (Wayland) closed the popup after a YubiKey's PIN and touch
+prompts, so the key never registered and nothing said why, while the detached window completed the
+same registration (#281). A probe of the real toolbar popup under X11 and nested Wayland kept it
+open with a ceremony pending, so the failure needs a real key and a real desktop to show. Linux
+has no platform authenticator for
+Chromium, so only security keys are affected, and Chromium on Linux now hands off too. The target
+can't tell Linux from macOS, so `useWebauthnHandoff` reads the user agent for it.
 
 The resume waits for the screen to be ready rather than firing on mount. `finishWebauthnUnlock`
 records the active vault before unwrapping, and the vault registry loads asynchronously, so a

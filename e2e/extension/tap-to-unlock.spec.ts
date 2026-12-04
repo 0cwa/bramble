@@ -13,6 +13,10 @@ import {
 // Tap to unlock (github issue #67), driven through the real Settings and unlock UI against a CDP
 // virtual authenticator. Everything below was previously provable only by hand on real hardware,
 // including two failures a human can barely reproduce on purpose. See docs/security-keys.md.
+//
+// Each opens the pop-out window, where every browser and OS runs the ceremony in place. From the
+// attached popup, Chromium on Linux (where CI runs) hands it to a new window first (#281), and the
+// virtual authenticator lives on this page. Where it runs is useWebauthnHandoff.test.tsx's job.
 
 test("register a platform key, then unlock with it instead of the password", async ({
 	context,
@@ -23,7 +27,7 @@ test("register a platform key, then unlock with it instead of the password", asy
 
 	const popup = await context.newPage();
 	await addVirtualAuthenticator(popup, { hasPrf: true });
-	await openPopup(popup, extensionId);
+	await openPopup(popup, extensionId, { detached: true });
 	await expectUnlocked(popup);
 
 	await addTapToUnlockKey(popup, "This device", "Test Touch ID");
@@ -46,7 +50,7 @@ test("a provider without PRF is refused, and leaves no key behind", async ({
 
 	const popup = await context.newPage();
 	await addVirtualAuthenticator(popup, { hasPrf: false });
-	await openPopup(popup, extensionId);
+	await openPopup(popup, extensionId, { detached: true });
 	await expectUnlocked(popup);
 
 	await addTapToUnlockKey(popup, "This device", "Doomed key");
@@ -66,7 +70,7 @@ test("a security key still registers after platform keys moved to a shared rpID"
 
 	const popup = await context.newPage();
 	await addVirtualAuthenticator(popup, { hasPrf: true, transport: "usb" });
-	await openPopup(popup, extensionId);
+	await openPopup(popup, extensionId, { detached: true });
 	await expectUnlocked(popup);
 
 	await addTapToUnlockKey(popup, "Security key", "Test YubiKey");
@@ -92,7 +96,7 @@ test("falls back to the other rpID when the first one has nothing to offer", asy
 	const popup = await context.newPage();
 	const platform = await addVirtualAuthenticator(popup, { hasPrf: true, transport: "internal" });
 	await addVirtualAuthenticator(popup, { hasPrf: true, transport: "usb" });
-	await openPopup(popup, extensionId);
+	await openPopup(popup, extensionId, { detached: true });
 	await expectUnlocked(popup);
 
 	await addTapToUnlockKey(popup, "This device", "Platform key");
@@ -121,7 +125,7 @@ test("tapping a key that is not the vault's first still unlocks in one prompt", 
 
 	const popup = await context.newPage();
 	const { authenticatorId, cdp } = await addVirtualAuthenticator(popup, { hasPrf: true });
-	await openPopup(popup, extensionId);
+	await openPopup(popup, extensionId, { detached: true });
 	await expectUnlocked(popup);
 
 	await addTapToUnlockKey(popup, "This device", "First key");
@@ -160,7 +164,7 @@ test("a key-only vault can confirm a sensitive action with its platform key", as
 
 	const popup = await context.newPage();
 	await addVirtualAuthenticator(popup, { hasPrf: true });
-	await openPopup(popup, extensionId);
+	await openPopup(popup, extensionId, { detached: true });
 	await expectUnlocked(popup);
 
 	await addTapToUnlockKey(popup, "This device", "Only key");
@@ -185,7 +189,7 @@ test("a key-only vault is asked for a master password before it can add a device
 
 	const popup = await context.newPage();
 	await addVirtualAuthenticator(popup, { hasPrf: true });
-	await openPopup(popup, extensionId);
+	await openPopup(popup, extensionId, { detached: true });
 	await expectUnlocked(popup);
 
 	await addTapToUnlockKey(popup, "This device", "Only key");
@@ -226,7 +230,7 @@ test("a synced vault keeps its master password until this device leaves sync", a
 
 	const popup = await context.newPage();
 	await addVirtualAuthenticator(popup, { hasPrf: true });
-	await openPopup(popup, extensionId);
+	await openPopup(popup, extensionId, { detached: true });
 	await expectUnlocked(popup);
 	await addTapToUnlockKey(popup, "This device", "Only key");
 	await expect(popup.getByText("Only key")).toBeVisible();
