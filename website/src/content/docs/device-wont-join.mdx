@@ -45,13 +45,17 @@ keywords:
   - stopped responding
   - couldn't be checked
   - Nothing was saved
+  - Add a device closed
+  - code disappeared
+  - locked while sending the code
+  - Immediate auto-lock
 updatedDate: 2026-11-07
 ---
 
 ## Check these first
 
 - Both devices are online and unlocked.
-- The **Add a device** screen stays open on your other device until pairing finishes.
+- The **Add a device** screen stays open on your other device until pairing finishes.<Since commit="61c0f93e" on="desktop android ios"> Locking that device ends the code.</Since><Since commit="44ba899b" on="android ios"> On a phone, choose **Copy** or **Share** before you switch apps to send it.</Since>
 - You approve within 3 minutes of making the code.
 - You enter the master password your other device uses.
 - Both devices run the latest version of Bramble.<Since commit="8a1748ff"> An updated device can't add one running an older version.</Since>
@@ -71,7 +75,7 @@ The new device can't reach your other device. Try these in order:
 | This code has expired. | Choose **Generate a new code** and approve within 3 minutes. |
 | That pairing code has expired. Generate a new one and try again. | The code was more than 3 minutes old. Make a new one on your other device. |
 | That doesn't match your other device's master password.<Since commit="8a1748ff"> The other device shows: That device's master password doesn't match this one. Nothing was sent.</Since> | Use the master password of the device that showed the code, then make a new code. This one is used up. |
-| Your other device didn't confirm this pairing. That code is now used up. | The other device chose **Reject** or closed the screen. Make a new code and approve the symbols. |
+| Your other device didn't confirm this pairing. That code is now used up. | <Since commit="61c0f93e" on="desktop android ios">The other device chose **Reject**, closed the screen or locked.</Since><Until commit="61c0f93e" on="desktop android ios">The other device chose **Reject** or closed the screen.</Until> Make a new code and approve the symbols. |
 | <Since commit="8a1748ff">That device is running an older version of Bramble: update it there, then generate a new code.</Since><Until commit="8a1748ff">That device didn't respond. It's probably running an older version of Bramble.</Until> | Update Bramble on the other device, then make a new code. |
 | That device couldn't be verified, so nothing was sent.<Since commit="8a1748ff"> Or: That device stopped responding. Generate a new code and try again.</Since> | Make a new code and try again.<Since commit="8a1748ff"> Keep Bramble open on the new device until it finishes.</Since> |
 | A device tried to connect but didn't finish. This code still works.<Since commit="babf1826"> Or: A device tried to join with a different code. Use the code shown here.</Since> | Try joining again from the new device with the same code.<Since commit="babf1826"> If the new device says **That code is out of date**, it has an older code: paste the one this device shows now.</Since> |
