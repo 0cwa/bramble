@@ -52,7 +52,13 @@ import { PasswordStrengthMeter } from "../components/ui/password-strength-meter"
 import { SelectField } from "../components/ui/select-field";
 import { TextField } from "../components/ui/text-field";
 import { useRevealState } from "../hooks/useRevealState";
-import { DetailField, DetailNotes, DetailValue, NumberedChars } from "./DetailField";
+import {
+	DetailField,
+	DetailNotes,
+	DetailValue,
+	LargeTypeButton,
+	NumberedChars,
+} from "./DetailField";
 import { ToggleRow } from "./toggle-row";
 import type { EntryDetailBodyProps, EntryFieldsProps, EntryMode, PasswordReport } from "./types";
 
@@ -733,15 +739,22 @@ function LoginDetail({ entry, copied, copy, passwordReport: report }: EntryDetai
 					copyName="password"
 					onCopy={() => copy("password", login.password)}
 					extraAction={
-						<Button
-							variant="ghost"
-							size="none"
-							onClick={() => setShowPassword((v) => !v)}
-							className="p-1.5 rounded-md"
-							aria-label={showPassword ? t`Hide password` : t`Show password`}
-						>
-							{showPassword ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-						</Button>
+						<>
+							<LargeTypeButton label={t`Password`} value={login.password} />
+							<Button
+								variant="ghost"
+								size="none"
+								onClick={() => setShowPassword((v) => !v)}
+								className="p-1.5 rounded-md"
+								aria-label={showPassword ? t`Hide password` : t`Show password`}
+							>
+								{showPassword ? (
+									<EyeOff className="w-3.5 h-3.5" />
+								) : (
+									<Eye className="w-3.5 h-3.5" />
+								)}
+							</Button>
+						</>
 					}
 				>
 					<DetailValue mono wrap={showPassword}>

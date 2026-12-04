@@ -6,7 +6,7 @@ import { Button } from "../components/ui/button";
 import { SelectField } from "../components/ui/select-field";
 import { TextField } from "../components/ui/text-field";
 import { useRevealState } from "../hooks/useRevealState";
-import { DetailField, DetailValue, NumberedChars } from "./DetailField";
+import { DetailField, DetailValue, LargeTypeButton, NumberedChars } from "./DetailField";
 
 /** Form-side shape of a custom field: the persisted `hidden` boolean becomes a "text"/"password" type. */
 export interface CustomFieldFormValue {
@@ -174,15 +174,18 @@ export function CustomFieldsDetail({ fields, copied, copy }: CustomFieldsDetailP
 						onCopy={() => copy(field.key, field.value)}
 						extraAction={
 							field.hidden ? (
-								<Button
-									variant="ghost"
-									size="none"
-									onClick={() => setShown((s) => ({ ...s, [index]: !isShown }))}
-									className="p-1.5 rounded-md"
-									aria-label={isShown ? t`Hide value` : t`Show value`}
-								>
-									{isShown ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-								</Button>
+								<>
+									<LargeTypeButton label={field.key} value={field.value} />
+									<Button
+										variant="ghost"
+										size="none"
+										onClick={() => setShown((s) => ({ ...s, [index]: !isShown }))}
+										className="p-1.5 rounded-md"
+										aria-label={isShown ? t`Hide value` : t`Show value`}
+									>
+										{isShown ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+									</Button>
+								</>
 							) : undefined
 						}
 					>

@@ -160,3 +160,47 @@ describe("revealed secrets", () => {
 		expect(screen.getByText("Leeds")).toBeTruthy();
 	});
 });
+
+// #284: big enough to type into a device without Bramble, or to read out to someone.
+describe("large type", () => {
+	const dialog = () => screen.queryByRole("dialog");
+	const dialogChars = () =>
+		[...(dialog()?.querySelectorAll("[data-pos]") ?? [])].map((c) => c.textContent).join("");
+
+	it("opens a password numbered by character, without revealing the row", () => {
+		show(
+			loginMode,
+			entry({ id: "l1", type: "login", name: "Bank", urls: [], username: "", password: "x7!q" }),
+		);
+		fireEvent.click(screen.getByRole("button", { name: "Show password in large type" }));
+		expect(dialogChars()).toBe("x7!q");
+		// The row behind stays masked: large type is its own view, not a reveal of the field.
+		expect(screen.getByRole("button", { name: "Show password" })).toBeTruthy();
+
+		fireEvent.click(screen.getByRole("button", { name: "Done" }));
+		expect(dialog()).toBeNull();
+	});
+
+	it("is offered for a hidden field, not a visible one", () => {
+		render(
+			<I18nProvider i18n={i18n}>
+				<CustomFieldsDetail
+					fields={[
+						{ key: "PIN", value: "4512", hidden: true },
+						{ key: "Branch", value: "Leeds" },
+					]}
+					copied={null}
+					copy={vi.fn()}
+				/>
+			</I18nProvider>,
+		);
+		expect(screen.getAllByRole("button", { name: /in large type/ })).toHaveLength(1);
+		fireEvent.click(screen.getByRole("button", { name: "Show pin in large type" }));
+		expect(dialogChars()).toBe("4512");
+	});
+
+	it("isn't offered for an empty password", () => {
+		show(loginMode, entry({ id: "l1", type: "login", name: "Bank", urls: [], password: "" }));
+		expect(screen.queryByRole("button", { name: /in large type/ })).toBeNull();
+	});
+});

@@ -1,8 +1,9 @@
 import { useLingui } from "@lingui/react/macro";
-import { Check, Copy } from "lucide-react";
-import type { ReactNode } from "react";
+import { Check, Copy, Maximize2 } from "lucide-react";
+import { type ReactNode, useState } from "react";
 import { Button } from "../components/ui/button";
 import { Markdown } from "../components/ui/markdown";
+import { Modal } from "../components/ui/modal";
 import { cn } from "../components/ui/utils";
 
 interface DetailValueProps {
@@ -31,7 +32,7 @@ export function DetailValue({ children, mono, wrap }: DetailValueProps) {
  * A revealed secret numbered by character. The numbers are CSS content and the cells are inline,
  * so copy, innerText and screen readers get the secret in one piece.
  */
-export function NumberedChars({ value }: { value: string }) {
+export function NumberedChars({ value, large }: { value: string; large?: boolean }) {
 	return (
 		<span className="block">
 			{Array.from(value, (char, i) => (
@@ -39,12 +40,49 @@ export function NumberedChars({ value }: { value: string }) {
 					// biome-ignore lint/suspicious/noArrayIndexKey: the position is the identity
 					key={i}
 					data-pos={i + 1}
-					className="mr-0.5 mb-1.5 inline-block min-w-3.5 text-center align-top whitespace-pre after:block after:font-sans after:text-2xs after:leading-none after:text-muted-foreground after:tabular-nums after:content-[attr(data-pos)_/_'']"
+					className={cn(
+						"inline-block text-center align-top whitespace-pre after:block after:font-sans after:leading-none after:text-muted-foreground after:tabular-nums after:content-[attr(data-pos)_/_'']",
+						large
+							? "mr-2 mb-4 min-w-[1ch] after:mt-1 after:text-xs"
+							: "mr-0.5 mb-1.5 min-w-3.5 after:text-2xs",
+					)}
 				>
 					{char}
 				</span>
 			))}
 		</span>
+	);
+}
+
+/** A secret in large type (#284), to type into a device that has no Bramble or to read out. */
+export function LargeTypeButton({ label, value }: { label: string; value: string }) {
+	const { t } = useLingui();
+	const [open, setOpen] = useState(false);
+	if (!value) return null;
+	return (
+		<>
+			<Button
+				variant="ghost"
+				size="none"
+				onClick={() => setOpen(true)}
+				className="p-1.5 rounded-md"
+				aria-label={t`Show ${label.toLowerCase()} in large type`}
+				title={t`Large type`}
+			>
+				<Maximize2 className="w-3.5 h-3.5" />
+			</Button>
+			<Modal open={open} onClose={() => setOpen(false)} className="max-w-3xl">
+				<div className="p-6 space-y-5">
+					<p className="text-sm text-muted-foreground">{label}</p>
+					<div className="font-mono text-4xl sm:text-5xl">
+						<NumberedChars value={value} large />
+					</div>
+					<Button onClick={() => setOpen(false)} className="w-full">
+						{t`Done`}
+					</Button>
+				</div>
+			</Modal>
+		</>
 	);
 }
 
