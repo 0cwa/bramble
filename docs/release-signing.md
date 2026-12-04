@@ -780,11 +780,11 @@ missing and the `--skip=windows` command to run instead, rather than an hour lat
 `sign-windows.yml` has nothing to sign with. The bump job checks the same thing on the runner, for a
 release dispatched from the Actions tab rather than from here.
 
-**The APT repository follows in its own job.** Once the release is published, `desktop-release.yml`
-calls `apt-release.yml`, which waits for its own approval in `apt-release`, then signs the index
-with the standby key and publishes it. A failure there leaves the release complete; re-run it with
-`gh workflow run apt-release.yml -f release=<tag>`. Until it runs, Debian and Ubuntu users do not
-see the release.
+**The APT and RPM repositories follow in their own job.** Once the release is published,
+`desktop-release.yml` calls `apt-release.yml`, which waits for its own approval in `apt-release`,
+then signs both indexes with the standby key and publishes them. A failure there leaves the release
+complete; re-run it with `gh workflow run apt-release.yml -f release=<tag>`. Until it runs, users
+who installed from either repository do not see the release.
 
 **The RPMs are signed before publish, with the same key**, in a job of their own under `apt-release`,
 which is one more approval. See [apt-releases.md](apt-releases.md#rpms).

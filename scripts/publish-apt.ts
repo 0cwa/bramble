@@ -38,12 +38,11 @@ import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { indexHashes, packageFiles, publishArgs, REPO, SUITE } from "./apt-index.ts";
 import { importEnvGpgKey } from "./gpg-env-key.ts";
+import { BUCKET, LIVE, purgeEdge, RCLONE, rcloneEnv } from "./r2.ts";
 import { notifyYubiKeyTouch } from "./yubikey-notify.ts";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const DEBS = join(ROOT, "dist-linux/deb");
-const BUCKET = "bramble-apt";
-const LIVE = "https://apt.bramble.sh";
 /** The keyring users verify against; see the check before the upload. */
 const keyring = join(ROOT, "clients/desktop/apt/bramble-keyring.asc");
 /** The sources snippet users install; its Architectures are what the index must serve. */
@@ -290,40 +289,11 @@ if (dryRun) {
 	process.exit(0);
 }
 
-// rclone configured from the environment, so there is no rclone.conf to keep in sync with
-// .env.local and no credential written to disk by this script.
-for (const [key, value] of Object.entries({
-	RCLONE_CONFIG_R2_TYPE: "s3",
-	RCLONE_CONFIG_R2_PROVIDER: "Cloudflare",
-	RCLONE_CONFIG_R2_ACCESS_KEY_ID: process.env.R2_ACCESS_KEY_ID ?? "",
-	RCLONE_CONFIG_R2_SECRET_ACCESS_KEY: process.env.R2_SECRET_ACCESS_KEY ?? "",
-	RCLONE_CONFIG_R2_ENDPOINT: `https://${process.env.R2_ACCOUNT_ID ?? ""}.r2.cloudflarestorage.com`,
-	// R2 ignores ACLs, and rclone sends one unless told not to, which some S3 gateways reject.
-	RCLONE_CONFIG_R2_NO_CHECK_BUCKET: "true",
-})) {
-	process.env[key] = value;
+try {
+	Object.assign(process.env, rcloneEnv(process.env));
+} catch (e) {
+	fail((e as Error).message);
 }
-if (
-	!process.env.R2_ACCOUNT_ID ||
-	!process.env.R2_ACCESS_KEY_ID ||
-	!process.env.R2_SECRET_ACCESS_KEY
-) {
-	fail("R2_ACCOUNT_ID, R2_ACCESS_KEY_ID and R2_SECRET_ACCESS_KEY must be set (.env.local).");
-}
-
-/**
- * Flags every transfer needs, for one reason: R2 answers 501 NotImplemented to operations rclone
- * performs by default against S3.
- *
- * Without these, every upload fails its first attempt and succeeds on the retry, which works but
- * fills a release log with nine errors and an "Attempt 2/3 succeeded" — and a log that always
- * carries errors is a log nobody reads when there is a real one.
- *
- * `--checksum` compares by hash instead of size-and-modtime, so rclone never needs to SET a
- * modtime afterwards (which it does through a server-side copy that R2 rejects). `--s3-no-head`
- * drops the HEAD-after-upload that rclone otherwise does to confirm what it just wrote.
- */
-const RCLONE = ["--checksum", "--s3-no-head", "--s3-no-check-bucket", "--progress"];
 
 // The index last. rclone walks alphabetically, so `dists/` would otherwise be live before the
 // `pool/` files it points at, and an apt run in that window 404s on a package it was just told
@@ -341,43 +311,6 @@ for (const file of ["keys.asc", "bramble.sources"]) {
 	execFileSync("rclone", ["copyto", join(publishedDir, file), `r2:${BUCKET}/${file}`, ...RCLONE], {
 		stdio: "inherit",
 	});
-}
-
-/**
- * Purge the edge copies of what just changed.
- *
- * `/pool/*` is cached for a month, on the reasoning that a filename carries its version and so
- * never changes content. That holds for a real release and fails the moment a version is
- * re-published: the index demands the new hash while the edge still serves the old bytes, and apt
- * stops with a checksum mismatch that looks like corruption. `/dists/*` bypasses cache, so this is
- * only ever about packages.
- *
- * Optional, because it needs a Cloudflare token this repository does not otherwise use. Skipped
- * loudly rather than silently: a stale edge is not something to discover from a user.
- */
-async function purgeEdge(files: string[]): Promise<void> {
-	const zone = process.env.CF_ZONE_ID;
-	const token = process.env.CF_CACHE_PURGE_TOKEN;
-	if (!zone || !token) {
-		console.log(
-			"\nnote: CF_ZONE_ID / CF_CACHE_PURGE_TOKEN not set, so the edge cache was not purged.\n" +
-				"      Fine for a version that has never been published. If you re-published one, purge\n" +
-				"      these by hand or apt will fetch the old bytes for up to a month:",
-		);
-		for (const f of files) console.log(`        ${f}`);
-		return;
-	}
-	const res = await fetch(`https://api.cloudflare.com/client/v4/zones/${zone}/purge_cache`, {
-		method: "POST",
-		headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
-		body: JSON.stringify({ files }),
-	});
-	const body = (await res.json()) as { success?: boolean; errors?: unknown };
-	if (!res.ok || !body.success) {
-		console.error(`cache purge failed: ${res.status} ${JSON.stringify(body.errors ?? body)}`);
-		process.exit(1);
-	}
-	console.log(`purged ${files.length} edge object(s)`);
 }
 
 await purgeEdge(packages.map((deb) => `https://apt.bramble.sh/pool/main/b/bramble/${deb}`));

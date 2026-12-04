@@ -1850,7 +1850,7 @@ async function runnerPublishDesktop(version: string, tag: string): Promise<void>
 			" is committed and the website is deploying." +
 			(skip.has("linux")
 				? ""
-				: "\nThe APT repository is next (the APT repository job, approved in apt-release). If it" +
+				: "\nThe APT and RPM repositories are next (their job, approved in apt-release). If it" +
 					` fails, the release stands; finish it with:\n  gh workflow run apt-release.yml -f release=${tag}`),
 	);
 }
@@ -2314,7 +2314,10 @@ async function releaseDesktop(version: string, universal: boolean, resume = fals
 	}
 
 	const { assets, sums, dmgs, expectedDmg } = collectDesktopAssets(version, universal, BUNDLE);
-	console.warn("warning: a local release ships its .rpm files unsigned; see docs/apt-releases.md");
+	console.warn(
+		"warning: a local release ships its .rpm files unsigned, so the RPM repository stays on the" +
+			" last CI release; see docs/apt-releases.md",
+	);
 	// Before the tag, as on the GitHub route: an installed app refuses an update that is not in the
 	// public log (docs/update-transparency.md).
 	try {

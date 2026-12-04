@@ -1,6 +1,8 @@
 # APT releases (`apt.bramble.sh`)
 
 How a Debian or Ubuntu user installs Bramble and keeps it current, and how a release gets there.
+Fedora and openSUSE users get the same from the RPM repository beside it: see
+[The RPM repository](#the-rpm-repository-aptbramblesh-rpm).
 The signing keys themselves are described in [release-signing.md](release-signing.md); this is the
 end-to-end flow, written as a runbook, with the failures that actually happened while building it.
 
@@ -56,7 +58,8 @@ builds a Debian index without dpkg, so nothing in the publishing half needs Linu
 ## RPMs
 
 The `.rpm` files on the release page are signed with the same standby key. zypper refuses an unsigned
-package outright, and a signed one until its key is imported, so a user runs this once:
+package outright, and a signed one until its key is imported, so someone installing a downloaded
+`.rpm` rather than using [the repository](#the-rpm-repository-aptbramblesh-rpm) runs this once:
 
 ```bash
 sudo rpm --import https://apt.bramble.sh/keys.asc
@@ -79,6 +82,73 @@ Three things that are not obvious:
 machine. It also does not rotate through the package the way the `.deb` keyring does: a new key means
 each RPM user importing it again, so announce it a release ahead. A `--local` release ships its RPMs
 unsigned, since `rpm` is not on the Mac and the key is on the YubiKey; it warns when it does.
+
+## The RPM repository (`apt.bramble.sh/rpm`)
+
+The same RPMs, served as a repository dnf and zypper update from (issue #315), for the reason the
+APT repository exists: an RPM install cannot update itself, so without one a Fedora or openSUSE
+user stays on whatever version they downloaded.
+
+What a user runs, on Fedora and other dnf distributions:
+
+```bash
+curl -fsSL https://apt.bramble.sh/rpm/bramble.repo | sudo tee /etc/yum.repos.d/bramble.repo > /dev/null
+sudo dnf install bramble
+```
+
+and on openSUSE:
+
+```bash
+sudo zypper addrepo https://apt.bramble.sh/rpm/bramble.repo
+sudo zypper install bramble
+```
+
+The first time, dnf asks to import each key in `keys.asc` and zypper asks to trust the key that
+signed the index; that is the user's one trust decision, in place of `rpm --import`. `curl | tee`
+rather than `dnf config-manager`, whose syntax differs between dnf 4 and dnf 5.
+
+`clients/desktop/rpm/bramble.repo`, line by line:
+
+| Line | Why |
+|---|---|
+| `repo_gpgcheck=1` | Checks the signature on `repomd.xml`, which holds the checksum of every index, and those of every package |
+| `gpgcheck=1` | Checks each package's own signature as well |
+| `autorefresh=1` | Without it zypper never refreshes the repository by itself, so `zypper up` would not see a release. dnf ignores it |
+| `metadata_expire=6h` | dnf's default is 48 hours. 6 is what Fedora's own updates repository uses |
+| `type=rpm-md` | zypper's name for the format; dnf accepts it |
+
+`scripts/dnf-index.test.ts` holds the URLs and the first three lines in place.
+
+### How a release gets there
+
+`apt-release.yml` runs `scripts/publish-dnf.ts` once the APT index is live and checked, in the same
+job: the same key, the same approval. A failure there leaves Debian and Ubuntu users updated, and
+re-running the workflow finishes both. The script:
+
+1. Downloads the release's RPMs, which the `rpm` job already signed.
+2. Refills from the live repository through the chain dnf trusts: `repomd.xml.asc` against the
+   committed keyring, the primary index against `repomd.xml`, each package against the primary
+   index. The upload is a sync, as for APT, so without this it would delete every older package.
+3. Refuses any package, old or new, that is not signed by a key in the keyring. The `.repo` turns
+   `gpgcheck` on, so an unsigned package in the index is one nobody can install. This is also what
+   keeps a `--local` release, whose RPMs are unsigned, out of the repository.
+4. Builds the index with `createrepo_c --no-database --general-compress-type=gz`. gzip rather than
+   createrepo_c's newer zstd default, so the refill and older zypper read it; no sqlite databases,
+   which neither dnf nor zypper uses.
+5. Signs `repomd.xml` (detached and armored) and checks the result with `gpgv` against the keyring.
+6. Uploads the packages, then the new index files, then `repomd.xml` and its signature, and only
+   then deletes the index files nothing names any more. `repomd.xml`, its signature and
+   `bramble.repo` go up with `Cache-Control: no-cache`.
+
+`node scripts/verify-dnf-repository.ts` then checks the live repository the way dnf will.
+
+It shares the APT repository's bucket, under `/rpm/`, so there was nothing to set up in
+Cloudflare. No cache rule covers `/rpm/`, and the publisher purges what it replaced in case a
+default ever caches it.
+
+Not rehearsed yet: how dnf and zypper take a key added to `keys.asc` after a user's first install.
+Do that before step 3 of a rotation (below), because unattended updates (dnf-automatic, Discover)
+cannot answer a prompt.
 
 ## Hosting
 
@@ -239,6 +309,9 @@ bramble.sources
 dists/stable/{InRelease,Release,Release.gpg}
 dists/stable/main/binary-{amd64,arm64}/{Packages,Packages.gz,Packages.bz2,Release}
 pool/main/b/bramble/bramble_<version>_{amd64,arm64}.deb
+rpm/bramble.repo
+rpm/repodata/{repomd.xml,repomd.xml.asc,<sha256>-{primary,filelists,other}.xml.gz}
+rpm/packages/Bramble-<version>-1.{x86_64,aarch64}.rpm
 ```
 
 `stable` is the suite named in `bramble.sources`. Changing it orphans every installed client.
@@ -264,6 +337,14 @@ rather than the working directory and reports "No public key" for a key that is 
 
 CI does the same on release-published (`verify-apt-repository`): `gpgv` against the published
 key, then a HEAD on every `Filename:` in `Packages`.
+
+The RPM repository's equivalent is `node scripts/verify-dnf-repository.ts`, which `apt-release.yml`
+runs after every publish: `repomd.xml` against `keys.asc`, the primary index against `repomd.xml`,
+a HEAD on every package, and the served `bramble.repo` against the committed one.
+`pnpm run test:dnf` goes further and installs Bramble from it with dnf and zypper, the way the help
+center says to, in stock Fedora and openSUSE containers (`e2e/dnf/install-test.sh`), after first
+checking that neither installs anything without Bramble's key. `pnpm run test:apt` is the same for
+apt.
 
 ## Troubleshooting
 

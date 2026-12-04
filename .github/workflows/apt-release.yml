@@ -2,7 +2,8 @@ name: APT release
 
 # Publishes a desktop release's .debs to the APT repository (apt.bramble.sh): refills an aptly repo
 # from the live one, adds the release, signs the index with the standby key and uploads it to R2.
-# The end-to-end flow is in docs/apt-releases.md.
+# Then the same for its signed .rpms and the RPM repository (apt.bramble.sh/rpm), which dnf and
+# zypper read. The end-to-end flow is in docs/apt-releases.md.
 #
 # - Called by desktop-release.yml once a release is published, and dispatchable by hand for a
 #   re-run (an APT step that failed is not a failed release) or a dry run.
@@ -15,7 +16,7 @@ on:
   workflow_dispatch:
     inputs:
       release:
-        description: "Desktop release tag whose .debs to publish, e.g. 0.12.0-desktop"
+        description: "Desktop release tag whose .debs and .rpms to publish, e.g. 0.12.0-desktop"
         required: true
         type: string
       dry_run:
@@ -43,7 +44,7 @@ concurrency:
 
 jobs:
   publish:
-    name: Sign and publish the APT index
+    name: Sign and publish the APT and RPM indexes
     runs-on: ubuntu-24.04
     environment: apt-release
     timeout-minutes: 30
@@ -63,12 +64,13 @@ jobs:
           package-manager-cache: false
 
       # From Ubuntu's own archive rather than a third-party action: this job holds the signing key.
-      - name: Install aptly and rclone
+      - name: Install aptly, createrepo_c, rpm and rclone
         run: |
           set -euo pipefail
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends aptly rclone
+          sudo apt-get install -y --no-install-recommends aptly createrepo-c rpm rclone
           aptly version
+          createrepo_c --version
           rclone version | head -1
 
       - name: Refill, sign and publish
@@ -99,3 +101,27 @@ jobs:
       - name: Check the live repository
         if: ${{ !inputs.dry_run }}
         run: scripts/verify-apt-repository.sh
+
+      # After the APT repository is live and checked, so a failure here leaves Debian and Ubuntu
+      # users updated, and a re-run of this workflow finishes both.
+      - name: Refill, sign and publish the RPM repository
+        env:
+          RELEASE: ${{ inputs.release }}
+          DRY_RUN: ${{ inputs.dry_run }}
+          GH_TOKEN: ${{ github.token }}
+          APT_GPG_PRIVATE_KEY: ${{ secrets.APT_GPG_PRIVATE_KEY }}
+          APT_GPG_PASSPHRASE: ${{ secrets.APT_GPG_PASSPHRASE }}
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          CF_ZONE_ID: ${{ secrets.CF_ZONE_ID }}
+          CF_CACHE_PURGE_TOKEN: ${{ secrets.CF_CACHE_PURGE_TOKEN }}
+        run: |
+          set -euo pipefail
+          flags=(--release "$RELEASE")
+          if [ "$DRY_RUN" = "true" ]; then flags+=(--dry-run); fi
+          node scripts/publish-dnf.ts "${flags[@]}"
+
+      - name: Check the live RPM repository
+        if: ${{ !inputs.dry_run }}
+        run: node scripts/verify-dnf-repository.ts

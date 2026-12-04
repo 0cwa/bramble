@@ -171,7 +171,7 @@ tag with one `latest.json`, so none of them can leave the Mac until all three ca
 | **1** | **Android**, fully from CI. Built: `android-release.yml`, `release android` | keystore + password |
 | **2** | **Firefox**. Built: `firefox-release.yml`, `release firefox`, with an AMO preflight | AMO credentials |
 | **3** | **Chrome**. Built: `chrome-release.yml`, `release chromium`, with a store preflight | CWS key + service account |
-| **4** | **Desktop**. Built: `desktop-release.yml`, `release desktop`: Linux in the Debian container on native amd64 + arm64 runners, macOS compiled in a job holding no secrets, Windows through `sign-windows.yml` and Azure Artifact Signing, then one approved macOS job that bundles, codesigns, notarizes, signs every updater artifact and publishes. APT through `apt-release.yml`, after the release, behind its own approval | updater key, Developer ID `.p12`, ASC key |
+| **4** | **Desktop**. Built: `desktop-release.yml`, `release desktop`: Linux in the Debian container on native amd64 + arm64 runners, macOS compiled in a job holding no secrets, Windows through `sign-windows.yml` and Azure Artifact Signing, then one approved macOS job that bundles, codesigns, notarizes, signs every updater artifact and publishes. APT and RPM repositories through `apt-release.yml`, after the release, behind its own approval | updater key, Developer ID `.p12`, ASC key |
 | **later** | OIDC custody | |
 
 Android leads because it is self-contained and proves every part of the pattern in one place: a
