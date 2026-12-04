@@ -443,10 +443,12 @@ const yours = [
 		</li>
 		<li data-ff="autorenew">
 			<strong>Auto-renew, if you turn it on.</strong> It's off unless you switch it on for an
-			account, and only for cards. While it's on, Stripe keeps your card on a customer record with
-			no name, email, or account number, and Bramble keeps a link between that record and the
-			account, with how many months each renewal buys and the country and province of the card's
-			billing address, for tax. That gives up, for that account only, the 120-day limit above, until
+			account, and only for cards. While it's on, Stripe keeps your card and its billing address on
+			a customer record that holds no account number. Stripe's checkout puts the email and name you
+			enter on that record and on the card; Bramble removes them once the card is saved. Stripe's own
+			record of each card payment keeps what you entered there, as for any card purchase. Bramble
+			keeps a link between the customer record and the account, with how many months each renewal
+			buys and the country and province of the card's billing address, for tax. That gives up, for that account only, the 120-day limit above, until
 			you turn auto-renew off. Turning it off, a dispute, deleting the account, or a card that keeps
 			failing deletes the customer record and the card at Stripe and the link at Bramble straight
 			away. Each renewal is then kept like any purchase.

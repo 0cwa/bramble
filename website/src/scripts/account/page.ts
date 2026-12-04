@@ -139,6 +139,10 @@ export function start(
 	let renewalStopped = false;
 	const renewalMonths = part<HTMLSelectElement>("renewal-months");
 	const renewalSwitch = part<HTMLButtonElement>("renewal-switch");
+	// Choosing a card offers auto-renew first, while it's off; Continue goes to Stripe.
+	const cardStep = part("card-step");
+	const cardRenew = part<HTMLButtonElement>("card-renew");
+	const cardContinue = part<HTMLButtonElement>("card-continue");
 	const renewalSave = part<HTMLButtonElement>("renewal-save");
 	const renewalReplace = part<HTMLButtonElement>("renewal-replace");
 	/** Set before anything awaits, so a second click while one runs does nothing. */
@@ -176,6 +180,7 @@ export function start(
 	function paintRenewal() {
 		const { state } = renewal;
 		if (renewal.months) renewalMonths.value = String(renewal.months);
+		part("renewal-body").hidden = state === "off" && !renewalStopped;
 		part("renewal-state").textContent =
 			renewalLine(renewal, paidThrough) +
 			(renewalStopped && state === "off" ? " Your card was deleted at Stripe." : "");
@@ -183,8 +188,6 @@ export function start(
 		// Saving a card is what's left to do while it waits for one; otherwise it's a choice.
 		renewalSave.hidden = state !== "pending" && state !== "needs_card";
 		renewalReplace.hidden = state !== "on" && state !== "retrying";
-		const soon = paidThrough - RENEW_LEAD_MS <= Date.now();
-		part("renewal-soon").hidden = !soon || (state !== "off" && state !== "pending");
 	}
 
 	/** Save a card through Stripe's setup Checkout: auto-renew's first, or another one. */
@@ -389,6 +392,7 @@ export function start(
 	function paintMonths() {
 		const chosen = chosenMonths(months.value);
 		for (const button of payButtons) button.disabled = busy || chosen === null;
+		cardContinue.disabled = busy || chosen === null;
 		paintWhere();
 		part("months-error").hidden = chosen !== null;
 		const total = part("total");
@@ -429,7 +433,12 @@ export function start(
 
 	/** Checkout by card or crypto: the processor's page, with the paid time remembered for the paid
 	 * page to tell when the new time lands. */
-	async function checkout(method: PaymentMethod, button: HTMLButtonElement, at?: Where) {
+	async function checkout(
+		method: PaymentMethod,
+		button: HTMLButtonElement,
+		at?: Where,
+		renew?: boolean,
+	) {
 		const chosen = chosenMonths(months.value);
 		if (busy || !number || chosen === null) return;
 		busy = true;
@@ -443,6 +452,7 @@ export function start(
 				await solveAltcha(await api.challenge()),
 				method,
 				at,
+				renew,
 			);
 			if (!url.startsWith("https://")) throw new AccountError("unexpected");
 			sessionStorage.setItem(PAID_THROUGH_KEY, String(paidThrough));
@@ -457,7 +467,17 @@ export function start(
 	for (const button of payButtons) {
 		const method = button.dataset.pay as PaymentMethod;
 		button.addEventListener("click", () => {
-			if (method === "card") return void checkout(method, button);
+			if (method === "card") {
+				// Auto-renew is offered here only where it's on offer and not on already.
+				if (!renewalOffered() || renewal.state !== "off") return void checkout(method, button);
+				coin = null;
+				where.hidden = true;
+				cardRenew.setAttribute("aria-checked", "false");
+				cardStep.hidden = false;
+				cardRenew.focus();
+				return;
+			}
+			cardStep.hidden = true;
 			coin = method;
 			whereContinue.textContent = `Continue to ${button.textContent?.trim()}`;
 			where.hidden = false;
@@ -465,6 +485,18 @@ export function start(
 			countrySelect.focus();
 		});
 	}
+
+	cardRenew.addEventListener("click", () => {
+		const on = cardRenew.getAttribute("aria-checked") === "true";
+		cardRenew.setAttribute("aria-checked", on ? "false" : "true");
+	});
+	cardContinue.addEventListener("click", () => {
+		const renew = cardRenew.getAttribute("aria-checked") === "true";
+		void checkout("card", cardContinue, undefined, renew);
+	});
+	part("card-cancel").addEventListener("click", () => {
+		cardStep.hidden = true;
+	});
 
 	part("show").addEventListener("click", () => {
 		shown = !shown;
@@ -510,6 +542,7 @@ export function start(
 		busy = false;
 		for (const button of payButtons) working(button, false);
 		working(whereContinue, false);
+		working(cardContinue, false);
 		paintMonths();
 		working(create, false);
 		working(renewalSwitch, false);

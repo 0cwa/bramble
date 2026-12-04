@@ -751,7 +751,11 @@ says so where the switch is: "With auto-renew on, Stripe keeps your card and we 
 it and this account until you turn it off."
 
 - **What is kept while it's on.**
-  - At Stripe, a Customer with no name, email or metadata, and the card saved on it.
+  - At Stripe, a Customer with no metadata, and the card saved on it with its billing address.
+    Checkout sets the email it collects on a Customer that has none, and puts the name and email
+    on the card, so billing removes both from the Customer and the card once the card is saved
+    (unsetting with empty values; to confirm against Stripe in the sandbox). Stripe's record of
+    each Checkout payment keeps what was entered there, as for any card purchase.
   - In billing, one `renewals` row per account: the account id; the Customer and PaymentMethod ids,
     sealed under billing's key as the refund window's PaymentIntent is; the months each renewal
     buys; the country and province the card's billing address gave, for tax; the state; and the
@@ -759,13 +763,15 @@ it and this account until you turn it off."
   - Turning it off, a dispute on any of its charges, deleting the account, or giving up after
     failures deletes the Customer at Stripe (which takes the card with it) and the row, at once.
     The account is then back under the 120-day rule from its last payment.
-- **Turning it on.** On the account page, opened with the number as refunds are: choose the months
-  each renewal buys (6 to 36) and switch it on. Billing creates the empty Customer and opens
-  Checkout in setup mode for it, with the billing address required. Checkout runs the bank's check
-  once and saves the card for charges made while the buyer is away, so later renewals usually need
-  no check. The setup's `checkout.session.completed` webhook reads the card and its address and
-  writes the row. Nothing is charged then, unless the paid time ends within 7 days: then the first
-  renewal is charged straight away, and the page says so before the switch.
+- **Turning it on.** Choosing Credit/Debit card on the account page offers it first, as a switch
+  ("Renew automatically"), off, with the trade-off beside it; each renewal then buys the months of
+  that purchase. Switched on, billing creates the empty Customer, and the purchase's Checkout saves
+  the card on it for charges made while the buyer is away (`setup_future_usage`), with the billing
+  address required: one trip to Stripe, and the bank's check runs once, so later renewals usually
+  need none. The paid webhook records the sale, then reads the card and its address from the
+  PaymentIntent and writes the row. Once auto-renew exists, the page shows its own section to manage
+  it; a card saved there (another card, or one to replace a card that failed) goes through Checkout
+  in setup mode, which charges nothing unless the paid time ends within 7 days.
 - **Renewing.** Billing's daily cron reads each row's paid-through date over the Accounts RPC.
   From 7 days before it, it charges one renewal:
   1. A `refs` row for a new reference holds the account, the days, and the tax Stripe Tax
@@ -807,8 +813,8 @@ it and this account until you turn it off."
   - `stopped`: "Auto-renew stopped: your card was declined", then the usual warning.
 - **Stripe setup.** The restricted key adds write access to Customers and PaymentIntents and read
   access to SetupIntents and PaymentMethods, and the webhook adds `payment_intent.succeeded`.
-- **As built.** Billing's `renewals.ts`, with the routes `/v1/renewal`, `/v1/renewal/start`,
-  `/v1/renewal/months` and `/v1/renewal/stop` (each opened with the number). A purchase clears a
+- **As built.** Billing's `renewals.ts`, `/v1/checkout` with `renew`, and the routes `/v1/renewal`,
+  `/v1/renewal/start`, `/v1/renewal/months` and `/v1/renewal/stop` (each opened with the number). A purchase clears a
   `stopped` state on the account. The account page's section and the privacy policy's paragraph are
   behind the website flag `autorenew` until billing is deployed with it. The apps' paid-time card
   (`MailboxExpiryCard`) shows each state; on iOS, auto-renew on shows no card and the others show

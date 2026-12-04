@@ -101,16 +101,25 @@ export function accountApi(opts: { billing: string; mailbox: string; fetch?: typ
 		challenge: async () => (await call(`${opts.billing}/v1/challenge`)) as Challenge,
 		openAccount: async (altcha: string) =>
 			field(await post("/v1/accounts", { altcha }), "number", isString),
-		/** `where` is a crypto buyer's own answer, for tax; a card's comes from Stripe's checkout. */
+		/** `where` is a crypto buyer's own answer, for tax; a card's comes from Stripe's checkout.
+		 * `renew` saves the card with the purchase, for auto-renew; absent where it isn't offered. */
 		checkout: async (
 			number: string,
 			months: number,
 			altcha: string,
 			method: PaymentMethod = "card",
 			where?: Where,
+			renew?: boolean,
 		) =>
 			field(
-				await post("/v1/checkout", { number, months, altcha, method, ...where }),
+				await post("/v1/checkout", {
+					number,
+					months,
+					altcha,
+					method,
+					...where,
+					...(renew === undefined ? {} : { renew }),
+				}),
 				"url",
 				isString,
 			),
