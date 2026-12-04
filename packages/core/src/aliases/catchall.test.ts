@@ -46,6 +46,35 @@ describe("createCatchAllClient", () => {
 		);
 	});
 
+	// #279: an address named after the site says which one leaked or sold it.
+	describe("the site name style", () => {
+		const site = client({ style: "site" });
+
+		it.each([
+			["github.com", "github"],
+			["accounts.google.com", "google"],
+			["www.bbc.co.uk", "bbc"],
+			["shop.example.com.au", "example"],
+			["my_site.example", "my-site"],
+		])("names %s as %s", async (host, name) => {
+			expect((await site.create({ site: host })).address).toBe(`${name}@example.com`);
+		});
+
+		it("numbers a second address for the same site", async () => {
+			const { address } = await site.create({ site: "github.com", taken: ["GitHub@example.com"] });
+			expect(address).toBe("github-2@example.com");
+		});
+
+		it.each([undefined, "192.168.1.1", "[::1]"])(
+			"falls back to words with no name in %s",
+			async (host) => {
+				expect((await site.create({ site: host })).address).toMatch(
+					/^[a-z]+-[a-z]+-\d{2}@example\.com$/,
+				);
+			},
+		);
+	});
+
 	// Nothing server-side rejects a duplicate here, so the vault's own addresses are the only
 	// guard against handing one login an address that already belongs to another.
 	it("never returns an address the vault already holds", async () => {

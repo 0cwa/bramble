@@ -80,6 +80,17 @@ describe("AliasSection persistence", () => {
 		});
 	});
 
+	it("offers the catch-all styles by name, and saves the site name one (#279)", async () => {
+		const h = mount(stored({ provider: "catchall", options: { domain: "example.com" } }));
+		const style = await screen.findByLabelText("Alias style");
+		const names = Array.from((style as HTMLSelectElement).options, (o) => o.textContent);
+		expect(names).toEqual(["Provider default", "Words", "Characters", "Site name"]);
+
+		fireEvent.change(style, { target: { value: "site" } });
+
+		await waitFor(() => expect(written(h.set)?.options).toMatchObject({ style: "site" }));
+	});
+
 	it("saves it over a provider that was already configured", async () => {
 		const h = mount(stored({ provider: "simplelogin", options: {}, apiKey: "sl-key" }));
 		await waitFor(() => expect(providerSelect().value).toBe("simplelogin"));

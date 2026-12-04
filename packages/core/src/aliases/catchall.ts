@@ -12,7 +12,7 @@ import {
 // `anything@theirdomain` already arrives, so an alias is just a string nobody has used and
 // Bramble makes it here. No account, no API key, no request. See docs/email-aliases.md.
 
-export const CATCHALL_STYLES = ["words", "characters"] as const;
+export const CATCHALL_STYLES = ["words", "characters", "site"] as const;
 export type CatchAllStyle = (typeof CATCHALL_STYLES)[number];
 
 export interface CatchAllConfig {
@@ -54,6 +54,40 @@ export async function wordLocalPart(): Promise<string> {
 	return `${picked.join("-")}-${String(randomInt(100)).padStart(2, "0")}`;
 }
 
+/** Labels that sit between a country code and the name, as part of the suffix: bbc.co.uk. */
+const SECOND_LEVEL = new Set([
+	"ac",
+	"co",
+	"com",
+	"edu",
+	"gob",
+	"gov",
+	"ltd",
+	"ne",
+	"net",
+	"or",
+	"org",
+]);
+
+/**
+ * The name a site goes by: github for github.com, google for accounts.google.com, bbc for
+ * www.bbc.co.uk. A heuristic, not the public-suffix list, which core doesn't carry (see
+ * AliasRequest.site). It only names an address, so a miss costs a less tidy name, not a boundary.
+ */
+function siteNameOf(site: string | undefined): string | undefined {
+	const host = site?.trim().toLowerCase().replace(/\.$/, "");
+	// An IP address names nothing.
+	if (!host || host.includes(":") || /^[\d.]+$/.test(host)) return undefined;
+	const labels = host.split(".");
+	if (labels.length > 1) labels.pop();
+	if (labels.length > 1 && SECOND_LEVEL.has(labels.at(-1) as string)) labels.pop();
+	const name = labels
+		.at(-1)
+		?.replace(/[^a-z0-9-]+/g, "-")
+		.replace(/^-+|-+$/g, "");
+	return name || undefined;
+}
+
 /**
  * Whether `domain` is shaped like a domain.
  *
@@ -83,9 +117,16 @@ export function createCatchAllClient(cfg: CatchAllConfig): AliasClient {
 			}
 			// No server rejects a duplicate here, so the vault's own addresses are the only guard.
 			const taken = new Set((req.taken ?? []).map((a) => a.trim().toLowerCase()));
-			const make = cfg.style === "characters" ? characterLocalPart : wordLocalPart;
+			// A site name is the same every time, so a second address for that site gets a number.
+			// No site to name falls back to words.
+			const name = cfg.style === "site" ? siteNameOf(req.site) : undefined;
+			const make: (attempt: number) => string | Promise<string> = name
+				? (attempt) => (attempt === 0 ? name : `${name}-${attempt + 1}`)
+				: cfg.style === "characters"
+					? characterLocalPart
+					: wordLocalPart;
 			for (let i = 0; i < MAX_ATTEMPTS; i++) {
-				const address = `${await make()}@${domain}`;
+				const address = `${await make(i)}@${domain}`;
 				if (!taken.has(address)) return { address };
 			}
 			// Twelve draws all colliding means something is wrong with the inputs rather than with

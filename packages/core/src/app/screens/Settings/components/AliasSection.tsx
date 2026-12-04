@@ -83,13 +83,22 @@ export function AliasSection() {
 				? t`Addy needs a domain before it can create an alias.`
 				: t`Leave unset for your account's default domain, or pick one of your own.`;
 		}
-		if (key === "style") return t`Words are easier to read aloud; characters are shorter.`;
+		if (key === "style")
+			return t`Words are easier to read aloud; characters are shorter. A site name, like github@ for GitHub, shows where you used an address, to anyone who sees it.`;
 		if (key === "format") return t`Leave unset to use your provider account's own default.`;
 		// Stated because it is a privacy choice rather than a cosmetic one: a word alias carries
 		// the site's name, so the address itself discloses where it is used.
 		if (key === "mode")
 			return t`Word aliases include the site's name, which is easier to recognise but tells anyone who sees the address where you used it. UUID aliases reveal nothing.`;
 		return undefined;
+	};
+	const choiceLabel = (key: string, choice: string): string => {
+		if (key === "style") {
+			if (choice === "words") return t`Words`;
+			if (choice === "characters") return t`Characters`;
+			if (choice === "site") return t`Site name`;
+		}
+		return choice;
 	};
 
 	// DuckDuckGo publishes no API and has no user-facing credential, so the link above cannot go
@@ -421,7 +430,7 @@ export function AliasSection() {
 									))
 								: choices.map((c) => (
 										<option key={c} value={c}>
-											{c}
+											{choiceLabel(field.key, c)}
 										</option>
 									))}
 						</SelectField>
