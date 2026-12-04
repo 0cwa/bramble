@@ -441,6 +441,16 @@ const yours = [
 			payment server keeps its invoices for the same purpose; once a payment arrives, nothing there
 			names an account.
 		</li>
+		<li data-ff="autorenew">
+			<strong>Auto-renew, if you turn it on.</strong> It's off unless you switch it on for an
+			account, and only for cards. While it's on, Stripe keeps your card on a customer record with
+			no name, email, or account number, and Bramble keeps a link between that record and the
+			account, with how many months each renewal buys and the country and province of the card's
+			billing address, for tax. That gives up, for that account only, the 120-day limit above, until
+			you turn auto-renew off. Turning it off, a dispute, deleting the account, or a card that keeps
+			failing deletes the customer record and the card at Stripe and the link at Bramble straight
+			away. Each renewal is then kept like any purchase.
+		</li>
 		<li>
 			<strong>Deleting the account.</strong> Deleting it on bramble.sh removes the account, its
 			purchase records, and every mailbox it pays for with everything they hold, straight away.

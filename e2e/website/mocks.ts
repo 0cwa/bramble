@@ -38,6 +38,11 @@ export interface Services {
 	purchases: () => Reply | Promise<Reply>;
 	refund: () => Reply | Promise<Reply>;
 	remove: () => Reply | Promise<Reply>;
+	/** Auto-renew: where it stands, switching it on (a setup Checkout), the months, off. */
+	renewal: () => Reply | Promise<Reply>;
+	renewalStart: () => Reply | Promise<Reply>;
+	renewalMonths: () => Reply | Promise<Reply>;
+	renewalStop: () => Reply | Promise<Reply>;
 }
 
 const STRIPE = "https://checkout.stripe.com/c/pay/test";
@@ -52,6 +57,10 @@ export async function mockServices(context: BrowserContext, number: string): Pro
 		purchases: () => ({ code: 200, body: { purchases: [] } }),
 		refund: () => ({ code: 404, body: { error: "nothing_to_refund" } }),
 		remove: () => ({ code: 200, body: { deleted: true } }),
+		renewal: () => ({ code: 200, body: { state: "off" } }),
+		renewalStart: () => ({ code: 200, body: { url: STRIPE } }),
+		renewalMonths: () => ({ code: 200, body: { months: 12 } }),
+		renewalStop: () => ({ code: 200, body: { stopped: true } }),
 	};
 	context.on("request", (req) => services.all.push(req.url()));
 
@@ -90,7 +99,15 @@ export async function mockServices(context: BrowserContext, number: string): Pro
 								? await services.purchases()
 								: pathname === "/v1/refunds"
 									? await services.refund()
-									: { code: 404, body: { error: "not_found" } };
+									: pathname === "/v1/renewal"
+										? await services.renewal()
+										: pathname === "/v1/renewal/start"
+											? await services.renewalStart()
+											: pathname === "/v1/renewal/months"
+												? await services.renewalMonths()
+												: pathname === "/v1/renewal/stop"
+													? await services.renewalStop()
+													: { code: 404, body: { error: "not_found" } };
 		await reply(route, req, out);
 	});
 	await context.route("https://mailbox.bramble.sh/**", async (route, req) =>

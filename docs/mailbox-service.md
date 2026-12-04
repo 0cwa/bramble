@@ -806,8 +806,12 @@ it and this account until you turn it off."
   - `needs_card`: "Your card needs attention", with a button to the account page.
   - `stopped`: "Auto-renew stopped: your card was declined", then the usual warning.
 - **Stripe setup.** The restricted key adds write access to Customers and PaymentIntents and read
-  access to SetupIntents and PaymentMethods, and the webhook adds `payment_intent.succeeded`. The
-  privacy policy and the transparency page say what auto-renew keeps before it ships.
+  access to SetupIntents and PaymentMethods, and the webhook adds `payment_intent.succeeded`.
+- **As built.** Billing's `renewals.ts`, with the routes `/v1/renewal`, `/v1/renewal/start`,
+  `/v1/renewal/months` and `/v1/renewal/stop` (each opened with the number). A purchase clears a
+  `stopped` state on the account. The account page's section and the privacy policy's paragraph are
+  behind the website flag `autorenew` until billing is deployed with it; launching means dropping the
+  flag and moving the policy's effective date.
 
 ### Crypto: BTCPay Server
 

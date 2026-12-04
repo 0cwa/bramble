@@ -27,6 +27,9 @@ import Layout from "@/layouts/Layout.astro";
 		</p>
 
 		<p data-account="notice" role="status" hidden class="mt-6 text-sm">Account deleted.</p>
+		<p data-account="renewal-saved" role="status" hidden class="mt-6 text-sm">
+			Your card is saved. Auto-renew is on.
+		</p>
 
 		<section data-account="start" class="mt-10 space-y-10">
 			<div class="space-y-3">
@@ -167,6 +170,45 @@ import Layout from "@/layouts/Layout.astro";
 					$2 a month, in US dollars, plus tax where it applies. A card purchase can be refunded within 14
 					days, less the days since you bought it.
 					<span data-ff="crypto">A Bitcoin or Monero payment can't be refunded.</span>
+				</p>
+			</div>
+
+			<div data-account="renewal" data-ff="autorenew" class="space-y-3">
+				<h2 class="text-xl font-semibold">Auto-renew</h2>
+				<p class="text-sm text-muted-foreground">
+					With auto-renew on, Stripe keeps your card and we keep a link between it and this account
+					until you turn it off.
+				</p>
+				<p data-account="renewal-state" role="status" class="text-sm"></p>
+				<p data-account="renewal-soon" hidden class="text-sm">
+					Your paid time ends within 7 days, so the first renewal is charged as soon as your card is
+					saved.
+				</p>
+				<div class="space-y-1">
+					<label for="renewal-months" class="block text-sm font-medium">Each renewal buys</label>
+					<select
+						id="renewal-months"
+						data-account="renewal-months"
+						class="w-40 rounded-md border bg-background px-3 py-2"
+					>
+						<option value="6">6 months</option>
+						<option value="12" selected>12 months</option>
+						<option value="24">24 months</option>
+						<option value="36">36 months</option>
+					</select>
+				</div>
+				<div class="flex flex-wrap gap-2">
+					<Button data-account="renewal-on" type="button">Turn on auto-renew</Button>
+					<Button data-account="renewal-card" type="button" variant="outline" hidden>
+						Save a card
+					</Button>
+					<Button data-account="renewal-off" type="button" variant="ghost" hidden>
+						Turn off auto-renew
+					</Button>
+				</div>
+				<p class="text-sm text-muted-foreground">
+					Cards only. It renews 7 days before your paid time ends, and each renewal can be refunded
+					within 14 days, like any purchase.
 				</p>
 			</div>
 
