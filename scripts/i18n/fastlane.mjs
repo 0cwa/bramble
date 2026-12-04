@@ -7,8 +7,8 @@
 
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { APP_STORE_MIRRORS, FASTLANE_DIR, LOCALES, SOURCE } from "./locales.mjs";
-import { fitToLimit, translateText } from "./ollama.mjs";
+import { APP_STORE_MIRRORS, FASTLANE_DIR, SOURCE } from "./locales.mjs";
+import { fitToLimit, forEachLocale, translateText } from "./ollama.mjs";
 import { flushSources, recordSource, sourceChanged } from "./source-hash.mjs";
 
 const SOURCE_DIR = "en-US";
@@ -31,7 +31,7 @@ export async function run() {
 		return;
 	}
 	const files = readdirSync(src).filter((f) => f.endsWith(".txt"));
-	for (const { code, name, appStore } of LOCALES) {
+	await forEachLocale(async ({ code, name, appStore }) => {
 		const dir = join(FASTLANE_DIR, appStore);
 		mkdirSync(dir, { recursive: true });
 		let wrote = 0;
@@ -51,7 +51,7 @@ export async function run() {
 			wrote++;
 		}
 		console.log(`  ${appStore}: ${wrote ? `wrote ${wrote} file(s)` : "up to date"}`);
-	}
+	});
 	flushSources();
 	await fitPass();
 	linkMirrors();
@@ -85,7 +85,7 @@ function linkMirrors() {
 // field is never left over-length.
 async function fitPass() {
 	console.log("  fitting fields to App Store limits…");
-	for (const { name, appStore } of LOCALES) {
+	await forEachLocale(async ({ name, appStore }) => {
 		for (const [file, limit] of Object.entries(LIMITS)) {
 			const path = join(FASTLANE_DIR, appStore, file);
 			if (!existsSync(path)) continue;
@@ -97,7 +97,7 @@ async function fitPass() {
 			writeFileSync(path, fitted);
 			console.log(`    ${appStore}/${file}: ${original.length} -> ${fitted.length}`);
 		}
-	}
+	});
 }
 
 // Last-resort trim if the model can't get under the cap: drop trailing keywords,

@@ -8,8 +8,8 @@
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { ANDROID_RES, LOCALES } from "./locales.mjs";
-import { translateBatch } from "./ollama.mjs";
+import { ANDROID_RES } from "./locales.mjs";
+import { forEachLocale, translateBatch } from "./ollama.mjs";
 
 // Identifiers / brand that must never be translated, regardless of attributes.
 const SKIP_NAMES = new Set(["package_name", "custom_url_scheme", "app_name", "title_activity_main"]);
@@ -62,7 +62,7 @@ export async function run() {
 		console.log("  no translatable strings yet (extract Kotlin strings first)");
 		return;
 	}
-	for (const { code, name, android } of LOCALES) {
+	await forEachLocale(async ({ code, name, android }) => {
 		const dir = join(ANDROID_RES, `values-${android}`);
 		const targetPath = join(dir, "strings.xml");
 		const targetXml = existsSync(targetPath) ? readFileSync(targetPath, "utf8") : "";
@@ -71,7 +71,7 @@ export async function run() {
 		const todo = entries.filter((e) => !have.has(e.name));
 		if (!todo.length) {
 			console.log(`  values-${android}: up to date`);
-			continue;
+			return;
 		}
 		console.log(`  values-${android}: translating ${todo.length}…`);
 		const translated = await translateBatch(
@@ -89,5 +89,5 @@ export async function run() {
 		mkdirSync(dir, { recursive: true });
 		writeFileSync(targetPath, `<?xml version='1.0' encoding='utf-8'?>\n<resources>\n${lines}\n</resources>\n`);
 		console.log(`  values-${android}: wrote ${todo.length}`);
-	}
+	});
 }

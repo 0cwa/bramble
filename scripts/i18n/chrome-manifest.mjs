@@ -7,8 +7,8 @@
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { CHROME_LOCALES_DIR, LOCALES } from "./locales.mjs";
-import { translateBatch } from "./ollama.mjs";
+import { CHROME_LOCALES_DIR } from "./locales.mjs";
+import { forEachLocale, translateBatch } from "./ollama.mjs";
 
 const SOURCE_DIR = "en";
 
@@ -20,7 +20,7 @@ export async function run() {
 		return;
 	}
 	const src = JSON.parse(readFileSync(srcPath, "utf8"));
-	for (const { code, name } of LOCALES) {
+	await forEachLocale(async ({ code, name }) => {
 		// Chrome locale dirs use underscores (pt_BR), not hyphens.
 		const chromeCode = code.replace("-", "_");
 		const dir = join(CHROME_LOCALES_DIR, chromeCode);
@@ -57,5 +57,5 @@ export async function run() {
 		mkdirSync(dir, { recursive: true });
 		writeFileSync(target, `${JSON.stringify(out, null, "\t")}\n`);
 		if (missing.length) console.log(`  ${chromeCode}: wrote ${missing.length}`);
-	}
+	});
 }

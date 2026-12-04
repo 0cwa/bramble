@@ -1,19 +1,18 @@
 // Release notes adapter: translates the "What's new" card's text (docs/whats-new.md),
-// release-notes/en/<target>.md, into release-notes/<code>/<target>.md. Whole-file, so staleness
+// release-notes/en/<target>.md, into release-notes/<code>/<target>.md. Whole-file staleness
 // comes from source-hash: a locale is rewritten when the English it came from changed. The
 // front matter is copied, not translated, so a translation names the release its English does.
 
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { LOCALES, RELEASE_NOTES_DIR, SOURCE } from "./locales.mjs";
-import { translateText } from "./ollama.mjs";
+import { RELEASE_NOTES_DIR, SOURCE } from "./locales.mjs";
+import { forEachLocale, translateBatch } from "./ollama.mjs";
 import { flushSources, recordSource, sourceChanged } from "./source-hash.mjs";
 
 const RULES =
-	"This is a release note shown inside the app. Keep the first paragraph as one paragraph, and " +
-	"every line that starts with '- ' as one list item starting with '- ', in the same order. " +
-	"Keep product and service names (Bramble, Firefox, Safari, 1Password, KeePass, KeePassXC, " +
-	"Google Drive, Dropbox) as they are.";
+	"These are the lines of release notes shown inside the app: headlines and list items. " +
+	"Translate each as one line. Keep product and service names (Bramble, Firefox, Safari, " +
+	"1Password, KeePass, KeePassXC, Google Drive, Dropbox, Catppuccin, mSecure) as they are.";
 
 /** The front matter block and the text under it. */
 export function splitFrontMatter(md) {
@@ -21,7 +20,24 @@ export function splitFrontMatter(md) {
 	return m ? { front: m[0], body: md.slice(m[0].length).trim() } : { front: "", body: md.trim() };
 }
 
-const items = (text) => text.split("\n").filter((l) => l.startsWith("- ")).length;
+const text = (line) => line.replace(/^- /, "");
+
+/**
+ * Translate note bodies line by line. Most lines are shared between targets, so each distinct
+ * line goes to `translate` once and comes back into every body that has it, in that body's
+ * shape: the list markers and blank lines are the English's, never the model's.
+ */
+export async function translateNotes(bodies, translate) {
+	const lines = [...new Set(bodies.flatMap((body) => body.split("\n").filter(Boolean).map(text)))];
+	const out = await translate(lines);
+	const translated = new Map(lines.map((line, i) => [line, text(out[i].trim()).replace(/\s*\n\s*/g, " ")]));
+	return bodies.map((body) =>
+		body
+			.split("\n")
+			.map((line) => line && `${line.startsWith("- ") ? "- " : ""}${translated.get(text(line))}`)
+			.join("\n"),
+	);
+}
 
 export async function run() {
 	console.log("• Release notes (the What's new card)");
@@ -30,27 +46,31 @@ export async function run() {
 		console.log(`  no ${SOURCE}/ source — skipping`);
 		return;
 	}
-	const files = readdirSync(src).filter((f) => f.endsWith(".md"));
-	for (const { code, name } of LOCALES) {
-		mkdirSync(join(RELEASE_NOTES_DIR, code), { recursive: true });
-		let wrote = 0;
-		for (const file of files) {
-			const target = join(RELEASE_NOTES_DIR, code, file);
-			const en = readFileSync(join(src, file), "utf8");
-			if (existsSync(target) && !sourceChanged(target, en)) continue;
-			const { front, body } = splitFrontMatter(en);
-			let translated = await translateText(name, body, RULES);
-			// A merged or split item would put a different list in front of this language's readers.
-			if (items(translated) !== items(body)) translated = await translateText(name, body, RULES);
-			if (items(translated) !== items(body)) {
-				console.warn(`  ${code}/${file}: the list came back reshaped twice; left for English`);
-				continue;
+	const sources = readdirSync(src)
+		.filter((f) => f.endsWith(".md"))
+		.map((file) => ({ file, en: readFileSync(join(src, file), "utf8") }));
+	try {
+		await forEachLocale(async ({ code, name }) => {
+			mkdirSync(join(RELEASE_NOTES_DIR, code), { recursive: true });
+			const stale = sources
+				.map((s) => ({ ...s, target: join(RELEASE_NOTES_DIR, code, s.file) }))
+				.filter(({ target, en }) => !existsSync(target) || sourceChanged(target, en));
+			if (!stale.length) {
+				console.log(`  ${code}: up to date`);
+				return;
 			}
-			writeFileSync(target, `${front}\n${translated}\n`);
-			recordSource(target, en);
-			wrote++;
-		}
-		console.log(`  ${code}: ${wrote ? `wrote ${wrote} file(s)` : "up to date"}`);
+			const notes = stale.map(({ en }) => splitFrontMatter(en));
+			const bodies = await translateNotes(
+				notes.map((n) => n.body),
+				(lines) => translateBatch(`${name}. ${RULES}`, lines),
+			);
+			stale.forEach(({ target, en }, i) => {
+				writeFileSync(target, `${notes[i].front}\n${bodies[i]}\n`);
+				recordSource(target, en);
+			});
+			console.log(`  ${code}: wrote ${stale.length} file(s)`);
+		});
+	} finally {
+		flushSources();
 	}
-	flushSources();
 }

@@ -9,8 +9,8 @@
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { LOCALES, SOURCE, TAURI_LOCALES_DIR } from "./locales.mjs";
-import { translateBatch } from "./ollama.mjs";
+import { SOURCE, TAURI_LOCALES_DIR } from "./locales.mjs";
+import { forEachLocale, translateBatch } from "./ollama.mjs";
 
 // `{app}` and `{author}` are substituted in Rust, so the model must carry them through untouched
 // while still being free to move them: German ends with the verb where Spanish needs a preposition.
@@ -27,7 +27,7 @@ export async function run() {
 		return;
 	}
 	const src = JSON.parse(readFileSync(srcPath, "utf8"));
-	for (const { code, name } of LOCALES) {
+	await forEachLocale(async ({ code, name }) => {
 		const target = join(TAURI_LOCALES_DIR, `${code}.json`);
 		const existing = existsSync(target) ? JSON.parse(readFileSync(target, "utf8")) : {};
 
@@ -52,5 +52,5 @@ export async function run() {
 		mkdirSync(TAURI_LOCALES_DIR, { recursive: true });
 		writeFileSync(target, `${JSON.stringify(out, null, "\t")}\n`);
 		if (missing.length) console.log(`  ${code}: wrote ${missing.length}`);
-	}
+	});
 }

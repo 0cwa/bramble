@@ -17,8 +17,8 @@
 import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { ANDROID_FASTLANE_DIR, LOCALES, repo } from "./locales.mjs";
-import { translateText } from "./ollama.mjs";
+import { ANDROID_FASTLANE_DIR, repo } from "./locales.mjs";
+import { forEachLocale, translateText } from "./ollama.mjs";
 import { flushSources, recordSource, sourceChanged } from "./source-hash.mjs";
 
 const SOURCE = "en-US";
@@ -35,7 +35,7 @@ export async function run() {
 		console.log("  no en-US source — author it first");
 		return;
 	}
-	for (const { name, appStore } of LOCALES) {
+	await forEachLocale(async ({ name, appStore }) => {
 		const dst = join(ANDROID_FASTLANE_DIR, appStore);
 		mkdirSync(dst, { recursive: true });
 		let wrote = 0;
@@ -51,7 +51,7 @@ export async function run() {
 			wrote++;
 		}
 		console.log(`  ${appStore}: ${wrote ? `wrote ${wrote} file(s)` : "up to date"}`);
-	}
+	});
 	flushSources();
 	// Icon (once). A listing without one falls back to the APK launcher icon.
 	const iconDst = join(ANDROID_FASTLANE_DIR, SOURCE, "images", "icon.png");

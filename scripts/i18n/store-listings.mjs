@@ -9,8 +9,8 @@
 
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { LOCALES, STORE_DIR } from "./locales.mjs";
-import { fitToLimit, translateText } from "./ollama.mjs";
+import { STORE_DIR } from "./locales.mjs";
+import { fitToLimit, forEachLocale, translateText } from "./ollama.mjs";
 import { flushSources, recordSource, sourceChanged } from "./source-hash.mjs";
 
 const SOURCE = "en";
@@ -30,7 +30,7 @@ export async function run() {
 			continue;
 		}
 		const files = readdirSync(src).filter((f) => f.endsWith(".txt"));
-		for (const { code, name } of LOCALES) {
+		await forEachLocale(async ({ code, name }) => {
 			const dir = join(STORE_DIR, store, code);
 			mkdirSync(dir, { recursive: true });
 			let wrote = 0;
@@ -43,7 +43,7 @@ export async function run() {
 				wrote++;
 			}
 			console.log(`  ${store}/${code}: ${wrote ? `wrote ${wrote} file(s)` : "up to date"}`);
-		}
+		});
 	}
 	flushSources();
 	await fitPass();
@@ -56,7 +56,7 @@ async function fitPass() {
 	if (!capped.length) return;
 	console.log("  fitting fields to store limits…");
 	for (const store of capped) {
-		for (const { code, name } of LOCALES) {
+		await forEachLocale(async ({ code, name }) => {
 			for (const [file, limit] of Object.entries(LIMITS[store])) {
 				const path = join(STORE_DIR, store, code, file);
 				if (!existsSync(path)) continue;
@@ -71,6 +71,6 @@ async function fitPass() {
 				writeFileSync(path, fitted);
 				console.log(`    ${store}/${code}/${file}: ${original.length} -> ${fitted.length}`);
 			}
-		}
+		});
 	}
 }

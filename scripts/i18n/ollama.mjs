@@ -3,6 +3,8 @@
 // Two shapes: `translateBatch` for arrays of short UI strings (JSON in/out,
 // chunked + retried), and `translateText` for a single prose blob.
 
+import { LOCALES } from "./locales.mjs";
+
 const DEEPSEEK_KEY = process.env.DEEPSEEK_API_KEY;
 const API_BASE = process.env.I18N_API_BASE ?? "https://api.deepseek.com";
 const OLLAMA_HOST = process.env.OLLAMA_HOST ?? "http://localhost:11434";
@@ -13,6 +15,18 @@ const MODEL = process.env.I18N_MODEL ?? (DEEPSEEK_KEY ? "deepseek-v4-pro" : "gem
 const CHUNK = Number(process.env.I18N_CHUNK ?? (DEEPSEEK_KEY ? 40 : 10));
 
 export const modelInfo = DEEPSEEK_KEY ? `${MODEL} @ deepseek` : `${MODEL} @ ${OLLAMA_HOST}`;
+
+// Every language at once on DeepSeek. A local Ollama answers one request at a time, so there they
+// would only queue, long enough to hit fetch's timeout; it keeps going one language after another.
+// Waits for every language before reporting a failure, so finished ones still get recorded.
+export async function forEachLocale(fn) {
+	if (!DEEPSEEK_KEY) {
+		for (const locale of LOCALES) await fn(locale);
+		return;
+	}
+	const failed = (await Promise.allSettled(LOCALES.map(fn))).find((r) => r.status === "rejected");
+	if (failed) throw failed.reason;
+}
 
 const GUIDANCE =
 	`Keep the tone concise and trustworthy. Write buttons, labels and short captions the way ` +

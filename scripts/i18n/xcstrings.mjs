@@ -4,8 +4,8 @@
 // String Catalog (see notes in the i18n plan). Idempotent.
 
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { LOCALES, SOURCE, XCSTRINGS } from "./locales.mjs";
-import { translateBatch } from "./ollama.mjs";
+import { SOURCE, XCSTRINGS } from "./locales.mjs";
+import { forEachLocale, translateBatch } from "./ollama.mjs";
 
 const unit = (value) => ({ stringUnit: { state: "translated", value } });
 
@@ -23,7 +23,7 @@ async function runOne(catalog) {
 	const src = cat.sourceLanguage ?? SOURCE;
 	const keys = Object.keys(cat.strings ?? {});
 
-	for (const { code, name } of LOCALES) {
+	await forEachLocale(async ({ code, name }) => {
 		// A key needs translating when it has no localization for this locale.
 		const pending = keys.filter((k) => {
 			const loc = cat.strings[k].localizations ?? {};
@@ -31,7 +31,7 @@ async function runOne(catalog) {
 		});
 		if (!pending.length) {
 			console.log(`  ${code}: up to date`);
-			continue;
+			return;
 		}
 		// Source text is the key itself unless an explicit source localization exists.
 		const sources = pending.map(
@@ -45,6 +45,6 @@ async function runOne(catalog) {
 			entry.localizations[code] = unit(translated[i]);
 		});
 		console.log(`  ${code}: wrote ${pending.length}`);
-	}
+	});
 	writeFileSync(catalog, `${JSON.stringify(cat, null, 2)}\n`);
 }

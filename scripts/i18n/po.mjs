@@ -2,8 +2,8 @@
 // Run after `lingui extract`, before `lingui compile`. Idempotent.
 
 import { readFileSync, writeFileSync } from "node:fs";
-import { LOCALES, PO_CATALOG } from "./locales.mjs";
-import { translateBatch } from "./ollama.mjs";
+import { PO_CATALOG } from "./locales.mjs";
+import { forEachLocale, translateBatch } from "./ollama.mjs";
 
 // One .po quoted string. `\\.` before the character class is what makes an escaped quote part of
 // the string instead of the end of it: with a plain `"[^]*?"`, a msgid containing \\" is read as
@@ -37,20 +37,20 @@ function encode(str) {
 
 export async function run() {
 	console.log("• Lingui catalogs (.po)");
-	for (const { code, name } of LOCALES) {
+	await forEachLocale(async ({ code, name }) => {
 		const path = PO_CATALOG(code);
 		let text;
 		try {
 			text = readFileSync(path, "utf8");
 		} catch {
 			console.log(`  ${code}: no catalog yet (run lingui extract) — skipping`);
-			continue;
+			return;
 		}
 		const blocks = parsePo(text);
 		const pending = blocks.filter((b) => b.msgid && !b.msgstr);
 		if (!pending.length) {
 			console.log(`  ${code}: up to date`);
-			continue;
+			return;
 		}
 		console.log(`  ${code}: translating ${pending.length} string(s)…`);
 		const translations = await translateBatch(
@@ -67,5 +67,5 @@ export async function run() {
 		});
 		writeFileSync(path, out);
 		console.log(`  ${code}: wrote ${pending.length}`);
-	}
+	});
 }
