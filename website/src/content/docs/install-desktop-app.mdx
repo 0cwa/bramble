@@ -27,6 +27,10 @@ keywords:
   - rpm
   - repository
   - signing key
+  - fingerprint
+  - key fingerprint
+  - Importing OpenPGP key
+  - trust always
   - AppImage
   - Nix
   - NixOS
@@ -115,7 +119,12 @@ sudo zypper addrepo https://apt.bramble.sh/rpm/bramble.repo
 sudo zypper install bramble
 ```
 
-The first time, dnf asks to import Bramble's signing keys and zypper asks whether to trust Bramble's key. Answer yes.
+The first time, dnf asks to import Bramble's signing keys and zypper asks whether to trust Bramble's key. Before you agree, check that the fingerprint it shows is one of these:
+
+- `F6A8 4076 1E00 8755 60B1 CA1A C265 880E 1ED5 826E` signs the repository and every package in it.
+- `38F0 0DB0 07C6 45B4 7FDD B021 86B6 4F80 5D10 4473` is Bramble's older key. dnf asks about it too, but it signs nothing here.
+
+dnf shows them without the spaces. If they match, answer `y` in dnf, or `a` (trust always) in zypper. If they don't, stop and [contact us](mailto:support@bramble.sh).
 
 It's available for 64-bit x86 (Intel and AMD) and ARM computers. If you installed a downloaded `.rpm` before, add the repository the same way and your system keeps that install up to date.
 </Since>
