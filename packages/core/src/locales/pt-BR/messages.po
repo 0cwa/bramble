@@ -1292,6 +1292,10 @@ msgstr "Alterada em dois dispositivos antes da sincronização"
 msgid "Changing the key isn't available here for a vault with attachments."
 msgstr "Não é possível alterar a chave de um cofre com anexos aqui."
 
+#: packages/core/src/app/screens/Settings/components/AliasSection.tsx
+msgid "Characters"
+msgstr "Caracteres"
+
 #: packages/core/src/app/screens/Settings/components/UpdatesSection.tsx
 msgid "Check"
 msgstr "Verificar"
@@ -2110,6 +2114,7 @@ msgstr "Doar"
 msgid "Donate on Ko-fi"
 msgstr "Doar no Ko-fi"
 
+#: packages/core/src/app/entry-modes/DetailField.tsx
 #: packages/core/src/app/screens/Import/ImportShell.tsx
 #: packages/core/src/app/screens/Restore/RestoreShell.tsx
 #: packages/core/src/app/screens/Settings/components/CombineResult.tsx
@@ -3004,6 +3009,10 @@ msgstr "Sugestões de teclado"
 #: packages/core/src/app/screens/Settings/components/AppearanceSection.tsx
 msgid "Language"
 msgstr "Idioma"
+
+#: packages/core/src/app/entry-modes/DetailField.tsx
+msgid "Large type"
+msgstr "Texto grande"
 
 #: packages/core/src/app/screens/Settings/components/BackupSection.tsx
 msgid "Last 10"
@@ -4742,6 +4751,11 @@ msgstr "Somente atalho"
 msgid "Show"
 msgstr "Mostrar"
 
+#. placeholder {0}: label.toLowerCase()
+#: packages/core/src/app/entry-modes/DetailField.tsx
+msgid "Show {0} in large type"
+msgstr "Mostrar {0} em texto grande"
+
 #: packages/core/src/app/screens/Settings/components/GeneralSection.tsx
 msgid "Show a save / update card in the corner of the page when you sign in with credentials Bramble doesn't have."
 msgstr "Mostrar um cartão de salvar/atualizar no canto da página ao entrar com credenciais que o Bramble não tem."
@@ -4827,6 +4841,10 @@ msgstr "Entrar"
 #: packages/core/src/app/screens/Settings/components/BackupSection.tsx
 msgid "Sign in and Bramble stores encrypted backups in its own {name} folder. Only ciphertext is uploaded, so {name} can't read anything in your vault."
 msgstr "Faça login e o Bramble armazena backups criptografados em sua própria pasta {name}. Somente texto cifrado é enviado, então o {name} não pode ler nada em seu cofre."
+
+#: packages/core/src/app/screens/Settings/components/AliasSection.tsx
+msgid "Site name"
+msgstr "Nome do site"
 
 #: packages/core/src/app/screens/Settings/components/GeneralSection.tsx
 msgid "Sites you've muted"
@@ -6353,12 +6371,17 @@ msgid "Word aliases include the site's name, which is easier to recognise but te
 msgstr "Os aliases de palavra incluem o nome do site, o que é mais fácil de reconhecer, mas revelam a qualquer pessoa que veja o endereço onde ele foi usado. Os aliases UUID não revelam nada."
 
 #: packages/core/src/app/components/PasswordGenerator.tsx
+#: packages/core/src/app/screens/Settings/components/AliasSection.tsx
 msgid "Words"
 msgstr "Palavras"
 
 #: packages/core/src/app/screens/Settings/components/AliasSection.tsx
-msgid "Words are easier to read aloud; characters are shorter."
-msgstr "Palavras são mais fáceis de ler em voz alta; caracteres são mais curtos."
+#~ msgid "Words are easier to read aloud; characters are shorter."
+#~ msgstr "Palavras são mais fáceis de ler em voz alta; caracteres são mais curtos."
+
+#: packages/core/src/app/screens/Settings/components/AliasSection.tsx
+msgid "Words are easier to read aloud; characters are shorter. A site name, like github@ for GitHub, shows where you used an address, to anyone who sees it."
+msgstr "Palavras são mais fáceis de ler em voz alta; caracteres são mais curtos. Um nome de site, como github@ para o GitHub, mostra onde um endereço foi usado a qualquer pessoa que o veja."
 
 #: packages/core/src/app/screens/Settings/components/RecoveryCodeSection.tsx
 msgid "Working…"

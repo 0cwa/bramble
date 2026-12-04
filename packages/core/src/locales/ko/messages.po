@@ -1188,6 +1188,10 @@ msgstr "동기화되기 전에 두 기기에서 변경됨"
 msgid "Changing the key isn't available here for a vault with attachments."
 msgstr "첨부 파일이 있는 보관함에서는 여기서 키를 변경할 수 없습니다."
 
+#: packages/core/src/app/screens/Settings/components/AliasSection.tsx
+msgid "Characters"
+msgstr "문자"
+
 #: packages/core/src/app/screens/Settings/components/UpdatesSection.tsx
 msgid "Check"
 msgstr "확인"
@@ -1970,6 +1974,7 @@ msgstr "후원하기"
 msgid "Donate on Ko-fi"
 msgstr "Ko-fi에서 후원하기"
 
+#: packages/core/src/app/entry-modes/DetailField.tsx
 #: packages/core/src/app/screens/Import/ImportShell.tsx
 #: packages/core/src/app/screens/Restore/RestoreShell.tsx
 #: packages/core/src/app/screens/Settings/components/CombineResult.tsx
@@ -2799,6 +2804,10 @@ msgstr "키보드 추천"
 #: packages/core/src/app/screens/Settings/components/AppearanceSection.tsx
 msgid "Language"
 msgstr "언어"
+
+#: packages/core/src/app/entry-modes/DetailField.tsx
+msgid "Large type"
+msgstr "큰 글씨"
 
 #: packages/core/src/app/screens/Settings/components/BackupSection.tsx
 msgid "Last 10"
@@ -4421,6 +4430,11 @@ msgstr "단축키만"
 msgid "Show"
 msgstr "표시"
 
+#. placeholder {0}: label.toLowerCase()
+#: packages/core/src/app/entry-modes/DetailField.tsx
+msgid "Show {0} in large type"
+msgstr "{0} 크게 보기"
+
 #: packages/core/src/app/screens/Settings/components/GeneralSection.tsx
 msgid "Show a save / update card in the corner of the page when you sign in with credentials Bramble doesn't have."
 msgstr "Bramble에 없는 자격 증명으로 로그인할 때 페이지 모서리에 저장/업데이트 카드를 표시합니다."
@@ -4506,6 +4520,10 @@ msgstr "로그인"
 #: packages/core/src/app/screens/Settings/components/BackupSection.tsx
 msgid "Sign in and Bramble stores encrypted backups in its own {name} folder. Only ciphertext is uploaded, so {name} can't read anything in your vault."
 msgstr "로그인하면 Bramble이 자체 {name} 폴더에 암호화된 백업을 저장합니다. 업로드되는 것은 암호문뿐이므로 {name}에서는 보관함의 어떤 내용도 읽을 수 없습니다."
+
+#: packages/core/src/app/screens/Settings/components/AliasSection.tsx
+msgid "Site name"
+msgstr "사이트 이름"
 
 #: packages/core/src/app/screens/Settings/components/GeneralSection.tsx
 msgid "Sites you've muted"
@@ -5919,12 +5937,17 @@ msgid "Word aliases include the site's name, which is easier to recognise but te
 msgstr "단어 별칭에는 사이트 이름이 포함되어 알아보기 쉽지만, 주소를 보는 사람이면 누구에게나 사용처가 드러납니다. UUID 별칭은 아무것도 드러내지 않습니다."
 
 #: packages/core/src/app/components/PasswordGenerator.tsx
+#: packages/core/src/app/screens/Settings/components/AliasSection.tsx
 msgid "Words"
 msgstr "단어"
 
 #: packages/core/src/app/screens/Settings/components/AliasSection.tsx
-msgid "Words are easier to read aloud; characters are shorter."
-msgstr "단어는 소리 내어 읽기 쉽고 문자는 더 짧습니다."
+#~ msgid "Words are easier to read aloud; characters are shorter."
+#~ msgstr "단어는 소리 내어 읽기 쉽고 문자는 더 짧습니다."
+
+#: packages/core/src/app/screens/Settings/components/AliasSection.tsx
+msgid "Words are easier to read aloud; characters are shorter. A site name, like github@ for GitHub, shows where you used an address, to anyone who sees it."
+msgstr "단어는 소리 내어 읽기가 더 쉽고 문자는 더 짧습니다. GitHub의 경우 github@과 같은 사이트 이름은 이를 확인하는 모든 사람에게 주소를 사용한 곳을 보여 줍니다."
 
 #: packages/core/src/app/screens/Settings/components/RecoveryCodeSection.tsx
 msgid "Working…"

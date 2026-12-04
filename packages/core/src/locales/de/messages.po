@@ -1292,6 +1292,10 @@ msgstr "Auf zwei Geräten geändert, bevor sie synchronisiert wurden"
 msgid "Changing the key isn't available here for a vault with attachments."
 msgstr "Das Ändern des Schlüssels ist hier für einen Tresor mit Anhängen nicht verfügbar."
 
+#: packages/core/src/app/screens/Settings/components/AliasSection.tsx
+msgid "Characters"
+msgstr "Zeichen"
+
 #: packages/core/src/app/screens/Settings/components/UpdatesSection.tsx
 msgid "Check"
 msgstr "Überprüfen"
@@ -2110,6 +2114,7 @@ msgstr "Spenden"
 msgid "Donate on Ko-fi"
 msgstr "Auf Ko-fi spenden"
 
+#: packages/core/src/app/entry-modes/DetailField.tsx
 #: packages/core/src/app/screens/Import/ImportShell.tsx
 #: packages/core/src/app/screens/Restore/RestoreShell.tsx
 #: packages/core/src/app/screens/Settings/components/CombineResult.tsx
@@ -3004,6 +3009,10 @@ msgstr "Tastaturenvorschläge"
 #: packages/core/src/app/screens/Settings/components/AppearanceSection.tsx
 msgid "Language"
 msgstr "Sprache"
+
+#: packages/core/src/app/entry-modes/DetailField.tsx
+msgid "Large type"
+msgstr "Großschrift"
 
 #: packages/core/src/app/screens/Settings/components/BackupSection.tsx
 msgid "Last 10"
@@ -4742,6 +4751,11 @@ msgstr "Nur Tastenkürzel"
 msgid "Show"
 msgstr "Einblenden"
 
+#. placeholder {0}: label.toLowerCase()
+#: packages/core/src/app/entry-modes/DetailField.tsx
+msgid "Show {0} in large type"
+msgstr "{0} in Großschrift anzeigen"
+
 #: packages/core/src/app/screens/Settings/components/GeneralSection.tsx
 msgid "Show a save / update card in the corner of the page when you sign in with credentials Bramble doesn't have."
 msgstr "Zeigt eine Karte zum Speichern/Aktualisieren in der Ecke der Seite an, wenn Sie sich mit Zugangsdaten anmelden, die Bramble nicht hat."
@@ -4827,6 +4841,10 @@ msgstr "Anmelden"
 #: packages/core/src/app/screens/Settings/components/BackupSection.tsx
 msgid "Sign in and Bramble stores encrypted backups in its own {name} folder. Only ciphertext is uploaded, so {name} can't read anything in your vault."
 msgstr "Melden Sie sich an und Bramble speichert verschlüsselte Backups im eigenen {name}-Ordner. Es wird nur verschlüsselter Text hochgeladen, daher kann {name} nichts in Ihrem Tresor lesen."
+
+#: packages/core/src/app/screens/Settings/components/AliasSection.tsx
+msgid "Site name"
+msgstr "Website-Name"
 
 #: packages/core/src/app/screens/Settings/components/GeneralSection.tsx
 msgid "Sites you've muted"
@@ -6353,12 +6371,17 @@ msgid "Word aliases include the site's name, which is easier to recognise but te
 msgstr "Wort-Aliasse enthalten den Namen der Website, was die Erkennung erleichtert, aber jedem, der die Adresse sieht, verrät, wo Sie sie verwendet haben. UUID-Aliasse geben nichts preis."
 
 #: packages/core/src/app/components/PasswordGenerator.tsx
+#: packages/core/src/app/screens/Settings/components/AliasSection.tsx
 msgid "Words"
 msgstr "Wörter"
 
 #: packages/core/src/app/screens/Settings/components/AliasSection.tsx
-msgid "Words are easier to read aloud; characters are shorter."
-msgstr "Wörter sind leichter laut vorzulesen; Zeichen sind kürzer."
+#~ msgid "Words are easier to read aloud; characters are shorter."
+#~ msgstr "Wörter sind leichter laut vorzulesen; Zeichen sind kürzer."
+
+#: packages/core/src/app/screens/Settings/components/AliasSection.tsx
+msgid "Words are easier to read aloud; characters are shorter. A site name, like github@ for GitHub, shows where you used an address, to anyone who sees it."
+msgstr "Wörter lassen sich leichter vorlesen, Zeichen sind kürzer. Ein Website-Name wie github@ für GitHub zeigt jedem, der ihn sieht, wo Sie eine Adresse verwendet haben."
 
 #: packages/core/src/app/screens/Settings/components/RecoveryCodeSection.tsx
 msgid "Working…"
