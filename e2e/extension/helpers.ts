@@ -200,9 +200,11 @@ export async function seedIdentity(popup: Page, who: SeededIdentity) {
 	await popup.getByLabel("Country or region", { exact: true }).selectOption(who.country);
 	await popup.getByLabel("Street address", { exact: true }).fill(who.street);
 	await popup.getByLabel("City", { exact: true }).fill(who.city);
-	await popup
-		.getByLabel(who.country === "US" ? "State" : "Province", { exact: true })
-		.fill(who.region);
+	// A list to pick from where the country has one (Canada, the US, Australia), else typed.
+	const region = popup.getByLabel(who.country === "US" ? "State" : "Province", { exact: true });
+	if ((await region.evaluate((el) => el.tagName)) === "SELECT")
+		await region.selectOption({ label: who.region });
+	else await region.fill(who.region);
 	await popup
 		.getByLabel(who.country === "US" ? "ZIP code" : "Postal code", { exact: true })
 		.fill(who.postal);
