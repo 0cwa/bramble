@@ -342,11 +342,30 @@ describe("parseCxf: other credential types", () => {
 	});
 
 	it("salvages a credential type we don't model into custom fields, and says so", async () => {
-		const { res, entry } = await first({ type: "passport", passportNumber: "X123", country: "GB" });
+		const { res, entry } = await first({ type: "wifi", ssid: "Home", networkSecurityType: "wpa2" });
 		expect(entry).toMatchObject({ type: "note", name: "GitHub" });
 		expect(entry?.customFields).toEqual([
-			{ key: "passportNumber", value: "X123" },
-			{ key: "country", value: "GB" },
+			{ key: "ssid", value: "Home" },
+			{ key: "networkSecurityType", value: "wpa2" },
+		]);
+		expect(res.warnings[0]).toMatch(/wifi/);
+	});
+
+	it("keeps an identity document's details under their names, its number hidden", async () => {
+		const field = (value: string, fieldType = "string") => ({ fieldType, value });
+		const { res, entry } = await first({
+			type: "passport",
+			passportNumber: field("X123"),
+			issuingCountry: field("GB", "country-code"),
+			fullName: field("Ada Lovelace"),
+			expiryDate: field("2030-01-01", "date"),
+		});
+		expect(entry).toMatchObject({ type: "note", name: "GitHub" });
+		expect(entry?.customFields).toEqual([
+			{ key: "Passport number", value: "X123", hidden: true },
+			{ key: "Issuing country", value: "GB" },
+			{ key: "Full name", value: "Ada Lovelace" },
+			{ key: "Expires", value: "2030-01-01" },
 		]);
 		expect(res.warnings[0]).toMatch(/passport/);
 	});
@@ -426,14 +445,32 @@ describe("parseCxf: identities", () => {
 				country: "GB",
 			},
 		});
-		expect(res.imported[0]?.customFields).toEqual([{ key: "generation", value: "II" }]);
+		expect(res.imported[0]?.customFields).toEqual([{ key: "Suffix", value: "II" }]);
 		expect(res.warnings).toEqual([]);
+	});
+
+	it("keep a driving licence beside them on the identity, its number hidden", async () => {
+		const licence = {
+			type: "drivers-license",
+			licenseNumber: { fieldType: "string", value: "LOVEL815" },
+			licenseClass: { fieldType: "string", value: "B" },
+		};
+		const res = await parseCxf(payload(personName, address, licence), {
+			...testParserContext,
+			identities: true,
+		});
+		expect(res.imported[0]).toMatchObject({ type: "identity", person: { first: "Ada" } });
+		expect(res.imported[0]?.customFields).toEqual([
+			{ key: "Suffix", value: "II" },
+			{ key: "License number", value: "LOVEL815", hidden: true },
+			{ key: "License class", value: "B" },
+		]);
 	});
 
 	it("keep every value as a custom field while identities are off", async () => {
 		const { entry } = await first(address);
 		expect(entry?.type).toBe("note");
-		expect(entry?.customFields).toContainEqual({ key: "city", value: "London" });
-		expect(entry?.customFields).toContainEqual({ key: "country", value: "GB" });
+		expect(entry?.customFields).toContainEqual({ key: "City", value: "London" });
+		expect(entry?.customFields).toContainEqual({ key: "Country", value: "GB" });
 	});
 });

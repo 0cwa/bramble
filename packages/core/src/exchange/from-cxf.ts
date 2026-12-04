@@ -111,19 +111,101 @@ function group(credentials: readonly unknown[]): Grouped {
 	return g;
 }
 
+/** What the spec's name, address and identity document credentials call their fields, as people
+ *  read them. */
+const CXF_LABELS: Readonly<Record<string, Readonly<Record<string, string>>>> = {
+	"person-name": {
+		title: "Title",
+		given: "First name",
+		givenInformal: "Nickname",
+		given2: "Middle name",
+		surnamePrefix: "Surname prefix",
+		surname: "Last name",
+		surname2: "Second surname",
+		credentials: "Credentials",
+		generation: "Suffix",
+	},
+	address: {
+		streetAddress: "Street address",
+		postalCode: "Postal code",
+		city: "City",
+		territory: "State or province",
+		country: "Country",
+		tel: "Phone",
+	},
+	"drivers-license": {
+		fullName: "Full name",
+		birthDate: "Date of birth",
+		issueDate: "Issued",
+		expiryDate: "Expires",
+		issuingAuthority: "Issuing authority",
+		territory: "State or province",
+		country: "Country",
+		licenseNumber: "License number",
+		licenseClass: "License class",
+	},
+	passport: {
+		issuingCountry: "Issuing country",
+		passportType: "Passport type",
+		passportNumber: "Passport number",
+		nationalIdentificationNumber: "National ID number",
+		nationality: "Nationality",
+		fullName: "Full name",
+		birthDate: "Date of birth",
+		birthPlace: "Place of birth",
+		sex: "Sex",
+		issueDate: "Issued",
+		expiryDate: "Expires",
+		issuingAuthority: "Issuing authority",
+	},
+	"identity-document": {
+		issuingCountry: "Issuing country",
+		documentNumber: "Document number",
+		identificationNumber: "ID number",
+		nationality: "Nationality",
+		fullName: "Full name",
+		birthDate: "Date of birth",
+		birthPlace: "Place of birth",
+		sex: "Sex",
+		issueDate: "Issued",
+		expiryDate: "Expires",
+		issuingAuthority: "Issuing authority",
+	},
+};
+/** An identity document's numbers, hidden as an identity's are. */
+const DOCUMENT_NUMBERS: ReadonlySet<string> = new Set([
+	"licenseNumber",
+	"passportNumber",
+	"nationalIdentificationNumber",
+	"documentNumber",
+	"identificationNumber",
+]);
+
 /**
  * A credential we don't model, or one we do that arrived malformed. Keep whatever reads as
- * a string so the item still carries its data, and record the type so the user is told.
+ * a string so the item still carries its data, and record the type so the user is told. A type
+ * the spec names (a name, an address, an identity document) keeps its fields under the names
+ * people read, an identity document's number hidden.
  */
 function salvage(raw: unknown, g: Grouped): void {
 	const other = cxfUnknownCredentialSchema.safeParse(raw);
 	if (!other.success) return;
-	g.unknownTypes.push(other.data.type);
+	const type = other.data.type;
+	g.unknownTypes.push(type);
+	const labels = CXF_LABELS[type];
 	for (const [key, v] of Object.entries(other.data)) {
 		if (key === "type") continue;
-		if (typeof v === "string") g.fields.push({ key, value: v });
+		const label = labels?.[key] ?? key;
+		const number = labels !== undefined && DOCUMENT_NUMBERS.has(key);
+		if (typeof v === "string") g.fields.push({ key: label, value: v, hidden: number || undefined });
 		const field = editable(v);
-		if (field) g.fields.push({ key, value: field.value, hidden: field.concealed || undefined });
+		if (field) {
+			g.fields.push({
+				key: label,
+				value: field.value,
+				hidden: field.concealed || number || undefined,
+			});
+		}
 	}
 }
 
@@ -162,6 +244,7 @@ function identitySource(g: Grouped): Record<string, string> {
 }
 
 const CXF_IDENTITY: IdentityFieldMap = {
+	labels: CXF_LABELS["person-name"],
 	title: "title",
 	first: "given",
 	middle: "given2",
