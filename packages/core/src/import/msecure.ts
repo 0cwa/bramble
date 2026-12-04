@@ -3,6 +3,7 @@
 // so fields are read by their type number. docs/msecure-import.md records the format.
 
 import type { CardEntryData, EntryData, LoginEntryData } from "../hooks/useVault";
+import { parseBirthday } from "../identity/birthday";
 import { cardBrand } from "../util/card";
 import { normalizeTags } from "../vault/tags";
 import {
@@ -12,6 +13,7 @@ import {
 	MSECURE_CSV,
 	MSECURE_TITLE,
 } from "./csv-format";
+import { type IdentityFieldMap, toIdentity } from "./identity";
 import {
 	asText,
 	type Expiry,
@@ -22,7 +24,7 @@ import {
 	summarize,
 	toCustomFields,
 } from "./shared";
-import type { ImportResult } from "./types";
+import type { ImportParserContext, ImportResult } from "./types";
 
 /** The field types that decide anything. The rest (text, phone, email, date…) stay text. */
 const TYPE = {
@@ -193,12 +195,86 @@ function toCard(fields: readonly Field[], base: Base): CardEntryData {
 	};
 }
 
+/** The Identity template's field types in the order mSecure writes them, the same in every
+ *  language: first name, last name, nickname, birth date, company, title, address, address 2,
+ *  city, state, country, zip, home, office and mobile phone, email. Email 2, Skype and website
+ *  follow. */
+const IDENTITY_LAYOUT = [0, 0, 0, 10, 0, 0, 0, 0, 0, 0, 0, 3, 4, 4, 4, 5];
+const IDENTITY_PARTS: readonly (keyof IdentityFieldMap | undefined)[] = [
+	"first",
+	"last",
+	undefined,
+	"birthday",
+	"company",
+	undefined,
+	"street",
+	"street",
+	"city",
+	"region",
+	"country",
+	"postalCode",
+	"phone",
+	"phone",
+	"phone",
+	"email",
+];
+const LIST_PARTS: ReadonlySet<keyof IdentityFieldMap> = new Set([
+	"street",
+	"phone",
+	"email",
+	"company",
+	"region",
+]);
+
+const isIdentity = (fields: readonly Field[]) =>
+	IDENTITY_LAYOUT.every((type, i) => fields[i]?.type === type);
+
+/** A date as mSecure writes it in every language, MM/DD/YYYY. */
+function msecureDate(raw: string): string | null {
+	const m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(raw.trim());
+	if (!m) return parseBirthday(raw);
+	const [, month = "", day = "", year = ""] = m;
+	return parseBirthday(`${year}-${month.padStart(2, "0")}-${day.padStart(2, "0")}`);
+}
+
+/** The Identity template by position; its other fields under their own labels. */
+function toIdentityEntry(fields: readonly Field[], base: Base): EntryData {
+	const source: Record<string, string> = {};
+	const labels = new Map<string, string>();
+	const map: Record<string, string | string[]> = {};
+	fields.forEach((f, i) => {
+		const key = `field:${i}`;
+		source[key] = f.value;
+		labels.set(key, f.label || "Field");
+		const part = IDENTITY_PARTS[i];
+		if (part && LIST_PARTS.has(part)) {
+			map[part] = [...((map[part] as string[] | undefined) ?? []), key];
+		} else if (part) map[part] ??= key;
+	});
+	const identity = toIdentity(source, map as IdentityFieldMap, {
+		name: base.name,
+		birthday: msecureDate,
+	});
+	const customFields = identity.customFields?.map((c) => ({
+		...c,
+		key: labels.get(c.key) ?? c.key,
+	}));
+	return { ...identity, ...base, customFields };
+}
+
 /**
- * A card if it has a card number field, a login if it has a username or one-time password field
- * or is the Login template, else a note with every field. Empty fields count, since a template
- * writes all of its own. A licence key with the vendor's website is no login to offer there.
+ * An identity if it has the Identity template's fields and identities are on, a card if it has a
+ * card number field, a login if it has a username or one-time password field or is the Login
+ * template, else a note with every field. Empty fields count, since a template writes all of its
+ * own. A licence key with the vendor's website is no login to offer there.
  */
-function toEntry(template: string, fields: readonly Field[], base: Base): EntryData {
+function toEntry(
+	template: string,
+	fields: readonly Field[],
+	base: Base,
+	identities: boolean,
+): EntryData {
+	if (identities && isIdentity(fields)) return toIdentityEntry(fields, base);
 	const has = (type: number) => fields.some((f) => f.type === type);
 	const filled = fields.filter((f) => f.value);
 	if (has(TYPE.cardNumber)) return toCard(filled, base);
@@ -213,7 +289,10 @@ function toEntry(template: string, fields: readonly Field[], base: Base): EntryD
 }
 
 /** Parse an mSecure 6 or 7 CSV export (`Title|id,Type,Tags,Notes,Label|type|value,…`). */
-export function parseMsecure(raw: string | Uint8Array): ImportResult {
+export function parseMsecure(
+	raw: string | Uint8Array,
+	context: Pick<ImportParserContext, "identities"> = {},
+): ImportResult {
 	const text = asText(raw).replace(/^﻿/, "");
 	const lines = text.split(/\r\n|\r|\n/);
 	const banner = MSECURE_BANNER.test(lines[0]?.trim() ?? "");
@@ -242,7 +321,7 @@ export function parseMsecure(raw: string | Uint8Array): ImportResult {
 			skipped++;
 			continue;
 		}
-		imported.push(toEntry(template, fields, base));
+		imported.push(toEntry(template, fields, base, context.identities === true));
 	}
 	return summarize(imported, skipped, []);
 }

@@ -334,3 +334,65 @@ describe("the wrong file", () => {
 		);
 	});
 });
+
+// docs/identities.md, "Importing and exporting". The Identity template as mSecure 7 writes it: its
+// name and labels in the app's language (French in Proton Pass's test export, which this shape
+// follows), its field types the same in every language. The values are made up.
+describe("identities", () => {
+	const ENGLISH =
+		"Personal|201,Identity,,home,First Name|0|Ada,Last Name|0|Lovelace,Nickname|0|Countess," +
+		"Date of Birth|10|08/15/1990,Company|0|Analytical Engines,Title|0|Mathematician," +
+		"Address|0|12 St James's Square,Address 2|0|Flat 2,City|0|London,State|0|," +
+		"Country|0|United Kingdom,Zip|3|SW1Y 4JH,Home Phone|4|+44 20 7946 0000," +
+		"Office Phone|4|+44 20 7946 0001,Mobile Phone|4|,Email|5|ada@example.com,Email 2|5|," +
+		"Skype|1|ada.l,Website|2|https://ada.example";
+	const FRENCH =
+		"Perso|202,Identité,,,Prénom|0|Ada,Nom|0|Lovelace,Surnom|0|,Date de naissance|10|08/15/1990," +
+		"Entreprise|0|,Titre|0|,Adresse|0|1 rue de Rivoli,Adresse 2|0|,Ville|0|Paris,État|0|," +
+		"Pays|0|France,Code postal|3|75001,Téléphone domicile|4|,Téléphone bureau|4|," +
+		"Téléphone mobile|4|+33 6 12 34 56 78,E-mail|5|ada@example.fr,E-mail 2|5|,Skype|1|,Site web|2|";
+
+	it("make the Identity template an identity, read by its field types", () => {
+		const res = parseMsecure(csv(ENGLISH), { identities: true });
+		expect(res.imported[0]).toEqual({
+			type: "identity",
+			name: "Personal",
+			notes: "home",
+			person: { first: "Ada", last: "Lovelace" },
+			email: "ada@example.com",
+			phone: "+44 20 7946 0000",
+			company: "Analytical Engines",
+			address: {
+				street: "12 St James's Square\nFlat 2",
+				city: "London",
+				postalCode: "SW1Y 4JH",
+				country: "GB",
+			},
+			birthday: "1990-08-15",
+			customFields: [
+				{ key: "Nickname", value: "Countess" },
+				{ key: "Title", value: "Mathematician" },
+				{ key: "Office Phone", value: "+44 20 7946 0001" },
+				{ key: "Skype", value: "ada.l" },
+				{ key: "Website", value: "https://ada.example" },
+			],
+		});
+	});
+
+	it("read the template the same way in another language", () => {
+		const res = parseMsecure(csv(FRENCH), { identities: true });
+		expect(res.imported[0]).toEqual({
+			type: "identity",
+			name: "Perso",
+			person: { first: "Ada", last: "Lovelace" },
+			email: "ada@example.fr",
+			phone: "+33 6 12 34 56 78",
+			address: { street: "1 rue de Rivoli", city: "Paris", postalCode: "75001", country: "FR" },
+			birthday: "1990-08-15",
+		});
+	});
+
+	it("stay notes while identities are off", () => {
+		expect(parseMsecure(csv(ENGLISH)).imported[0]?.type).toBe("note");
+	});
+});
