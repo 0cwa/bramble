@@ -18,6 +18,7 @@ import { desktopStorage } from "./adapters/storage";
 import { onVaultStateChange } from "./adapters/vault-session";
 import { startAutoLock } from "./auto-lock";
 import { startBackupSchedule } from "./backup";
+import { forgetEmptyVaults } from "./empty-vaults";
 import { forwardConsoleToLog } from "./log-forward";
 import { installNativeWebRtc } from "./native-webrtc";
 import { initMailbox } from "./sync/mailbox";
@@ -115,6 +116,10 @@ void (async () => {
 	// Ctrl-W / Ctrl-Q, and a tray icon that stays visible against the panel. Both are no-ops on
 	// macOS, where the menu and the template icon already do the job. See ./window-chrome.
 	installWindowShortcuts();
+	// Before the vault list is first read. See ./empty-vaults.
+	await forgetEmptyVaults(desktopStorage).catch((e) =>
+		console.error("[vault] empty vault records not checked:", e),
+	);
 	createRoot(root).render(
 		<PlatformProvider platform={platform}>
 			<Root />
