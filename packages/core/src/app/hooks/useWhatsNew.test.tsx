@@ -98,6 +98,24 @@ describe("useWhatsNew", () => {
 		expect(screen.queryByText(/What's new/)).toBeNull();
 	});
 
+	it("carries its minor's notes onto a patch, to whoever has not closed them", async () => {
+		load.mockImplementation(async () => NOTES);
+		const store = await mount("1.42.1", new Map([["pref.whatsNew", { seen: "1.41.0" }]]));
+		expect(title()).toBeTruthy();
+		const link = screen.getByRole("link", { name: /read more/i });
+		expect(link.getAttribute("href")).toBe("https://bramble.sh/whats-new/chromium/1.42.0");
+		fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+		await act(async () => {});
+		expect(store.get("pref.whatsNew")).toEqual({ seen: "1.42.1" });
+	});
+
+	it("does not show a minor's notes again on its patch once they were closed", async () => {
+		load.mockImplementation(async () => NOTES);
+		await mount("1.42.1", new Map([["pref.whatsNew", { seen: "1.42.0" }]]));
+		expect(load).toHaveBeenCalledWith("chromium", "en", "1.42.1");
+		expect(screen.queryByText(/What's new/)).toBeNull();
+	});
+
 	it("shows nothing on a dev build", async () => {
 		await mount("0.0.0");
 		expect(screen.queryByText(/What's new/)).toBeNull();

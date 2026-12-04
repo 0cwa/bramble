@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
 	loadReleaseNotes,
 	normalizeWhatsNewState,
+	notesCover,
+	notesUnseen,
 	parseReleaseNotes,
 	whatsNewDue,
 	whatsNewUrl,
@@ -71,6 +73,30 @@ describe("whatsNewDue", () => {
 	});
 });
 
+describe("notesCover", () => {
+	it("covers its own version, and a later patch of the same minor", () => {
+		expect(notesCover("1.47.0", "1.47.0")).toBe(true);
+		expect(notesCover("1.47.0", "1.47.2")).toBe(true);
+		expect(notesCover("1.47.1", "1.47.2")).toBe(true);
+	});
+
+	it("does not cover another minor, or an earlier patch", () => {
+		expect(notesCover("1.46.0", "1.47.0")).toBe(false);
+		expect(notesCover("1.46.0", "1.47.1")).toBe(false);
+		expect(notesCover("1.47.1", "1.47.0")).toBe(false);
+		expect(notesCover("2.47.0", "1.47.1")).toBe(false);
+	});
+});
+
+describe("notesUnseen", () => {
+	it("is false once the notes were closed on their own version or a later one", () => {
+		expect(notesUnseen({ seen: "1.46.3" }, "1.47.0")).toBe(true);
+		expect(notesUnseen({}, "1.47.0")).toBe(true);
+		expect(notesUnseen({ seen: "1.47.0" }, "1.47.0")).toBe(false);
+		expect(notesUnseen({ seen: "1.47.1" }, "1.47.0")).toBe(false);
+	});
+});
+
 describe("normalizeWhatsNewState", () => {
 	it("keeps a version and drops anything else", () => {
 		expect(normalizeWhatsNewState({ seen: "1.2.3", extra: 1 })).toEqual({ seen: "1.2.3" });
@@ -115,6 +141,16 @@ describe("loadReleaseNotes", () => {
 		const f = files({ "en/desktop": notes("0.21.0", "Old.") });
 		expect(await loadReleaseNotes("desktop", "en", "0.22.0", f)).toBeNull();
 		expect(await loadReleaseNotes("ios", "en", "1.28.0", f)).toBeNull();
+	});
+
+	it("carries the minor's notes, and their translation, onto a patch without its own", async () => {
+		const f = files({
+			"en/chromium": notes("1.47.0", "English."),
+			"de/chromium": notes("1.47.0", "Deutsch."),
+		});
+		expect((await loadReleaseNotes("chromium", "de", "1.47.1", f))?.headline).toBe("Deutsch.");
+		expect((await loadReleaseNotes("chromium", "en", "1.47.1", f))?.version).toBe("1.47.0");
+		expect(await loadReleaseNotes("chromium", "en", "1.48.0", f)).toBeNull();
 	});
 
 	it("reads the committed files through the real glob", async () => {

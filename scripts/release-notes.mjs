@@ -87,6 +87,17 @@ export function whatsNewSummary(md, version) {
 }
 
 /**
+ * Whether a patch release goes out on its minor's notes rather than its own: 1.47.1 with notes
+ * for 1.47.0. The app shows that minor's card to whoever has not closed it yet (`notesCover` in
+ * packages/core/src/app/whats-new.ts), and the release page lists the commits, with no draft.
+ */
+export function carriesMinorNotes(found, version) {
+	const [fa, fb, fc] = (found ?? "").split(".").map(Number);
+	const [va, vb, vc] = version.split(".").map(Number);
+	return !!found && found !== version && vc > 0 && fa === va && fb === vb && fc < vc;
+}
+
+/**
  * Draft, then open in $EDITOR. Returns the body to publish.
  *
  * `full` is appended in full, so nothing the summary leaves out is lost and the page reads without
@@ -95,11 +106,19 @@ export function whatsNewSummary(md, version) {
  * `summary` is the release's committed What's new text, already approved and translated, and
  * inside the build: it is used as it is, with no draft and no editor, so the release page cannot
  * say something the app does not.
+ *
+ * `draft: false` leaves the summary out instead of drafting one: a patch on its minor's notes.
  */
-export async function composeNotes({ subjects, footer, edit = true, summary: committed = null }) {
+export async function composeNotes({
+	subjects,
+	footer,
+	edit = true,
+	summary: committed = null,
+	draft: drafted = true,
+}) {
 	const full = groupSubjects(subjects);
 	let summary = committed;
-	if (!summary) {
+	if (!summary && drafted) {
 		try {
 			summary = await draft(subjects);
 			if (summary) console.log(`\nrelease notes drafted by ${modelInfo}`);

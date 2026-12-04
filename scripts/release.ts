@@ -79,7 +79,12 @@ import { signingKey } from "./desktop-signing-key.ts";
 import { commitOverReleases, createTag } from "./github-commit.ts";
 import { macosHandoff } from "./macos-handoff.ts";
 import { evidenceSections, gitSecurityCommits, type Tested } from "./release-evidence.ts";
-import { composeNotes, whatsNewPath, whatsNewSummary } from "./release-notes.mjs";
+import {
+	carriesMinorNotes,
+	composeNotes,
+	whatsNewPath,
+	whatsNewSummary,
+} from "./release-notes.mjs";
 import { PLATFORM_PATHS, SHARED_PATHS } from "./release-paths.ts";
 import { watchDesktopRelease } from "./release-watch.ts";
 import { isUpdaterArtifact, logToSigsum } from "./sigsum-log.ts";
@@ -2673,27 +2678,41 @@ async function notesForDispatch(platform: string, tag: string, version: string):
 	} catch {
 		// No file yet: whatsNew says so.
 	}
+	const { summary, carried } = whatsNew(platform, version, md);
 	return composeNotes({
 		subjects,
 		footer,
 		edit: !flags.has("--no-edit"),
-		summary: whatsNew(platform, version, md),
+		summary,
+		draft: !carried,
 	});
 }
 
 /**
  * The release's committed What's new text (docs/whats-new.md), which is also its release page
- * summary. Without text for this version the release still goes out, but shows no card, so say so.
+ * summary. A patch without its own goes out on its minor's (`carried`). Otherwise, without text
+ * for this version the release still goes out, but shows no card, so say so.
  */
-function whatsNew(target: string, version: string, md: string | undefined): string | null {
+function whatsNew(
+	target: string,
+	version: string,
+	md: string | undefined,
+): { summary: string | null; carried: boolean } {
 	const { found, summary } = whatsNewSummary(md, version);
-	if (!summary)
+	const carried = !summary && carriesMinorNotes(found, version);
+	if (carried)
+		console.log(
+			`\nnote: ${version} is a patch on ${found}'s What's new notes: the app shows ${found}'s card to` +
+				" whoever has not closed it" +
+				(target === "ios" ? "." : ", and the release page lists the commits."),
+		);
+	else if (!summary)
 		console.warn(
 			`\nnote: ${whatsNewPath(target)} is ${found ? `for ${found}` : "missing"}, not ${version}.` +
 				" This release shows no What's new card" +
 				(target === "ios" ? "." : ", and its release page summary is drafted from the commits."),
 		);
-	return summary;
+	return { summary, carried };
 }
 
 /**

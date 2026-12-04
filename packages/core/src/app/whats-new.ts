@@ -50,6 +50,22 @@ export function whatsNewDue(state: WhatsNewState, installed: string): boolean {
 }
 
 /**
+ * Whether notes written for `notes` belong on `installed`: its own, or, for a patch that went out
+ * without notes of its own, its minor's. 1.47.1 carries 1.47.0's card, so someone whose browser
+ * went past 1.47.0 before they opened Bramble still hears what 1.47.0 brought.
+ */
+export function notesCover(notes: string, installed: string): boolean {
+	if (notes === installed) return true;
+	const [a, b] = [notes, installed].map((v) => v.split(".").slice(0, 2).join("."));
+	return a === b && !isNewer(notes, installed);
+}
+
+/** Notes carried over from an earlier version are not shown again to whoever closed them there. */
+export function notesUnseen(state: WhatsNewState, notes: string): boolean {
+	return state.seen === undefined || isNewer(notes, state.seen);
+}
+
+/**
  * `release-notes/<locale>/<target>.md`: a `version:` front matter, a headline paragraph, then
  * `- ` items. A line under an item that does not start a new one continues it. Null when there is
  * no version or nothing to show.
@@ -105,8 +121,9 @@ async function readNotes(
 }
 
 /**
- * The notes this build carries for its own version, in `locale` when that translation is of the
- * same version, else in English. Null when the build's notes are for another release.
+ * The notes this build carries for its own version (or its minor's, `notesCover`), in `locale`
+ * when that translation is of the same version, else in English. Null when the build's notes are
+ * for another release.
  */
 export async function loadReleaseNotes(
 	target: Target,
@@ -115,8 +132,8 @@ export async function loadReleaseNotes(
 	files: NoteFiles = NOTES,
 ): Promise<ReleaseNotes | null> {
 	const en = await readNotes(files, "en", target);
-	if (en?.version !== installed) return null;
+	if (!en || !notesCover(en.version, installed)) return null;
 	if (locale === "en") return en;
 	const translated = await readNotes(files, locale, target);
-	return translated?.version === installed ? translated : en;
+	return translated?.version === en.version ? translated : en;
 }

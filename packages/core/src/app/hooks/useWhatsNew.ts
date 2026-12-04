@@ -3,9 +3,16 @@ import { useEffect, useState } from "react";
 import { usePlatform } from "../../context/PlatformContext";
 import { usePrefs } from "../../hooks/usePrefs";
 import { installedVersion } from "../app-update";
-import { loadReleaseNotes, type ReleaseNotes, whatsNewDue, whatsNewUrl } from "../whats-new";
+import {
+	loadReleaseNotes,
+	notesUnseen,
+	type ReleaseNotes,
+	whatsNewDue,
+	whatsNewUrl,
+} from "../whats-new";
 
 export interface WhatsNewNotice {
+	/** The release the notes are for: the installed one, or the minor a patch carries over. */
 	version: string;
 	notes: ReleaseNotes;
 	/** Read more. */
@@ -15,8 +22,9 @@ export interface WhatsNewNotice {
 }
 
 /**
- * The card after an update: this build's notes for its own version, until they are closed. Null
- * on a fresh install, a dev build, and a release that went out without notes; undefined while the
+ * The card after an update: this build's notes for its own version, or for its minor on a patch
+ * without its own, until they are closed. Null on a fresh install, a dev build, notes already
+ * closed on an earlier patch, and a release that went out without notes; undefined while the
  * notes load, so iOS's review prompt can wait for the answer. See docs/whats-new.md.
  */
 export function useWhatsNew(): WhatsNewNotice | null | undefined {
@@ -43,11 +51,11 @@ export function useWhatsNew(): WhatsNewNotice | null | undefined {
 	if (!loaded) return undefined;
 	if (!due || !installed) return null;
 	if (found?.key !== key) return undefined;
-	if (!found.notes) return null;
+	if (!found.notes || !notesUnseen(prefs.whatsNew, found.notes.version)) return null;
 	return {
-		version: installed,
+		version: found.notes.version,
 		notes: found.notes,
-		url: whatsNewUrl(target, installed),
+		url: whatsNewUrl(target, found.notes.version),
 		onClose: () => void update("whatsNew", { seen: installed }),
 	};
 }

@@ -27,6 +27,10 @@ Fill a login straight from Bramble's window, and fill two-factor codes with the 
   shows the text as it is, so other markdown would appear as typed.
 - `version` is the release the text is for. An app shows the card only when it equals its own
   version, so a release that went out without new notes shows nothing rather than last release's.
+  A patch is the one exception: it needs no notes of its own and carries its minor's (`notesCover`).
+  1.47.1 shipping with notes for 1.47.0 shows the 1.47.0 card, titled and linked as 1.47.0, to
+  whoever has not closed it; someone who closed it on 1.47.0 sees nothing (`notesUnseen`). So a
+  quick fix never hides the minor's card from people whose browser updated past it unopened.
 - `pnpm i18n:native` translates it into `release-notes/<locale>/<target>.md` like every other
   surface (`scripts/i18n/release-notes.mjs`, re-translated when the English changes), and
   `pnpm i18n:check` fails while a locale's file is missing or names another version. The app
@@ -34,7 +38,8 @@ Fill a login straight from Bramble's window, and fill two-factor codes with the 
 - The same text is the GitHub release's summary: `release.ts` takes it instead of the model's
   draft when its version matches the one being released, so the app, the GitHub release, the email
   and the blog post all say the same thing. Without a match the dispatch warns, drafts as before,
-  and that release shows no card.
+  and that release shows no card. A patch on its minor's notes (`carriesMinorNotes`) gets no
+  summary and no draft: its release page lists the commits.
 
 The files are committed before the dispatch, so a release's tag holds the text its build carried
 and the reproducible rebuild (docs/reproducible-builds.md) still matches. The text is in the
