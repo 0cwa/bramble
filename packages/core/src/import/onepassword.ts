@@ -35,6 +35,10 @@ const valueSchema = z.object({
 	phone: z.string().nullish(),
 	url: z.string().nullish(),
 	date: z.number().nullish(),
+	// A dropdown's choice: an Identity's sex, a licence's class.
+	menu: z.string().nullish(),
+	gender: z.string().nullish(),
+	creditCardType: z.string().nullish(),
 	file: fileSchema.nullish(),
 	// An Identity's address, one structured value.
 	address: z
@@ -119,10 +123,15 @@ function mapIdentity(item: OpItem, name: string, notes: string | undefined): Ent
 	const source: Record<string, string> = {};
 	const titles = new Map<string, string>();
 	const hidden: string[] = [];
+	// A person may keep their email or phone in a field they added rather than the built-in one.
+	const emails: string[] = [];
+	const phones: string[] = [];
 	for (const section of item.details?.sections ?? []) {
 		for (const f of section.fields ?? []) {
 			const id = f.id ?? "";
 			if (!id) continue;
+			if (f.value?.email) emails.push(id);
+			if (typeof f.value?.phone === "string") phones.push(id);
 			const address = f.value?.address;
 			if (address) {
 				for (const part of ["street", "city", "state", "zip", "country"] as const) {
@@ -136,12 +145,38 @@ function mapIdentity(item: OpItem, name: string, notes: string | undefined): Ent
 			if (value.hidden) hidden.push(id);
 		}
 	}
-	const identity = toIdentity(source, { ...ONE_PASSWORD_IDENTITY, hidden }, { name });
-	const customFields = identity.customFields?.map((c) => ({
-		...c,
-		key: titles.get(c.key) ?? c.key,
-	}));
-	return { ...identity, notes, customFields };
+	const identity = toIdentity(
+		source,
+		{
+			...ONE_PASSWORD_IDENTITY,
+			email: [...new Set(["email", ...emails])],
+			phone: [...new Set([...(ONE_PASSWORD_IDENTITY.phone ?? []), ...phones])],
+			hidden,
+		},
+		{ name },
+	);
+	const customFields = [
+		...(identity.customFields ?? []).map((c) => ({ ...c, key: titles.get(c.key) ?? c.key })),
+		...siteFields(item),
+	];
+	return { ...identity, notes, customFields: customFields.length > 0 ? customFields : undefined };
+}
+
+/** An item's websites when it isn't a login: kept, never filled. */
+function siteFields(item: OpItem): RawField[] {
+	return allUrls(item).map((value) => ({ key: "URL", value }));
+}
+
+/** Unix seconds as the day they fall on: 1Password keeps a date at noon UTC. */
+function dayOf(seconds: number): string {
+	const date = new Date(seconds * 1000);
+	return Number.isNaN(date.getTime()) ? String(seconds) : date.toISOString().slice(0, 10);
+}
+
+/** YYYYMM as MM/YYYY. */
+function monthYearText(n: number): string {
+	const s = String(n);
+	return /^\d{6}$/.test(s) ? `${s.slice(4)}/${s.slice(0, 4)}` : s;
 }
 // Secure note (003) and every other category fall through to the note mapping.
 
@@ -150,16 +185,23 @@ function readValue(v: OpValue | null | undefined): {
 	text: string;
 	hidden: boolean;
 	totp?: string;
+	/** A card expiry's YYYYMM, as written. */
+	monthYear?: number;
 } {
 	if (!v) return { text: "", hidden: false };
 	if (typeof v.totp === "string") return { text: v.totp, hidden: false, totp: v.totp };
 	if (typeof v.concealed === "string") return { text: v.concealed, hidden: true };
 	if (typeof v.string === "string") return { text: v.string, hidden: false };
 	if (typeof v.creditCardNumber === "string") return { text: v.creditCardNumber, hidden: false };
-	if (typeof v.monthYear === "number") return { text: String(v.monthYear), hidden: false };
+	if (typeof v.monthYear === "number") {
+		return { text: monthYearText(v.monthYear), hidden: false, monthYear: v.monthYear };
+	}
 	if (typeof v.url === "string") return { text: v.url, hidden: false };
 	if (typeof v.phone === "string") return { text: v.phone, hidden: false };
-	if (typeof v.date === "number") return { text: String(v.date), hidden: false };
+	if (typeof v.date === "number") return { text: dayOf(v.date), hidden: false };
+	for (const choice of [v.menu, v.gender, v.creditCardType]) {
+		if (typeof choice === "string") return { text: choice, hidden: false };
+	}
 	if (typeof v.email === "string") return { text: v.email, hidden: false };
 	if (v.email && typeof v.email === "object")
 		return { text: v.email.email_address ?? "", hidden: false };
@@ -177,6 +219,7 @@ interface FlatField {
 	text: string;
 	hidden: boolean;
 	totp?: string;
+	monthYear?: number;
 }
 
 function flattenFields(item: OpItem): FlatField[] {
@@ -249,7 +292,7 @@ function mapCard(item: OpItem, name: string, notes: string | undefined): CardEnt
 				break;
 			case "expiry": {
 				// 1Password encodes expiry as one integer YYYYMM (e.g. 202703).
-				const n = Number(f.text);
+				const n = f.monthYear ?? Number(f.text);
 				if (Number.isFinite(n) && n > 0) {
 					expYear = String(Math.floor(n / 100));
 					expMonth = String(n % 100);
@@ -305,7 +348,12 @@ function mapNote(item: OpItem, name: string, notes: string | undefined): EntryDa
 		value: f.text,
 		hidden: f.hidden,
 	}));
-	return { type: "note", name, notes, customFields: toCustomFields(extras) };
+	return {
+		type: "note",
+		name,
+		notes,
+		customFields: toCustomFields([...extras, ...siteFields(item)]),
+	};
 }
 
 // The files an item names: a Document item's own, then any on its fields.

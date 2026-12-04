@@ -340,10 +340,15 @@ function mapIdentity(item: PifItem, c: Contents, base: Base): EntryData {
 	const source: Record<string, string> = {};
 	const labels = new Map<string, string>();
 	const hidden: string[] = [];
+	// A person may keep their email or phone in a field they added rather than the built-in one.
+	const emails: string[] = [];
+	const phones: string[] = [];
 	if (c.sectionFields.length > 0) {
 		for (const f of c.sectionFields) {
 			const id = f.n ?? "";
 			if (!id) continue;
+			if (f.k === "email") emails.push(id);
+			if (f.k === "phone") phones.push(id);
 			if (f.k === "address" && f.v && typeof f.v === "object") {
 				const a = f.v as Record<string, unknown>;
 				for (const part of ["street", "city", "state", "zip", "country"]) {
@@ -364,7 +369,16 @@ function mapIdentity(item: PifItem, c: Contents, base: Base): EntryData {
 			source[id] = String(value);
 		}
 	}
-	const identity = toIdentity(source, { ...PIF_IDENTITY, hidden }, { name: base.name });
+	const identity = toIdentity(
+		source,
+		{
+			...PIF_IDENTITY,
+			email: [...new Set(["email", ...emails])],
+			phone: [...new Set([...(PIF_IDENTITY.phone ?? []), ...phones])],
+			hidden,
+		},
+		{ name: base.name },
+	);
 	const sites = urlsOf(item, c).map((value) => ({ key: "URL", value }));
 	const customFields = [
 		...(identity.customFields ?? []).map((f) => ({ ...f, key: labels.get(f.key) ?? f.key })),

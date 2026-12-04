@@ -329,6 +329,73 @@ describe("parseOnePassword: identities", () => {
 		});
 	});
 
+	// Field shapes as 1Password writes them (Bitwarden's importer test data, from real exports):
+	// a dropdown is a `menu` value, and a person may keep their email in a field they added.
+	it("keeps a dropdown's choice, and takes an added email or phone field for the identity's own", () => {
+		const added = {
+			categoryUuid: "004",
+			overview: {
+				title: "George",
+				url: "https://cv.example",
+				urls: [{ url: "https://cv.example" }],
+			},
+			details: {
+				sections: [
+					{
+						name: "name",
+						fields: [
+							{ id: "firstname", title: "first name", value: { string: "George" } },
+							{ id: "sex", title: "sex", value: { menu: "male" } },
+						],
+					},
+					{
+						name: "internet",
+						fields: [
+							{
+								id: "E-mail",
+								title: "E-mail",
+								value: { email: { email_address: "g@example.com", provider: "mail" } },
+							},
+							{ id: "Mobile", title: "Mobile", value: { phone: "4585555555" } },
+						],
+					},
+				],
+			},
+		};
+		const res = parseOnePassword(pux(items(added)), { identities: true });
+		expect(res.imported[0]).toMatchObject({
+			type: "identity",
+			person: { first: "George" },
+			email: "g@example.com",
+			phone: "4585555555",
+			customFields: [
+				{ key: "sex", value: "male" },
+				{ key: "URL", value: "https://cv.example" },
+			],
+		});
+	});
+
+	it("writes dates as dates on any item, not as seconds", () => {
+		const licence = {
+			categoryUuid: "103",
+			overview: { title: "Driver's licence" },
+			details: {
+				sections: [
+					{
+						fields: [
+							{ id: "expiry_date", title: "expiry date", value: { date: 1893499260 } },
+							{ id: "since", title: "member since", value: { monthYear: 202512 } },
+						],
+					},
+				],
+			},
+		};
+		expect(parseOnePassword(pux(items(licence))).imported[0]?.customFields).toEqual([
+			{ key: "expiry date", value: "2030-01-01" },
+			{ key: "member since", value: "12/2025" },
+		]);
+	});
+
 	it("keeps the address on the note while identities are off", () => {
 		const res = parseOnePassword(pux(items(identity)));
 		expect(res.imported[0]?.type).toBe("note");

@@ -489,6 +489,33 @@ describe("1pif identities", () => {
 		});
 	});
 
+	it("take an added email or phone field for the identity's own", () => {
+		const added = {
+			typeName: "identities.Identity",
+			title: "George",
+			secureContents: {
+				sections: [
+					{
+						title: "Identification",
+						fields: [{ k: "string", n: "firstname", t: "first name", v: "George" }],
+					},
+					{
+						title: "Internet Details",
+						fields: [
+							{ k: "email", n: "E-mail", t: "E-mail", v: "g@example.com" },
+							{ k: "phone", n: "Mobile", t: "Mobile", v: "4585555555" },
+						],
+					},
+				],
+			},
+		};
+		expect(parseOnePassword(pif(added), { identities: true }).imported[0]).toMatchObject({
+			type: "identity",
+			email: "g@example.com",
+			phone: "4585555555",
+		});
+	});
+
 	it("stay notes while identities are off", () => {
 		expect(parseOnePassword(pif(record)).imported[0]?.type).toBe("note");
 	});
