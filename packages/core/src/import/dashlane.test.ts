@@ -363,3 +363,115 @@ describe("personal info", () => {
 		]);
 	});
 });
+
+// docs/identities.md, "Importing and exporting". Dashlane writes one row per detail and never
+// says which rows belong together, so they come together only where there is one person.
+describe("personal info as identities", () => {
+	const on = { identities: true };
+	const parse = (...rows: Row[]) => parseDashlane(bytes(csv(PERSONAL, ...rows)), on);
+	const NAME: Row = {
+		type: "name",
+		title: "MR",
+		first_name: "John",
+		last_name: "Sample",
+		login: "jsample",
+		date_of_birth: "1990-1-30",
+		place_of_birth: "Hamburg",
+	};
+	const EMAIL: Row = { type: "email", email: "john@example.com", email_type: "personal" };
+	const WORK_EMAIL: Row = { type: "email", email: "john@work.example", item_name: "Work email" };
+	const PHONE: Row = { type: "number", item_name: "John's number", phone_number: "+49 40 1234567" };
+	const HOME: Row = {
+		type: "address",
+		item_name: "Home",
+		address: "Hauptstraße 1",
+		country: "de",
+		state: "DE-0-HH",
+		city: "Hamburg",
+		zip: "20095",
+		address_recipient: "John",
+		address_apartment: "4",
+		address_door_code: "1234",
+	};
+	const WORK: Row = {
+		type: "address",
+		item_name: "Office",
+		address: "Werkstraße 2",
+		country: "de",
+		city: "Kiel",
+		zip: "24103",
+	};
+	const SITE: Row = { type: "website", item_name: "Blog", url: "https://john.example" };
+
+	it("makes one person's rows one identity, at their address", () => {
+		const res = parse(NAME, EMAIL, WORK_EMAIL, PHONE, HOME, SITE);
+		expect(res.imported).toEqual([
+			{
+				type: "identity",
+				name: "Home",
+				person: { title: "Mr", first: "John", last: "Sample" },
+				email: "john@example.com",
+				phone: "+49 40 1234567",
+				address: {
+					street: "Hauptstraße 1",
+					city: "Hamburg",
+					region: "HH",
+					postalCode: "20095",
+					country: "DE",
+				},
+				birthday: "1990-01-30",
+				customFields: [
+					{ key: "Username", value: "jsample" },
+					{ key: "Place of birth", value: "Hamburg" },
+					{ key: "Email type", value: "personal" },
+					{ key: "Recipient", value: "John" },
+					{ key: "Apartment", value: "4" },
+					{ key: "Door code", value: "1234" },
+					{ key: "Work email", value: "john@work.example" },
+					{ key: "Blog", value: "https://john.example" },
+				],
+			},
+		]);
+	});
+
+	it("gives each of one person's addresses its own identity", () => {
+		const res = parse(NAME, EMAIL, HOME, WORK);
+		expect(res.imported.map((e) => e.name)).toEqual(["Home", "Office"]);
+		expect(res.imported[1]).toMatchObject({
+			type: "identity",
+			person: { first: "John", last: "Sample" },
+			email: "john@example.com",
+			address: { street: "Werkstraße 2", city: "Kiel", postalCode: "24103", country: "DE" },
+		});
+	});
+
+	it("names an identity with no address after the person", () => {
+		expect(parse(NAME, EMAIL).imported.map((e) => [e.type, e.name])).toEqual([
+			["identity", "John Sample"],
+		]);
+	});
+
+	it("keeps several people apart, and leaves details it can't place as notes", () => {
+		const jane: Row = { type: "name", first_name: "Jane", last_name: "Sample" };
+		const res = parse(NAME, jane, EMAIL, PHONE, HOME);
+		expect(res.imported.map((e) => [e.type, e.name])).toEqual([
+			["identity", "John Sample"],
+			["identity", "Jane Sample"],
+			["identity", "Home"],
+			["note", "Email"],
+			["note", "John's number"],
+		]);
+		expect(res.imported[2]).toMatchObject({
+			person: { first: "John" },
+			address: { city: "Hamburg" },
+		});
+		expect(res.warnings).toContain(
+			"Dashlane's export doesn't say whose each email, phone, company or website is when it names more than one person, so 2 of them came in as notes.",
+		);
+	});
+
+	it("keeps every row a note while identities are off", () => {
+		const res = parseDashlane(bytes(csv(PERSONAL, NAME, EMAIL, HOME)));
+		expect(res.imported.map((e) => e.type)).toEqual(["note", "note", "note"]);
+	});
+});

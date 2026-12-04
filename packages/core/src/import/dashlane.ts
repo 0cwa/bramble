@@ -7,6 +7,7 @@ import type { EntryData } from "../hooks/useVault";
 import { cardBrand } from "../util/card";
 import { normalizeTags } from "../vault/tags";
 import { assertFormat, DASHLANE_CSV, headerLabels } from "./csv-format";
+import { type IdentityFieldMap, toIdentity } from "./identity";
 import {
 	asText,
 	hostLabel,
@@ -16,7 +17,7 @@ import {
 	toCustomFields,
 	unzipCapped,
 } from "./shared";
-import type { ImportResult } from "./types";
+import type { ImportParserContext, ImportResult } from "./types";
 
 type Kind = "credentials" | "securenotes" | "payments" | "ids" | "personalInfo";
 
@@ -225,11 +226,149 @@ function toEntry(kind: Kind, r: Row, tags: string[] | undefined): EntryData {
 	}
 }
 
-function fromSheets(sheets: readonly Sheet[], warnings: string[]): ImportResult {
+/** A personal info row's columns as an identity reads them. */
+const PERSONAL_IDENTITY: IdentityFieldMap = {
+	title: "title",
+	first: "first_name",
+	middle: "middle_name",
+	last: "last_name",
+	full: "address_recipient",
+	email: ["email"],
+	phone: ["phone_number"],
+	company: ["company"],
+	street: ["address"],
+	city: "city",
+	region: ["state"],
+	postalCode: "zip",
+	country: "country",
+	birthday: "date_of_birth",
+	labels: { ...LABELS, company_job_title: "Job title" },
+};
+const DETAIL_TYPES = new Set(["email", "number", "company", "website"]);
+
+/** Dashlane writes a state as `DE-0-HH`: the country, a level, then the state's own code. */
+function stateOf(r: Row): string {
+	const m = /^([A-Za-z]{2})-\d+-(.+)$/.exec(r.get("state").trim());
+	return m && m[1]?.toLowerCase() === r.get("country").trim().toLowerCase()
+		? (m[2] ?? "")
+		: r.get("state");
+}
+
+/** A detail row kept on an identity: under its item name, else its kind. */
+function detailField(r: Row): RawField {
+	const type = r.get("type");
+	const value =
+		type === "email"
+			? r.get("email")
+			: type === "number"
+				? r.get("phone_number")
+				: type === "website"
+					? r.get("url")
+					: r.get("item_name");
+	const key =
+		type === "company" ? "Company" : r.get("item_name").trim() || PERSONAL_NAMES[type] || type;
+	return { key, value };
+}
+
+/**
+ * Personal info rows as identities. Dashlane writes one row per detail and never says which rows
+ * go together, so they come together only where the export names at most one person: each of
+ * their addresses is an identity with their name, birthday and first email, phone and company,
+ * and the rest are fields on the first. With several people, each name and each address is an
+ * identity, and an email, phone, company or website stays a note, since it could be anyone's.
+ */
+function personalIdentities(rows: readonly Row[], warnings: string[]): EntryData[] {
+	const of = (type: string) => rows.filter((r) => r.get("type") === type);
+	const names = of("name");
+	const addresses = of("address");
+	const notes = rows.filter((r) => !["name", "address", ...DETAIL_TYPES].includes(r.get("type")));
+	const out: EntryData[] = [];
+	const nameColumns = (r: Row | undefined): Record<string, string> => ({
+		title: r?.get("title") ?? "",
+		first_name: r?.get("first_name") ?? "",
+		middle_name: r?.get("middle_name") ?? "",
+		last_name: r?.get("last_name") ?? "",
+		login: r?.get("login") ?? "",
+		date_of_birth: padDate(r?.get("date_of_birth") ?? ""),
+		place_of_birth: r?.get("place_of_birth") ?? "",
+		job_title: r?.get("job_title") ?? "",
+	});
+	const addressColumns = (r: Row | undefined): Record<string, string> => ({
+		address: r?.get("address") ?? "",
+		city: r?.get("city") ?? "",
+		state: r ? stateOf(r) : "",
+		zip: r?.get("zip") ?? "",
+		country: r?.get("country") ?? "",
+		address_recipient: r?.get("address_recipient") ?? "",
+		address_building: r?.get("address_building") ?? "",
+		address_apartment: r?.get("address_apartment") ?? "",
+		address_floor: r?.get("address_floor") ?? "",
+		address_door_code: r?.get("address_door_code") ?? "",
+	});
+	const fullName = (r: Row | undefined) =>
+		["first_name", "middle_name", "last_name"]
+			.map((c) => r?.get(c).trim() ?? "")
+			.filter(Boolean)
+			.join(" ");
+	const identity = (source: Record<string, string>, name: string, extra: RawField[] = []) => {
+		const entry = toIdentity(source, PERSONAL_IDENTITY, { name });
+		const customFields = [...(entry.customFields ?? []), ...(toCustomFields(extra) ?? [])];
+		return { ...entry, customFields: customFields.length > 0 ? customFields : undefined };
+	};
+
+	if (names.length <= 1) {
+		const [person] = names;
+		const [email, ...emails] = of("email");
+		const [phone, ...phones] = of("number");
+		const [company, ...companies] = of("company");
+		const core = {
+			...nameColumns(person),
+			email: email?.get("email") ?? "",
+			email_type: email?.get("email_type") ?? "",
+			phone_number: phone?.get("phone_number") ?? "",
+			company: company?.get("item_name") ?? "",
+			company_job_title: company?.get("job_title") ?? "",
+		};
+		const extra = [...emails, ...phones, ...companies, ...of("website")].map(detailField);
+		const fallback =
+			fullName(person) ||
+			rows
+				.find((r) => r.get("item_name").trim())
+				?.get("item_name")
+				.trim() ||
+			"Personal info";
+		const places = addresses.length > 0 ? addresses : [undefined];
+		places.forEach((address, i) => {
+			const name = address?.get("item_name").trim() || fallback;
+			out.push(identity({ ...core, ...addressColumns(address) }, name, i === 0 ? extra : []));
+		});
+	} else {
+		for (const person of names) out.push(identity(nameColumns(person), fullName(person)));
+		for (const address of addresses) {
+			out.push(identity(addressColumns(address), address.get("item_name").trim() || "Address"));
+		}
+		const details = rows.filter((r) => DETAIL_TYPES.has(r.get("type")));
+		for (const r of details) out.push(toEntry("personalInfo", r, undefined));
+		if (details.length > 0) {
+			warnings.push(
+				`Dashlane's export doesn't say whose each email, phone, company or website is when it names more than one person, so ${details.length} of them came in as notes.`,
+			);
+		}
+	}
+	for (const r of notes) out.push(toEntry("personalInfo", r, undefined));
+	return out;
+}
+
+function fromSheets(
+	sheets: readonly Sheet[],
+	warnings: string[],
+	identities: boolean,
+): ImportResult {
 	const imported: EntryData[] = [];
 	let skipped = 0;
 	let categorised = 0;
 	for (const kind of ORDER) {
+		const personal: Row[] = [];
 		for (const sheet of sheets.filter((s) => s.kind === kind)) {
 			for (const row of sheet.rows) {
 				if (row.every((c) => !c.trim())) {
@@ -237,12 +376,17 @@ function fromSheets(sheets: readonly Sheet[], warnings: string[]): ImportResult 
 					continue;
 				}
 				const r = rowOf(sheet, row);
+				if (kind === "personalInfo" && identities) {
+					personal.push(r);
+					continue;
+				}
 				// An item in several collections lists them comma-separated: one tag each.
 				const tags = normalizeTags(r.get("category").split(","));
 				if (tags) categorised++;
 				imported.push(toEntry(kind, r, tags));
 			}
 		}
+		if (personal.length > 0) imported.push(...personalIdentities(personal, warnings));
 	}
 	if (categorised > 0) {
 		warnings.push(`${categorised} item(s) had a Dashlane category, imported as tags.`);
@@ -255,7 +399,11 @@ function isZip(raw: string | Uint8Array): raw is Uint8Array {
 }
 
 /** Parse a Dashlane CSV export: the .zip, or any one CSV from it. */
-export function parseDashlane(raw: string | Uint8Array): ImportResult {
+export function parseDashlane(
+	raw: string | Uint8Array,
+	context: Pick<ImportParserContext, "identities"> = {},
+): ImportResult {
+	const identities = context.identities === true;
 	const warnings: string[] = [];
 
 	if (!isZip(raw)) {
@@ -265,7 +413,7 @@ export function parseDashlane(raw: string | Uint8Array): ImportResult {
 			throw new Error(FORMAT_ERROR);
 		}
 		warnings.push(LONE_CSV);
-		return fromSheets([{ ...sheet, kind: sheet.kind }], warnings);
+		return fromSheets([{ ...sheet, kind: sheet.kind }], warnings, identities);
 	}
 
 	const sheets: Sheet[] = [];
@@ -278,5 +426,5 @@ export function parseDashlane(raw: string | Uint8Array): ImportResult {
 		else warnings.push(`${base} isn't a Dashlane file Bramble knows, so it wasn't imported.`);
 	}
 	if (sheets.length === 0) throw new Error(FORMAT_ERROR);
-	return fromSheets(sheets, warnings);
+	return fromSheets(sheets, warnings, identities);
 }
