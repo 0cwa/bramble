@@ -1,7 +1,7 @@
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, test } from "./fixtures";
-import { createVault, expectUnlocked, openPopup, optionsUrl } from "./helpers";
+import { createVault, enableIdentities, expectUnlocked, openPopup, optionsUrl } from "./helpers";
 
 const dir = path.dirname(fileURLToPath(import.meta.url));
 const fixture = (name: string) =>
@@ -41,4 +41,36 @@ test("imports a Dashlane CSV export end to end", async ({ context, extensionId }
 	await expect(popup.getByText("Items (1)")).toBeVisible();
 	await search.fill("#dev");
 	await expect(popup.getByText("Items (1)")).toBeVisible();
+});
+
+// docs/identities.md, "Importing and exporting": with identities on, one person's name and email
+// rows become one identity, and the preview counts it as one.
+test("brings Dashlane's personal info in as an identity, with identities on", async ({
+	context,
+	extensionId,
+}) => {
+	const popup = await context.newPage();
+	await createVault(popup, extensionId);
+	await openPopup(popup, extensionId);
+	await enableIdentities(popup);
+
+	const page = await context.newPage();
+	await page.goto(`${optionsUrl(extensionId)}?screen=import`);
+	const card = page
+		.locator("label")
+		.filter({ hasText: /Dashlane/ })
+		.first();
+	await expect(card).toBeVisible();
+	await card.locator('input[type="file"]').setInputFiles(fixture("dashlane.zip"));
+
+	// The name and the email are one identity now, so 8 items rather than 9.
+	await expect(page.getByRole("button", { name: /Import 8 items/i })).toBeVisible();
+	await expect(page.getByText(/1 Identity\b/)).toBeVisible();
+	await page.getByRole("button", { name: /Import 8 items/i }).click();
+	await expect(page.getByRole("heading", { name: /Imported 8 items/i })).toBeVisible();
+
+	await popup.reload();
+	await expectUnlocked(popup);
+	await popup.getByRole("button", { name: "Open Jane Sample" }).click();
+	await expect(popup.getByText("jane.sample@example.com")).toBeVisible();
 });

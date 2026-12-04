@@ -5,6 +5,7 @@ import type { OptionsScreen } from "../adapters/shell";
 import { usePlatform } from "../context/PlatformContext";
 import { useVault, VaultProvider } from "../hooks/useVault";
 import { useVaultRegistry, VaultRegistryProvider } from "../hooks/useVaultRegistry";
+import { useHydrateDevFlags } from "./components/DevFlagsModal";
 import { RecoveryCodeDisplay } from "./components/RecoveryCodeDisplay";
 import { ErrorBoundary } from "./ErrorBoundary";
 import { DisplayProvider } from "./hooks/useDisplay";
@@ -146,6 +147,8 @@ export default function OptionsApp({
 	screen?: OptionsScreen;
 	preferredLocale?: string;
 } = {}) {
+	// The flags panel's overrides reach this window too: an import reads identityEntries.
+	useHydrateDevFlags();
 	// `?screen=import` (from Settings) routes to the import flow instead of setup.
 	const active = screen ?? new URLSearchParams(window.location.search).get("screen");
 	return (
