@@ -350,7 +350,7 @@ async function entryFor(
 			country: source.country ? "country" : (keyOf("Country") ?? "country"),
 			hidden,
 		};
-		const identity = toIdentity(source, map, { name, langs: ["en"] });
+		const identity = toIdentity(source, map, { name });
 		const customFields = identity.customFields?.map((f) => ({
 			...f,
 			key: labels.get(f.key) ?? f.key,

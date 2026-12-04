@@ -136,11 +136,7 @@ function mapIdentity(item: OpItem, name: string, notes: string | undefined): Ent
 			if (value.hidden) hidden.push(id);
 		}
 	}
-	const identity = toIdentity(
-		source,
-		{ ...ONE_PASSWORD_IDENTITY, hidden },
-		{ name, langs: ["en"] },
-	);
+	const identity = toIdentity(source, { ...ONE_PASSWORD_IDENTITY, hidden }, { name });
 	const customFields = identity.customFields?.map((c) => ({
 		...c,
 		key: titles.get(c.key) ?? c.key,

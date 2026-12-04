@@ -94,9 +94,67 @@ describe("toIdentity", () => {
 		expect(toIdentity({ birthday: "1990-08-23" }, { birthday: "birthday" }, ctx).birthday).toBe(
 			"1990-08-23",
 		);
-		const out = toIdentity({ birthday: "23/08/1990" }, { birthday: "birthday" }, ctx);
+		const out = toIdentity({ birthday: "08/09/1990" }, { birthday: "birthday" }, ctx);
 		expect(out.birthday).toBeUndefined();
-		expect(out.customFields).toEqual([{ key: "birthday", value: "23/08/1990" }]);
+		expect(out.customFields).toEqual([{ key: "birthday", value: "08/09/1990" }]);
+	});
+
+	it("writes a title it knows as it is usually written, and any other as typed", () => {
+		const title = (t: string) => toIdentity({ t }, { title: "t" }, ctx).person?.title;
+		expect([
+			title("MR"),
+			title("mrs"),
+			title("MS"),
+			title("mlle"),
+			title("Dr."),
+			title("Herr"),
+		]).toEqual(["Mr", "Mrs", "Ms", "Mlle", "Dr.", "Herr"]);
+	});
+
+	it("keeps a full name that says more than its parts", () => {
+		const map = { full: "fullName", first: "first", last: "last" };
+		const longer = toIdentity(
+			{ fullName: "Ada King, Countess of Lovelace", first: "Ada", last: "Lovelace" },
+			map,
+			ctx,
+		);
+		expect(longer.customFields).toEqual([
+			{ key: "fullName", value: "Ada King, Countess of Lovelace" },
+		]);
+		const same = toIdentity(
+			{ fullName: "Lovelace, Ada", first: "Ada", last: "Lovelace" },
+			map,
+			ctx,
+		);
+		expect(same.customFields).toBeUndefined();
+	});
+
+	it("reads a country named in any language the app speaks", () => {
+		const country = (c: string) =>
+			toIdentity({ c }, { country: "c" }, { name: "Personal" }).address?.country;
+		expect([
+			country("Deutschland"),
+			country("Allemagne"),
+			country("독일"),
+			country("Narnia"),
+		]).toEqual(["DE", "DE", "DE", "Narnia"]);
+	});
+
+	it("names the custom fields it keeps the way the source app shows them", () => {
+		const out = toIdentity(
+			{ first: "Ada", passportNumber: "P1", xHandle: "@ada", other: "x" },
+			{
+				first: "first",
+				hidden: ["passportNumber"],
+				labels: { passportNumber: "Passport number", xHandle: "X handle" },
+			},
+			ctx,
+		);
+		expect(out.customFields).toEqual([
+			{ key: "Passport number", value: "P1", hidden: true },
+			{ key: "X handle", value: "@ada" },
+			{ key: "other", value: "x" },
+		]);
 	});
 
 	it("leaves out parts it has nothing for", () => {

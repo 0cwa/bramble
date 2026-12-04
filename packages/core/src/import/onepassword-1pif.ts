@@ -364,11 +364,7 @@ function mapIdentity(item: PifItem, c: Contents, base: Base): EntryData {
 			source[id] = String(value);
 		}
 	}
-	const identity = toIdentity(
-		source,
-		{ ...PIF_IDENTITY, hidden },
-		{ name: base.name, langs: ["en"] },
-	);
+	const identity = toIdentity(source, { ...PIF_IDENTITY, hidden }, { name: base.name });
 	const sites = urlsOf(item, c).map((value) => ({ key: "URL", value }));
 	const customFields = [
 		...(identity.customFields ?? []).map((f) => ({ ...f, key: labels.get(f.key) ?? f.key })),

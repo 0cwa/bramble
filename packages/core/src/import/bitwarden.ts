@@ -253,6 +253,13 @@ const BITWARDEN_IDENTITY: IdentityFieldMap = {
 	postalCode: "postalCode",
 	country: "country",
 	hidden: ["ssn", "passportNumber", "licenseNumber"],
+	// Bitwarden's own names for them.
+	labels: {
+		ssn: "Social Security number",
+		username: "Username",
+		passportNumber: "Passport number",
+		licenseNumber: "License number",
+	},
 };
 
 /** A record's values as text, null and undefined as empty. */
@@ -379,10 +386,7 @@ export async function parseBitwarden(
 				customFields: toCustomFields(fields),
 			});
 		} else if (item.type === 4 && item.identity && context.identities) {
-			const identity = toIdentity(textRecord(item.identity), BITWARDEN_IDENTITY, {
-				name,
-				langs: ["en"],
-			});
+			const identity = toIdentity(textRecord(item.identity), BITWARDEN_IDENTITY, { name });
 			const custom = [...(identity.customFields ?? []), ...(toCustomFields(fields) ?? [])];
 			imported.push({
 				...identity,

@@ -168,7 +168,7 @@ function toIdentityEntry(fields: Field[], base: Base): EntryData {
 	const identity = toIdentity(
 		source,
 		{ ...(map as IdentityFieldMap), hidden },
-		{ name: base.name, langs: ["en"] },
+		{ name: base.name },
 	);
 	const customFields = identity.customFields?.map((c) => ({
 		...c,

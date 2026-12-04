@@ -301,7 +301,7 @@ describe("Address notes as identities", () => {
 			type: "identity",
 			name: "Zoë Example",
 			notes: "Home address",
-			person: { title: "mrs", first: "Zoë", middle: "Ann", last: "Example" },
+			person: { title: "Mrs", first: "Zoë", middle: "Ann", last: "Example" },
 			email: "zoe@example.com",
 			phone: "+48404505606 ext 11",
 			company: "Example Ltd",

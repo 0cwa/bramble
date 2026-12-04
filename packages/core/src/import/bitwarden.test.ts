@@ -693,10 +693,10 @@ describe("parseBitwarden: identities", () => {
 				country: "GB",
 			},
 			customFields: [
-				{ key: "ssn", value: "123-45-6789", hidden: true },
-				{ key: "username", value: "ada" },
-				{ key: "passportNumber", value: "P123", hidden: true },
-				{ key: "licenseNumber", value: "L456", hidden: true },
+				{ key: "Social Security number", value: "123-45-6789", hidden: true },
+				{ key: "Username", value: "ada" },
+				{ key: "Passport number", value: "P123", hidden: true },
+				{ key: "License number", value: "L456", hidden: true },
 				{ key: "Loyalty", value: "123" },
 			],
 		});

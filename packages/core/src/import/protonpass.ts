@@ -164,6 +164,33 @@ const PROTON_IDENTITY: IdentityFieldMap = {
 	country: "countryOrRegion",
 	birthday: "birthdate",
 	hidden: ["socialSecurityNumber", "passportNumber", "licenseNumber"],
+	// Proton's own names for the details that stay custom fields.
+	labels: {
+		fullName: "Full name",
+		email: "Email",
+		workEmail: "Work email",
+		phoneNumber: "Phone number",
+		secondPhoneNumber: "Second phone number",
+		workPhoneNumber: "Work phone number",
+		birthdate: "Birthdate",
+		gender: "Gender",
+		organization: "Organization",
+		company: "Company",
+		jobTitle: "Job title",
+		floor: "Floor",
+		county: "County",
+		socialSecurityNumber: "Social security number",
+		passportNumber: "Passport number",
+		licenseNumber: "License number",
+		website: "Website",
+		personalWebsite: "Personal website",
+		xHandle: "X handle",
+		linkedin: "LinkedIn",
+		reddit: "Reddit",
+		facebook: "Facebook",
+		yahoo: "Yahoo",
+		instagram: "Instagram",
+	},
 };
 
 const PROTON_EXTRA_LISTS = [
@@ -184,7 +211,7 @@ function protonIdentity(
 	const text = Object.fromEntries(
 		Object.entries(content).filter((pair): pair is [string, string] => typeof pair[1] === "string"),
 	);
-	const identity = toIdentity(text, PROTON_IDENTITY, { name, langs: ["en"] });
+	const identity = toIdentity(text, PROTON_IDENTITY, { name });
 	const custom = [
 		...(identity.customFields ?? []),
 		...(toCustomFields([...nestedExtras(content), ...extra]) ?? []),

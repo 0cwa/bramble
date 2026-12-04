@@ -605,13 +605,48 @@ describe("parseProtonPass identities", () => {
 			},
 			birthday: "1815-12-10",
 			customFields: [
-				{ key: "secondPhoneNumber", value: "+44 7700 900123" },
-				{ key: "passportNumber", value: "P123", hidden: true },
-				{ key: "jobTitle", value: "Countess" },
+				{ key: "Second phone number", value: "+44 7700 900123" },
+				{ key: "Passport number", value: "P123", hidden: true },
+				{ key: "Job title", value: "Countess" },
 				{ key: "Nickname", value: "Ada" },
 				{ key: "Number", value: "M-1", hidden: true },
 			],
 		});
+	});
+
+	it("names every other detail as Proton does, and keeps a full name its parts don't say", async () => {
+		const item = {
+			state: 1,
+			data: {
+				type: "identity",
+				metadata: { name: "Work", note: "" },
+				content: {
+					fullName: "Ada King, Countess of Lovelace",
+					firstName: "Ada",
+					lastName: "Lovelace",
+					gender: "Female",
+					xHandle: "@ada",
+					workEmail: "ada@engines.example",
+					email: "ada@example.com",
+					socialSecurityNumber: "123-45-6789",
+					floor: "",
+					countryOrRegion: "Royaume-Uni",
+				},
+			},
+		};
+		const res = await parseProtonPass(ppx({ vaults: { v1: { items: [item] } } }), {
+			...testParserContext,
+			identities: true,
+		});
+		const entry = res.imported[0] as { customFields?: unknown; address?: unknown };
+		expect(entry.address).toEqual({ country: "GB" });
+		expect(entry.customFields).toEqual([
+			{ key: "Full name", value: "Ada King, Countess of Lovelace" },
+			{ key: "Gender", value: "Female" },
+			{ key: "X handle", value: "@ada" },
+			{ key: "Work email", value: "ada@engines.example" },
+			{ key: "Social security number", value: "123-45-6789", hidden: true },
+		]);
 	});
 
 	it("still makes a note while identities are off, keeping the extra details", async () => {

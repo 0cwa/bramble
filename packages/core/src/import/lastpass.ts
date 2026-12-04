@@ -327,7 +327,7 @@ function fromNoteBlock(
 		for (const [key, value] of f) {
 			if (!blankish(value)) source[key] = PHONE_FIELDS.has(key) ? lastPassPhone(value) : value;
 		}
-		return { ...toIdentity(source, LASTPASS_IDENTITY, { name, langs: ["en"] }), notes, tags };
+		return { ...toIdentity(source, LASTPASS_IDENTITY, { name }), notes, tags };
 	}
 
 	if (block.noteType === "Credit Card") {
