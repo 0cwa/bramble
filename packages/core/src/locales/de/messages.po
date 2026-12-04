@@ -1955,7 +1955,7 @@ msgstr "Täglich"
 
 #: packages/core/src/app/screens/Settings/components/AppearanceSection.tsx
 msgid "Dark"
-msgstr "Dunkelmodus"
+msgstr "Dunkel"
 
 #: packages/core/src/app/screens/Settings/components/GeneralSection.tsx
 msgid "Default password manager"
@@ -3102,7 +3102,7 @@ msgstr "Lassen Sie es zu, wenn es Ihnen gehört."
 
 #: packages/core/src/app/screens/Settings/components/AppearanceSection.tsx
 msgid "Light"
-msgstr "Leuchte"
+msgstr "Hell"
 
 #: packages/core/src/app/components/SasDisplay.tsx
 msgid "Light bulb"

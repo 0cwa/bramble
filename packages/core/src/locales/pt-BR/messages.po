@@ -3102,7 +3102,7 @@ msgstr "Deixe-o entrar se for seu."
 
 #: packages/core/src/app/screens/Settings/components/AppearanceSection.tsx
 msgid "Light"
-msgstr "Luz"
+msgstr "Claro"
 
 #: packages/core/src/app/components/SasDisplay.tsx
 msgid "Light bulb"
