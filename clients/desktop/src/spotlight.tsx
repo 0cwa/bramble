@@ -44,6 +44,12 @@ function useWindowTracksContent(ref: React.RefObject<HTMLElement | null>) {
  */
 const MOD = /mac/i.test(navigator.userAgent) ? "\u2318" : "Ctrl";
 
+/** macOS and Windows put a native blur behind the transparent window (spotlight.rs). Linux has
+ * none to ask for, so there the panel paints its own, or the page under it shows through. */
+const PANEL_SURFACE = /Macintosh|Windows/.test(navigator.userAgent)
+	? ""
+	: " bg-popover rounded-2xl border border-white/10 overflow-hidden";
+
 /** One key, drawn as a key. */
 function Key({ children }: { children: React.ReactNode }) {
 	return (
@@ -239,7 +245,7 @@ function Spotlight() {
 	const current = results[selected];
 
 	return (
-		<div ref={panel} className="text-foreground">
+		<div ref={panel} className={`text-foreground${PANEL_SURFACE}`}>
 			<div className="flex items-center gap-5 px-5 h-16">
 				<Search className="w-5 h-5 shrink-0 text-foreground/40" aria-hidden />
 				<input

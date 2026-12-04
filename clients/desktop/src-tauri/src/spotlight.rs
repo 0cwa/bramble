@@ -99,9 +99,9 @@ pub fn spotlight_set_shortcut(app: AppHandle, shortcut: Option<String>) -> Resul
     .map_err(|e| e.to_string())
 }
 
-/// Put the native blur behind the webview. Failure is logged rather than propagated: an
-/// opaque panel is a cosmetic loss, and it is the expected outcome on Linux, which has no
-/// standard compositor blur to ask for.
+/// Put the native blur behind the webview. Failure is logged rather than propagated: a panel
+/// without it is a cosmetic loss. Linux has no standard compositor blur to ask for, so there the
+/// page paints its own background (spotlight.tsx).
 pub fn apply_backdrop(window: &WebviewWindow) {
     #[cfg(target_os = "macos")]
     {
@@ -145,7 +145,7 @@ pub fn apply_backdrop(window: &WebviewWindow) {
     #[cfg(not(any(target_os = "macos", target_os = "windows")))]
     {
         let _ = window;
-        log::info!("spotlight backdrop: no blur on this platform, panel stays opaque");
+        log::info!("spotlight backdrop: no blur on this platform, the page paints its own");
     }
 }
 
