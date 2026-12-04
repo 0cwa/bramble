@@ -4,7 +4,8 @@ import { parseEnpass } from "./enpass";
 
 // Shapes follow real Enpass 6 .json exports: every template field is written, filled or not,
 // with `sensitive`/`deleted` as 0/1 and Unix-second timestamps.
-let uid = 0;
+// Above every template's own field ids, as a field someone adds in Enpass is.
+let uid = 10_000;
 const field = (type: string, label: string, value: string, extra: object = {}) => ({
 	deleted: 0,
 	label,
@@ -527,6 +528,104 @@ describe("identities", () => {
 		expect(res.imported[0]?.customFields).toEqual([
 			{ key: "Phone", value: "+44 7700 900123" },
 			{ key: "Social security number", value: "123-45-6789", hidden: true },
+		]);
+	});
+
+	// The template as Enpass exports it, labels in the language the item was made in (German
+	// here). Shape from Proton Pass's Enpass test export; the values are made up.
+	const tf = (uid: number, type: string, label: string, value = "", extra: object = {}) => ({
+		deleted: 0,
+		label,
+		order: uid,
+		sensitive: 0,
+		type,
+		uid,
+		value,
+		...extra,
+	});
+	const german = item({
+		title: "Privat",
+		category: "identity",
+		template_type: "identity.default",
+		fields: [
+			tf(129, "text", "Initialen", "AL"),
+			tf(130, "text", "Vorname", "Ada"),
+			tf(131, "text", "Zweiter Vorname"),
+			tf(132, "text", "Nachname", "Lovelace"),
+			tf(133, "text", "Geschlecht", "weiblich"),
+			tf(134, "date", "Geburtsdatum", "15.08.1990"),
+			tf(212, "text", "Sozialversicherungsnummer", "123-45-6789"),
+			tf(141, "section", "PRIVATADRESSE"),
+			tf(143, "text", "Straße", "Hauptstraße 1"),
+			tf(144, "text", "Stadt", "Berlin"),
+			tf(145, "text", "Bundesland"),
+			tf(146, "text", "Land", "Deutschland"),
+			tf(147, "text", "PLZ", "10115"),
+			tf(148, "section", "KONTAKT"),
+			tf(149, "phone", "Telefon", "+49 30 1234567"),
+			tf(151, "phone", "Telefon privat", "+49 30 7654321"),
+			tf(135, "section", "ARBEIT"),
+			tf(137, "text", "Firma", "Analytische Maschinen"),
+			tf(139, "text", "Position", "Mathematikerin"),
+			tf(220, "section", "ARBEITSADRESSE"),
+			tf(221, "text", "Straße", "Werkstraße 2"),
+			tf(222, "text", "Stadt", "Hamburg"),
+			tf(223, "text", "Bundesland", "Hamburg"),
+			tf(224, "text", "Land", "Deutschland"),
+			tf(225, "text", "PLZ", "20095"),
+			tf(162, "section", "WEITERE ANGABEN"),
+			tf(165, "email", "E-Mail", "ada@example.com"),
+			tf(7884, "text", "Lieblingsfarbe", "Blau"),
+		],
+	});
+
+	it("map the template by its own field ids in any language, the work address kept apart", () => {
+		const res = parseEnpass(file([german]), { identities: true });
+		expect(res.imported[0]).toMatchObject({
+			type: "identity",
+			name: "Privat",
+			person: { first: "Ada", last: "Lovelace" },
+			email: "ada@example.com",
+			phone: "+49 30 1234567",
+			company: "Analytische Maschinen",
+			address: { street: "Hauptstraße 1", city: "Berlin", postalCode: "10115", country: "DE" },
+			birthday: "1990-08-15",
+		});
+		expect(res.imported[0]?.customFields).toEqual([
+			{ key: "Initialen", value: "AL" },
+			{ key: "Geschlecht", value: "weiblich" },
+			{ key: "Sozialversicherungsnummer", value: "123-45-6789", hidden: true },
+			{ key: "Telefon privat", value: "+49 30 7654321" },
+			{ key: "Position", value: "Mathematikerin" },
+			{ key: "Straße (Arbeitsadresse)", value: "Werkstraße 2" },
+			{ key: "Stadt (Arbeitsadresse)", value: "Hamburg" },
+			{ key: "Bundesland (Arbeitsadresse)", value: "Hamburg" },
+			{ key: "Land (Arbeitsadresse)", value: "Deutschland" },
+			{ key: "PLZ (Arbeitsadresse)", value: "20095" },
+			{ key: "Lieblingsfarbe", value: "Blau" },
+		]);
+	});
+
+	it("never take a second address's state or street for the first by label", () => {
+		const twoAddresses = item({
+			title: "Personal",
+			category: "identity",
+			template_type: "identity.default",
+			fields: [
+				field("text", "First name", "Ada"),
+				field("section", "HOME ADDRESS", ""),
+				field("text", "Street", "12 St James's Square"),
+				field("text", "State", ""),
+				field("section", "WORK ADDRESS", ""),
+				field("text", "Street", "1 Engine Way"),
+				field("text", "State", "Kent"),
+			],
+		});
+		const res = parseEnpass(file([twoAddresses]), { identities: true });
+		expect(res.imported[0]).toMatchObject({ address: { street: "12 St James's Square" } });
+		expect(res.imported[0]?.customFields).toEqual([
+			{ key: "Street (Work address)", value: "1 Engine Way" },
+			{ key: "State (Work address)", value: "Kent" },
 		]);
 	});
 

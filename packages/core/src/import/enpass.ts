@@ -22,6 +22,9 @@ import type { ImportParserContext, ImportResult } from "./types";
 // 0/1 in every export seen; booleans tolerated.
 const flag = z.union([z.number(), z.boolean()]).nullish();
 const fieldSchema = z.object({
+	// The template's own id for a field (130 is an identity's first name in every language);
+	// a field someone added gets a large one.
+	uid: z.union([z.number(), z.string()]).nullish(),
 	type: z.string().nullish(),
 	label: z.string().nullish(),
 	value: z.union([z.string(), z.number()]).nullish(),
@@ -117,7 +120,8 @@ function toLogin(fields: Field[], base: Base): LoginEntryData {
 	};
 }
 
-/** Which part of an identity an Enpass label names, compared lower-cased. */
+/** Which part of an identity an Enpass label names, compared lower-cased. Only for an export
+ *  whose fields carry no template ids. */
 const IDENTITY_LABELS: [RegExp, keyof IdentityFieldMap][] = [
 	[/^title$/, "title"],
 	[/^first name$/, "first"],
@@ -133,6 +137,36 @@ const IDENTITY_LABELS: [RegExp, keyof IdentityFieldMap][] = [
 	[/birth/, "birthday"],
 ];
 
+/** The identity template's fields by their ids, the same in every language Enpass speaks (as
+ *  Proton Pass reads them). The work address (221 to 225) stays custom fields. */
+const IDENTITY_UIDS: Readonly<Record<number, keyof IdentityFieldMap>> = {
+	130: "first",
+	131: "middle",
+	132: "last",
+	134: "birthday",
+	143: "street",
+	144: "city",
+	145: "region",
+	146: "country",
+	147: "postalCode",
+	149: "phone",
+	151: "phone",
+	140: "phone",
+	137: "company",
+	213: "company",
+	165: "email",
+};
+/** Social security number. */
+const HIDDEN_UIDS: ReadonlySet<number> = new Set([212]);
+const DOCUMENT_LABEL = /social security|passport|licen[cs]e|\bssn\b/i;
+const ADDRESS_PARTS: ReadonlySet<keyof IdentityFieldMap> = new Set([
+	"street",
+	"city",
+	"region",
+	"postalCode",
+	"country",
+]);
+
 const LIST_PARTS = new Set<keyof IdentityFieldMap>([
 	"email",
 	"phone",
@@ -141,8 +175,65 @@ const LIST_PARTS = new Set<keyof IdentityFieldMap>([
 	"region",
 ]);
 
-/** The identity template, read by label and field type; repeated labels kept apart. */
-function toIdentityEntry(fields: Field[], base: Base): EntryData {
+interface IdentityField extends Field {
+	uid?: number;
+	/** The heading above it: "HOME ADDRESS", "WORK ADDRESS". */
+	section?: string;
+}
+
+/** An identity's filled fields, each with the section heading it sits under. */
+function sectionedFields(item: EnpassItem): IdentityField[] {
+	const out: IdentityField[] = [];
+	let section: string | undefined;
+	for (const f of item.fields ?? []) {
+		if (f.deleted) continue;
+		const type = f.type ?? "";
+		if (type === "section") {
+			section = f.label?.trim() || undefined;
+			continue;
+		}
+		const value = f.value == null ? "" : String(f.value);
+		if (value === "") continue;
+		const uid = f.uid == null || f.uid === "" ? undefined : Number(f.uid);
+		out.push({
+			type,
+			label: f.label?.trim() || type,
+			value,
+			hidden: Boolean(f.sensitive) || SECRET_TYPES.has(type),
+			uid: Number.isFinite(uid) ? uid : undefined,
+			section,
+		});
+	}
+	return out;
+}
+
+/** "WORK ADDRESS" as "Work address"; a heading in mixed case as it is. */
+function headingText(section: string): string {
+	return section === section.toUpperCase()
+		? section.charAt(0) + section.slice(1).toLowerCase()
+		: section;
+}
+
+/** What an export without field ids says a field is: by its type, else by its label. */
+function labelPart(f: IdentityField): keyof IdentityFieldMap | undefined {
+	if (f.type === "email") return "email";
+	if (f.type === "phone") return "phone";
+	return IDENTITY_LABELS.find(([re]) => re.test(f.label.toLowerCase()))?.[1];
+}
+
+/** The identity template, read by its field ids, or by label and type in an export without them.
+ *  A label the item uses twice is named with its section, so the work address's street reads as
+ *  "Street (Work address)" and never as the home address's. */
+function toIdentityEntry(item: EnpassItem, base: Base): EntryData {
+	const fields = sectionedFields(item);
+	const labelCount = new Map<string, number>();
+	for (const f of item.fields ?? []) {
+		const label = f.label?.trim();
+		if (label && f.type !== "section" && !f.deleted) {
+			labelCount.set(label, (labelCount.get(label) ?? 0) + 1);
+		}
+	}
+	const byId = fields.some((f) => f.uid !== undefined && f.uid in IDENTITY_UIDS);
 	const source: Record<string, string> = {};
 	const labels = new Map<string, string>();
 	const map: Record<string, string | string[]> = {};
@@ -151,20 +242,27 @@ function toIdentityEntry(fields: Field[], base: Base): EntryData {
 		if (LIST_PARTS.has(part)) map[part] = [...((map[part] as string[] | undefined) ?? []), key];
 		else map[part] ??= key;
 	};
-	for (const f of fields) {
-		let key = f.label;
-		for (let n = 2; key in source; n++) key = `${f.label} (${n})`;
+	let addressSection: string | null = null;
+	fields.forEach((f, i) => {
+		const key = `field:${i}`;
 		source[key] = f.value;
-		labels.set(key, f.label);
-		if (f.hidden) hidden.push(key);
-		if (f.type === "email") assign("email", key);
-		else if (f.type === "phone") assign("phone", key);
-		else {
-			const label = f.label.toLowerCase();
-			const part = IDENTITY_LABELS.find(([re]) => re.test(label))?.[1];
-			if (part) assign(part, key);
+		const repeated = (labelCount.get(f.label) ?? 0) > 1 && f.section;
+		labels.set(key, repeated ? `${f.label} (${headingText(f.section ?? "")})` : f.label);
+		if (
+			f.hidden ||
+			(f.uid !== undefined && HIDDEN_UIDS.has(f.uid)) ||
+			DOCUMENT_LABEL.test(f.label)
+		) {
+			hidden.push(key);
 		}
-	}
+		const part = byId ? (f.uid === undefined ? undefined : IDENTITY_UIDS[f.uid]) : labelPart(f);
+		if (part && !byId && ADDRESS_PARTS.has(part)) {
+			// By label, the address is the first section that has one; another section's are its own.
+			addressSection ??= f.section ?? "";
+			if ((f.section ?? "") !== addressSection) return;
+		}
+		if (part) assign(part, key);
+	});
 	const identity = toIdentity(
 		source,
 		{ ...(map as IdentityFieldMap), hidden },
@@ -268,7 +366,7 @@ export function parseEnpass(
 		if (template.startsWith("creditcard.")) {
 			imported.push(toCard(fields, base));
 		} else if (template === "identity.default" && context.identities) {
-			imported.push(toIdentityEntry(fields, base));
+			imported.push(toIdentityEntry(item, base));
 		} else if (
 			template.startsWith("login.") ||
 			template.startsWith("password.") ||
