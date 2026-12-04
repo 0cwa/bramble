@@ -294,6 +294,7 @@ import {
 	type SyncedSettings,
 	shownFiles,
 } from "../sync";
+import { deviceNameKey, givenDeviceName } from "../sync/device-names";
 import { formerGroups, groupFingerprint, sameVault, withFormerGroup } from "../sync/former-groups";
 import { withSyncGroupLock } from "../sync/group-lock";
 import {
@@ -2551,6 +2552,7 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 		removeWaitingDevice,
 		letInWaitingDevice,
 		ensureOwnEntrySigned,
+		retireStaleSelves,
 		ensureGroupAdmission,
 		changeGroupPassword,
 		joinHandshake,
@@ -2774,6 +2776,37 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 			console.warn("[vault] roster signature backfill failed; will retry on next unlock:", e);
 		});
 	}, [isLocked, activeId, ensureOwnEntrySigned]);
+
+	// A desktop or phone keeps one key for every vault, so one that left a group and joined it again
+	// sits in the roster twice, both rows "This device". Retire the old row once the vault is open,
+	// and give the current one the name the old one had if it has none. Once per vault per context,
+	// as above; a failure drops the mark so the next unlock retries.
+	const tidiedVaultsRef = useRef<Set<string>>(new Set());
+	const vaultOpen = !isLocked && loadedVault === vaultKey(activeId);
+	useEffect(() => {
+		if (!vaultOpen || !activeId) return;
+		if (tidiedVaultsRef.current.has(activeId)) return;
+		tidiedVaultsRef.current.add(activeId);
+		void (async () => {
+			const inUse = new Set<string>();
+			for (const v of vaults) {
+				if (v.id === activeId) continue;
+				const id = await storage.getMeta<string>(syncKeyFor(DEVICE_ID_KEY, v.id));
+				if (id) inUse.add(id);
+			}
+			const retired = await retireStaleSelves(inUse);
+			if (retired.length === 0) return;
+			const ownId = await storage.getMeta<string>(syncKey(DEVICE_ID_KEY));
+			const settings = vaultStateRef.current.settings;
+			const name = retired.map((d) => givenDeviceName(settings, d.id)).find(Boolean);
+			if (ownId && name && !givenDeviceName(settings, ownId)) {
+				await writeSetting(deviceNameKey(ownId), name);
+			}
+		})().catch((e) => {
+			tidiedVaultsRef.current.delete(activeId);
+			console.warn("[vault] retiring this device's old roster row failed; next unlock retries:", e);
+		});
+	}, [vaultOpen, activeId, vaults, storage, syncKey, retireStaleSelves, writeSetting]);
 
 	// Setup-flow join: create a NEW vault from a pairing code, then run joinGroup in that vault's
 	// context. The join's device identity + blob are active-vault-scoped, so the new vault must be

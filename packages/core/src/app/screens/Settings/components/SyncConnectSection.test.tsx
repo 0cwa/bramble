@@ -187,6 +187,34 @@ const groupOf = (...keys: string[]) => ({
 	roster: { devices: keys.map(device), revoked: [] },
 });
 
+// Until its old row is retired, a device that joined again sits in the roster twice under one key
+// (#283). Keyed by that key, React could drop or swap the two rows.
+describe("the device list", () => {
+	it("lists both rows of a device that holds one key twice", async () => {
+		const error = vi.spyOn(console, "error").mockImplementation(() => {});
+		try {
+			mount({
+				group: {
+					groupKey: "g",
+					roster: {
+						devices: [
+							{ ...device("me"), id: "me-before", label: "Laptop" },
+							{ ...device("me"), id: "me-now", label: "Linux desktop" },
+							device("peer"),
+						],
+						revoked: [],
+					},
+				},
+			});
+			expect(await screen.findByText("Laptop")).toBeTruthy();
+			expect(screen.getByText("Linux desktop")).toBeTruthy();
+			expect(error.mock.calls.flat().join(" ")).not.toMatch(/same key/);
+		} finally {
+			error.mockRestore();
+		}
+	});
+});
+
 // Peers check this device's key against rosters copied from its own, so a device missing from its
 // own list can neither sync nor pair. Saying "Synced" there hid a user's broken sync for 20 days.
 describe("the sync status", () => {

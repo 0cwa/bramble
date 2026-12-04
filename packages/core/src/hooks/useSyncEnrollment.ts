@@ -6,6 +6,7 @@ import {
 	activeDevices,
 	addDevice,
 	canonicalRosterEntry,
+	DEVICE_ID_KEY,
 	decodePairingCode,
 	type EntriesPayload,
 	emptyRoster,
@@ -19,8 +20,10 @@ import {
 	type RosterEntry,
 	type RosterPayload,
 	randomKeyB64,
+	retireRows,
 	revokeDevice,
 	signRosterEntry,
+	staleSelves,
 } from "../sync";
 import {
 	ADMISSION_STATE_KEY,
@@ -157,6 +160,8 @@ type SyncEnrollment = Pick<
 > & {
 	/** Phase-1 migration backfill; internal, not part of the public vault API. */
 	ensureOwnEntrySigned: () => Promise<void>;
+	/** Retire this device's old rows in its group, keeping its key. Internal. */
+	retireStaleSelves: (inUse: ReadonlySet<string>) => Promise<RosterEntry[]>;
 	/** Derive this device's group admission key from a typed master password. Internal. */
 	ensureGroupAdmission: (password: string) => Promise<GroupAdmission>;
 	/** A join's handshake, nothing written. Internal: pairing again writes its own vault. */
@@ -293,6 +298,41 @@ export function useSyncEnrollment(deps: SyncEnrollmentDeps): SyncEnrollment {
 			if (settled) return;
 		}
 	}, [shell, storage, syncKey, ensureClock, oneGroupWriteAtATime]);
+
+	/**
+	 * Retire this device's old rows: ids it no longer uses, holding the key it still does (see
+	 * staleSelves). By id alone, since the current row keeps the key. `inUse` are ids this device's
+	 * other vaults use. The rows retired.
+	 */
+	const retireStaleSelves = useCallback(
+		async (inUse: ReadonlySet<string>): Promise<RosterEntry[]> => {
+			const readGroup = () =>
+				storage.getMeta<{ groupKey: string; roster: RosterPayload }>(syncKey("sync.group"));
+			// Before asking for the key, which mints one on a vault that never syncs.
+			if (!(await readGroup())) return [];
+			const id = await storage.getMeta<string>(syncKey(DEVICE_ID_KEY));
+			if (!id) return [];
+			const own = { id, publicKey: await shell.syncDevicePublicKey() };
+			const clock = await ensureClock();
+			const retired = await oneGroupWriteAtATime(async () => {
+				const group = await readGroup();
+				const stale = group ? staleSelves(group.roster, own, inUse) : [];
+				if (!group || stale.length === 0) return [];
+				await storage.setMeta(syncKey("sync.group"), {
+					groupKey: group.groupKey,
+					roster: retireRows(
+						group.roster,
+						stale.map((d) => d.id),
+						() => clock.send(),
+					),
+				});
+				return stale;
+			});
+			if (retired.length > 0) await tellHost();
+			return retired;
+		},
+		[storage, syncKey, shell, ensureClock, oneGroupWriteAtATime, tellHost],
+	);
 
 	/** Let in each waiting device a record under a key this device trusts names, now that it has one:
 	 * those a member's roster brought, and the one the user chose, only while it is still the device
@@ -915,6 +955,7 @@ export function useSyncEnrollment(deps: SyncEnrollmentDeps): SyncEnrollment {
 		removeWaitingDevice,
 		letInWaitingDevice,
 		ensureOwnEntrySigned,
+		retireStaleSelves,
 		ensureGroupAdmission,
 		changeGroupPassword,
 	};

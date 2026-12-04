@@ -1,9 +1,9 @@
 import { useCallback } from "react";
 import { useSyncedSettings } from "../../hooks/synced-settings";
 import type { RosterEntry } from "../../sync";
+import { deviceNameKey, givenDeviceName } from "../../sync/device-names";
 
-/** The synced setting holding the name given to one device, by its roster id. */
-export const deviceNameKey = (deviceId: string): string => `device.name:${deviceId}`;
+export { deviceNameKey };
 
 /** Enough of a roster entry to name it. */
 export type DeviceRef = Pick<RosterEntry, "id" | "label">;
@@ -26,11 +26,7 @@ export function useDeviceNames(): {
 } {
 	const { settings, ready, set } = useSyncedSettings();
 	const nameOf = useCallback(
-		(device: DeviceRef) => {
-			// Validated on read: another build, or another device, wrote it.
-			const value = settings?.[deviceNameKey(device.id)]?.value;
-			return typeof value === "string" && value.trim() ? value.trim() : device.label;
-		},
+		(device: DeviceRef) => givenDeviceName(settings, device.id) || device.label,
 		[settings],
 	);
 	const rename = useCallback(
