@@ -19,12 +19,60 @@ export interface FieldEndStyle {
 	rtl: boolean;
 	paddingStart: number;
 	paddingEnd: number;
+	/** Something of the site's is drawn over the end padding (`endPaddingInUse`). */
+	paddingInUse: boolean;
 	backgroundImage: string;
 	backgroundRepeat: string;
 	backgroundPositionX: string;
 	backgroundSize: string;
 	/** Edge draws its own password reveal button at the end of this field. */
 	edgeReveal: boolean;
+}
+
+/** Much more padding at the end than at the start: room a site may keep for an icon. */
+export const endPaddingWide = (start: number, end: number): boolean => end >= start + 16;
+
+/**
+ * Whether one of the site's elements is drawn over the field's end padding: an icon that ignores
+ * the pointer, which the mark's hit test can't see. Looks among what shares the field's nearest
+ * three containers, stopping short of the body, where our own hosts live. Pseudo-elements can't be
+ * measured and don't count.
+ *
+ * Self-contained, so the e2e helpers can run it in the page.
+ */
+export function endPaddingInUse(field: HTMLElement): boolean {
+	const cs = getComputedStyle(field);
+	const rtl = cs.direction === "rtl";
+	const pad = Number.parseFloat(rtl ? cs.paddingLeft : cs.paddingRight) || 0;
+	const rect = field.getBoundingClientRect();
+	const from = rtl ? rect.left : rect.right - pad;
+	const to = rtl ? rect.left + pad : rect.right;
+	let seen = 0;
+	let box = field.parentElement;
+	for (let level = 0; level < 3 && box; level++, box = box.parentElement) {
+		if (box === document.body || box === document.documentElement) break;
+		for (const el of box.querySelectorAll("*")) {
+			if (++seen > 200) return false;
+			if (el === field || el.contains(field)) continue;
+			const r = el.getBoundingClientRect();
+			// A screen-reader-only 1px box draws nothing.
+			if (r.width < 4 || r.height < 4) continue;
+			// It sits in the padding, not across it: a floating label as wide as the field is text.
+			if (r.left < from - 4 || r.right > to + 4) continue;
+			const mid = r.top + r.height / 2;
+			if (mid < rect.top || mid > rect.bottom) continue;
+			// An ancestor's opacity counts too, where the engine can say so.
+			const seenAt = (el as Element & { checkVisibility?: (o: object) => boolean }).checkVisibility;
+			if (seenAt) {
+				if (!seenAt.call(el, { opacityProperty: true, visibilityProperty: true })) continue;
+			} else {
+				const style = getComputedStyle(el);
+				if (style.visibility !== "visible" || Number(style.opacity) === 0) continue;
+			}
+			return true;
+		}
+	}
+	return false;
 }
 
 /** The first layer of a computed, comma-separated background list. */
@@ -38,8 +86,11 @@ const firstLayer = (value: string): string => (value.split(/,\s*(?![^(]*\))/)[0]
  */
 export function reservedAtEnd(style: FieldEndStyle): number {
 	let reserved = 0;
-	// Text normally has the same padding both sides; much more at the end is room kept for an icon.
-	if (style.paddingEnd >= style.paddingStart + 16) reserved = style.paddingEnd;
+	// Text normally has the same padding both sides; much more at the end is room kept for an icon,
+	// once there is one in it. Apple's sign-in keeps 43px for an arrow it now draws below the field.
+	if (style.paddingInUse && endPaddingWide(style.paddingStart, style.paddingEnd)) {
+		reserved = style.paddingEnd;
+	}
 	if (style.edgeReveal) reserved = Math.max(reserved, style.paddingEnd + 26);
 	const image = firstLayer(style.backgroundImage);
 	if (image.startsWith("url(") && firstLayer(style.backgroundRepeat).startsWith("no-repeat")) {

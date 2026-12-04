@@ -6,7 +6,14 @@ import { anchorIsLive, deepActiveElement } from "./detection";
 import { hostOffset } from "./host-offset";
 import { t } from "./i18n";
 import { onTeardown } from "./lifecycle";
-import { type FieldEndStyle, markBaseInset, markMetrics, reservedAtEnd } from "./mark";
+import {
+	endPaddingInUse,
+	endPaddingWide,
+	type FieldEndStyle,
+	markBaseInset,
+	markMetrics,
+	reservedAtEnd,
+} from "./mark";
 
 /** One field's host and the parts of its closed shadow root, built the first time it is drawn. */
 interface MarkUi {
@@ -92,11 +99,15 @@ function edgeRevealShown(target: HTMLInputElement): boolean {
 
 function endStyle(target: HTMLInputElement, rect: DOMRect): FieldEndStyle {
 	const cs = getComputedStyle(target);
+	const paddingStart = Number.parseFloat(cs.paddingInlineStart) || 0;
+	const paddingEnd = Number.parseFloat(cs.paddingInlineEnd) || 0;
 	return {
 		width: rect.width,
 		rtl: cs.direction === "rtl",
-		paddingStart: Number.parseFloat(cs.paddingInlineStart) || 0,
-		paddingEnd: Number.parseFloat(cs.paddingInlineEnd) || 0,
+		paddingStart,
+		paddingEnd,
+		// Only worth looking when the padding is wide enough to count.
+		paddingInUse: endPaddingWide(paddingStart, paddingEnd) && endPaddingInUse(target),
 		backgroundImage: cs.backgroundImage,
 		backgroundRepeat: cs.backgroundRepeat,
 		backgroundPositionX: cs.backgroundPositionX,
@@ -107,7 +118,7 @@ function endStyle(target: HTMLInputElement, rect: DOMRect): FieldEndStyle {
 
 // Inline-end insets tried in order. The first sits the mark as far from the field's edge as from
 // its top and bottom, or past what the field itself draws at its end (an icon in its background,
-// Edge's reveal button, padding kept clear for a site's icon). The next two step past a site's
+// Edge's reveal button, end padding with a site's icon in it). The next two step past a site's
 // reveal-password eye or clear button that appears once the field has a value. A site control
 // under the mark would eat the click, which is what made the second pick on a filled Wells Fargo
 // field do nothing.

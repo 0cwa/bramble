@@ -9,6 +9,7 @@ import {
 	type Worker,
 } from "@playwright/test";
 import {
+	endPaddingInUse,
 	markBaseInset,
 	markMetrics,
 	reservedAtEnd,
@@ -592,7 +593,8 @@ export async function markCenter(field: Locator): Promise<{ x: number; y: number
 			backgroundSize: cs.backgroundSize,
 		};
 	});
-	const reserved = reservedAtEnd({ ...style, width: box.width, edgeReveal: false });
+	const paddingInUse = await field.evaluate(endPaddingInUse);
+	const reserved = reservedAtEnd({ ...style, width: box.width, paddingInUse, edgeReveal: false });
 	const inset = markBaseInset(box.width, box.height, reserved);
 	const { button } = markMetrics(box.height);
 	return {

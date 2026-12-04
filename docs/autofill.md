@@ -290,8 +290,11 @@ target), and it sits as far from the field's inline end as from its top and bott
 It starts past whatever the field itself draws at that end (`reservedAtEnd`): an icon in the field's
 own background (a non-repeating `url()` image positioned at the end), Edge's built-in password
 reveal button (unless the page hides it with `::-ms-reveal { display: none }`), and end padding
-well beyond the start padding, which is room a site keeps for an icon of its own. None of these is
-an element, so a hit test can't find them. A site's own control laid over the field is found by
+well beyond the start padding with a site's icon drawn in it. None of these shows up in a hit test:
+the first two aren't elements, and an icon in the padding usually ignores the pointer. The padding
+counts only when `endPaddingInUse` finds a visible element of the site's sitting inside it, among
+what shares the field's nearest three containers; empty padding is ignored, since Apple's sign-in
+keeps 43px clear for an arrow it now draws below the field, and the mark sat 45px in from the edge. A site's own control laid over the field is found by
 hit-testing five points across the mark's button, its centre and near each edge: from there the
 mark steps inward one button width at a time until the spot belongs to the field or to our own
 host, and the click zone follows the same inset. A control sitting under the mark would otherwise

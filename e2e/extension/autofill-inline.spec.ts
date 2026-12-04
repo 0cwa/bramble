@@ -1613,6 +1613,23 @@ const EDGE_CONTROL_LOGIN = `<!doctype html><html><head><title>login</title><styl
 	</form>
 </body></html>`;
 
+/** A login whose fields keep 43px clear at their end, as Apple's sign-in does. The username field
+ *  has an icon in it that ignores the pointer; the password field has nothing there. */
+const END_PADDING_LOGIN = `<!doctype html><html><head><title>login</title><style>
+	body { margin: 40px; }
+	.wrap { position: relative; width: 460px; margin-top: 12px; }
+	input {
+		display: block; width: 100%; height: 56px; box-sizing: border-box;
+		padding: 0 43px 0 15px; border: 1px solid rgb(134, 134, 139); border-radius: 12px;
+	}
+	.icon { position: absolute; right: 12px; top: 18px; width: 20px; height: 20px; pointer-events: none; }
+</style></head><body>
+	<form>
+		<div class="wrap"><input id="user" name="username" type="text" autocomplete="username" /><svg class="icon" viewBox="0 0 20 20"><circle cx="10" cy="10" r="8" /></svg></div>
+		<div class="wrap"><input id="pass" name="password" type="password" autocomplete="current-password" /></div>
+	</form>
+</body></html>`;
+
 /** The mark button's viewport box, from its host's inset and size. */
 async function markBox(page: Page, selector: string): Promise<{ left: number; right: number }> {
 	const field = (await page.locator(selector).boundingBox())!;
@@ -1647,6 +1664,36 @@ test("the mark clears an icon the field draws in its own background", async ({
 	// The icon covers the field's last 10 to 30px; the mark sits wholly left of it.
 	const field = (await page.locator("#user").boundingBox())!;
 	expect((await markBox(page, "#user")).right).toBeLessThanOrEqual(field.x + field.width - 30);
+});
+
+test("the mark clears an icon in the field's end padding, and keeps to the edge of empty padding", async ({
+	context,
+	extensionId,
+}) => {
+	const popup = await context.newPage();
+	await createVault(popup, extensionId);
+	await openPopup(popup, extensionId);
+	await seedExampleLogin(popup);
+	await setTrigger(popup, "icon");
+
+	const page = await context.newPage();
+	await serve(page, END_PADDING_LOGIN);
+	await page.goto("https://example.com/");
+	await markOn(page.locator("#user"));
+	await markOn(page.locator("#pass"));
+
+	// The icon covers the username field's last 12 to 32px; the mark sits wholly left of it.
+	const user = (await page.locator("#user").boundingBox())!;
+	expect((await markBox(page, "#user")).right).toBeLessThanOrEqual(user.x + user.width - 32);
+	// Nothing is drawn in the password field's padding, so the mark keeps its usual gap.
+	const pass = (await page.locator("#pass").boundingBox())!;
+	const { inset } = markMetrics(pass.height);
+	expect((await markBox(page, "#pass")).right).toBeCloseTo(pass.x + pass.width - inset, 0);
+
+	// It opens the menu from there.
+	await clickMarkAt(page, "#pass");
+	await expect.poll(() => pickerFrame(page), { timeout: 10_000 }).toBeDefined();
+	await expect(pickerFrame(page)!.locator(".tp-item-compact")).toHaveCount(1, { timeout: 10_000 });
 });
 
 test("the mark steps past a site control that covers only the edge of its spot", async ({

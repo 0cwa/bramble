@@ -34,6 +34,7 @@ describe("reservedAtEnd", () => {
 		rtl: false,
 		paddingStart: 10,
 		paddingEnd: 10,
+		paddingInUse: false,
 		backgroundImage: "none",
 		backgroundRepeat: "repeat",
 		backgroundPositionX: "0%",
@@ -45,10 +46,15 @@ describe("reservedAtEnd", () => {
 		expect(reservedAtEnd(plain)).toBe(0);
 	});
 
-	it("keeps clear the end padding a site reserved for its own icon", () => {
-		expect(reservedAtEnd({ ...plain, paddingEnd: 44 })).toBe(44);
+	it("keeps clear the end padding a site's icon sits in", () => {
+		expect(reservedAtEnd({ ...plain, paddingEnd: 44, paddingInUse: true })).toBe(44);
 		// An even few px more at the end is just the site's taste, not room for an icon.
-		expect(reservedAtEnd({ ...plain, paddingEnd: 16 })).toBe(0);
+		expect(reservedAtEnd({ ...plain, paddingEnd: 16, paddingInUse: true })).toBe(0);
+	});
+
+	it("ignores end padding with nothing in it", () => {
+		// Apple's sign-in keeps 43px for an arrow it now draws below the field.
+		expect(reservedAtEnd({ ...plain, paddingStart: 15, paddingEnd: 43 })).toBe(0);
 	});
 
 	it("clears an icon drawn in the field's background at its end", () => {
