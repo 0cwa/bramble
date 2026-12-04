@@ -118,7 +118,15 @@ export async function credit(
 		db.insert(accountCredits).values({ op, accountId, days, token, at: now }).onConflictDoNothing(),
 		db
 			.update(accounts)
-			.set({ paidThrough })
+			.set({
+				paidThrough,
+				// A purchase ends "auto-renew stopped": it's news only until time is bought again.
+				...(days > 0
+					? {
+							renewal: sql`case when json_extract(${accounts.renewal}, '$.state') = 'stopped' then null else ${accounts.renewal} end`,
+						}
+					: {}),
+			})
 			.where(
 				and(
 					eq(accounts.id, accountId),

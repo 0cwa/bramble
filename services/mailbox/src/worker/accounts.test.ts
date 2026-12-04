@@ -233,6 +233,21 @@ describe("auto-renew's state", () => {
 		expect(await read()).toBeNull();
 	});
 
+	it("a purchase clears a stopped auto-renew, and leaves one that's on", async () => {
+		const stopped = await account(30);
+		const on = await account(30);
+		const rpc = new Accounts(createExecutionContext(), env);
+		await rpc.setRenewal(stopped.accountId, { months: 12, state: "stopped" });
+		await rpc.setRenewal(on.accountId, { months: 12, state: "on" });
+		await rpc.credit(stopped.accountId, 184, "renewal-clear-1");
+		await rpc.credit(on.accountId, 184, "renewal-clear-2");
+		expect((await accountStatus(db(), stopped.accountId, 1)).renewal).toBeNull();
+		expect((await accountStatus(db(), on.accountId, 1)).renewal).toEqual({
+			months: 12,
+			state: "on",
+		});
+	});
+
 	it("refuses a state that isn't one, so nothing else can be parked on the account", async () => {
 		const { accountId } = await account();
 		const rpc = new Accounts(createExecutionContext(), env);
