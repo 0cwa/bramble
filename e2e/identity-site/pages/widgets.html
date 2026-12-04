@@ -23,16 +23,16 @@
 		<select id="country" autocomplete="country" class="widget-hidden" aria-hidden="true" tabindex="-1"><option value="">Choose a country</option><option value="CA">Canada</option><option value="US">United States</option><option value="DE">Germany</option></select>
 		<span class="select2-container"><span role="combobox" tabindex="0" aria-expanded="false" id="country-shown">Choose a country</span></span>
 	</span>
-	<label for="province">Province / State</label><select id="province" autocomplete="address-level1"><option value="">Choose a country first</option></select>
+	<label for="province">Province / State (filled in once a country is chosen)</label><select id="province" autocomplete="address-level1"><option value="">Choose a country first</option></select>
 	<label for="postal">Postal code</label><input id="postal" autocomplete="postal-code">
 	<button type="submit">Save address</button>
 </form>
 <style>.widget-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); border: 0; padding: 0; margin: -1px; } .select2-container span[role=combobox] { display: inline-block; min-width: 12rem; padding: 0.4rem 0.5rem; border: 1px solid GrayText; border-radius: 4px; }</style>
 <script>
 const LISTS = {
-	CA: [["ON", "Ontario"], ["QC", "Québec"], ["BC", "British Columbia"]],
-	US: [["NY", "New York"], ["CA", "California"]],
-	DE: [["BE", "Berlin"], ["BY", "Bayern"]],
+	CA: [["AB", "Alberta"], ["BC", "British Columbia"], ["MB", "Manitoba"], ["NB", "New Brunswick"], ["NL", "Newfoundland and Labrador"], ["NS", "Nova Scotia"], ["NT", "Northwest Territories"], ["NU", "Nunavut"], ["ON", "Ontario"], ["PE", "Prince Edward Island"], ["QC", "Québec"], ["SK", "Saskatchewan"], ["YT", "Yukon"]],
+	US: [["AL", "Alabama"], ["AK", "Alaska"], ["AZ", "Arizona"], ["AR", "Arkansas"], ["CA", "California"], ["CO", "Colorado"], ["CT", "Connecticut"], ["DE", "Delaware"], ["DC", "District of Columbia"], ["FL", "Florida"], ["GA", "Georgia"], ["HI", "Hawaii"], ["ID", "Idaho"], ["IL", "Illinois"], ["IN", "Indiana"], ["IA", "Iowa"], ["KS", "Kansas"], ["KY", "Kentucky"], ["LA", "Louisiana"], ["ME", "Maine"], ["MD", "Maryland"], ["MA", "Massachusetts"], ["MI", "Michigan"], ["MN", "Minnesota"], ["MS", "Mississippi"], ["MO", "Missouri"], ["MT", "Montana"], ["NE", "Nebraska"], ["NV", "Nevada"], ["NH", "New Hampshire"], ["NJ", "New Jersey"], ["NM", "New Mexico"], ["NY", "New York"], ["NC", "North Carolina"], ["ND", "North Dakota"], ["OH", "Ohio"], ["OK", "Oklahoma"], ["OR", "Oregon"], ["PA", "Pennsylvania"], ["RI", "Rhode Island"], ["SC", "South Carolina"], ["SD", "South Dakota"], ["TN", "Tennessee"], ["TX", "Texas"], ["UT", "Utah"], ["VT", "Vermont"], ["VA", "Virginia"], ["WA", "Washington"], ["WV", "West Virginia"], ["WI", "Wisconsin"], ["WY", "Wyoming"]],
+	DE: [["BW", "Baden-Württemberg"], ["BY", "Bayern"], ["BE", "Berlin"], ["BB", "Brandenburg"], ["HB", "Bremen"], ["HH", "Hamburg"], ["HE", "Hessen"], ["MV", "Mecklenburg-Vorpommern"], ["NI", "Niedersachsen"], ["NW", "Nordrhein-Westfalen"], ["RP", "Rheinland-Pfalz"], ["SL", "Saarland"], ["SN", "Sachsen"], ["ST", "Sachsen-Anhalt"], ["SH", "Schleswig-Holstein"], ["TH", "Thüringen"]],
 };
 const country = document.getElementById("country");
 country.addEventListener("change", () => {
