@@ -15,6 +15,8 @@ import { getEntryMode } from "../../../entry-modes";
  */
 export function countLine(result: ImportResult, attachments = 0): string {
 	const parts = Object.entries(result.byType).map(([type, n]) => {
+		// "Identity" takes "-ies", so it can't share the others' "s".
+		if (type === "identity") return plural(n, { one: "# Identity", other: "# Identities" });
 		const label = getEntryMode(type).label;
 		return `${n} ${label}${n === 1 ? "" : "s"}`;
 	});

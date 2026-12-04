@@ -288,6 +288,10 @@ msgstr "{moving, plural, one {# Eintrag archivieren?} other {# Einträge archivi
 msgid "{moving, plural, one {Restore # entry?} other {Restore # entries?}}"
 msgstr "{moving, plural, one {# Eintrag wiederherstellen?} other {# Einträge wiederherstellen?}}"
 
+#: packages/core/src/app/screens/Import/util/count-line.tsx
+msgid "{n, plural, one {# Identity} other {# Identities}}"
+msgstr "{n, plural, one {# Identität} other {# Identitäten}}"
+
 #: packages/core/src/app/hooks/useVaultTitle.tsx
 #~ msgid "{name} (before linking)"
 #~ msgstr "{name} (vor der Verknüpfung)"

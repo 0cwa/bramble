@@ -241,6 +241,10 @@ msgstr "{moving, plural, one {항목 #개 보관?} other {항목 #개 보관?}}"
 msgid "{moving, plural, one {Restore # entry?} other {Restore # entries?}}"
 msgstr "{moving, plural, one {항목 #개 복원?} other {항목 #개 복원?}}"
 
+#: packages/core/src/app/screens/Import/util/count-line.tsx
+msgid "{n, plural, one {# Identity} other {# Identities}}"
+msgstr "{n, plural, one {#개 신원} other {#개 신원}}"
+
 #: packages/core/src/app/bulk-actions/delete.tsx
 msgid "{passkeys, plural, one {# passkey is stored on these entries and is deleted with them.} other {# passkeys are stored on these entries and are deleted with them.}}"
 msgstr "{passkeys, plural, one {패스키 #개가 이 항목들에 저장되어 있으며 항목과 함께 삭제됩니다.} other {패스키 #개가 이 항목들에 저장되어 있으며 항목과 함께 삭제됩니다.}}"
