@@ -1,6 +1,7 @@
-// Auto-renew on the account page (docs/mailbox-service.md, "Auto-renew"): off by default, switched
-// on by saving a card at Stripe, with the trade-off said where the switch is; its state, the months
-// each renewal buys, another card, and switching it off. Billing and Stripe are faked in mocks.ts.
+// Auto-renew on the account page (docs/mailbox-service.md, "Auto-renew"): a switch, off by default;
+// flipped on, it saves a card at Stripe, with the trade-off said where the switch is; its state, the
+// months each renewal buys, another card, and flipping it off. Billing and Stripe are faked in
+// mocks.ts.
 
 import { expect, type Page, test } from "@playwright/test";
 import { mockServices, type Services } from "./mocks";
@@ -34,6 +35,7 @@ test.afterEach(() => {
 	for (const url of services.all) expect(url).not.toContain(DIGITS);
 });
 
+const autoRenew = (page: Page) => page.getByRole("switch", { name: "Auto-renew" });
 const callsTo = (path: string) => services.calls.filter((c) => new URL(c.url).pathname === path);
 const bodyOf = (path: string) => JSON.parse(callsTo(path).at(-1)?.body ?? "{}");
 
@@ -47,13 +49,14 @@ test("it's off, says what turning it on keeps, and turning it on saves a card at
 }) => {
 	await open(page);
 	await expect(page.getByText("Auto-renew is off.")).toBeVisible();
+	await expect(autoRenew(page)).not.toBeChecked();
 	await expect(
 		page.getByText(
 			"With auto-renew on, Stripe keeps your card and we keep a link between it and this account until you turn it off.",
 		),
 	).toBeVisible();
 	await page.getByLabel("Each renewal buys").selectOption("24");
-	await page.getByRole("button", { name: "Turn on auto-renew" }).click();
+	await autoRenew(page).click();
 	await page.waitForURL(/checkout\.stripe\.com/);
 	const body = bodyOf("/v1/renewal/start");
 	expect(String(body.number).replace(/\D/g, "")).toBe(DIGITS);
@@ -76,32 +79,44 @@ test("on, it says when and for how much it renews, and the months can change", a
 		page.getByText(`On. Renews on ${charged} for 36 months, $72 plus tax.`),
 	).toBeVisible();
 	expect(bodyOf("/v1/renewal/months").months).toBe(36);
-	await expect(page.getByRole("button", { name: "Turn on auto-renew" })).toBeHidden();
+	await expect(autoRenew(page)).toBeChecked();
 });
 
-test("switching it off deletes the card, and says so", async ({ page }) => {
+test("flipping it off deletes the card, and says so", async ({ page }) => {
 	services.renewal = () => ({ code: 200, body: { state: "on", months: 12 } });
 	await open(page);
 	services.renewal = () => ({ code: 200, body: { state: "off" } });
-	await page.getByRole("button", { name: "Turn off auto-renew" }).click();
+	await autoRenew(page).click();
 	await expect(page.getByText("Auto-renew is off. Your card was deleted at Stripe.")).toBeVisible();
 	expect(callsTo("/v1/renewal/stop")).toHaveLength(1);
-	await expect(page.getByRole("button", { name: "Turn on auto-renew" })).toBeVisible();
+	await expect(autoRenew(page)).not.toBeChecked();
+	await expect(page.getByRole("button", { name: "Save a card" })).toBeHidden();
+	await expect(page.getByRole("button", { name: "Use another card" })).toBeHidden();
 });
 
-for (const [state, line] of [
-	["retrying", "Your card couldn't be charged. Bramble tries again before your paid time ends."],
+for (const [state, line, button] of [
+	[
+		"retrying",
+		"Your card couldn't be charged. Bramble tries again before your paid time ends.",
+		"Use another card",
+	],
 	[
 		"needs_card",
 		"Your card needs attention: your bank wants to confirm it, or it no longer works. Save a card to renew.",
+		"Save a card",
 	],
-	["pending", "Waiting for your card. Finish saving it at Stripe, or turn auto-renew off."],
+	[
+		"pending",
+		"Waiting for your card. Finish saving it at Stripe, or turn auto-renew off.",
+		"Save a card",
+	],
 ]) {
 	test(`${state} says so, and another card can be saved`, async ({ page }) => {
 		services.renewal = () => ({ code: 200, body: { state, months: 12 } });
 		await open(page);
 		await expect(page.getByText(line as string)).toBeVisible();
-		await page.getByRole("button", { name: "Save a card" }).click();
+		await expect(autoRenew(page)).toBeChecked();
+		await page.getByRole("button", { name: button as string }).click();
 		await page.waitForURL(/checkout\.stripe\.com/);
 		expect(bodyOf("/v1/renewal/start").months).toBe(12);
 	});
@@ -130,9 +145,10 @@ test("back from saving the card, the page says it's saved", async ({ page }) => 
 test("a failed setup says so and stays", async ({ page }) => {
 	services.renewalStart = () => ({ code: 502, body: { error: "payment_provider" } });
 	await open(page);
-	await page.getByRole("button", { name: "Turn on auto-renew" }).click();
+	await autoRenew(page).click();
 	await expect(
 		page.getByText("The payment provider didn't answer. Try again shortly."),
 	).toBeVisible();
-	await expect(page.getByRole("button", { name: "Turn on auto-renew" })).toBeEnabled();
+	await expect(autoRenew(page)).not.toBeChecked();
+	await expect(autoRenew(page)).toBeEnabled();
 });

@@ -1,0 +1,35 @@
+---
+// An on/off switch drawn like the apps' (packages/core/src/app/components/ui/toggle.tsx): a button
+// with role="switch", whose state is its aria-checked. It doesn't flip itself: the page's script
+// decides, since turning something on may first need a trip elsewhere. Windows contrast themes drop
+// background colours, so there the knob and an "on" fill use the theme's own colours.
+import type { HTMLAttributes } from "astro/types";
+
+type Props = Omit<HTMLAttributes<"button">, "role" | "type"> & { checked?: boolean };
+
+const { checked = false, class: className, ...rest } = Astro.props;
+---
+
+<button
+	type="button"
+	role="switch"
+	aria-checked={checked ? "true" : "false"}
+	class:list={[
+		"group relative h-6 w-11 shrink-0 rounded-full border border-input-border bg-muted transition-all",
+		"aria-checked:border-primary/20 aria-checked:bg-primary",
+		"disabled:cursor-not-allowed disabled:opacity-40 aria-busy:cursor-progress",
+		"focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-outline",
+		"forced-colors:border-[ButtonText] forced-colors:aria-checked:border-[Highlight] forced-colors:aria-checked:bg-[Highlight] forced-colors:forced-color-adjust-none",
+		className,
+	]}
+	{...rest}
+>
+	<span
+		aria-hidden="true"
+		class:list={[
+			"absolute top-1/2 left-0.5 size-4.5 -translate-y-1/2 rounded-full bg-card shadow-sm transition-all",
+			"dark:bg-card-foreground group-aria-checked:left-5.5 dark:group-aria-checked:bg-primary-foreground",
+			"forced-colors:bg-[ButtonText] forced-colors:group-aria-checked:bg-[HighlightText] forced-colors:forced-color-adjust-none",
+		]}
+	></span>
+</button>

@@ -1,6 +1,7 @@
 ---
 import Footer from "@/components/Footer.astro";
 import Header from "@/components/Header.astro";
+import Switch from "@/components/Switch.astro";
 import CreditCard from "@tabler/icons/outline/credit-card.svg";
 import CurrencyBitcoin from "@tabler/icons/outline/currency-bitcoin.svg";
 import CurrencyMonero from "@tabler/icons/outline/currency-monero.svg";
@@ -174,7 +175,10 @@ import Layout from "@/layouts/Layout.astro";
 			</div>
 
 			<div data-account="renewal" data-ff="autorenew" class="space-y-3">
-				<h2 class="text-xl font-semibold">Auto-renew</h2>
+				<div class="flex items-center justify-between gap-4">
+					<h2 id="renewal-heading" class="text-xl font-semibold">Auto-renew</h2>
+					<Switch data-account="renewal-switch" aria-labelledby="renewal-heading" />
+				</div>
 				<p class="text-sm text-muted-foreground">
 					With auto-renew on, Stripe keeps your card and we keep a link between it and this account
 					until you turn it off.
@@ -198,12 +202,9 @@ import Layout from "@/layouts/Layout.astro";
 					</select>
 				</div>
 				<div class="flex flex-wrap gap-2">
-					<Button data-account="renewal-on" type="button">Turn on auto-renew</Button>
-					<Button data-account="renewal-card" type="button" variant="outline" hidden>
-						Save a card
-					</Button>
-					<Button data-account="renewal-off" type="button" variant="ghost" hidden>
-						Turn off auto-renew
+					<Button data-account="renewal-save" type="button" hidden>Save a card</Button>
+					<Button data-account="renewal-replace" type="button" variant="outline" hidden>
+						Use another card
 					</Button>
 				</div>
 				<p class="text-sm text-muted-foreground">

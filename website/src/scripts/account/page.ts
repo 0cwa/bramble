@@ -138,9 +138,9 @@ export function start(
 	/** Switched off just now: the line says the card went too. */
 	let renewalStopped = false;
 	const renewalMonths = part<HTMLSelectElement>("renewal-months");
-	const renewalOn = part<HTMLButtonElement>("renewal-on");
-	const renewalCard = part<HTMLButtonElement>("renewal-card");
-	const renewalOff = part<HTMLButtonElement>("renewal-off");
+	const renewalSwitch = part<HTMLButtonElement>("renewal-switch");
+	const renewalSave = part<HTMLButtonElement>("renewal-save");
+	const renewalReplace = part<HTMLButtonElement>("renewal-replace");
 	/** Set before anything awaits, so a second click while one runs does nothing. */
 	let busy = false;
 
@@ -179,10 +179,10 @@ export function start(
 		part("renewal-state").textContent =
 			renewalLine(renewal, paidThrough) +
 			(renewalStopped && state === "off" ? " Your card was deleted at Stripe." : "");
-		renewalOn.hidden = state !== "off";
-		renewalCard.hidden = state === "off";
-		renewalCard.textContent = state === "on" ? "Use another card" : "Save a card";
-		renewalOff.hidden = state === "off";
+		renewalSwitch.setAttribute("aria-checked", state === "off" ? "false" : "true");
+		// Saving a card is what's left to do while it waits for one; otherwise it's a choice.
+		renewalSave.hidden = state !== "pending" && state !== "needs_card";
+		renewalReplace.hidden = state !== "on" && state !== "retrying";
 		const soon = paidThrough - RENEW_LEAD_MS <= Date.now();
 		part("renewal-soon").hidden = !soon || (state !== "off" && state !== "pending");
 	}
@@ -201,25 +201,33 @@ export function start(
 			showError(messageFor(err));
 			busy = false;
 			working(button, false);
+			// The switch goes back to what billing says.
+			paintRenewal();
 		}
 	}
-	renewalOn.addEventListener("click", () => void saveCard(renewalOn));
-	renewalCard.addEventListener("click", () => void saveCard(renewalCard));
-	renewalOff.addEventListener("click", async () => {
+	renewalSave.addEventListener("click", () => void saveCard(renewalSave));
+	renewalReplace.addEventListener("click", () => void saveCard(renewalReplace));
+	/** Flipped on, it leaves for Stripe to save a card; flipped off, the card is deleted. */
+	renewalSwitch.addEventListener("click", async () => {
 		if (busy || !number) return;
+		if (renewal.state === "off") {
+			renewalSwitch.setAttribute("aria-checked", "true");
+			return void saveCard(renewalSwitch);
+		}
 		busy = true;
-		working(renewalOff, true);
+		working(renewalSwitch, true);
+		renewalSwitch.setAttribute("aria-checked", "false");
 		showError(null);
 		try {
 			await api.stopRenewal(number);
 			renewal = { state: "off" };
 			renewalStopped = true;
-			paintRenewal();
 		} catch (err) {
 			showError(messageFor(err));
 		} finally {
 			busy = false;
-			working(renewalOff, false);
+			working(renewalSwitch, false);
+			paintRenewal();
 		}
 	});
 	renewalMonths.addEventListener("change", async () => {
@@ -504,8 +512,9 @@ export function start(
 		working(whereContinue, false);
 		paintMonths();
 		working(create, false);
-		working(renewalOn, false);
-		working(renewalCard, false);
+		working(renewalSwitch, false);
+		working(renewalSave, false);
+		working(renewalReplace, false);
 		checking.hidden = true;
 		void refresh();
 		void loadPurchases();
