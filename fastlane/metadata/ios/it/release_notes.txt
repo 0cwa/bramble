@@ -1,10 +1,10 @@
-Novità di questa versione:
+Novità in questa versione:
 
-- Dimensione testo in Impostazioni → Generale ingrandisce o riduce il testo di Bramble, e Bramble ora segue le impostazioni del dispositivo per dimensione del testo, contrasto e riduzione del movimento.
-- Cambi cassaforte dal menu in alto, assegni un colore a ogni cassaforte e sposti o copi le voci in un'altra cassaforte.
-- Ora le note si possono formattare, con una barra degli strumenti e un'anteprima.
-- Bramble ora rimuove i dettagli nascosti, come il luogo in cui è stata scattata una foto, dalle foto e dai documenti che allega. Può disattivarlo con Rimuovere metadati in Impostazioni → Sicurezza.
-- Se perde un dispositivo, Ruotare segreto in Impostazioni → Sicurezza cambia la chiave della cassaforte, così il dispositivo smarrito non può aprire nulla di ciò che salva in seguito.
-- Aggiornamenti di sicurezza alle librerie su cui si basa l'app.
+- Ogni cassaforte può avere colori propri in Impostazioni → Aspetto: quelli di Bramble, oppure Frappé, Macchiato o Mocha di Catppuccin. I colori seguono la cassaforte sugli altri dispositivi.
+- Ora è possibile importare da mSecure, usando il CSV esportato dall'app mSecure per Mac o Windows.
+- Le importazioni da 1Password mantengono le scelte nei menu a discesa, mostrano le date come date e conservano i siti web anche negli elementi che non sono accessi.
+- Passaporti, patenti di guida e documenti d'identità importati da un'altra app arrivano con nomi di campo chiari e con i relativi numeri nascosti.
+- Se un altro dispositivo salva qualcosa che questa versione non conosce ancora, viene mostrato con una nota che invita ad aggiornare Bramble invece di bloccare il caricamento dell'elenco.
+- Se un server di sincronizzazione perde i propri dati, i dispositivi si inviano a vicenda una copia completa quando si riconnettono, così nessuna modifica va persa.
 
-Non è necessario alcun account e tutto ciò che esce dal dispositivo è protetto da crittografia end-to-end.
+Nessun account necessario e tutto ciò che lascia il dispositivo è crittografato end-to-end.

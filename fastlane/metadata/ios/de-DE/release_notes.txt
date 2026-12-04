@@ -1,10 +1,10 @@
-Neu in dieser Version:
+What's new in this release:
 
-- Mit der Textgröße in Einstellungen → Allgemein machen Sie den Text von Bramble größer oder kleiner, und Bramble folgt jetzt den Einstellungen Ihres Geräts für Textgröße, Kontrast und reduzierte Bewegung.
-- Wechseln Sie Tresore über das Menü oben, geben Sie jedem Tresor eine Farbe und verschieben oder kopieren Sie Einträge in einen anderen Tresor.
-- Notizen lassen sich jetzt formatieren, mit einer Symbolleiste und einer Vorschau.
-- Bramble entfernt jetzt verborgene Details wie den Aufnahmeort aus Fotos und Dokumenten, die Sie anhängen. Ausschalten können Sie das mit „Metadaten bereinigen“ in Einstellungen → Sicherheit.
-- Wenn Sie ein Gerät verlieren, ändert „Geheimnis rotieren“ in Einstellungen → Sicherheit den Schlüssel Ihres Tresors, sodass das verlorene Gerät nichts mehr öffnen kann, was Sie danach speichern.
-- Sicherheitsupdates für die Bibliotheken, auf denen die App basiert.
+- Vergeben Sie jedem Tresor unter Einstellungen → Erscheinungsbild eigene Farben: die von Bramble oder die Catppuccin-Varianten Frappé, Macchiato oder Mocha. Die Farben folgen dem Tresor auf Ihre anderen Geräte.
+- Sie können jetzt aus mSecure importieren, indem Sie die CSV-Datei verwenden, die die mSecure-App für Mac oder Windows exportiert.
+- Importe aus 1Password behalten die Auswahl in Dropdown-Feldern bei, zeigen Datumswerte als Datum an und übernehmen Websites auch für Elemente, die keine Logins sind.
+- Reisepässe, Führerscheine und Ausweisdokumente, die aus einer anderen App übernommen wurden, erhalten klare Feldnamen; ihre Nummern sind ausgeblendet.
+- Wenn ein anderes Gerät etwas speichert, das diese Version noch nicht kennt, wird es mit einem Hinweis angezeigt, Bramble zu aktualisieren, statt das Laden Ihrer Liste zu blockieren.
+- Wenn ein Sync-Server seine Daten verliert, senden Ihre Geräte einander beim erneuten Verbinden eine vollständige Kopie, sodass keine Änderung verloren geht.
 
 Kein Konto erforderlich, und alles, was Ihr Gerät verlässt, ist Ende-zu-Ende-verschlüsselt.
