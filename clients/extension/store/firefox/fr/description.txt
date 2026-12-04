@@ -1,49 +1,49 @@
-Bramble est un gestionnaire de mots de passe gratuit et open source qui garde vos secrets sur vos propres appareils. Pas de compte, pas de serveur d'entreprise auquel vous devez confier votre coffre, et pas de base de données centrale à pirater et à divulguer. Vous détenez le coffre, vous détenez le mot de passe, et c'est tout.
+Bramble est un gestionnaire de mots de passe gratuit et open source qui conserve vos secrets sur vos propres appareils. Pas de compte, pas de serveur d’entreprise auquel vous devriez confier votre coffre, et pas de base de données centrale susceptible d’être compromise et de tout divulguer. C’est vous qui détenez le coffre, c’est vous qui détenez le mot de passe, et c’est tout.
 
-Fonctionne dans Firefox, LibreWolf, Waterfox, Zen et d'autres navigateurs basés sur Firefox. Installez-le et vous êtes opérationnel en une minute environ. Bramble propose également des applications pour macOS, Windows, Linux, iOS et Android, et votre coffre se synchronise entre tous.
+Fonctionne dans Firefox, LibreWolf, Waterfox, Zen et d’autres navigateurs basés sur Firefox. Installez-le et vous êtes opérationnel en une minute environ. Bramble propose aussi des applications pour macOS, Windows, Linux, iOS et Android, et votre coffre se synchronise entre tous.
 
-CE QU'IL FAIT
+CE QU’IL FAIT
 
-Vos mots de passe sont chiffrés sur votre appareil et stockés dans le stockage propre de l'extension du navigateur. Une fois configuré, vous remplissez automatiquement les identifiants, enregistrez les nouveaux et générez des mots de passe immédiatement.
+Vos mots de passe sont chiffrés sur votre appareil et stockés dans l’espace de stockage de l’extension du navigateur. Une fois configuré, vous remplissez automatiquement les identifiants, enregistrez les nouveaux et générez des mots de passe immédiatement.
 
-Vous avez plus d'un appareil ? Appairez-les et Bramble synchronise votre coffre directement entre eux, avec un chiffrement de bout en bout. Le relais qui met vos appareils en relation ne voit jamais que du texte chiffré et ne stocke rien, de sorte que rien de lisible n'atterrit jamais sur un serveur quelconque.
+Vous avez plusieurs appareils ? Appairez-les et Bramble synchronise votre coffre directement entre eux, avec un chiffrement de bout en bout. Le relais qui met vos appareils en relation ne voit jamais que du texte chiffré et ne stocke rien, si bien que rien de lisible n’atterrit jamais sur le serveur de quiconque.
 
 FONCTIONNALITÉS
 
-- Local-first, toujours. Votre coffre chiffré reste sur votre appareil, dans le stockage du navigateur. Pas de compte, et aucune copie ailleurs sauf si vous le sauvegardez vers un stockage de votre choix.
-- Synchronisation pair à pair. Vos appareils restent synchronisés via une connexion chiffrée de bout en bout, avec fusion entrée par entrée. Le relais qui les connecte ne voit jamais que du texte chiffré et ne stocke rien.
-- Cryptographie sérieuse. Argon2id pour votre clé, AES-256-GCM pour les données, chiffrement par enveloppe afin que chaque entrée ait sa propre clé. Les secrets sont effacés de la mémoire après utilisation.
-- Tout est chiffré. Noms de sites, noms d'utilisateur, notes, tout.
-- Remplissage automatique intelligent par domaine. www.example.com, ca.accounts.example.com et example.com correspondent tous à un seul identifiant. Le menu déroulant sur la page atteint les formulaires dans les iframes et le shadow DOM.
-- Clés d'accès. Bramble est votre propre authentificateur de clés d'accès : créez et connectez-vous avec des clés d'accès, stockées dans votre coffre et synchronisées comme tout le reste.
+- Local d’abord, toujours. Votre coffre chiffré reste sur votre appareil, dans le stockage du navigateur. Pas de compte, et aucune copie ailleurs, sauf si vous le sauvegardez vers un stockage de votre choix.
+- Synchronisation pair à pair. Vos appareils restent synchronisés via une connexion chiffrée de bout en bout, fusionnée entrée par entrée. Le relais qui les connecte ne voit que du texte chiffré et ne stocke rien.
+- Cryptographie sérieuse. Argon2id pour votre clé, AES-256-GCM pour les données, chiffrement par enveloppe afin que chaque entrée dispose de sa propre clé. Les secrets sont effacés de la mémoire après usage.
+- Tout est chiffré. Noms de sites, identifiants, notes, absolument tout.
+- Remplissage automatique intelligent par domaine. www.example.com, ca.accounts.example.com et example.com correspondent tous à un même identifiant. Le menu déroulant intégré à la page atteint les formulaires dans les iframes et le shadow DOM.
+- Clés d’accès. Bramble est votre propre authentificateur de clés d’accès : créez des clés d’accès et utilisez-les pour vous connecter. Elles sont stockées dans votre coffre et synchronisées comme tout le reste.
 - Plus que des identifiants. Identifiants, cartes de paiement, notes sécurisées et clés SSH, chacun avec ses propres champs.
-- Alias d'e-mail. Obtenez une adresse de transfert unique pour chaque site via Addy.io, SimpleLogin ou Fastmail, ou depuis un domaine que vous possédez, proposée directement dans le formulaire d'inscription.
-- Déverrouillage par toucher. Utilisez Touch ID ou Windows Hello en plus de votre mot de passe principal, ou faites-en votre seule méthode d'accès.
-- Codes d'urgence. Chaque coffre reçoit un code d'urgence sécurisé à la configuration : une sauvegarde imprimable qui le déverrouille indépendamment de votre mot de passe principal.
-- Codes TOTP / 2FA. Collez une URI otpauth:// ou un secret et Bramble génère les codes.
+- Alias d’e-mail. Obtenez une adresse de redirection unique pour chaque site via Addy.io, SimpleLogin ou Fastmail, ou depuis un domaine que vous possédez, proposée directement dans le formulaire d’inscription.
+- Déverrouillage tactile. Utilisez Touch ID ou Windows Hello en plus de votre mot de passe principal, ou faites-en votre seule méthode d’accès.
+- Codes d’urgence. Chaque coffre reçoit un code d’urgence sécurisé lors de la configuration : une sauvegarde imprimable qui le déverrouille indépendamment de votre mot de passe principal.
+- Codes TOTP / 2FA. Collez un URI otpauth:// ou un secret, et Bramble génère les codes.
 - Sauvegardes chiffrées. Exportez votre coffre vers un fichier chiffré à tout moment, ou planifiez des sauvegardes chiffrées vers Dropbox, un bucket compatible S3 ou WebDAV. Le fournisseur ne voit jamais que du texte chiffré.
-- Pas d'enfermement. Exportez vers un fichier KeePass (.kdbx) standard quand vous voulez partir.
-- Plusieurs coffres. Gardez des coffres séparés côte à côte, chacun derrière son propre mot de passe principal.
+- Sans verrouillage. Exportez vers un fichier KeePass (.kdbx) standard dès que vous souhaitez partir.
+- Plusieurs coffres. Gardez des coffres distincts côte à côte, chacun protégé par son propre mot de passe principal.
 - Générateur de mots de passe intégré.
-- Vérification des violations facultative. Recherche Have I Been Pwned utilisant le k-anonymat : seul un court préfixe du hachage du mot de passe est envoyé, jamais le mot de passe. Désactivé par défaut.
-- Verrouillage automatique après 15 minutes d'inactivité (configurable).
+- Vérification optionnelle des fuites. Recherche via Have I Been Pwned en utilisant le k-anonymat : seul un court préfixe de l’empreinte du mot de passe est envoyé, jamais le mot de passe. Désactivée par défaut.
+- Verrouillage automatique après 15 minutes d’inactivité (configurable).
 - Import depuis 1Password, Bitwarden, Proton Pass, LastPass, Dashlane, Enpass, AliasVault, RoboForm, mSecure, KeePass, Firefox, Apple Passwords et Google Password Manager.
 
-POURQUOI LOCAL-FIRST
+POURQUOI LA PRIORITÉ AU LOCAL
 
-Les gestionnaires en nuage conservent les coffres de tout le monde sur leurs serveurs, ce qui constitue une cible unique et énorme. Lorsqu'une violation se produit, ce n'est pas un seul coffre qui fuit mais des millions à la fois, souvent divulguée des mois plus tard.
+Les gestionnaires cloud conservent les coffres de tout le monde sur leurs serveurs, ce qui en fait une cible géante. En cas de brèche, ce n’est pas un seul coffre qui fuit, mais des millions d’un coup, souvent révélés des mois plus tard.
 
 Bramble inverse cette logique :
 
-- Pas de pile centrale de coffres à pirater. Votre coffre ne quitte jamais vos appareils sans chiffrement.
-- Pas de compte, pas d'abonnement, pas de publicité, pas de télémétrie. Rien à créer.
-- Vos données, vos appareils. Synchronisez-les sur vos propres appareils, gardez-les sur une seule machine, ou sauvegardez-les chiffrées vers le stockage de votre choix. Rien de lisible n'est jamais hébergé sur le serveur de quelqu'un d'autre.
-- Rien d'autre à qui faire confiance que le code. Bramble est open source sous licence GPL, et le code est public sur GitHub.
+- Pas de pile centrale de coffres à pirater. Votre coffre ne quitte jamais vos appareils en clair.
+- Pas de compte, pas d’abonnement, pas de publicité, pas de télémétrie. Aucune inscription nécessaire.
+- Vos données, vos appareils. Synchronisez-les entre vos propres appareils, conservez-les sur une seule machine ou sauvegardez-les chiffrées vers le stockage de votre choix. Rien de lisible n’est jamais stocké sur le serveur de quelqu’un d’autre.
+- Aucune confiance à accorder, si ce n’est au code. Bramble est open source sous licence GPL, et son code est public sur GitHub.
 
 COMMENT FONCTIONNE LE CHIFFREMENT
 
-Bramble utilise des slots de clés de type LUKS et un chiffrement par enveloppe. Une clé de coffre aléatoire protège vos données. Chaque méthode de déverrouillage (mot de passe principal, Touch ID ou Windows Hello, code d'urgence) dérive sa propre clé de chiffrement de clé qui déballe une copie de cette même clé de coffre, de sorte que l'ajout ou la révocation d'une méthode de déverrouillage ne rechiffre jamais une seule entrée. La clé de coffre déballe ensuite une clé fraîche par entrée pour chaque élément. Tout est en AES-256-GCM.
+Bramble utilise des emplacements de clés de type LUKS et un chiffrement par enveloppe. Une clé de coffre aléatoire protège vos données. Chaque méthode de déverrouillage (mot de passe principal, Touch ID ou Windows Hello, code d’urgence) dérive sa propre clé de chiffrement de clé qui déverrouille une copie de cette même clé de coffre, si bien que l’ajout ou la révocation d’une méthode de déverrouillage ne rechiffre jamais une seule entrée. La clé de coffre déverrouille ensuite une nouvelle clé par entrée pour chaque élément. Tout est en AES-256-GCM.
 
 VOUS VENEZ DE KEEPASS ?
 
-Vous vous sentirez chez vous : votre coffre chiffré, votre contrôle, et aucun serveur tiers requis. Bramble importe vos fichiers KDBX4 (fichiers de clés inclus) et réexporte vers .kdbx quand vous le souhaitez. Les différences : le remplissage automatique est intégré, avec correspondance de domaine et un menu déroulant sur la page, donc pas de pont de plugin ; la synchronisation entre vos appareils est également intégrée ; et il propose une seule version moderne avec Argon2id et AES-256-GCM au lieu d'un fouillis de plugins. Interface propre, mode sombre inclus.
+Vous serez en terrain connu : votre coffre chiffré, votre contrôle, et aucun serveur tiers requis. Bramble importe vos fichiers KDBX4 (fichiers de clés inclus) et réexporte vers .kdbx quand vous le souhaitez. Les différences : le remplissage automatique est intégré, avec correspondance par domaine et un menu déroulant dans la page, donc pas de pont entre extensions ; la synchronisation entre vos appareils est également intégrée ; et il est fourni dans une version moderne unique avec Argon2id et AES-256-GCM plutôt qu’une multitude de plugins. Interface soignée, mode sombre inclus.

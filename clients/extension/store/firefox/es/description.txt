@@ -1,49 +1,49 @@
-Bramble es un gestor de contraseñas gratuito y de código abierto que guarda sus secretos en sus propios dispositivos. No hay cuenta, no hay un servidor de empresa al que deba confiarle su bóveda y no hay una base de datos central que pueda ser vulnerada y filtrarlo todo. La bóveda y la contraseña están en sus manos, y punto.
+Bramble es un gestor de contraseñas gratuito y de código abierto que guarda sus secretos en sus propios dispositivos. Sin cuenta, sin servidores corporativos en los que deba confiar su cofre y sin una base de datos central que pueda sufrir una filtración y filtrarlo todo. Usted tiene el cofre, tiene la contraseña y eso es todo.
 
-Funciona en Firefox, LibreWolf, Waterfox, Zen y otros navegadores basados en Firefox. Instale la extensión y estará funcionando en aproximadamente un minuto. Bramble también tiene aplicaciones para macOS, Windows, Linux, iOS y Android, y su bóveda se sincroniza entre todas ellas.
+Funciona en Firefox, LibreWolf, Waterfox, Zen y otros navegadores basados en Firefox. Instálelo y en un minuto estará funcionando. Bramble también tiene aplicaciones para macOS, Windows, Linux, iOS y Android, y su cofre se sincroniza entre todas ellas.
 
 QUÉ HACE
 
-Sus contraseñas se cifran en su dispositivo y se guardan en el almacenamiento de la extensión del propio navegador. Con una única configuración, empezará a autocompletar inicios de sesión, guardar nuevos y generar contraseñas de inmediato.
+Sus contraseñas se cifran en su dispositivo y se guardan en el almacenamiento de extensiones del propio navegador. Configúrelo una vez y empezará a autocompletar inicios de sesión, guardar otros nuevos y generar contraseñas al instante.
 
-¿Tiene más de un dispositivo? Empareje sus dispositivos y Bramble sincroniza su bóveda directamente entre ellos, con cifrado de extremo a extremo. El relé que pone en contacto sus dispositivos solo ve texto cifrado y no almacena nada, por lo que nunca llega nada legible a ningún servidor.
+¿Tiene más de un dispositivo? Vinculélos y Bramble sincronizará su cofre directamente entre ellos, cifrado de extremo a extremo. El servidor de retransmisión que pone en contacto sus dispositivos solo ve texto cifrado y no almacena nada, por lo que nada legible llega jamás a un servidor ajeno.
 
-FUNCIONES
+CARACTERÍSTICAS
 
-- Local-first, siempre. Su bóveda cifrada permanece en su dispositivo, en el almacenamiento del navegador. Sin cuenta y sin copias en ningún otro lugar, salvo que haga una copia de seguridad en el almacenamiento que elija.
-- Sincronización peer-to-peer. Sus dispositivos se mantienen sincronizados mediante una conexión cifrada de extremo a extremo, fusionados entrada por entrada. El relé que los conecta solo ve texto cifrado y no almacena nada.
-- Criptografía seria. Argon2id para su clave, AES-256-GCM para los datos y cifrado de envoltura para que cada entrada tenga su propia clave. Los secretos se eliminan de la memoria después de usarse.
-- Todo cifrado. Nombres de sitios, nombres de usuario, notas, todo.
-- Autocompletado inteligente por dominio. www.example.com, ca.accounts.example.com y example.com coinciden con un mismo inicio de sesión. El menú desplegable en la página llega a formularios dentro de iframes y shadow DOM.
-- Llaves de acceso. Bramble es su autenticador de llaves de acceso: cree llaves de acceso e inicie sesión con ellas, guardadas en su bóveda y sincronizadas como todo lo demás.
+- Local primero, siempre. Su cofre cifrado permanece en su dispositivo, en el almacenamiento del navegador. Sin cuenta y sin copias en ningún otro lugar, salvo que haga una copia de seguridad en el almacenamiento que elija.
+- Sincronización de igual a igual. Sus dispositivos se mantienen sincronizados mediante una conexión cifrada de extremo a extremo, fusionando entrada por entrada. El servidor de retransmisión que los conecta solo ve texto cifrado y no almacena nada.
+- Criptografía seria. Argon2id para su clave, AES-256-GCM para los datos y cifrado de envoltura para que cada entrada tenga su propia clave. Los secretos se borran de la memoria después de usarlos.
+- Todo cifrado. Nombres de sitios, nombres de usuario, notas: todo.
+- Autocompletado inteligente por dominio. www.example.com, ca.accounts.example.com y example.com coinciden con un mismo acceso. El menú desplegable de la página llega a formularios dentro de iframes y shadow DOM.
+- Llaves de acceso. Bramble es su propio autenticador de llaves de acceso: cree e inicie sesión con llaves de acceso, guardadas en su cofre y sincronizadas como todo lo demás.
 - Más que inicios de sesión. Inicios de sesión, tarjetas de pago, notas seguras y claves SSH, cada uno con sus propios campos.
-- Alias de correo electrónico. Obtenga una dirección de reenvío única para cada sitio mediante Addy.io, SimpleLogin o Fastmail, o desde un dominio propio, ofrecida directamente en el formulario de registro.
-- Toque para desbloquear. Use Touch ID o Windows Hello junto a su contraseña maestra, o conviértalo en su única forma de entrar.
-- Códigos de emergencia. Cada bóveda recibe un código de emergencia seguro durante la configuración: una copia de seguridad imprimible que la desbloquea independientemente de su contraseña maestra.
-- Códigos TOTP / 2FA. Pegue un URI otpauth:// o un secreto y Bramble genera los códigos.
-- Copias de seguridad cifradas. Exporte su bóveda a un archivo cifrado en cualquier momento o programe copias de seguridad cifradas en Dropbox, un bucket compatible con S3 o WebDAV. El proveedor solo ve texto cifrado.
-- Sin ataduras. Exporte a un archivo estándar KeePass (.kdbx) siempre que quiera marcharse.
-- Varias bóvedas. Mantenga bóvedas separadas una al lado de otra, cada una protegida por su propia contraseña maestra.
+- Alias de correo electrónico. Obtenga una dirección de reenvío única para cada sitio a través de Addy.io, SimpleLogin o Fastmail, o desde un dominio propio, directamente desde el formulario de registro.
+- Desbloqueo con un toque. Use Touch ID o Windows Hello junto con su contraseña maestra, o conviértalos en su único método de acceso.
+- Códigos de emergencia. Cada cofre recibe un código de emergencia seguro al configurarlo: una copia de seguridad imprimible que lo desbloquea independientemente de su contraseña maestra.
+- Códigos TOTP / 2FA. Pegue un URI otpauth:// o un secreto y Bramble generará los códigos.
+- Copias de seguridad cifradas. Exporte su cofre a un archivo cifrado en cualquier momento o programe copias cifradas en Dropbox, un bucket compatible con S3 o WebDAV. El proveedor solo ve texto cifrado.
+- Sin dependencia. Exporte a un archivo KeePass (.kdbx) estándar cuando desee marcharse.
+- Varios cofres. Mantenga cofres separados uno al lado del otro, cada uno protegido por su propia contraseña maestra.
 - Generador de contraseñas integrado.
-- Comprobación de filtraciones opcional. Consulta a Have I Been Pwned mediante k-anonimato: solo se envía un prefijo corto del hash de la contraseña, nunca la contraseña. Desactivada de forma predeterminada.
+- Verificación opcional de filtraciones. Consulta en Have I Been Pwned mediante k-anonimato: solo se envía un prefijo corto del hash de la contraseña, nunca la contraseña. Desactivada de forma predeterminada.
 - Bloqueo automático tras 15 minutos de inactividad (configurable).
-- Importe desde 1Password, Bitwarden, Proton Pass, LastPass, Dashlane, Enpass, AliasVault, RoboForm, mSecure, KeePass, Firefox, Apple Passwords y Google Password Manager.
+- Importación desde 1Password, Bitwarden, Proton Pass, LastPass, Dashlane, Enpass, AliasVault, RoboForm, mSecure, KeePass, Firefox, Apple Passwords y Google Password Manager.
 
-POR QUÉ LOCAL-FIRST
+POR QUÉ LO LOCAL PRIMERO
 
-Los gestores en la nube guardan las bóvedas de todos en sus servidores, lo que constituye un objetivo gigantesco. Cuando se produce una filtración, no se filtra una sola bóveda, sino millones a la vez, a menudo revelada meses después.
+Los gestores en la nube guardan los cofres de todos en sus servidores, lo que supone un objetivo gigantesco. Cuando uno de ellos sufre una filtración, no se filtra un único cofre, sino millones a la vez, y a menudo no se divulga hasta meses después.
 
-Bramble le da la vuelta a esto:
+Bramble le da la vuelta a esta situación:
 
-- No hay una pila central de bóvedas que vulnerar. Su bóveda nunca sale de sus dispositivos sin cifrar.
-- Sin cuenta, sin suscripción, sin anuncios, sin telemetría. No hay que registrarse para nada.
-- Sus datos, sus dispositivos. Sincronícelos entre sus propios dispositivos, consérvelos en un solo equipo o haga copias de seguridad cifradas en el almacenamiento que elija. Nunca se almacena nada legible en servidores ajenos.
-- En lo único que hay que confiar es en el código. Bramble es de código abierto bajo la GPL y el código está publicado en GitHub.
+- Sin un cúmulo central de cofres que atacar. Su cofre nunca sale de sus dispositivos sin cifrar.
+- Sin cuenta, sin suscripción, sin anuncios, sin telemetría. Nada en lo que registrarse.
+- Sus datos, sus dispositivos. Sincronícelos entre sus propios dispositivos, manténgalos en un solo equipo o haga copias de seguridad cifradas en el almacenamiento que elija. Nunca queda nada legible en el servidor de un tercero.
+- Nada en lo que confiar salvo el código. Bramble es de código abierto bajo la GPL y el código está público en GitHub.
 
 CÓMO FUNCIONA EL CIFRADO
 
-Bramble utiliza ranuras de clave estilo LUKS y cifrado de envoltura. Una única clave de la bóveda aleatoria protege sus datos. Cada método de desbloqueo (contraseña maestra, Touch ID o Windows Hello, código de emergencia) deriva su propia clave de cifrado de claves que desenvuelve una copia de esa misma clave de la bóveda, de modo que añadir o revocar un método de desbloqueo nunca vuelve a cifrar una sola entrada. A continuación, la clave de la bóveda desenvuelve una clave nueva por entrada para cada elemento. Todo utiliza AES-256-GCM.
+Bramble utiliza ranuras de clave al estilo LUKS y cifrado de envoltura. Una única clave de cofre aleatoria protege sus datos. Cada método de desbloqueo (contraseña maestra, Touch ID o Windows Hello, código de emergencia) deriva su propia clave de cifrado de claves que desenvuelve una copia de esa misma clave de cofre, de modo que añadir o revocar un método de desbloqueo nunca vuelve a cifrar una sola entrada. La clave de cofre desenvuelve después una clave nueva por entrada para cada elemento. Todo utiliza AES-256-GCM.
 
 ¿VIENE DE KEEPASS?
 
-Se sentirá como en casa: su bóveda cifrada, su control y sin necesidad del servidor de nadie más. Bramble importa sus archivos KDBX4 (incluidos los archivos de clave) y vuelve a exportarlos a .kdbx cuando quiera. Las diferencias: el autocompletado está integrado, con coincidencia de dominios y un menú desplegable en la página, por lo que no hay ningún puente de complementos; la sincronización entre sus dispositivos también está integrada; y se distribuye como una única versión moderna con Argon2id y AES-256-GCM en lugar de una multitud de complementos. Interfaz limpia, con modo oscuro incluido.
+Se sentirá como en casa: su cofre cifrado, su control y sin necesidad de servidores ajenos. Bramble importa sus archivos KDBX4 (incluidos los archivos de clave) y exporta de nuevo a .kdbx cuando quiera. Las diferencias: el autocompletado está integrado, con coincidencia de dominios y un menú desplegable en la página, por lo que no hay ningún puente de complementos; la sincronización entre sus dispositivos también está integrada; e incluye una única compilación moderna con Argon2id y AES-256-GCM en lugar de una multitud de complementos. Interfaz limpia, con modo oscuro incluido.
