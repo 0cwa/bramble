@@ -79,7 +79,7 @@ describe("what each published copy leaves out or adds", () => {
 			const list = / -x ((?:'[^']+' ?)+)/.exec(scripts[name])?.[1];
 			assert.ok(list, `${name} has a zip -x list`);
 			for (const [, pattern] of list.matchAll(/'([^']+)'/g)) {
-				assert.equal(inReleaseZip(pattern.replace("*", "dir/")), false, `${name}: ${pattern}`);
+				assert.equal(inReleaseZip(pattern.replaceAll("*", "dir/")), false, `${name}: ${pattern}`);
 			}
 		}
 	});
