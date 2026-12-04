@@ -12,6 +12,11 @@ import { mailboxSync } from "@core/sync/mailbox/sync";
 import { addDevice, type RosterEntry, revokeDevice } from "@core/sync/roster";
 import type { VaultCrypto } from "@core/wasm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+
+// Three devices doing real crypto: well under a second alone, but CI runs every package's tests at
+// once on a small runner, where one of these went past the 5 s default (2026-12-03).
+vi.setConfig({ testTimeout: 20_000 });
+
 import {
 	activeGroup,
 	addLogin,
