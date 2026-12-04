@@ -341,9 +341,14 @@ describe("describeGates", () => {
 // A rebase before pushing gives every unpushed commit a new hash, so a gate written against the old
 // one would name a commit the pushed history, and the deploy, never has. Rebases keep a commit's
 // subject and author date, which is how the rewritten one is found.
+/** A component with an option that waits for a release, as the download box has. */
+const box = (commit: string) =>
+	`---\nconst options = [1, 2];\n---\n\n<ul>\n\t{options.map((o) => <li>{o}</li>)}\n\t<Since commit="${commit}" on="desktop"><li>3</li></Since>\n</ul>\n`;
+
 describe("after a rebase", () => {
 	const DOCS = "docs";
 	const BLOG = "blog";
+	const COMPONENTS = "components";
 	let repo: string;
 	let base: string;
 	let feature: string;
@@ -369,7 +374,9 @@ describe("after a rebase", () => {
 		writeFileSync(join(repo, DOCS, "e.mdx"), `<Since commit="${base}">kept</Since>`);
 		mkdirSync(join(repo, BLOG));
 		writeFileSync(join(repo, BLOG, "post.mdx"), `---\nsince: "${feature}"\n---\n\nNews.`);
-		git(repo, "add", DOCS, BLOG);
+		mkdirSync(join(repo, COMPONENTS));
+		writeFileSync(join(repo, COMPONENTS, "Box.astro"), box(feature));
+		git(repo, "add", DOCS, BLOG, COMPONENTS);
 		git(repo, "commit", "-q", "-m", "docs: the change");
 		git(repo, "checkout", "-q", "upstream");
 		writeFileSync(join(repo, "other"), "x");
@@ -441,5 +448,17 @@ describe("after a rebase", () => {
 			readFileSync(join(repo, BLOG, "post.mdx"), "utf8"),
 			`---\nsince: "${rebased}"\n---\n\nNews.`,
 		);
+	});
+
+	it("covers a component that waits for a release, named as one", () => {
+		const head = git(repo, "rev-parse", "HEAD");
+		const push = `refs/heads/main ${head} refs/heads/main ${"0".repeat(40)}\n`;
+		assert.equal(prePush(push, COMPONENTS, repo), 1);
+		const { fixed } = fixGates([COMPONENTS], repo);
+		assert.deepEqual(
+			fixed.map((g) => g.file),
+			["components/Box.astro"],
+		);
+		assert.equal(readFileSync(join(repo, COMPONENTS, "Box.astro"), "utf8"), box(rebased));
 	});
 });

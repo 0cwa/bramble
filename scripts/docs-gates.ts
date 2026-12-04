@@ -27,10 +27,16 @@ import {
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const DOCS = "website/src/content/docs";
-/** Everywhere text can wait for a release: help articles, and blog posts about a change. */
-const GATED = [DOCS, "website/src/content/blog"];
-/** A file's name in what this prints: blog posts say so, help articles keep their bare name. */
-const label = (dir: string, name: string) => (/(^|\/)blog$/.test(dir) ? `blog/${name}` : name);
+/**
+ * Everywhere text can wait for a release: help articles, blog posts about a change, and the
+ * site's components (the download box offers an install only once a release has it).
+ */
+const GATED = [DOCS, "website/src/content/blog", "website/src/components"];
+/** A file's name in what this prints: help articles keep their bare name, the rest say where. */
+const label = (dir: string, name: string) => {
+	const where = /(?:^|\/)(blog|components)$/.exec(dir)?.[1];
+	return where ? `${where}/${name}` : name;
+};
 
 type Article = { name: string; mdx: string };
 
@@ -157,7 +163,7 @@ export function unreachableGates(files: Article[], tip: string, cwd = ROOT): Unr
 /** The working tree's articles in `dir`, as `label` names them. */
 function filesIn(dir: string, cwd: string): Article[] {
 	return readdirSync(join(cwd, dir))
-		.filter((f) => /\.mdx?$/.test(f))
+		.filter((f) => /\.(mdx?|astro)$/.test(f))
 		.sort()
 		.map((name) => ({ name: label(dir, name), mdx: readFileSync(join(cwd, dir, name), "utf8") }));
 }
