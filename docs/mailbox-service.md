@@ -98,6 +98,11 @@ Any of these is a failure even if everything else works:
 | No free trial | owner |
 | Purchases on the website only; no in-app purchase or purchase flow in the iOS app | owner |
 | ...and accounts are created there too: no app creates an account number | owner |
+| Auto-renew as an opt-in on the account page, off by default (2026-12-04) | owner |
+| ...a card saved at Stripe and charged from billing's daily cron, no Stripe Billing subscription | owner |
+| ...tax from the location saved with the card | owner |
+| ...the renewal notice is in the apps only, for now | owner |
+| ...charged 7 days early, retried twice, and everything deleted when it gives up | design call |
 | The hosted services answer at `mailbox.bramble.sh` and `billing.bramble.sh`, so moving them off Cloudflare is a DNS change | owner |
 | Hosted on Cloudflare, with D1 and R2 in the EU jurisdiction (fixed when each is created) | owner |
 | BTCPay (crypto payments) runs on the owner's netcup server | owner |
@@ -700,8 +705,9 @@ deleted early because of payment. The app warns before `paid_through` arrives.
   Stripe Price of $2, with the months as the quantity, and the page chooses them so billing knows
   what it sold. A purchase buys the longest span of that many calendar months (6 is 184 days, 12 is
   366, 36 is 1096). Three years is the longest the service commits to at once. No
-  Stripe subscriptions and no auto-renew. Subscription-mode Checkout requires a Stripe Customer
-  record; one-time payments do not. Mullvad dropped recurring card payments for the same reason.
+  Stripe subscriptions. Subscription-mode Checkout requires a Stripe Customer record; one-time
+  payments do not. Mullvad dropped recurring card payments for the same reason. Auto-renew exists
+  only as an opt-in that gives up this wall for the account that turns it on (see "Auto-renew").
 - **Why no single month.** Stripe's card pricing is a percentage plus a fixed amount per charge
   (about 30 cents; confirm on Stripe's Canadian pricing page), which would have taken close to a
   fifth of a $2 purchase. From 6 months it is a few percent. A lost dispute's fee is still
@@ -736,6 +742,72 @@ deleted early because of payment. The app warns before `paid_through` arrives.
   keeps date, country, amount, currency and tax, and no account. Registering for the EU's
   Non-Union One Stop Shop must happen before the first EU sale; UK VAT, Canadian GST/HST/QST and
   US states are for the accountant.
+
+### Auto-renew (cards, opt-in)
+
+Off by default, and only for cards. Turning it on gives up the wall above for that account, for as
+long as it stays on: Stripe keeps a card, and billing keeps a link from it to the account. The page
+says so where the switch is: "With auto-renew on, Stripe keeps your card and we keep a link between
+it and this account until you turn it off."
+
+- **What is kept while it's on.**
+  - At Stripe, a Customer with no name, email or metadata, and the card saved on it.
+  - In billing, one `renewals` row per account: the account id; the Customer and PaymentMethod ids,
+    sealed under billing's key as the refund window's PaymentIntent is; the months each renewal
+    buys; the country and province the card's billing address gave, for tax; the state; and the
+    current period's reference.
+  - Turning it off, a dispute on any of its charges, deleting the account, or giving up after
+    failures deletes the Customer at Stripe (which takes the card with it) and the row, at once.
+    The account is then back under the 120-day rule from its last payment.
+- **Turning it on.** On the account page, opened with the number as refunds are: choose the months
+  each renewal buys (6 to 36) and switch it on. Billing creates the empty Customer and opens
+  Checkout in setup mode for it, with the billing address required. Checkout runs the bank's check
+  once and saves the card for charges made while the buyer is away, so later renewals usually need
+  no check. The setup's `checkout.session.completed` webhook reads the card and its address and
+  writes the row. Nothing is charged then, unless the paid time ends within 7 days: then the first
+  renewal is charged straight away, and the page says so before the switch.
+- **Renewing.** Billing's daily cron reads each row's paid-through date over the Accounts RPC.
+  From 7 days before it, it charges one renewal:
+  1. A `refs` row for a new reference holds the account, the days, and the tax Stripe Tax
+     calculates from the saved country and province (none in the United States, as for crypto).
+  2. One PaymentIntent for the months at $2 plus that tax, on the saved card, confirmed off-session,
+     carrying only the reference in its metadata, with the reference as its idempotency key.
+  3. Success goes through `recordSale` as any purchase does: the purchase with its 120-day link and
+     its 14-day sealed PaymentIntent, the ledger, the credit, and the tax reported to Stripe Tax.
+     It is recorded from the confirm's answer and again from `payment_intent.succeeded`, and lands
+     once.
+
+  Buying by hand meanwhile moves the paid-through date, so the renewal waits for the new one. A
+  frozen account (an open dispute) is not charged.
+- **Refunds and disputes.** A renewal is a purchase: refundable for 14 days, less the days since,
+  and disputable as any other. A dispute on one also turns auto-renew off.
+- **Failed charges.** Nothing is lost by one: past its paid time an account only collects, and
+  nothing waiting is deleted. Stripe's decline code sorts a failure into one of three kinds:
+
+  | Kind | Decline codes | What billing does |
+  | --- | --- | --- |
+  | Might pass later | everything not below (insufficient funds, issuer unavailable, generic decline) | Confirms the same PaymentIntent again 3 and 6 days later: 4 days and 1 day before the end |
+  | Needs the person | `authentication_required` | No retry: it can't pass without them. State `needs_card` |
+  | Card is dead | `expired_card`, `lost_card`, `stolen_card`, `pickup_card`, `restricted_card`, `incorrect_number`, `invalid_account` | No retry. State `needs_card` |
+
+  For `needs_card` the account page offers to save a card again, through the same setup Checkout,
+  which also runs the bank's check; the new card is charged as soon as its webhook lands. When the
+  last retry fails, or the paid time ends while still `needs_card`, auto-renew gives up: it turns
+  off and everything it kept is deleted, as above. Then the state is `stopped` until the next
+  purchase or the switch turned on again.
+- **What the apps see.** Billing hands the mailbox Worker the renewal's state, with no payment data
+  in it, through a new Accounts RPC call, `setRenewal(accountId, renewal | null)`, kept on the
+  account. The account status the apps already read gains
+  `renewal: { months, state: "on" | "retrying" | "needs_card" | "stopped" } | null`; older apps
+  ignore it. The paid-time card, from 14 days out:
+  - `on`: "Renews on {date} for {amount} plus tax", in place of the warning. This is the renewal
+    notice; it is in the apps only for now (owner), and may need to be louder.
+  - `retrying`: "Your card couldn't be charged. Bramble tries again before your time ends."
+  - `needs_card`: "Your card needs attention", with a button to the account page.
+  - `stopped`: "Auto-renew stopped: your card was declined", then the usual warning.
+- **Stripe setup.** The restricted key adds write access to Customers and PaymentIntents and read
+  access to SetupIntents and PaymentMethods, and the webhook adds `payment_intent.succeeded`. The
+  privacy policy and the transparency page say what auto-renew keeps before it ships.
 
 ### Crypto: BTCPay Server
 
