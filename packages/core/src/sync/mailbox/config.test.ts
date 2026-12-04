@@ -85,9 +85,10 @@ describe("mailbox config", () => {
 
 	it("a status record carries the account's figures, or that it is unknown", () => {
 		const figures = { paidThrough: 2, frozen: false, usedBytes: 0, quotaBytes: 1, at: 1 };
+		// Saved before auto-renew, it reads as auto-renew off.
 		expect(
 			MailboxStatusRecordSchema.parse({ status: "synced", at: 1, account: figures }).account,
-		).toEqual(figures);
+		).toEqual({ ...figures, renewal: null });
 		expect(
 			MailboxStatusRecordSchema.parse({
 				status: "account_unknown",

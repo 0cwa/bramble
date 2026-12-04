@@ -919,6 +919,10 @@ msgstr "L'autenticatore ha restituito una credenziale sconosciuta."
 msgid "Auto-lock timeout"
 msgstr "Tempo limite blocco automatico"
 
+#: packages/core/src/app/components/MailboxExpiryCard.tsx
+msgid "Auto-renew stopped: your card was declined"
+msgstr "Rinnovo automatico interrotto: la carta è stata rifiutata"
+
 #: packages/core/src/app/entry-modes/login.tsx
 msgid "Auto-submit after fill"
 msgstr "Invio automatico dopo il riempimento"
@@ -3252,6 +3256,10 @@ msgstr "Impostare come predefinito"
 msgid "Make text larger or smaller than your system's"
 msgstr "Renda il testo più grande o più piccolo rispetto a quello di sistema"
 
+#: packages/core/src/app/components/MailboxExpiryCard.tsx
+msgid "Manage auto-renew"
+msgstr "Gestire rinnovo automatico"
+
 #: packages/core/src/app/routes/PasskeyVerifyRoute.tsx
 #: packages/core/src/app/screens/Auth/Auth.tsx
 #: packages/core/src/app/screens/Import/components/UnlockGate.tsx
@@ -4271,6 +4279,10 @@ msgstr "Rimozione…"
 msgid "Rename {0}"
 msgstr "Rinomina {0}"
 
+#: packages/core/src/app/components/MailboxExpiryCard.tsx
+msgid "Renews on {on} for {amount} plus tax"
+msgstr "Si rinnova il {on} per {amount} più imposte"
+
 #: packages/core/src/app/screens/TotpSetup/TotpSetup.tsx
 msgid "Replace"
 msgstr "Sostituire"
@@ -4452,6 +4464,10 @@ msgstr "Salva {modeLabel}"
 #: packages/core/src/app/screens/Settings/components/DataSection.tsx
 msgid "Save a .kdbx you can open in KeePassXC or any KeePass app, under a password you pick."
 msgstr "Salvare un file .kdbx apribile con KeePassXC o qualsiasi app KeePass, utilizzando una password a scelta."
+
+#: packages/core/src/app/components/MailboxExpiryCard.tsx
+msgid "Save a card"
+msgstr "Salvare una carta"
 
 #: packages/core/src/app/screens/Settings/components/DataSection.tsx
 msgid "Save an encrypted .bramble copy of your vault. It still needs your master password to open."
@@ -6484,6 +6500,14 @@ msgstr "I dati biometrici registrati sono cambiati, quindi la chiave salvata su 
 #: packages/core/src/app/screens/Auth/Auth.tsx
 msgid "Your browser may ask for access to your vault file when you unlock."
 msgstr "Il suo browser potrebbe richiedere l'accesso al file del caveau quando lo sblocca."
+
+#: packages/core/src/app/components/MailboxExpiryCard.tsx
+msgid "Your card couldn't be charged. Bramble tries again before your time ends."
+msgstr "Non è stato possibile effettuare l'addebito sulla carta. Bramble riproverà prima della scadenza."
+
+#: packages/core/src/app/components/MailboxExpiryCard.tsx
+msgid "Your card needs attention"
+msgstr "La carta richiede attenzione"
 
 #: packages/core/src/app/screens/Settings/components/BiometricSection.tsx
 #~ msgid "your device passcode"

@@ -919,6 +919,10 @@ msgstr "অথেনটিকেটর থেকে অচেনা ক্রে
 msgid "Auto-lock timeout"
 msgstr "অটো-লকের সময়সীমা"
 
+#: packages/core/src/app/components/MailboxExpiryCard.tsx
+msgid "Auto-renew stopped: your card was declined"
+msgstr "অটো-রিনিউ বন্ধ হয়েছে: আপনার কার্ড প্রত্যাখ্যাত হয়েছে"
+
 #: packages/core/src/app/entry-modes/login.tsx
 msgid "Auto-submit after fill"
 msgstr "পূরণের পর নিজে থেকেই সাবমিট হবে"
@@ -3248,6 +3252,10 @@ msgstr "ডিফল্ট করুন"
 msgid "Make text larger or smaller than your system's"
 msgstr "আপনার সিস্টেমের তুলনায় টেক্সট বড় বা ছোট করুন"
 
+#: packages/core/src/app/components/MailboxExpiryCard.tsx
+msgid "Manage auto-renew"
+msgstr "অটো-রিনিউ পরিচালনা করুন"
+
 #: packages/core/src/app/routes/PasskeyVerifyRoute.tsx
 #: packages/core/src/app/screens/Auth/Auth.tsx
 #: packages/core/src/app/screens/Import/components/UnlockGate.tsx
@@ -4271,6 +4279,10 @@ msgstr "সরানো হচ্ছে…"
 msgid "Rename {0}"
 msgstr "{0}-এর নাম পরিবর্তন করুন"
 
+#: packages/core/src/app/components/MailboxExpiryCard.tsx
+msgid "Renews on {on} for {amount} plus tax"
+msgstr "{on} তারিখে {amount} এবং কর যোগে নবায়ন হবে"
+
 #: packages/core/src/app/screens/TotpSetup/TotpSetup.tsx
 msgid "Replace"
 msgstr "প্রতিস্থাপন করুন"
@@ -4452,6 +4464,10 @@ msgstr "{modeLabel} সেভ করুন"
 #: packages/core/src/app/screens/Settings/components/DataSection.tsx
 msgid "Save a .kdbx you can open in KeePassXC or any KeePass app, under a password you pick."
 msgstr "আপনার পছন্দের পাসওয়ার্ড দিয়ে একটি .kdbx ফাইল সেভ করুন, যা KeePassXC বা যেকোনো KeePass অ্যাপে খুলতে পারবেন।"
+
+#: packages/core/src/app/components/MailboxExpiryCard.tsx
+msgid "Save a card"
+msgstr "কার্ড সংরক্ষণ করুন"
 
 #: packages/core/src/app/screens/Settings/components/DataSection.tsx
 msgid "Save an encrypted .bramble copy of your vault. It still needs your master password to open."
@@ -6472,6 +6488,14 @@ msgstr "আপনার বায়োমেট্রিক তথ্য বদ
 #: packages/core/src/app/screens/Auth/Auth.tsx
 msgid "Your browser may ask for access to your vault file when you unlock."
 msgstr "আনলক করার সময় আপনার ব্রাউজার ভল্ট ফাইল ব্যবহারের অনুমতি চাইতে পারে।"
+
+#: packages/core/src/app/components/MailboxExpiryCard.tsx
+msgid "Your card couldn't be charged. Bramble tries again before your time ends."
+msgstr "আপনার কার্ড থেকে চার্জ করা যায়নি। আপনার মেয়াদ শেষ হওয়ার আগে Bramble আবার চেষ্টা করবে।"
+
+#: packages/core/src/app/components/MailboxExpiryCard.tsx
+msgid "Your card needs attention"
+msgstr "আপনার কার্ডে মনোযোগ প্রয়োজন"
 
 #: packages/core/src/app/screens/Settings/components/BiometricSection.tsx
 #~ msgid "your device passcode"

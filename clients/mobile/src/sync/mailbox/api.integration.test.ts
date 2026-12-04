@@ -127,7 +127,11 @@ describe("mailbox client against a hosted server", () => {
 
 	it("reads its account's status", async () => {
 		const a = await ed25519Signer();
-		expect(await hostedApi(a, newId(32), ACCOUNT_A).accountStatus()).toEqual(STATUS_A);
+		// The test server knows nothing of auto-renew: off.
+		expect(await hostedApi(a, newId(32), ACCOUNT_A).accountStatus()).toEqual({
+			...STATUS_A,
+			renewal: null,
+		});
 	});
 
 	it("only create, attach and status carry the account number", async () => {

@@ -919,6 +919,10 @@ msgstr "O autenticador retornou uma credencial desconhecida."
 msgid "Auto-lock timeout"
 msgstr "Tempo limite de bloqueio automático"
 
+#: packages/core/src/app/components/MailboxExpiryCard.tsx
+msgid "Auto-renew stopped: your card was declined"
+msgstr "Renovação automática interrompida: seu cartão foi recusado"
+
 #: packages/core/src/app/entry-modes/login.tsx
 msgid "Auto-submit after fill"
 msgstr "Enviar automaticamente após preencher"
@@ -3252,6 +3256,10 @@ msgstr "Definir como padrão"
 msgid "Make text larger or smaller than your system's"
 msgstr "Tornar o texto maior ou menor que o do sistema"
 
+#: packages/core/src/app/components/MailboxExpiryCard.tsx
+msgid "Manage auto-renew"
+msgstr "Gerenciar renovação automática"
+
 #: packages/core/src/app/routes/PasskeyVerifyRoute.tsx
 #: packages/core/src/app/screens/Auth/Auth.tsx
 #: packages/core/src/app/screens/Import/components/UnlockGate.tsx
@@ -4271,6 +4279,10 @@ msgstr "Removendo…"
 msgid "Rename {0}"
 msgstr "Renomear {0}"
 
+#: packages/core/src/app/components/MailboxExpiryCard.tsx
+msgid "Renews on {on} for {amount} plus tax"
+msgstr "Renova em {on} por {amount} mais impostos"
+
 #: packages/core/src/app/screens/TotpSetup/TotpSetup.tsx
 msgid "Replace"
 msgstr "Substituir"
@@ -4452,6 +4464,10 @@ msgstr "Salvar {modeLabel}"
 #: packages/core/src/app/screens/Settings/components/DataSection.tsx
 msgid "Save a .kdbx you can open in KeePassXC or any KeePass app, under a password you pick."
 msgstr "Salve um .kdbx que você pode abrir no KeePassXC ou em qualquer aplicativo KeePass, usando uma senha que você escolher."
+
+#: packages/core/src/app/components/MailboxExpiryCard.tsx
+msgid "Save a card"
+msgstr "Salvar cartão"
 
 #: packages/core/src/app/screens/Settings/components/DataSection.tsx
 msgid "Save an encrypted .bramble copy of your vault. It still needs your master password to open."
@@ -6484,6 +6500,14 @@ msgstr "Seu cadastro biométrico mudou, portanto a chave salva neste dispositivo
 #: packages/core/src/app/screens/Auth/Auth.tsx
 msgid "Your browser may ask for access to your vault file when you unlock."
 msgstr "Seu navegador pode solicitar acesso ao arquivo do cofre ao desbloquear."
+
+#: packages/core/src/app/components/MailboxExpiryCard.tsx
+msgid "Your card couldn't be charged. Bramble tries again before your time ends."
+msgstr "Seu cartão não pôde ser cobrado. O Bramble tentará novamente antes que seu período termine."
+
+#: packages/core/src/app/components/MailboxExpiryCard.tsx
+msgid "Your card needs attention"
+msgstr "Seu cartão precisa de atenção"
 
 #: packages/core/src/app/screens/Settings/components/BiometricSection.tsx
 #~ msgid "your device passcode"

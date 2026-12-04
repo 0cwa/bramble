@@ -44,6 +44,7 @@ function Cards({ only }: { only?: (keyof VaultListCards)[] }) {
 							buyUrl: "https://bramble.sh/account",
 							onClose: end("mailboxExpiry"),
 							onStop: async () => end("mailboxExpiry")(),
+							renewal: null,
 						}
 					: null,
 				supportAsk: offer("supportAsk")
@@ -346,6 +347,7 @@ describe("the mailbox card", () => {
 		buyUrl: "https://bramble.sh/account#123",
 		onClose: () => {},
 		onStop: async () => {},
+		renewal: null,
 		...over,
 	});
 	const show = (e: MailboxExpiry) =>
@@ -368,6 +370,40 @@ describe("the mailbox card", () => {
 		expect(screen.getByText("Mailbox time ended Dec 8, 2026")).toBeTruthy();
 		expect(screen.queryByRole("button", { name: "Dismiss" })).toBeNull();
 		expect(screen.getByRole("button", { name: "Stop using the mailbox" })).toBeTruthy();
+	});
+
+	it("with auto-renew on, says when and for how much it renews, in place of the warning", () => {
+		show(expiry({ renewal: { months: 12, state: "on", renewsOn: Date.UTC(2026, 11, 1, 12) } }));
+		expect(screen.getByText("Renews on Dec 1, 2026 for $24.00 plus tax")).toBeTruthy();
+		expect(screen.queryByText(/Mailbox time ends/)).toBeNull();
+		expect(screen.getByRole("link", { name: /Manage auto-renew/ }).getAttribute("href")).toBe(
+			"https://bramble.sh/account#123",
+		);
+		expect(screen.queryByRole("button", { name: "Stop using the mailbox" })).toBeNull();
+	});
+
+	it("a card that couldn't be charged says it's tried again before the end", () => {
+		show(expiry({ renewal: { months: 12, state: "retrying", renewsOn: ENDS } }));
+		expect(
+			screen.getByText("Your card couldn't be charged. Bramble tries again before your time ends."),
+		).toBeTruthy();
+		expect(screen.getByText("Mailbox time ends Dec 8, 2026")).toBeTruthy();
+		expect(screen.getByRole("link", { name: /Manage auto-renew/ })).toBeTruthy();
+	});
+
+	it("a card that needs attention says so, with the account page to save another", () => {
+		show(expiry({ renewal: { months: 12, state: "needs_card", renewsOn: ENDS } }));
+		expect(screen.getByText("Your card needs attention")).toBeTruthy();
+		expect(screen.getByRole("link", { name: /Save a card/ }).getAttribute("href")).toBe(
+			"https://bramble.sh/account#123",
+		);
+	});
+
+	it("a stopped auto-renew says so, then warns as usual", () => {
+		show(expiry({ renewal: { months: 12, state: "stopped", renewsOn: ENDS } }));
+		expect(screen.getByText("Auto-renew stopped: your card was declined")).toBeTruthy();
+		expect(screen.getByText("Mailbox time ends Dec 8, 2026")).toBeTruthy();
+		expect(screen.getByRole("link", { name: /Buy more time/ })).toBeTruthy();
 	});
 
 	it("states the date and nothing more where buying isn't offered", () => {

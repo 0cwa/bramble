@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useCan, usePlatform } from "../../context/PlatformContext";
 import { usePrefs } from "../../hooks/usePrefs";
 import { useVaultRegistry } from "../../hooks/useVaultRegistry";
-import { accountPageUrl } from "../../sync/mailbox/protocol";
+import { accountPageUrl, type Renewal } from "../../sync/mailbox/protocol";
 import {
 	type ExpiryClosed,
 	expiryStage,
@@ -10,6 +10,9 @@ import {
 	mailboxExpiryClosedKey,
 } from "../mailbox-expiry";
 import { useAccountFor, useMailboxStatus } from "./useMailboxStatus";
+
+/** How long before the paid time ends billing charges a renewal (docs/mailbox-service.md, "Auto-renew"). */
+const RENEW_LEAD_MS = 7 * 86_400_000;
 
 export interface MailboxExpiry {
 	stage: "ending" | "ended";
@@ -20,6 +23,8 @@ export interface MailboxExpiry {
 	onClose?: () => void;
 	/** Stops the mailbox for the whole group, which ends the card on every device. */
 	onStop(): Promise<void>;
+	/** Auto-renew's state, and the day it renews; null when it's off, and always on iOS. */
+	renewal: (Renewal & { renewsOn: number }) | null;
 }
 
 /**
@@ -58,6 +63,10 @@ export function useMailboxExpiry(): MailboxExpiry | null {
 	if (!applies || !activeId || !number || !account || "unknown" in account || account.frozen)
 		return null;
 	if (closed === null) return null;
+	const renewal = account.renewal ?? null;
+	// iOS names no price and no website (App Store 3.1.3): with auto-renew on the time isn't ending,
+	// so no card; otherwise the plain one.
+	if (!purchase && renewal?.state === "on") return null;
 	const stage = expiryStage(account.paidThrough, closed, Date.now());
 	if (!stage) return null;
 	const paidThrough = account.paidThrough;
@@ -74,5 +83,9 @@ export function useMailboxExpiry(): MailboxExpiry | null {
 					}
 				: undefined,
 		onStop: () => update("mailbox", null),
+		renewal:
+			purchase && renewal
+				? { ...renewal, renewsOn: Math.max(paidThrough - RENEW_LEAD_MS, Date.now()) }
+				: null,
 	};
 }

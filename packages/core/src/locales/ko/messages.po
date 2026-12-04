@@ -827,6 +827,10 @@ msgstr "인증자가 알 수 없는 자격 증명을 반환했습니다."
 msgid "Auto-lock timeout"
 msgstr "자동 잠금 시간"
 
+#: packages/core/src/app/components/MailboxExpiryCard.tsx
+msgid "Auto-renew stopped: your card was declined"
+msgstr "자동 갱신이 중단되었습니다: 카드가 거절되었습니다"
+
 #: packages/core/src/app/entry-modes/login.tsx
 msgid "Auto-submit after fill"
 msgstr "자동 완성 후 자동 제출"
@@ -3023,6 +3027,10 @@ msgstr "기본으로 설정"
 msgid "Make text larger or smaller than your system's"
 msgstr "시스템보다 텍스트를 크거나 작게 조절"
 
+#: packages/core/src/app/components/MailboxExpiryCard.tsx
+msgid "Manage auto-renew"
+msgstr "자동 갱신 관리"
+
 #: packages/core/src/app/routes/PasskeyVerifyRoute.tsx
 #: packages/core/src/app/screens/Auth/Auth.tsx
 #: packages/core/src/app/screens/Import/components/UnlockGate.tsx
@@ -3974,6 +3982,10 @@ msgstr "제거 중…"
 msgid "Rename {0}"
 msgstr "{0} 이름 변경"
 
+#: packages/core/src/app/components/MailboxExpiryCard.tsx
+msgid "Renews on {on} for {amount} plus tax"
+msgstr "{on}에 {amount} + 세금으로 갱신됩니다"
+
 #: packages/core/src/app/screens/TotpSetup/TotpSetup.tsx
 msgid "Replace"
 msgstr "교체"
@@ -4147,6 +4159,10 @@ msgstr "{modeLabel} 저장"
 #: packages/core/src/app/screens/Settings/components/DataSection.tsx
 msgid "Save a .kdbx you can open in KeePassXC or any KeePass app, under a password you pick."
 msgstr "KeePassXC 또는 모든 KeePass 앱에서 열 수 있는 .kdbx 파일을 선택한 비밀번호로 저장합니다."
+
+#: packages/core/src/app/components/MailboxExpiryCard.tsx
+msgid "Save a card"
+msgstr "카드 저장"
 
 #: packages/core/src/app/screens/Settings/components/DataSection.tsx
 msgid "Save an encrypted .bramble copy of your vault. It still needs your master password to open."
@@ -6046,6 +6062,14 @@ msgstr "생체 인증 등록 정보가 변경되어 이 기기에 저장된 키�
 #: packages/core/src/app/screens/Auth/Auth.tsx
 msgid "Your browser may ask for access to your vault file when you unlock."
 msgstr "잠금을 해제하면 브라우저가 보관함 파일에 대한 접근 권한을 요청할 수 있습니다."
+
+#: packages/core/src/app/components/MailboxExpiryCard.tsx
+msgid "Your card couldn't be charged. Bramble tries again before your time ends."
+msgstr "카드를 청구할 수 없었습니다. Bramble이 이용 기간이 끝나기 전에 다시 시도합니다."
+
+#: packages/core/src/app/components/MailboxExpiryCard.tsx
+msgid "Your card needs attention"
+msgstr "카드에 문제가 있습니다"
 
 #: packages/core/src/app/screens/Settings/components/BiometricSection.tsx
 msgid "Your device passcode can also unlock this vault."

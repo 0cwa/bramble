@@ -9,7 +9,9 @@ import { InlineConfirm } from "./ui/inline-confirm";
 
 /**
  * The hosted mailbox's paid time is ending or has ended, styled like SupportCard. On iOS it states
- * the date and offers no way to buy. See docs/mailbox-service.md, "The paid-time card".
+ * the date and offers no way to buy. With auto-renew on it says when and for how much it renews
+ * instead, and with a card that failed, what happens next. See docs/mailbox-service.md, "The
+ * paid-time card" and "Auto-renew".
  */
 export function MailboxExpiryCard({
 	expiry,
@@ -23,6 +25,43 @@ export function MailboxExpiryCard({
 	const date = paidDate(expiry.paidThrough, i18n.locale || "en");
 	const ended = expiry.stage === "ended";
 	const [stopping, setStopping] = useState(false);
+	const { renewal } = expiry;
+	if (renewal?.state === "on" && expiry.buyUrl) {
+		const on = paidDate(renewal.renewsOn, i18n.locale || "en");
+		const amount = i18n.number(renewal.months * 2, { style: "currency", currency: "USD" });
+		return (
+			<div className="relative shrink-0 mt-3 rounded-lg border border-border bg-muted/40 p-3 space-y-2">
+				{expiry.onClose && (
+					<Button
+						variant="ghost"
+						size="none"
+						onClick={expiry.onClose}
+						aria-label={t`Dismiss`}
+						className="absolute top-1.5 right-1.5 p-1.5 text-muted-foreground"
+					>
+						<X className="w-3.5 h-3.5" />
+					</Button>
+				)}
+				<p className="flex items-center gap-1.5 pr-6 text-sm">
+					<CalendarClock className="w-4 h-4 shrink-0 text-primary" />
+					<Trans>
+						Renews on {on} for {amount} plus tax
+					</Trans>
+				</p>
+				<a
+					href={expiry.buyUrl}
+					target="_blank"
+					rel="noreferrer noopener"
+					onClick={onBuy}
+					className={buttonClasses({ variant: "secondary", size: "sm" })}
+				>
+					<Trans>Manage auto-renew</Trans>
+					<ExternalLink className="w-3.5 h-3.5" />
+				</a>
+			</div>
+		);
+	}
+	const failing = renewal?.state === "retrying" || renewal?.state === "needs_card";
 	return (
 		<div className="relative shrink-0 mt-3 rounded-lg border border-border bg-muted/40 p-3 space-y-2">
 			{expiry.onClose && (
@@ -35,6 +74,21 @@ export function MailboxExpiryCard({
 				>
 					<X className="w-3.5 h-3.5" />
 				</Button>
+			)}
+			{renewal?.state === "needs_card" && (
+				<p className="pr-6 text-sm font-medium">
+					<Trans>Your card needs attention</Trans>
+				</p>
+			)}
+			{renewal?.state === "retrying" && (
+				<p className="pr-6 text-sm">
+					<Trans>Your card couldn't be charged. Bramble tries again before your time ends.</Trans>
+				</p>
+			)}
+			{renewal?.state === "stopped" && (
+				<p className="pr-6 text-sm">
+					<Trans>Auto-renew stopped: your card was declined</Trans>
+				</p>
 			)}
 			<p className="flex items-center gap-1.5 pr-6 text-sm">
 				<CalendarClock className="w-4 h-4 shrink-0 text-primary" />
@@ -57,7 +111,13 @@ export function MailboxExpiryCard({
 						onClick={onBuy}
 						className={buttonClasses({ variant: "primary", size: "sm" })}
 					>
-						<Trans>Buy more time</Trans>
+						{renewal?.state === "needs_card" ? (
+							<Trans>Save a card</Trans>
+						) : failing ? (
+							<Trans>Manage auto-renew</Trans>
+						) : (
+							<Trans>Buy more time</Trans>
+						)}
 						<ExternalLink className="w-3.5 h-3.5" />
 					</a>
 				)}

@@ -44,6 +44,7 @@ interface Setup {
 	readFor?: string;
 	status?: string;
 	store?: Map<string, unknown>;
+	renewal?: { months: number; state: string } | null;
 }
 
 /** Every pending read done: the storage and the key are microtasks, which a macrotask drains. */
@@ -59,6 +60,7 @@ async function mount({
 	readFor = NUMBER,
 	status = "synced",
 	store = new Map(),
+	renewal = null,
 }: Setup = {}) {
 	prefs.value = { mailbox, mailboxOff, mailboxAccount: NUMBER };
 	const now = Date.now();
@@ -70,6 +72,7 @@ async function mount({
 			frozen,
 			usedBytes: 0,
 			quotaBytes: 1e9,
+			renewal,
 			at: now,
 			key: await accountKeyOf(readFor),
 		},
@@ -107,6 +110,27 @@ describe("useMailboxExpiry", () => {
 		const { hook } = await mount({ target: "ios" });
 		expect(hook.result.current?.stage).toBe("ending");
 		expect(hook.result.current?.buyUrl).toBeNull();
+	});
+
+	it("hands the card auto-renew's state, and the day it renews: 7 days before the end", async () => {
+		const { hook } = await mount({ left: 10 * DAY, renewal: { months: 12, state: "on" } });
+		const renewal = hook.result.current?.renewal;
+		expect(renewal).toMatchObject({ months: 12, state: "on" });
+		const paidThrough = hook.result.current?.paidThrough ?? 0;
+		expect(renewal?.renewsOn).toBe(paidThrough - 7 * DAY);
+		cleanup();
+		const soon = await mount({ left: 2 * DAY, renewal: { months: 12, state: "on" } });
+		expect(soon.hook.result.current?.renewal?.renewsOn).toBeGreaterThan(Date.now() - 1000);
+		expect(soon.hook.result.current?.renewal?.renewsOn).toBeLessThan(Date.now() + 1000);
+	});
+
+	it("on iOS, auto-renew on shows no card, and the card never mentions auto-renew", async () => {
+		const on = await mount({ target: "ios", renewal: { months: 12, state: "on" } });
+		expect(on.hook.result.current).toBeNull();
+		cleanup();
+		const failing = await mount({ target: "ios", renewal: { months: 12, state: "retrying" } });
+		expect(failing.hook.result.current?.stage).toBe("ending");
+		expect(failing.hook.result.current?.renewal).toBeNull();
 	});
 
 	it("stays away where it doesn't apply", async () => {
