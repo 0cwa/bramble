@@ -4758,6 +4758,10 @@ msgstr "Configurações"
 msgid "Settings sections"
 msgstr "Seções de configurações"
 
+#: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
+msgid "Share"
+msgstr "Compartilhar"
+
 #: packages/core/src/app/screens/Settings/components/GeneralSection.tsx
 msgid "Shortcut only"
 msgstr "Somente atalho"

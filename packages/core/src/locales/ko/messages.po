@@ -4437,6 +4437,10 @@ msgstr "설정"
 msgid "Settings sections"
 msgstr "설정 섹션"
 
+#: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
+msgid "Share"
+msgstr "공유"
+
 #: packages/core/src/app/screens/Settings/components/GeneralSection.tsx
 msgid "Shortcut only"
 msgstr "단축키만"

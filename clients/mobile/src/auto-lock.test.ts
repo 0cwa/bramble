@@ -31,7 +31,7 @@ vi.mock("@core/hooks/usePrefs", () => ({
 	PREF_AUTOLOCK_MINUTES: "pref.autoLockMinutes",
 }));
 
-import { armFilePickGrace, startAutoLock } from "./auto-lock";
+import { armFilePickGrace, keepUnlockedOnce, startAutoLock } from "./auto-lock";
 
 // Let the fire-and-forget maybeLock() chain (two awaited promises) settle.
 const flush = () => new Promise((r) => setTimeout(r, 0));
@@ -115,6 +115,50 @@ describe("auto-lock lifecycle under 'Immediately'", () => {
 });
 
 // Idle with the app on screen is the same as anywhere else: the unlock opens the list.
+// Issue #283: adding a device means carrying its code to another app, which locked the vault and
+// ended the invite.
+describe("a pairing code carried to another app", () => {
+	it("keeps the vault unlocked through one trip out and back, then locks as usual", async () => {
+		cleanups.push(startAutoLock());
+		keepUnlockedOnce(Date.now() + 180_000);
+
+		handlers.appStateChange?.({ isActive: false });
+		await flush();
+		handlers.resume?.();
+		await flush();
+		expect(lockForLifecycle).not.toHaveBeenCalled();
+
+		handlers.appStateChange?.({ isActive: false });
+		await vi.waitFor(() => expect(lockForLifecycle).toHaveBeenCalledTimes(1));
+	});
+
+	it("locks on leaving once the invite has closed", async () => {
+		cleanups.push(startAutoLock());
+		keepUnlockedOnce(Date.now() + 180_000);
+		keepUnlockedOnce(0);
+
+		handlers.appStateChange?.({ isActive: false });
+		await vi.waitFor(() => expect(lockForLifecycle).toHaveBeenCalledTimes(1));
+	});
+
+	it("isn't cut short by a share sheet's shorter hold", async () => {
+		vi.useFakeTimers({ toFake: ["Date"] });
+		try {
+			cleanups.push(startAutoLock());
+			keepUnlockedOnce(Date.now() + 180_000);
+			armFilePickGrace(); // two minutes
+
+			vi.setSystemTime(Date.now() + 150_000);
+			handlers.appStateChange?.({ isActive: false });
+			await flush();
+			expect(lockForLifecycle).not.toHaveBeenCalled();
+		} finally {
+			keepUnlockedOnce(0);
+			vi.useRealTimers();
+		}
+	});
+});
+
 describe("auto-lock after idling in the app", () => {
 	afterEach(() => {
 		vi.useRealTimers();

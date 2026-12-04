@@ -20,12 +20,18 @@ const CHECK_INTERVAL_MS = 15_000;
 const FILE_PICK_GRACE_MS = 120_000;
 
 let lastActivity = Date.now();
-let filePickGraceUntil = 0;
+let graceUntil = 0;
 
 /** Keep the vault unlocked across the single background→foreground cycle a native file
  * picker causes. Called by the shell adapter right before a picker opens. */
 export function armFilePickGrace(): void {
-	filePickGraceUntil = Date.now() + FILE_PICK_GRACE_MS;
+	keepUnlockedOnce(Date.now() + FILE_PICK_GRACE_MS);
+}
+
+/** Skip the lock for one trip out of the app that starts before `until`, as for a file picker,
+ * but for as long as the user needs elsewhere (a pairing code being sent). 0 ends it. */
+export function keepUnlockedOnce(until: number): void {
+	graceUntil = until === 0 ? 0 : Math.max(graceUntil, until);
 }
 
 async function autoLockMinutes(): Promise<number> {
@@ -39,9 +45,9 @@ async function maybeLock(reason: LockReason): Promise<void> {
 	if (await mobileCrypto.isLocked()) return;
 	const minutes = await autoLockMinutes();
 	const now = Date.now();
-	const decision = decideLock(reason, minutes, now - lastActivity, now < filePickGraceUntil);
+	const decision = decideLock(reason, minutes, now - lastActivity, now < graceUntil);
 	if (decision.bumpActivity) lastActivity = now;
-	if (decision.consumeGrace) filePickGraceUntil = 0;
+	if (decision.consumeGrace) graceUntil = 0;
 	if (decision.lock) await lockForLifecycle(reason === "idle" ? "idle" : "away");
 }
 

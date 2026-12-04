@@ -4750,6 +4750,10 @@ msgstr "সেটিংস"
 msgid "Settings sections"
 msgstr "সেটিংসের বিভাগ"
 
+#: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
+msgid "Share"
+msgstr "শেয়ার"
+
 #: packages/core/src/app/screens/Settings/components/GeneralSection.tsx
 msgid "Shortcut only"
 msgstr "শুধু শর্টকাট"

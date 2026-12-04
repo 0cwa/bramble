@@ -10,6 +10,7 @@ import {
 	SyncedSettingsContext,
 } from "../../../../hooks/synced-settings";
 import type { SyncedSettings } from "../../../../sync";
+import { encodePairingCode } from "../../../../sync/enrollment";
 import { deviceNameKey } from "../../../hooks/useDeviceNames";
 import { SyncConnectSection } from "./SyncConnectSection";
 
@@ -73,6 +74,8 @@ function mount(
 		syncDevicePublicKey?: () => Promise<string>;
 		synced?: SyncedSettingsAccess;
 		syncNow?: () => Promise<void>;
+		keepUnlockedWhileAway?: (until: number) => void;
+		shareText?: (text: string) => Promise<void>;
 	} = {},
 ) {
 	const listeners: ((e: SyncEvent) => void)[] = [];
@@ -95,6 +98,8 @@ function mount(
 			stopEnrollInvite: async () => {},
 			syncDevicePublicKey: opts.syncDevicePublicKey ?? (async () => "me"),
 			stopSyncSpike: async () => {},
+			keepUnlockedWhileAway: opts.keepUnlockedWhileAway,
+			shareText: opts.shareText,
 		},
 		storage: {
 			getMeta: async (k: string) => (k === "sync.group" ? opts.group : opts.meta?.[k]),
@@ -388,6 +393,71 @@ describe("the relay setting", () => {
 		expect(field.tagName).toBe("TEXTAREA");
 		expect((field as HTMLTextAreaElement).value).toBe(long);
 		expect((field as HTMLTextAreaElement).readOnly).toBe(true);
+	});
+});
+
+// Issue #283: with "Immediately" auto-lock, leaving the app to paste the code elsewhere locked the
+// vault and ended the invite.
+describe("carrying the code to another app", () => {
+	const EXP = Date.now() + 120_000;
+	const CODE = encodePairingCode({
+		v: 1,
+		groupKey: "g",
+		inviterPub: "p",
+		psk: "s",
+		relay: "wss://relay.example",
+		exp: EXP,
+	});
+
+	async function openInvite() {
+		h.verifyMasterPassword.mockResolvedValueOnce(true);
+		h.inviteDevice.mockResolvedValueOnce(CODE);
+		fireEvent.click(await screen.findByRole("button", { name: "Add another device" }));
+		fireEvent.change(await screen.findByLabelText("Master password"), {
+			target: { value: "pw" },
+		});
+		fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+		await screen.findByRole("textbox", { name: "Pairing code" });
+	}
+
+	it("keeps the vault unlocked once the code is copied, until the invite runs out", async () => {
+		const keep = vi.fn();
+		mount({ group: groupOf("me", "other"), keepUnlockedWhileAway: keep });
+		await openInvite();
+		expect(keep).not.toHaveBeenCalled();
+
+		fireEvent.click(screen.getByRole("button", { name: "Copy" }));
+		expect(keep).toHaveBeenCalledWith(EXP);
+	});
+
+	it("stops keeping it unlocked once the code is closed", async () => {
+		const keep = vi.fn();
+		mount({ group: groupOf("me", "other"), keepUnlockedWhileAway: keep });
+		await openInvite();
+		fireEvent.click(screen.getByRole("button", { name: "Copy" }));
+
+		// The header's X; the backdrop is labelled Close too.
+		const close = screen.getAllByRole("button", { name: "Close" }).at(-1);
+		if (!close) throw new Error("no Close button");
+		fireEvent.click(close);
+		expect(keep).toHaveBeenLastCalledWith(0);
+	});
+
+	it("shares the code where the app can, keeping the vault unlocked the same way", async () => {
+		const keep = vi.fn();
+		const shareText = vi.fn(async (_text: string) => {});
+		mount({ group: groupOf("me", "other"), keepUnlockedWhileAway: keep, shareText });
+		await openInvite();
+
+		fireEvent.click(screen.getByRole("button", { name: "Share" }));
+		expect(keep).toHaveBeenCalledWith(EXP);
+		expect(shareText).toHaveBeenCalledWith(CODE);
+	});
+
+	it("offers no Share where the app can't share", async () => {
+		mount({ group: groupOf("me", "other") });
+		await openInvite();
+		expect(screen.queryByRole("button", { name: "Share" })).toBeNull();
 	});
 });
 

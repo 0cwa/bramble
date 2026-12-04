@@ -5,7 +5,7 @@ import { Share } from "@capacitor/share";
 import type { OptionsScreen, ShellAdapter } from "@core/index";
 import { bytesToBase64 } from "@core/util/bytes";
 import { requestStoreReview } from "../app-review";
-import { armFilePickGrace } from "../auto-lock";
+import { armFilePickGrace, keepUnlockedOnce } from "../auto-lock";
 import { consumePendingAssociations as drainPendingAssociations } from "../autofill-pending-assoc";
 import { peekPendingLogins, removePendingLogins } from "../autofill-pending-logins";
 import { consumePendingPasskeys as drainPendingPasskeys } from "../autofill-pending-passkeys";
@@ -13,6 +13,7 @@ import { onDisplaySettings, shareTextSize } from "../display-settings";
 import { pendingNativeCalls } from "../native-calls";
 import { scanQr } from "../qr-scanner";
 import { screenCapture } from "../screen-capture";
+import { shareText } from "../share-text";
 import { mailboxDriver, mailboxVaultSwitching } from "../sync/mailbox";
 import {
 	ACTIVE_VAULT_KEY,
@@ -98,6 +99,9 @@ export const mobileShell: ShellAdapter = {
 	// A native file picker backgrounds the app; without this the "Immediately" auto-lock
 	// would fire and drop the in-progress import. See ./auto-lock.ts.
 	notifyFilePickerOpening: armFilePickGrace,
+	// The same, for as long as a pairing code is out being pasted into another app.
+	keepUnlockedWhileAway: keepUnlockedOnce,
+	shareText,
 	pendingNativeCalls,
 	screenCapture,
 	onDisplaySettings,
