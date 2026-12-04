@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Checkout without autocomplete</title>
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<p class="back"><a href="../">All test pages</a></p>
+<h1>Checkout without autocomplete</h1>
+<p class="about">The same details with no autocomplete attributes: only labels and names. The country list's values are a database's ids, so only its text can be matched.</p>
+<div class="expect"><b>Expect</b><ul><li>A mark in <i>First name</i>, and a pick fills every box from labels alone.</li><li>The country is chosen by its name (the option values are ids like <code>38</code>).</li><li><i>Apartment, suite</i> gets the street's second line, and the province goes in as text.</li></ul></div>
+<form id="checkout">
+	<label for="fname">First name</label><input id="fname" name="ship_fname">
+	<label for="lname">Last name</label><input id="lname" name="ship_lname">
+	<label for="email">Email</label><input id="email" name="ship_email" type="email">
+	<label for="phone">Phone</label><input id="phone" name="ship_phone" type="tel">
+	<label for="addr1">Address</label><input id="addr1" name="ship_addr1">
+	<label for="addr2">Apartment, suite, etc. (optional)</label><input id="addr2" name="ship_addr2">
+	<label for="city">City</label><input id="city" name="ship_city">
+	<label for="state">State / Province</label><input id="state" name="ship_state">
+	<label for="zip">ZIP / Postal code</label><input id="zip" name="ship_zip">
+	<label for="country">Country</label><select id="country" name="ship_country"><option value="0">Select…</option><option value="1">United States</option><option value="38">Canada</option><option value="80">Germany</option><option value="107">Japan</option></select>
+	<button type="submit">Continue</button>
+</form>
+
+</body>
+</html>

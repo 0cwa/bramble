@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Address form in a frame from another site</title>
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<p class="back"><a href="../">All test pages</a></p>
+<h1>Address form in a frame from another site</h1>
+<p class="about">The address form below comes from another site (127.0.0.1 when this page is on localhost) in a frame only one row tall, as payment providers embed theirs.</p>
+<div class="expect"><b>Expect</b><ul><li>Alt+↓ in the frame's <i>First name</i> opens the identity menu over this page, not clipped inside the frame.</li><li>A pick fills the frame's boxes.</li></ul></div>
+<p>Order summary, then the provider's address frame:</p>
+<iframe id="address-frame" title="Address" style="width:100%;height:52px;border:1px solid GrayText;border-radius:6px"></iframe>
+<script>
+// The frame comes from the other name for this server, so the browser treats it as another site.
+const other = location.hostname === "localhost" ? "127.0.0.1" : "localhost";
+document.getElementById("address-frame").src = `${location.protocol}//${other}:${location.port}/pages/frame-address.html`;
+</script>
+</body>
+</html>

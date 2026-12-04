@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dropdown widgets and late lists</title>
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<p class="back"><a href="../">All test pages</a></p>
+<h1>Dropdown widgets and late lists</h1>
+<p class="about">A country list hidden behind a dropdown widget (the Select2 pattern), a province list the page fills in a moment after the country changes, and an apartment row it shows only then.</p>
+<div class="expect"><b>Expect</b><ul><li>The country widget shows the identity's country: the hidden list behind it was set.</li><li>Under a second later the province list fills in, and the province is chosen from it.</li><li>The <i>Apartment, suite</i> row appears and gets the street's second line.</li><li>Nothing loops: the page settles within about two seconds.</li></ul></div>
+<form id="widgets">
+	<label for="first">First name</label><input id="first" autocomplete="given-name">
+	<label for="last">Last name</label><input id="last" autocomplete="family-name">
+	<label for="email">Email</label><input id="email" type="email" autocomplete="email">
+	<label for="street">Address</label><input id="street" autocomplete="address-line1">
+	<div id="apt-row" class="hidden"><label for="street2">Apartment, suite, etc.</label><input id="street2" autocomplete="address-line2"></div>
+	<label for="city">City</label><input id="city" autocomplete="address-level2">
+	<label>Country</label>
+	<span class="widget">
+		<select id="country" autocomplete="country" class="widget-hidden" aria-hidden="true" tabindex="-1"><option value="">Choose a country</option><option value="CA">Canada</option><option value="US">United States</option><option value="DE">Germany</option></select>
+		<span class="select2-container"><span role="combobox" tabindex="0" aria-expanded="false" id="country-shown">Choose a country</span></span>
+	</span>
+	<label for="province">Province / State</label><select id="province" autocomplete="address-level1"><option value="">Choose a country first</option></select>
+	<label for="postal">Postal code</label><input id="postal" autocomplete="postal-code">
+	<button type="submit">Save address</button>
+</form>
+<style>.widget-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); border: 0; padding: 0; margin: -1px; } .select2-container span[role=combobox] { display: inline-block; min-width: 12rem; padding: 0.4rem 0.5rem; border: 1px solid GrayText; border-radius: 4px; }</style>
+<script>
+const LISTS = {
+	CA: [["ON", "Ontario"], ["QC", "Québec"], ["BC", "British Columbia"]],
+	US: [["NY", "New York"], ["CA", "California"]],
+	DE: [["BE", "Berlin"], ["BY", "Bayern"]],
+};
+const country = document.getElementById("country");
+country.addEventListener("change", () => {
+	document.getElementById("country-shown").textContent = country.selectedOptions[0].text;
+	// The apartment row shows a moment after the country changes.
+	setTimeout(() => document.getElementById("apt-row").classList.remove("hidden"), 300);
+	// The province list arrives later still, filled in where it stands.
+	const province = document.getElementById("province");
+	province.innerHTML = '<option value="">Loading…</option>';
+	setTimeout(() => {
+		province.innerHTML = '<option value="">Choose</option>' + (LISTS[country.value] ?? []).map(([v, t]) => `<option value="${v}">${t}</option>`).join("");
+	}, 800);
+});
+</script>
+</body>
+</html>

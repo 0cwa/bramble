@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sign-up</title>
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<p class="back"><a href="../">All test pages</a></p>
+<h1>Sign-up</h1>
+<p class="about">An account form: a name, an email and two new passwords.</p>
+<div class="expect"><b>Expect</b><ul><li><i>First name</i> offers your identities, and the menu says <i>Fills name and email</i>.</li><li><i>Email</i> offers your identities too, with the email alias row after them when an alias service is set up.</li><li>The password boxes offer a strong password, never an identity, and an identity pick leaves them empty.</li></ul></div>
+<form id="signup">
+	<label for="first">First name</label><input id="first" autocomplete="given-name">
+	<label for="last">Last name</label><input id="last" autocomplete="family-name">
+	<label for="email">Email</label><input id="email" type="email" autocomplete="email">
+	<label for="password">Password</label><input id="password" type="password" autocomplete="new-password">
+	<label for="password2">Confirm password</label><input id="password2" type="password" autocomplete="new-password">
+	<button type="submit">Create account</button>
+</form>
+
+</body>
+</html>

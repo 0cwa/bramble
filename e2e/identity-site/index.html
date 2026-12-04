@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Identity test site</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<h1>Identity test site</h1>
+<p class="about">Forms to try Bramble's identity autofill on, and export files with identities in them to import. Every person here is made up.</p>
+
+<div class="expect"><b>Before you start</b><ul>
+	<li>Turn identities on: in the Bramble popup press <b>⌘⇧⌥F</b> (Ctrl+Shift+Alt+F elsewhere) and switch on <code>identityEntries</code>.</li>
+	<li>Import <a href="imports/keepass.xml" download>keepass.xml</a> through <b>Settings → Backups → Import from another manager → KeePass (XML)</b>. It brings the three people these pages expect: Jane (Toronto), Max (Berlin) and Taro (Tokyo).</li>
+	<li>Open a page, click the Bramble mark in its first box (or press Alt+↓ in any box) and pick an identity. Each page says what should happen.</li>
+</ul></div>
+
+<h2>Pages</h2>
+<table>
+	<tr><th>Page</th><th>What it tries</th></tr>
+	<tr><td><a href="pages/contact.html">Contact form</a></td><td>Labels only, one box for the whole name.</td></tr>
+	<tr><td><a href="pages/checkout.html">Checkout: shipping and billing</a></td><td>Two sections filled apart; a state list the page swaps for provinces when the country changes.</td></tr>
+	<tr><td><a href="pages/checkout-labels.html">Checkout without autocomplete</a></td><td>Labels and names only; a country list whose values are database ids.</td></tr>
+	<tr><td><a href="pages/split-fields.html">Split fields</a></td><td>Title list, calling code apart from the number, a postal code in two boxes, a birthday in three lists or as text.</td></tr>
+	<tr><td><a href="pages/widgets.html">Dropdown widgets and late lists</a></td><td>A Select2-style country widget, a province list that arrives late, a row shown after the country.</td></tr>
+	<tr><td><a href="pages/fights-back.html">A form that fights back</a></td><td>A box the page rebuilds on every change: written twice at most, then reported.</td></tr>
+	<tr><td><a href="pages/signup.html">Sign-up</a></td><td>Identities on the name and email; password boxes never filled.</td></tr>
+	<tr><td><a href="pages/german.html">Deutsches Formular</a></td><td>German labels, Anrede, street name and house number apart, TT.MM.JJJJ.</td></tr>
+	<tr><td><a href="pages/japanese.html">日本語のフォーム</a></td><td>Family name first, furigana left empty, a postal code in two boxes, a prefecture list.</td></tr>
+	<tr><td><a href="pages/negatives.html">Forms that aren't about you</a></td><td>Sign-in, newsletter, store search, gift recipient, crypto withdrawal: no identity offered.</td></tr>
+	<tr><td><a href="pages/honeypots.html">Hidden decoy fields</a></td><td>Boxes nobody can see stay empty.</td></tr>
+	<tr><td><a href="pages/iframe.html">Address form in a frame from another site</a></td><td>The menu opens over the page, not clipped in a one-row frame.</td></tr>
+	<tr><td><a href="pages/shadow-dom.html">Form inside a web component</a></td><td>A form in a shadow root.</td></tr>
+</table>
+
+<h2>Import files</h2>
+<p>Each is an export from another app with identity records in it, made up for these tests. Import it with the card for that app; with identities on, the preview counts the identities, and each arrives as described.</p>
+<table>
+	<tr><th>File</th><th>Card</th><th>What should arrive</th></tr>
+	<tr><td><a href="imports/keepass.xml" download>keepass.xml</a></td><td>KeePass (XML)</td><td>Jane, Max and Taro as identities (everything filled, birthdays included), and one login.</td></tr>
+	<tr><td><a href="imports/bitwarden.json" download>bitwarden.json</a></td><td>Bitwarden</td><td>Lucía (Madrid): <i>Sra</i>, country <i>España</i> read as Spain, and Social Security, passport and licence numbers as hidden fields under those names. Plus a login.</td></tr>
+	<tr><td><a href="imports/1password.1pux" download>1password.1pux</a></td><td>1Password</td><td>Ravi (Seattle): sex kept, the email he keeps in a field he added used as the identity's email, the mobile number used since the default phone is empty, birthday 29 February 1988. His driver's licence stays a note, its expiry reading <i>2030-01-01</i>.</td></tr>
+	<tr><td><a href="imports/1password7.1pif" download>1password7.1pif</a></td><td>1Password</td><td>Mei (Vancouver), from 1Password 7.</td></tr>
+	<tr><td><a href="imports/protonpass.zip" download>protonpass.zip</a></td><td>Proton Pass</td><td>Ada (London): her full name kept as a field because it says more than first and last, the floor as the street's second line, and Proton's extra details under Proton's names (X handle, Work email, Passport number hidden).</td></tr>
+	<tr><td><a href="imports/enpass.json" download>enpass.json</a></td><td>Enpass</td><td>Anna (München), from a German Enpass: read by field ids, not labels. Her work address stays as fields named <i>Straße (Arbeitsadresse)</i> and so on, apart from her home address.</td></tr>
+	<tr><td><a href="imports/lastpass.csv" download>lastpass.csv</a></td><td>LastPass</td><td>Zoë (Kraków), from an Address note: title <i>mrs</i> as <i>Mrs</i>, phones read from LastPass's JSON. Plus a login.</td></tr>
+	<tr><td><a href="imports/dashlane.zip" download>dashlane.zip</a></td><td>Dashlane</td><td>Luc Martin's personal info as two identities, <i>Home</i> and <i>Office</i>, one per address, each with his name, birthday, email and phone; his work email and blog as fields on Home. Plus a login.</td></tr>
+	<tr><td><a href="imports/msecure.csv" download>msecure.csv</a></td><td>mSecure</td><td>Sofia (Rome), from mSecure's Identity template, read by its field layout; birthday from mSecure's MM/DD/YYYY.</td></tr>
+</table>
+</body>
+</html>

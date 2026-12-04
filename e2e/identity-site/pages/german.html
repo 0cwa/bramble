@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Deutsches Formular</title>
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<p class="back"><a href="../">All test pages</a></p>
+<h1>Deutsches Formular</h1>
+<p class="about">A German checkout: German labels, an <i>Anrede</i> list, the street name and house number apart, and the birthday in the German order. Pick a German identity here (Max in the KeePass import).</p>
+<div class="expect"><b>Expect</b><ul><li><i>Anrede</i> gets <i>Herr</i> for an identity titled Mr.</li><li><i>Straße</i> gets the street's name and <i>Hausnummer</i> its number: <i>Hauptstraße</i> and <i>5</i>.</li><li><i>Geburtsdatum</i> follows <i>TT.MM.JJJJ</i>: 4 March 1985 is <i>04.03.1985</i>.</li><li><i>Land</i> gets <i>Deutschland</i>.</li></ul></div>
+<form id="bestellung">
+	<label for="anrede">Anrede</label><select id="anrede" name="anrede"><option value="">Bitte wählen</option><option value="herr">Herr</option><option value="frau">Frau</option><option value="divers">Divers</option></select>
+	<label for="vorname">Vorname</label><input id="vorname" name="vorname">
+	<label for="nachname">Nachname</label><input id="nachname" name="nachname">
+	<label for="email">E-Mail-Adresse</label><input id="email" name="email" type="email">
+	<label for="telefon">Telefonnummer</label><input id="telefon" name="telefon" type="tel">
+	<label for="strasse">Straße</label><input id="strasse" name="strasse">
+	<label for="hausnummer">Hausnummer</label><input id="hausnummer" name="hausnummer">
+	<label for="plz">PLZ</label><input id="plz" name="plz">
+	<label for="ort">Ort</label><input id="ort" name="ort">
+	<label for="land">Land</label><select id="land" name="land"><option value="">Bitte wählen</option><option value="DE">Deutschland</option><option value="AT">Österreich</option><option value="CH">Schweiz</option></select>
+	<label for="geburtsdatum">Geburtsdatum</label><input id="geburtsdatum" name="geburtsdatum" placeholder="TT.MM.JJJJ">
+	<button type="submit">Weiter</button>
+</form>
+
+</body>
+</html>

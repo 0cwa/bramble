@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>A form that fights back</title>
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<p class="back"><a href="../">All test pages</a></p>
+<h1>A form that fights back</h1>
+<p class="about">The page rebuilds the City box every time anything in the form changes, as some frameworks do, so every write is undone a moment later.</p>
+<div class="expect"><b>Expect</b><ul><li>The other boxes fill normally.</li><li>City is written twice at most, then left alone: nothing loops, and the page goes quiet.</li><li>The chip on the box you picked from says <i>City not filled</i>.</li></ul></div>
+<form id="fights">
+	<label for="first">First name</label><input id="first" autocomplete="given-name">
+	<label for="last">Last name</label><input id="last" autocomplete="family-name">
+	<label for="email">Email</label><input id="email" type="email" autocomplete="email">
+	<label for="street">Address</label><input id="street" autocomplete="address-line1">
+	<span id="city-slot"><label for="city">City</label><input id="city" autocomplete="address-level2"></span>
+	<label for="postal">Postal code</label><input id="postal" autocomplete="postal-code">
+	<p>City was written <b id="writes">0</b> time(s).</p>
+</form>
+<script>
+let writes = 0;
+const form = document.getElementById("fights");
+form.addEventListener("input", (e) => {
+	if (e.target.id === "city") document.getElementById("writes").textContent = String(++writes);
+});
+form.addEventListener("change", () => {
+	document.getElementById("city-slot").innerHTML = '<label for="city">City</label><input id="city" autocomplete="address-level2">';
+});
+</script>
+</body>
+</html>

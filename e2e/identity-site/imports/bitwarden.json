@@ -1,0 +1,57 @@
+{
+	"encrypted": false,
+	"folders": [],
+	"items": [
+		{
+			"id": "b1",
+			"type": 4,
+			"name": "Lucía (Madrid)",
+			"notes": "Test data from Bramble's identity test site. Not a real person.",
+			"favorite": false,
+			"fields": [
+				{
+					"name": "Loyalty number",
+					"value": "LM-2041",
+					"type": 0
+				}
+			],
+			"identity": {
+				"title": "Sra",
+				"firstName": "Lucía",
+				"middleName": null,
+				"lastName": "García",
+				"address1": "Calle Mayor 10",
+				"address2": "2º B",
+				"address3": null,
+				"city": "Madrid",
+				"state": "Madrid",
+				"postalCode": "28013",
+				"country": "España",
+				"company": "Ejemplo S.L.",
+				"email": "lucia@example.es",
+				"phone": "+34 912 345 678",
+				"ssn": "123-45-6789",
+				"username": "lgarcia",
+				"passportNumber": "PAA123456",
+				"licenseNumber": "M-1234567"
+			}
+		},
+		{
+			"id": "b2",
+			"type": 1,
+			"name": "Example login",
+			"notes": "Test data from Bramble's identity test site. Not a real person.",
+			"favorite": false,
+			"login": {
+				"username": "lucia",
+				"password": "test-password-only",
+				"uris": [
+					{
+						"uri": "https://example.com",
+						"match": null
+					}
+				]
+			}
+		}
+	]
+}

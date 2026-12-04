@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Contact form</title>
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<p class="back"><a href="../">All test pages</a></p>
+<h1>Contact form</h1>
+<p class="about">Labels only, no autocomplete attributes, and one box for the whole name.</p>
+<div class="expect"><b>Expect</b><ul><li>A Bramble mark in <i>Full name</i>. Click it, or press Alt+↓ in any of the boxes.</li><li>The menu's last line reads <i>Fills name, email, and phone</i> (the list follows the page's language, which is plain English here).</li><li>A pick fills the name, email and phone. The message stays empty.</li></ul></div>
+<form id="contact">
+	<label for="name">Full name</label><input id="name" name="name">
+	<label for="email">Email address</label><input id="email" name="email" type="email">
+	<label for="phone">Phone number</label><input id="phone" name="phone" type="tel">
+	<label for="message">Message</label><textarea id="message" name="message" rows="3"></textarea>
+	<button type="submit">Send</button>
+</form>
+
+</body>
+</html>

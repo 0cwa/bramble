@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Checkout: shipping and billing</title>
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<p class="back"><a href="../">All test pages</a></p>
+<h1>Checkout: shipping and billing</h1>
+<p class="about">Autocomplete attributes on every box, a shipping and a billing address, and a state list the page swaps when the country changes, as most checkouts do.</p>
+<div class="expect"><b>Expect</b><ul><li>Two marks: one in <i>Email</i>, which has no section of its own and so opens the shipping section, and one in billing's <i>First name</i>.</li><li>A pick from a shipping box fills the email and the shipping address only. Billing stays empty until you pick from one of its boxes.</li><li>For a Canadian identity the country is written first, the page swaps <i>State</i> for <i>Province</i>, and the province comes from the new list.</li><li>Pick a second identity from the same box: every value is replaced, and anything the new one doesn't have is emptied.</li></ul></div>
+<form id="checkout">
+	<label for="email">Email</label><input id="email" type="email" autocomplete="email">
+	
+	<p class="legend">Shipping address</p>
+	<label for="sfirst">First name</label><input id="sfirst" autocomplete="shipping given-name">
+	<label for="slast">Last name</label><input id="slast" autocomplete="shipping family-name">
+	<label for="sstreet">Address</label><input id="sstreet" autocomplete="shipping address-line1">
+	<label for="sstreet2">Apartment, suite, etc.</label><input id="sstreet2" autocomplete="shipping address-line2">
+	<label for="scity">City</label><input id="scity" autocomplete="shipping address-level2">
+	<label for="scountry">Country</label><select id="scountry" autocomplete="shipping country"><option value="">Choose a country</option><option value="CA">Canada</option><option value="US">United States</option><option value="DE">Germany</option><option value="JP">Japan</option><option value="GB">United Kingdom</option></select>
+	<span id="s-region-slot" style="display:contents"><label for="sregion">State</label><select id="sregion" autocomplete="shipping address-level1"><option value="">State</option><option value="NY">New York</option><option value="CA">California</option><option value="TX">Texas</option></select></span>
+	<label for="spostal">Postal code</label><input id="spostal" autocomplete="shipping postal-code">
+	<label for="sphone">Phone</label><input id="sphone" type="tel" autocomplete="shipping tel">
+	
+	<p class="legend">Billing address</p>
+	<label for="bfirst">First name</label><input id="bfirst" autocomplete="billing given-name">
+	<label for="blast">Last name</label><input id="blast" autocomplete="billing family-name">
+	<label for="bstreet">Address</label><input id="bstreet" autocomplete="billing address-line1">
+	<label for="bstreet2">Apartment, suite, etc.</label><input id="bstreet2" autocomplete="billing address-line2">
+	<label for="bcity">City</label><input id="bcity" autocomplete="billing address-level2">
+	<label for="bcountry">Country</label><select id="bcountry" autocomplete="billing country"><option value="">Choose a country</option><option value="CA">Canada</option><option value="US">United States</option><option value="DE">Germany</option><option value="JP">Japan</option><option value="GB">United Kingdom</option></select>
+	<label for="bregion">State / Province / Region</label><input id="bregion" autocomplete="billing address-level1">
+	<label for="bpostal">Postal code</label><input id="bpostal" autocomplete="billing postal-code">
+	<label for="bphone">Phone</label><input id="bphone" type="tel" autocomplete="billing tel">
+	<button type="submit">Place order</button>
+</form>
+<script>
+const REGIONS = {
+	US: ["State", [["NY", "New York"], ["CA", "California"], ["TX", "Texas"]]],
+	CA: ["Province", [["ON", "Ontario"], ["QC", "Québec"], ["BC", "British Columbia"]]],
+	DE: ["State", [["BE", "Berlin"], ["BY", "Bayern"], ["NW", "Nordrhein-Westfalen"]]],
+};
+document.getElementById("scountry").addEventListener("change", (e) => {
+	const slot = document.getElementById("s-region-slot");
+	const regions = REGIONS[e.target.value];
+	// Rebuilt, as real checkouts do: the old list is thrown away and a new element put in.
+	slot.innerHTML = regions
+		? `<label for="sregion">${regions[0]}</label><select id="sregion" autocomplete="shipping address-level1"><option value="">${regions[0]}</option>${regions[1].map(([v, t]) => `<option value="${v}">${t}</option>`).join("")}</select>`
+		: '<label for="sregion">Region</label><input id="sregion" autocomplete="shipping address-level1">';
+});
+</script>
+</body>
+</html>

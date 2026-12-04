@@ -1,0 +1,20 @@
+:root { color-scheme: light dark; font: 15px/1.45 system-ui, sans-serif; }
+body { max-width: 46rem; margin: 2rem auto; padding: 0 1rem; }
+h1 { font-size: 1.5rem; margin-bottom: 0.25rem; }
+h2 { font-size: 1.1rem; margin-top: 2rem; }
+.back { margin: 0 0 1rem; }
+.about { color: GrayText; margin-top: 0; }
+.expect { border-left: 4px solid #3b82f6; padding: 0.25rem 0.75rem; margin: 1rem 0 1.5rem; background: color-mix(in oklab, #3b82f6 8%, transparent); }
+.expect ul { margin: 0.25rem 0; padding-left: 1.2rem; }
+form { display: grid; gap: 0.35rem; margin-bottom: 1.5rem; padding: 1rem; border: 1px solid color-mix(in oklab, CanvasText 18%, transparent); border-radius: 8px; }
+form h2, form .legend { margin: 0 0 0.25rem; font-weight: 600; }
+label { font-size: 0.85rem; margin-top: 0.35rem; }
+input, select, textarea, button { font: inherit; padding: 0.4rem 0.5rem; }
+button { justify-self: start; margin-top: 0.75rem; }
+.row { display: flex; gap: 0.5rem; align-items: center; }
+.row > * { flex: 1; }
+.hidden { display: none; }
+table { border-collapse: collapse; width: 100%; }
+td, th { text-align: left; vertical-align: top; padding: 0.35rem 0.5rem; border-bottom: 1px solid color-mix(in oklab, CanvasText 12%, transparent); }
+code { font-size: 0.9em; }
+pre { background: color-mix(in oklab, CanvasText 6%, transparent); padding: 0.5rem; }

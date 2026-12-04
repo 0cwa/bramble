@@ -17,6 +17,11 @@ extension and once without, and prints the difference in main-thread blocking ti
 network, so it is manual. It is what quantified issue #59 and what should be re-run after any
 change to the content script's detection or its mutation handling.
 
+`identity-site/` is not a suite either: it is a local site of form pages and import files for
+trying identities by hand (`node e2e/identity-site/serve.mjs`, then http://localhost:8765/). Its
+README says how. `extension/identity-site.spec.ts` walks the same pages, so what each page says it
+does is checked.
+
 `firefox/corner-prompt-typing.mjs` is not a suite either. It is the Firefox half of
 `extension/corner-prompt-typing.spec.ts`: a plain script that drives a stock Firefox over WebDriver
 BiDi through `firefox/driver.mjs`, because Playwright cannot load a Firefox add-on and web-ext

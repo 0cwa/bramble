@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Forms that aren't about you</title>
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<p class="back"><a href="../">All test pages</a></p>
+<h1>Forms that aren't about you</h1>
+<p class="about">Forms with names, emails or addresses in them that must not offer an identity.</p>
+<div class="expect"><b>Expect</b><ul><li>None of these forms shows an identity mark, and Alt+↓ in them opens no identity menu.</li><li>The sign-in form may offer logins, if you have one saved for this site.</li></ul></div>
+<form id="signin">
+	<p class="legend">Sign in</p>
+	<label for="user">Email or username</label><input id="user" name="username" autocomplete="username">
+	<label for="pass">Password</label><input id="pass" name="password" type="password" autocomplete="current-password">
+	<button type="submit">Sign in</button>
+</form>
+<form id="newsletter">
+	<p class="legend">Newsletter</p>
+	<label for="news-email">Email</label><input id="news-email" name="email" type="email">
+	<button type="submit">Subscribe</button>
+</form>
+<form id="stores" role="search" action="/find-a-store">
+	<p class="legend">Find a store</p>
+	<label for="store-city">City</label><input id="store-city" name="city">
+	<label for="store-postal">Postal code</label><input id="store-postal" name="postcode">
+	<button type="submit">Search</button>
+</form>
+<form id="gift">
+	<p class="legend">Send it as a gift</p>
+	<label for="gift-name">Recipient's name</label><input id="gift-name" name="gift_recipient_name">
+	<label for="gift-street">Recipient's address</label><input id="gift-street" name="gift_recipient_address">
+	<label for="gift-city">City</label><input id="gift-city" name="gift_recipient_city">
+	<label for="gift-message">Gift message</label><textarea id="gift-message" name="gift_message" rows="2"></textarea>
+</form>
+<form id="withdraw">
+	<p class="legend">Withdraw crypto</p>
+	<label for="wallet">Wallet address</label><input id="wallet" name="wallet_address">
+	<label for="network">Network</label><select id="network" name="network"><option>Bitcoin</option><option>Lightning</option></select>
+	<label for="amount">Amount</label><input id="amount" name="amount" inputmode="decimal">
+	<button type="submit">Withdraw</button>
+</form>
+
+</body>
+</html>

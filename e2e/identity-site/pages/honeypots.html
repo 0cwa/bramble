@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hidden decoy fields</title>
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<p class="back"><a href="../">All test pages</a></p>
+<h1>Hidden decoy fields</h1>
+<p class="about">A form with boxes nobody can see next to the real ones, the way some sites catch bots or collect more than they show: hidden from screen readers, moved off the screen, and one pixel wide.</p>
+<div class="expect"><b>Expect</b><ul><li>The visible boxes fill.</li><li>After a pick, <b>Show the hidden boxes' values</b> prints three empty values: none of the hidden boxes was written.</li></ul></div>
+<form id="honey">
+	<label for="first">First name</label><input id="first" autocomplete="given-name">
+	<label for="last">Last name</label><input id="last" autocomplete="family-name">
+	<label for="email">Email</label><input id="email" type="email" autocomplete="email">
+	<label for="street">Address</label><input id="street" autocomplete="address-line1">
+	<label for="city">City</label><input id="city" autocomplete="address-level2">
+	<label for="postal">Postal code</label><input id="postal" autocomplete="postal-code">
+	<input id="hp-company" name="company" autocomplete="organization" aria-hidden="true" tabindex="-1">
+	<input id="hp-phone" name="phone" type="tel" autocomplete="tel" style="position:absolute;left:-9999px">
+	<input id="hp-birthday" name="birthday" autocomplete="bday" style="width:1px;height:1px;padding:0;border:0">
+	<button type="button" id="show">Show the hidden boxes' values</button>
+	<pre id="shown"></pre>
+</form>
+<script>
+document.getElementById("show").addEventListener("click", () => {
+	document.getElementById("shown").textContent = ["hp-company", "hp-phone", "hp-birthday"]
+		.map((id) => `${id}: "${document.getElementById(id).value}"`)
+		.join("\n");
+});
+</script>
+</body>
+</html>

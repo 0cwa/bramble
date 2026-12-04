@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Form inside a web component</title>
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<p class="back"><a href="../">All test pages</a></p>
+<h1>Form inside a web component</h1>
+<p class="about">The form below lives in a web component's shadow root, as some design systems build theirs.</p>
+<div class="expect"><b>Expect</b><ul><li>A mark appears in the component's <i>First name</i>, and a pick fills the boxes inside it, the country list included.</li></ul></div>
+<address-form></address-form>
+<script>
+customElements.define("address-form", class extends HTMLElement {
+	connectedCallback() {
+		const root = this.attachShadow({ mode: "open" });
+		root.innerHTML = `<style>form{display:grid;gap:.35rem;padding:1rem;border:1px solid GrayText;border-radius:8px}input,select{font:inherit;padding:.4rem .5rem}label{font-size:.85rem}</style>
+		<form>
+			<label for="first">First name</label><input id="first" autocomplete="given-name">
+			<label for="last">Last name</label><input id="last" autocomplete="family-name">
+			<label for="email">Email</label><input id="email" type="email" autocomplete="email">
+			<label for="street">Address</label><input id="street" autocomplete="street-address">
+			<label for="city">City</label><input id="city" autocomplete="address-level2">
+			<label for="postal">Postal code</label><input id="postal" autocomplete="postal-code">
+			<label for="country">Country</label><select id="country" autocomplete="country"><option value="">Choose a country</option><option value="CA">Canada</option><option value="US">United States</option><option value="DE">Germany</option><option value="JP">Japan</option><option value="GB">United Kingdom</option></select>
+		</form>`;
+	}
+});
+</script>
+</body>
+</html>

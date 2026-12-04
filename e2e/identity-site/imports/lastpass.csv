@@ -1,0 +1,27 @@
+url,username,password,totp,extra,name,grouping,fav
+http://sn,,,,"NoteType:Address
+Language:en-GB
+Title:mrs
+First Name:Zoë
+Middle Name:
+Last Name:Example
+Username:zoe
+Gender:f
+Birthday:August,23,1990
+Company:Example Ltd
+Address 1:Ulica Floriańska 3
+Address 2:
+Address 3:
+City / Town:Kraków
+County:
+State:Małopolskie
+Zip / Postal Code:31-019
+Country:PL
+Timezone:+01:00,1
+Email Address:zoe@example.pl
+Phone:{""num"":""48124001234"",""ext"":"""",""cc3l"":""POL""}
+Evening Phone:
+Mobile Phone:{""num"":""48600123456"",""ext"":"""",""cc3l"":""POL""}
+Fax:
+Notes:Test data from Bramble's identity test site. Not a real person.",Zoë (Kraków),,0
+https://example.com,zoe,test-password-only,,,Example login,,0

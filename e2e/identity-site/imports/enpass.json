@@ -1,0 +1,301 @@
+{
+	"folders": [],
+	"items": [
+		{
+			"archived": 0,
+			"auto_submit": 1,
+			"category": "identity",
+			"category_name": "Identität",
+			"createdAt": 1700000000,
+			"favorite": 0,
+			"folders": [],
+			"icon": {
+				"fav": "",
+				"image": {
+					"file": "misc/identity"
+				},
+				"type": 1,
+				"uuid": ""
+			},
+			"note": "Test data from Bramble's identity test site. Not a real person.",
+			"subtitle": "Anna",
+			"template_type": "identity.default",
+			"title": "Anna (München)",
+			"trashed": 0,
+			"updated_at": 1700000000,
+			"uuid": "e1",
+			"fields": [
+				{
+					"deleted": 0,
+					"label": "Initialen",
+					"order": 129,
+					"sensitive": 0,
+					"type": "text",
+					"uid": 129,
+					"value": "AS",
+					"value_updated_at": 1700000000
+				},
+				{
+					"deleted": 0,
+					"label": "Vorname",
+					"order": 130,
+					"sensitive": 0,
+					"type": "text",
+					"uid": 130,
+					"value": "Anna",
+					"value_updated_at": 1700000000
+				},
+				{
+					"deleted": 0,
+					"label": "Zweiter Vorname",
+					"order": 131,
+					"sensitive": 0,
+					"type": "text",
+					"uid": 131,
+					"value": "",
+					"value_updated_at": 1700000000
+				},
+				{
+					"deleted": 0,
+					"label": "Nachname",
+					"order": 132,
+					"sensitive": 0,
+					"type": "text",
+					"uid": 132,
+					"value": "Schmidt",
+					"value_updated_at": 1700000000
+				},
+				{
+					"deleted": 0,
+					"label": "Geschlecht",
+					"order": 133,
+					"sensitive": 0,
+					"type": "text",
+					"uid": 133,
+					"value": "weiblich",
+					"value_updated_at": 1700000000
+				},
+				{
+					"deleted": 0,
+					"label": "Geburtsdatum",
+					"order": 134,
+					"sensitive": 0,
+					"type": "date",
+					"uid": 134,
+					"value": "15.08.1990",
+					"value_updated_at": 1700000000
+				},
+				{
+					"deleted": 0,
+					"label": "Sozialversicherungsnummer",
+					"order": 212,
+					"sensitive": 0,
+					"type": "text",
+					"uid": 212,
+					"value": "12 150890 S 123",
+					"value_updated_at": 1700000000
+				},
+				{
+					"deleted": 0,
+					"label": "PRIVATADRESSE",
+					"order": 141,
+					"sensitive": 0,
+					"type": "section",
+					"uid": 141,
+					"value": "",
+					"value_updated_at": 1700000000
+				},
+				{
+					"deleted": 0,
+					"label": "Straße",
+					"order": 143,
+					"sensitive": 0,
+					"type": "text",
+					"uid": 143,
+					"value": "Leopoldstraße 20",
+					"value_updated_at": 1700000000
+				},
+				{
+					"deleted": 0,
+					"label": "Stadt",
+					"order": 144,
+					"sensitive": 0,
+					"type": "text",
+					"uid": 144,
+					"value": "München",
+					"value_updated_at": 1700000000
+				},
+				{
+					"deleted": 0,
+					"label": "Bundesland",
+					"order": 145,
+					"sensitive": 0,
+					"type": "text",
+					"uid": 145,
+					"value": "Bayern",
+					"value_updated_at": 1700000000
+				},
+				{
+					"deleted": 0,
+					"label": "Land",
+					"order": 146,
+					"sensitive": 0,
+					"type": "text",
+					"uid": 146,
+					"value": "Deutschland",
+					"value_updated_at": 1700000000
+				},
+				{
+					"deleted": 0,
+					"label": "PLZ",
+					"order": 147,
+					"sensitive": 0,
+					"type": "text",
+					"uid": 147,
+					"value": "80802",
+					"value_updated_at": 1700000000
+				},
+				{
+					"deleted": 0,
+					"label": "KONTAKT",
+					"order": 148,
+					"sensitive": 0,
+					"type": "section",
+					"uid": 148,
+					"value": "",
+					"value_updated_at": 1700000000
+				},
+				{
+					"deleted": 0,
+					"label": "Telefon",
+					"order": 149,
+					"sensitive": 0,
+					"type": "phone",
+					"uid": 149,
+					"value": "+49 89 1234567",
+					"value_updated_at": 1700000000
+				},
+				{
+					"deleted": 0,
+					"label": "Telefon privat",
+					"order": 151,
+					"sensitive": 0,
+					"type": "phone",
+					"uid": 151,
+					"value": "+49 89 7654321",
+					"value_updated_at": 1700000000
+				},
+				{
+					"deleted": 0,
+					"label": "ARBEIT",
+					"order": 135,
+					"sensitive": 0,
+					"type": "section",
+					"uid": 135,
+					"value": "",
+					"value_updated_at": 1700000000
+				},
+				{
+					"deleted": 0,
+					"label": "Firma",
+					"order": 137,
+					"sensitive": 0,
+					"type": "text",
+					"uid": 137,
+					"value": "Beispiel AG",
+					"value_updated_at": 1700000000
+				},
+				{
+					"deleted": 0,
+					"label": "Position",
+					"order": 139,
+					"sensitive": 0,
+					"type": "text",
+					"uid": 139,
+					"value": "Projektleiterin",
+					"value_updated_at": 1700000000
+				},
+				{
+					"deleted": 0,
+					"label": "ARBEITSADRESSE",
+					"order": 220,
+					"sensitive": 0,
+					"type": "section",
+					"uid": 220,
+					"value": "",
+					"value_updated_at": 1700000000
+				},
+				{
+					"deleted": 0,
+					"label": "Straße",
+					"order": 221,
+					"sensitive": 0,
+					"type": "text",
+					"uid": 221,
+					"value": "Werkstraße 2",
+					"value_updated_at": 1700000000
+				},
+				{
+					"deleted": 0,
+					"label": "Stadt",
+					"order": 222,
+					"sensitive": 0,
+					"type": "text",
+					"uid": 222,
+					"value": "Augsburg",
+					"value_updated_at": 1700000000
+				},
+				{
+					"deleted": 0,
+					"label": "Bundesland",
+					"order": 223,
+					"sensitive": 0,
+					"type": "text",
+					"uid": 223,
+					"value": "Bayern",
+					"value_updated_at": 1700000000
+				},
+				{
+					"deleted": 0,
+					"label": "Land",
+					"order": 224,
+					"sensitive": 0,
+					"type": "text",
+					"uid": 224,
+					"value": "Deutschland",
+					"value_updated_at": 1700000000
+				},
+				{
+					"deleted": 0,
+					"label": "PLZ",
+					"order": 225,
+					"sensitive": 0,
+					"type": "text",
+					"uid": 225,
+					"value": "86150",
+					"value_updated_at": 1700000000
+				},
+				{
+					"deleted": 0,
+					"label": "WEITERE ANGABEN",
+					"order": 162,
+					"sensitive": 0,
+					"type": "section",
+					"uid": 162,
+					"value": "",
+					"value_updated_at": 1700000000
+				},
+				{
+					"deleted": 0,
+					"label": "E-Mail",
+					"order": 165,
+					"sensitive": 0,
+					"type": "email",
+					"uid": 165,
+					"value": "anna@example.de",
+					"value_updated_at": 1700000000
+				}
+			]
+		}
+	]
+}

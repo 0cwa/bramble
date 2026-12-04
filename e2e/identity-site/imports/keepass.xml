@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="utf-8" standalone="yes"?>
+<KeePassFile>
+  <Meta><Generator>Bramble identity test site</Generator><DatabaseName>Identity test</DatabaseName></Meta>
+  <Root>
+    <Group>
+      <Name>Identity test</Name>
+      <Entry>
+        <String><Key>Title</Key><Value>Jane (Toronto)</Value></String>
+        <String><Key>Honorific</Key><Value>Ms</Value></String>
+        <String><Key>First name</Key><Value>Jane</Value></String>
+        <String><Key>Last name</Key><Value>Doe</Value></String>
+        <String><Key>Email</Key><Value>jane.doe@example.com</Value></String>
+        <String><Key>Phone</Key><Value>+1 416 555 0100</Value></String>
+        <String><Key>Company</Key><Value>Maple Widgets</Value></String>
+        <String><Key>Street</Key><Value>1 Main St
+Apt 4</Value></String>
+        <String><Key>City</Key><Value>Toronto</Value></String>
+        <String><Key>Region</Key><Value>ON</Value></String>
+        <String><Key>Postal code</Key><Value>M5V 2T6</Value></String>
+        <String><Key>Country</Key><Value>CA</Value></String>
+        <String><Key>Birthday</Key><Value>1990-08-15</Value></String>
+        <String><Key>Notes</Key><Value>Test data from Bramble's identity test site. Not a real person.</Value></String>
+      </Entry>
+      <Entry>
+        <String><Key>Title</Key><Value>Max (Berlin)</Value></String>
+        <String><Key>Honorific</Key><Value>Mr</Value></String>
+        <String><Key>First name</Key><Value>Max</Value></String>
+        <String><Key>Last name</Key><Value>Mustermann</Value></String>
+        <String><Key>Email</Key><Value>max@example.de</Value></String>
+        <String><Key>Phone</Key><Value>+49 30 1234567</Value></String>
+        <String><Key>Company</Key><Value>Muster GmbH</Value></String>
+        <String><Key>Street</Key><Value>Hauptstraße 5</Value></String>
+        <String><Key>City</Key><Value>Berlin</Value></String>
+        <String><Key>Region</Key><Value>Berlin</Value></String>
+        <String><Key>Postal code</Key><Value>10115</Value></String>
+        <String><Key>Country</Key><Value>DE</Value></String>
+        <String><Key>Birthday</Key><Value>1985-03-04</Value></String>
+        <String><Key>Notes</Key><Value>Test data from Bramble's identity test site. Not a real person.</Value></String>
+      </Entry>
+      <Entry>
+        <String><Key>Title</Key><Value>Taro (Tokyo)</Value></String>
+        <String><Key>First name</Key><Value>太郎</Value></String>
+        <String><Key>Last name</Key><Value>山田</Value></String>
+        <String><Key>Email</Key><Value>taro@example.jp</Value></String>
+        <String><Key>Phone</Key><Value>+81 3-1234-5678</Value></String>
+        <String><Key>Street</Key><Value>千代田1-1</Value></String>
+        <String><Key>City</Key><Value>千代田区</Value></String>
+        <String><Key>Region</Key><Value>東京都</Value></String>
+        <String><Key>Postal code</Key><Value>100-0001</Value></String>
+        <String><Key>Country</Key><Value>JP</Value></String>
+        <String><Key>Birthday</Key><Value>1992-11-23</Value></String>
+        <String><Key>Notes</Key><Value>Test data from Bramble's identity test site. Not a real person.</Value></String>
+      </Entry>
+      <Entry>
+        <String><Key>Title</Key><Value>Example login</Value></String>
+        <String><Key>UserName</Key><Value>jane</Value></String>
+        <String><Key>Password</Key><Value>test-password-only</Value></String>
+        <String><Key>URL</Key><Value>https://example.com</Value></String>
+        <String><Key>Notes</Key><Value>Test data from Bramble's identity test site. Not a real person.</Value></String>
+      </Entry>
+    </Group>
+  </Root>
+</KeePassFile>
