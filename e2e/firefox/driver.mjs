@@ -177,6 +177,9 @@ export async function launch() {
 		drag,
 		activate: (context) => send("browsingContext.activate", { context }),
 		close: (context) => send("browsingContext.close", { context }),
+		/** Open a browser window. Firefox sizes it from the bounds it saved last, as it does the
+		 * window a link from another app opens. */
+		newWindow: async () => (await send("browsingContext.create", { type: "window" })).context,
 		goto: (context, url) => send("browsingContext.navigate", { context, url, wait: "complete" }),
 		/** The child frames of `context`. */
 		async frames(context) {

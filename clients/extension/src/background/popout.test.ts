@@ -322,6 +322,153 @@ describe("POPOUT_BOUNDS_SETTLED (#225)", () => {
 	});
 });
 
+describe("a window Firefox opens at the pop-out's size (#225)", () => {
+	const RESTORE_KEY = "popout.restoreBounds";
+	const main = {
+		id: 5,
+		type: "normal",
+		state: "normal",
+		left: 40,
+		top: 60,
+		width: 1000,
+		height: 760,
+	};
+	const popout = {
+		id: 999,
+		type: "popup",
+		state: "normal",
+		left: 700,
+		top: 120,
+		width: 550,
+		height: 670,
+	};
+	// Where Firefox puts the next window: the pop-out's saved bounds, nudged off the open pop-out.
+	const atPopoutSize = {
+		id: 8,
+		type: "normal",
+		state: "normal",
+		left: 722,
+		top: 142,
+		width: 550,
+		height: 670,
+	};
+	const MAIN_BOUNDS = { left: 40, top: 60, width: 1000, height: 760 };
+	const noted = (maximized = false) => ({
+		popout: { width: 550, height: 670 },
+		normal: { ...MAIN_BOUNDS, maximized },
+	});
+	const SIZE = { width: 550, height: 670 };
+	const changed = (bg: BackgroundHarness, size: unknown = SIZE, sender = extensionSender) =>
+		bg.send({ type: "POPOUT_BOUNDS_CHANGED", payload: size }, sender);
+	const settled = (bg: BackgroundHarness) =>
+		bg.send({ type: "POPOUT_BOUNDS_SETTLED", payload: SIZE }, extensionSender);
+	// The window listeners are Firefox's alone: the background reads that off its own origin.
+	const loadFirefox = (opts: Parameters<typeof loadBackground>[0]) => {
+		vi.stubGlobal("location", { protocol: "moz-extension:" });
+		return loadBackground(opts);
+	};
+
+	it("notes the pop-out's size and the normal window's bounds", async () => {
+		const bg = await loadFirefox({ lastFocusedWindow: popout, allWindows: [popout, main] });
+		const { resp } = await changed(bg);
+		expect(resp).toEqual({ ok: true });
+		expect(bg.state.local[RESTORE_KEY]).toEqual(noted());
+	});
+
+	it("gives a window that opens at that size the normal window's bounds", async () => {
+		const bg = await loadFirefox({ lastFocusedWindow: popout, allWindows: [popout, main] });
+		await changed(bg);
+		bg.fireWindowCreated(atPopoutSize);
+		await bg.flush();
+		expect(bg.chrome.windows.update).toHaveBeenCalledExactlyOnceWith(8, MAIN_BOUNDS);
+		expect(bg.state.local[RESTORE_KEY]).toBeUndefined();
+	});
+
+	it("maximizes it when the normal window was maximized, which settling can't re-save", async () => {
+		const maximized = { ...main, state: "maximized" };
+		const bg = await loadFirefox({ lastFocusedWindow: popout, allWindows: [popout, maximized] });
+		await changed(bg);
+		await settled(bg);
+		expect(bg.chrome.windows.update).not.toHaveBeenCalled();
+		bg.fireWindowCreated(atPopoutSize);
+		await bg.flush();
+		expect(bg.chrome.windows.update).toHaveBeenCalledExactlyOnceWith(8, { state: "maximized" });
+	});
+
+	it("still knows the bounds when the main window closed before the last resize was reported", async () => {
+		const bg = await loadFirefox({ lastFocusedWindow: popout, allWindows: [popout, main] });
+		await changed(bg);
+		await settled(bg);
+		vi.mocked(bg.chrome.windows.getAll).mockResolvedValue([popout]);
+		await changed(bg, { width: 560, height: 680 });
+		bg.fireWindowCreated({ ...atPopoutSize, width: 560, height: 680 });
+		await bg.flush();
+		expect(bg.chrome.windows.update).toHaveBeenLastCalledWith(8, MAIN_BOUNDS);
+	});
+
+	it("settling hands a window at the pop-out's size to the fix-up, not its own bounds", async () => {
+		// The window opened while the pop-out settled: its bounds may have been read just before
+		// the fix-up moved it, and writing them back would undo it.
+		const bg = await loadFirefox({ lastFocusedWindow: popout, allWindows: [popout, main] });
+		await changed(bg);
+		vi.mocked(bg.chrome.windows.getLastFocused).mockResolvedValue(atPopoutSize);
+		await settled(bg);
+		expect(bg.chrome.windows.update).toHaveBeenCalledExactlyOnceWith(8, MAIN_BOUNDS);
+		// Once it has been put right, a late settle has nothing to write back.
+		vi.mocked(bg.chrome.windows.update).mockClear();
+		await settled(bg);
+		expect(bg.chrome.windows.update).not.toHaveBeenCalled();
+	});
+
+	it("leaves a window of another size, or another pop-up, alone", async () => {
+		const bg = await loadFirefox({ lastFocusedWindow: popout, allWindows: [popout, main] });
+		await changed(bg);
+		bg.fireWindowCreated({ ...atPopoutSize, width: 900 });
+		bg.fireWindowCreated({ ...atPopoutSize, type: "popup" });
+		await bg.flush();
+		expect(bg.chrome.windows.update).not.toHaveBeenCalled();
+		expect(bg.state.local[RESTORE_KEY]).toEqual(noted());
+	});
+
+	it("does nothing until a pop-out has reported", async () => {
+		const bg = await loadFirefox({ allWindows: [atPopoutSize] });
+		bg.fireWindowCreated(atPopoutSize);
+		bg.fireStartup();
+		await bg.flush();
+		expect(bg.chrome.windows.update).not.toHaveBeenCalled();
+	});
+
+	it("puts back the first window of a launch after a quit", async () => {
+		const bg = await loadFirefox({
+			localSeed: { [RESTORE_KEY]: noted(true) },
+			allWindows: [atPopoutSize],
+		});
+		bg.fireStartup();
+		await bg.flush();
+		expect(bg.chrome.windows.update).toHaveBeenCalledExactlyOnceWith(8, { state: "maximized" });
+	});
+
+	it("doesn't wake Chrome's background for new windows", async () => {
+		const bg = await loadBackground({
+			localSeed: { [RESTORE_KEY]: noted() },
+			allWindows: [atPopoutSize],
+		});
+		expect(bg.state.windowCreatedListeners).toHaveLength(0);
+		bg.fireStartup();
+		await bg.flush();
+		expect(bg.chrome.windows.update).not.toHaveBeenCalled();
+	});
+
+	it("takes a size only from the extension", async () => {
+		const bg = await loadFirefox({ lastFocusedWindow: popout, allWindows: [popout, main] });
+		const page = await changed(bg, undefined, pageSender("example.com", 4));
+		expect(page.resp).toEqual({ ok: false, error: "forbidden" });
+		const sizeless = await changed(bg, { width: "550" });
+		expect(sizeless.resp).toEqual({ ok: false, error: "needs a width and height" });
+		expect(bg.state.local[RESTORE_KEY]).toBeUndefined();
+	});
+});
+
 describe("POPOUT_CONSUME_HANDOFF", () => {
 	it("returns the stashed handoff and deletes it (one-shot)", async () => {
 		const bg = await loadBackground({ sessionSeed: { [HANDOFF_KEY]: { draft: "y" } } });

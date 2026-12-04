@@ -9,8 +9,9 @@ import { extensionFiles } from "./files";
 import { followNormalWindowFocus } from "./normal-window";
 import { api } from "./platform-api";
 import { watchPopoutBounds } from "./popout-bounds";
-import { extensionShell, extensionTarget } from "./shell";
+import { extensionShell } from "./shell";
 import { extensionStorage } from "./storage";
+import { extensionTarget } from "./target";
 import { connectViewPort } from "./view-port";
 
 // Hold a port for this view's lifetime so "Immediate" auto-lock can lock the vault when
@@ -49,9 +50,15 @@ async function boot() {
 		document.body.style.overflow = "auto";
 		followNormalWindowFocus();
 		if (extensionTarget === "firefox") {
-			watchPopoutBounds(window, () => {
-				void api.runtime.sendMessage({ type: "POPOUT_BOUNDS_SETTLED" }).catch(() => {});
-			});
+			const send = (type: string) => {
+				const payload = { width: window.outerWidth, height: window.outerHeight };
+				void api.runtime.sendMessage({ type, payload }).catch(() => {});
+			};
+			watchPopoutBounds(
+				window,
+				() => send("POPOUT_BOUNDS_CHANGED"),
+				() => send("POPOUT_BOUNDS_SETTLED"),
+			);
 		}
 
 		// Resume on the route the originating popup was showing, with any

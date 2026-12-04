@@ -6,8 +6,9 @@ import { extensionClipboard } from "./clipboard";
 import { extensionCrypto } from "./crypto";
 import { extensionDesktopLink, lendPipeToWorker } from "./desktop-link";
 import { extensionFiles } from "./files";
-import { extensionShell, extensionTarget } from "./shell";
+import { extensionShell } from "./shell";
 import { extensionStorage } from "./storage";
+import { extensionTarget } from "./target";
 import { connectViewPort } from "./view-port";
 
 // Hold a port for this view's lifetime so "Immediate" auto-lock can lock the vault when

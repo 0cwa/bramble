@@ -70,6 +70,7 @@ export interface BackgroundHarness {
 	fireTabRemoved: (tabId: number) => void;
 	fireInstalled: () => void;
 	fireStartup: () => void;
+	fireWindowCreated: (win: AnyMsg) => void;
 	/** Simulate a view (popup/options/pop-out) opening a runtime port; returns a handle whose
 	 * disconnect() models the view closing. */
 	fireConnect: (name?: string) => { disconnect: () => void };
@@ -125,6 +126,9 @@ interface HarnessState {
 	listeners: Record<string, ((...args: any[]) => any) | undefined>;
 	/** commands.onCommand takes several listeners: the lock and fill shortcuts register apart. */
 	commandListeners: ((command: string, tab?: { id?: number }) => void)[];
+	/** runtime.onStartup takes several too: the pop-out's bounds fix-up registers apart. */
+	startupListeners: (() => unknown)[];
+	windowCreatedListeners: ((win: AnyMsg) => unknown)[];
 	/** storage.onChanged also permits multiple listeners (vek/session plus background policy). */
 	storageChangedListeners: Array<(changes: Record<string, unknown>, area: string) => void>;
 	/** tabs.onUpdated / onRemoved take several listeners too: the desktop link watches the active
@@ -246,6 +250,8 @@ function makeChrome(opts: ChromeMockOptions): { chrome: any; state: HarnessState
 		windowsRemoved: [],
 		listeners: {},
 		commandListeners: [],
+		startupListeners: [],
+		windowCreatedListeners: [],
 		storageChangedListeners: [],
 		tabListeners: { updated: [], removed: [] },
 		messageListeners: [],
@@ -316,7 +322,7 @@ function makeChrome(opts: ChromeMockOptions): { chrome: any; state: HarnessState
 			},
 			onStartup: {
 				addListener: (fn: any) => {
-					state.listeners.startup = fn;
+					state.startupListeners.push(fn);
 				},
 			},
 			onConnect: {
@@ -399,6 +405,11 @@ function makeChrome(opts: ChromeMockOptions): { chrome: any; state: HarnessState
 			remove: vi.fn(async (id: number) => {
 				state.windowsRemoved.push(id);
 			}),
+			onCreated: {
+				addListener: (fn: any) => {
+					state.windowCreatedListeners.push(fn);
+				},
+			},
 		},
 		idle: {
 			onStateChanged: {
@@ -468,7 +479,12 @@ export async function loadBackground(opts: ChromeMockOptions = {}): Promise<Back
 			for (const listener of state.tabListeners.removed) listener(tabId, {});
 		},
 		fireInstalled: () => state.listeners.installed?.(),
-		fireStartup: () => state.listeners.startup?.(),
+		fireStartup: () => {
+			for (const listener of state.startupListeners) listener();
+		},
+		fireWindowCreated: (win) => {
+			for (const listener of state.windowCreatedListeners) listener(win);
+		},
 		fireConnect: (name = "tp-view") => {
 			const disconnectListeners: Array<() => void> = [];
 			const port = {

@@ -11,6 +11,7 @@ import {
 	POPOUT_ANCHOR_KEY,
 } from "../session-keys";
 import { extensionStorage } from "../storage";
+import { extensionTarget } from "../target";
 import { getAutoLockMinutes } from "./prefs";
 import { type MessageEnvelope, on } from "./router";
 import { resolveActiveVaultId } from "./vek-store";
@@ -25,6 +26,15 @@ const POPOUT_WINDOW_KEY = "popout.windowId";
 // Id of a pop-out opened solely to unlock (the picker's "Vault locked" row). It is a step in the
 // page's fill flow, not a place the user asked to be, so it closes itself once the vault unlocks.
 const POPOUT_UNLOCK_WINDOW_KEY = "popout.unlockWindowId";
+// The pop-out's last size and the bounds a normal window had then (see restoreNormalBounds). In
+// local, not session: after a quit, the next launch's first window opens at the saved size too.
+const POPOUT_RESTORE_KEY = "popout.restoreBounds";
+
+type Size = { width: number; height: number };
+type Restore = {
+	popout: Size;
+	normal: { left?: number; top?: number; width?: number; height?: number; maximized: boolean };
+};
 
 /** Make the last opened vault the active one, so a view opened to unlock boots on its unlock
  * screen instead of the picker. Leaves an existing selection alone and skips a deleted vault. */
@@ -213,6 +223,12 @@ async function popoutConsumeHandoff(): Promise<MessageEnvelope> {
 	return { ok: true, data: handoff };
 }
 
+/** The pop-out's size, as both of its bounds messages carry it. */
+function sizeOf(payload: unknown): Size | undefined {
+	const { width, height } = (payload ?? {}) as { width?: unknown; height?: unknown };
+	return typeof width === "number" && typeof height === "number" ? { width, height } : undefined;
+}
+
 /**
  * Firefox keeps one saved size and position for all of its windows, and the pop-out overwrites
  * them each time it moves or resizes (#225). Setting a normal window to the bounds it already has
@@ -220,17 +236,83 @@ async function popoutConsumeHandoff(): Promise<MessageEnvelope> {
  * once its own bounds settle (popout-bounds.ts).
  */
 async function popoutBoundsSettled(
-	_message: unknown,
+	message: { payload?: unknown },
 	sender: chrome.runtime.MessageSender,
 ): Promise<MessageEnvelope> {
 	if (!isExtensionSender(sender)) return { ok: false, error: "forbidden" };
 	const win = await lastNormalWindow();
 	if (win?.id === undefined || win.state !== "normal") return { ok: true };
+	// A window at the pop-out's size opened at Firefox's saved bounds and may be getting its own put
+	// back right now: re-saving the bounds just read would undo that.
+	const size = sizeOf(message.payload);
+	if (size && atSize(win, size)) {
+		await restoreNormalBounds(win);
+		return { ok: true };
+	}
 	const { left, top, width, height } = win;
 	await api.windows.update(win.id, { left, top, width, height }).catch(() => undefined);
 	return { ok: true };
 }
 
+/** Settling comes too late when the normal window closes first, or is maximized: Firefox can only
+ * re-save a maximized window by restoring it. So each change notes the pop-out's size, and the
+ * normal window's bounds while there is one, for restoreNormalBounds. */
+async function popoutBoundsChanged(
+	message: { payload?: unknown },
+	sender: chrome.runtime.MessageSender,
+): Promise<MessageEnvelope> {
+	if (!isExtensionSender(sender)) return { ok: false, error: "forbidden" };
+	const popout = sizeOf(message.payload);
+	if (!popout) return { ok: false, error: "needs a width and height" };
+	const win = await lastNormalWindow();
+	const normal =
+		win?.state === "normal" || win?.state === "maximized"
+			? {
+					left: win.left,
+					top: win.top,
+					width: win.width,
+					height: win.height,
+					maximized: win.state === "maximized",
+				}
+			: (await readRestore())?.normal;
+	if (normal) {
+		const restore: Restore = { popout, normal };
+		await api.storage.local.set({ [POPOUT_RESTORE_KEY]: restore });
+	}
+	return { ok: true };
+}
+
+async function readRestore(): Promise<Restore | undefined> {
+	const stored = await api.storage.local.get(POPOUT_RESTORE_KEY).catch(() => ({}));
+	return (stored as Record<string, Restore | undefined>)[POPOUT_RESTORE_KEY];
+}
+
+/** With slack for rounding at fractional display scales. */
+function atSize(win: chrome.windows.Window, { width, height }: Size): boolean {
+	return Math.abs((win.width ?? 0) - width) <= 2 && Math.abs((win.height ?? 0) - height) <= 2;
+}
+
+/** A normal window opening at the pop-out's size got it from Firefox's saved bounds: give it the
+ * normal window's back, which Firefox then saves in turn. */
+async function restoreNormalBounds(win: chrome.windows.Window): Promise<void> {
+	if (win.type !== "normal" || win.id === undefined) return;
+	const restore = await readRestore();
+	if (!restore || !atSize(win, restore.popout)) return;
+	await api.storage.local.remove(POPOUT_RESTORE_KEY);
+	const { maximized, ...bounds } = restore.normal;
+	await api.windows
+		.update(win.id, maximized ? { state: "maximized" } : bounds)
+		.catch(() => undefined);
+}
+
 on("POPOUT_OPEN", popoutOpen);
+on("POPOUT_BOUNDS_CHANGED", popoutBoundsChanged);
 on("POPOUT_BOUNDS_SETTLED", popoutBoundsSettled);
 on("POPOUT_CONSUME_HANDOFF", popoutConsumeHandoff);
+// Only Firefox's pop-out reports its bounds, so Chrome needn't wake for every new window.
+if (extensionTarget === "firefox") {
+	api.windows.onCreated.addListener((win) => void restoreNormalBounds(win));
+	api.runtime.onStartup.addListener(async () => {
+		for (const win of await api.windows.getAll().catch(() => [])) await restoreNormalBounds(win);
+	});
+}

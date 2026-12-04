@@ -2,7 +2,6 @@
 
 import { bodyToBlob, type HttpBodySource } from "@core/adapters/http";
 import type { OptionsScreen, PopOutHandoff, ShellAdapter } from "@core/adapters/shell";
-import type { Target } from "@core/flags";
 import { MailboxStatusRecordSchema } from "@core/sync/mailbox";
 import { MembersResponseSchema } from "@core/sync/mailbox/protocol";
 import { loginHosts } from "@core/vault/autofill-index";
@@ -20,6 +19,7 @@ import {
 	SyncEventMsgSchema,
 	SyncStatusMsgSchema,
 } from "./sync/messages";
+import { extensionTarget } from "./target";
 
 const DETACHED_FLAG = "detached";
 
@@ -58,12 +58,6 @@ setWebauthnInterceptionPauser(async (run) => {
 });
 
 const manifest = api.runtime.getManifest();
-
-/** Build target: firefox runs on a moz-extension:// origin, everything else is chromium. */
-export const extensionTarget: Target =
-	typeof location !== "undefined" && location.protocol === "moz-extension:"
-		? "firefox"
-		: "chromium";
 
 // Both browsers register PLATFORM keys (Touch ID / Windows Hello) under this shared rpID, so one
 // registration unlocks in either. Firefox additionally needs it because it rejects its own
