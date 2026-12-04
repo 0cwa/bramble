@@ -33,7 +33,7 @@ import { hasPendingImport, onImportAvailable } from "./credential-exchange";
 import { trackNativeCalls } from "./native-calls";
 import { installNativeWebRtc } from "./native-webrtc";
 import { initMailbox } from "./sync/mailbox";
-import { initRosterSync } from "./sync/sync-manager";
+import { endInviteOnLock, initRosterSync } from "./sync/sync-manager";
 import { onTotpHandoff } from "./totp-handoff";
 
 // First, so every plugin call after it is counted. See ./native-calls.ts.
@@ -135,6 +135,7 @@ function Root() {
 
 	// Run ongoing roster sync while unlocked + enrolled (started on unlock).
 	useEffect(() => initRosterSync(), []);
+	useEffect(() => endInviteOnLock(), []);
 	// And the mailbox, for the same vault (docs/mailbox-service.md).
 	useEffect(() => initMailbox(), []);
 	// No background scheduler exists on either OS, so backups happen on unlock and on resume.

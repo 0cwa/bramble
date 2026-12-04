@@ -26,6 +26,7 @@ import {
 import type { MeshSession } from "@core/sync/transport/peer-session";
 import { listen } from "@tauri-apps/api/event";
 import { desktopCrypto } from "../adapters/crypto";
+import { onVaultStateChange } from "../adapters/vault-session";
 import { desktopSyncCrypto } from "../sync-crypto";
 import { emit, report } from "./bus";
 import { clearSyncIdentity, deviceKeypair, syncAdmissionSign } from "./keys";
@@ -68,6 +69,9 @@ async function addJoiner(vaultId: string, entryJson: string): Promise<void> {
 let session: MeshSession | null = null;
 /** Stops listening for the browser a link invite was bound to. */
 let stopLinkPaired: (() => void) | null = null;
+/** Where this device's invite stands: waiting for a device (or for the user's answer), or sending a
+ * vault the user let go. Null while no invite is open. */
+let invite: "waiting" | "sending" | null = null;
 
 /**
  * The approval the host is parked on. Held at module scope rather than in a component because
@@ -154,23 +158,35 @@ export async function startEnrollInvite(opts: {
 			// Park the transfer on the user's answer: authenticated is not authorized. An emoji link
 			// was already answered on both screens, and only that browser can hold its key.
 			approve: overLink
-				? async () => true
+				? async () => {
+						invite = "sending";
+						return true;
+					}
 				: (sas, label) =>
 						new Promise<boolean>((resolve) => {
-							pendingApproval = { sas: sas.digits, sasEmoji: sas.emoji, label, settle: resolve };
+							const settle = (approved: boolean) => {
+								if (approved) invite = "sending";
+								resolve(approved);
+							};
+							pendingApproval = { sas: sas.digits, sasEmoji: sas.emoji, label, settle };
 							emit({ kind: "enroll-approval", sas: sas.digits, sasEmoji: sas.emoji, label });
 						}),
 			// The window closed: refuse anything parked on the prompt, and say so rather than
 			// leaving a dead prompt on screen.
 			onInviteExpired: () => {
+				invite = null;
 				settleApproval(false);
 				emit({ kind: "enroll-expired" });
 			},
-			onEnrollFailed: (message) => emit({ kind: "enroll-failed", message }),
+			onEnrollFailed: (message) => {
+				invite = null;
+				emit({ kind: "enroll-failed", message });
+			},
 			onEnrollAttemptFailed: (message) => emit({ kind: "enroll-attempt-failed", message }),
 			// Write the roster here FIRST, then tell the UI. It does the same write, so ordering the
 			// two makes its read see this one rather than racing it.
 			onEnrolled: (entryJson) => {
+				invite = null;
 				void (async () => {
 					if (vaultId) await addJoiner(vaultId, entryJson);
 					emit({ kind: "enrolled", entryJson });
@@ -194,6 +210,7 @@ export async function startEnrollInvite(opts: {
 
 	stopLinkPaired?.();
 	stopLinkPaired = null;
+	invite = "waiting";
 	if (!opts.viaLink) return begin(false);
 	// Rust binds the invite to the first browser that links while it is armed. Nothing starts
 	// until then.
@@ -218,6 +235,7 @@ export async function startEnrollJoin(opts: {
 }): Promise<void> {
 	const { privateKey } = await deviceKeypair();
 	session?.stop();
+	invite = null;
 
 	session = await startEnroll("joiner", {
 		relayUrl: opts.relayUrl,
@@ -246,12 +264,33 @@ export async function startEnrollJoin(opts: {
  * is what a full stop would cost.
  */
 export async function stopEnrollInvite(): Promise<void> {
+	closeInvite("invite closed");
+}
+
+function closeInvite(line: string): void {
 	settleApproval(false);
 	session?.stop();
 	session = null;
+	invite = null;
 	stopLinkPaired?.();
 	stopLinkPaired = null;
-	report("invite closed");
+	report(line);
+}
+
+/**
+ * End an invite still waiting when the vault locks. It holds the vault key, the entries and the
+ * typed password, which a lock must not leave behind. A device on the approval prompt is refused,
+ * and the session ends itself once it has told that device. A vault the user approved finishes
+ * sending. Call once at boot; returns an unsubscribe.
+ */
+export function endInviteOnLock(): () => void {
+	return onVaultStateChange((locked) => {
+		if (!locked || invite !== "waiting") return;
+		if (!pendingApproval) return closeInvite("invite closed: the vault locked");
+		invite = null;
+		settleApproval(false);
+		report("invite closed: the vault locked");
+	});
 }
 
 /** Full teardown: enrollment and the ongoing roster session both. */
@@ -259,6 +298,7 @@ export async function stopSync(): Promise<void> {
 	settleApproval(false);
 	session?.stop();
 	session = null;
+	invite = null;
 	stopRosterSync();
 	report("disconnected");
 }

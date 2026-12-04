@@ -22,6 +22,7 @@ import { forwardConsoleToLog } from "./log-forward";
 import { installNativeWebRtc } from "./native-webrtc";
 import { initMailbox } from "./sync/mailbox";
 import { initRosterSync } from "./sync/roster";
+import { endInviteOnLock } from "./sync/transport";
 import { onTotpHandoff } from "./totp-handoff";
 import { listenForMenuUpdateCheck, promptForUpdateOnLaunch } from "./updates-prompt";
 import { installWindowShortcuts, syncTrayTheme } from "./window-chrome";
@@ -60,6 +61,7 @@ function Root() {
 
 	// Ongoing sync follows the lock state from here on: it starts on unlock and stops on lock.
 	useEffect(() => initRosterSync(), []);
+	useEffect(() => endInviteOnLock(), []);
 	// And the mailbox, for the same vault (docs/mailbox-service.md).
 	useEffect(() => initMailbox(), []);
 

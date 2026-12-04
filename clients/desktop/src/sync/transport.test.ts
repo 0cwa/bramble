@@ -23,6 +23,10 @@ const h = vi.hoisted(() => ({
 	linkPaired: null as ((e: { payload: { peerId: string } }) => void) | null,
 	/** Each start of ongoing sync, and whether the joiner was in the roster by then. */
 	syncStarts: [] as { joinerInRoster: boolean }[],
+	/** Every enroll session started, newest last, and how often each was stopped. */
+	sessions: [] as { role: string; stopped: number }[],
+	/** The vault lock listener the transport registered. */
+	onLockChange: null as ((locked: boolean) => void) | null,
 }));
 
 vi.mock("./roster", async (importOriginal) => ({
@@ -42,14 +46,22 @@ vi.mock("./link-peers", () => ({
 vi.mock("@tauri-apps/api/event", () => ({
 	listen: async (_name: string, cb: (e: { payload: { peerId: string } }) => void) => {
 		h.linkPaired = cb;
-		return () => {};
+		return () => {
+			if (h.linkPaired === cb) h.linkPaired = null;
+		};
 	},
 }));
 
 vi.mock("@core/sync/transport/enroll-host", () => ({
-	startEnroll: async (_role: string, opts: Record<string, (...a: never[]) => unknown>) => {
+	startEnroll: async (role: string, opts: Record<string, (...a: never[]) => unknown>) => {
 		h.enrollOpts = opts;
-		return { stop: () => {} };
+		const started = { role, stopped: 0 };
+		h.sessions.push(started);
+		return {
+			stop: () => {
+				started.stopped++;
+			},
+		};
 	},
 }));
 
@@ -77,7 +89,10 @@ vi.mock("../adapters/crypto", () => ({
 
 vi.mock("../adapters/vault-session", () => ({
 	notifyExternalChange: () => {},
-	onVaultStateChange: () => () => {},
+	onVaultStateChange: (cb: (locked: boolean) => void) => {
+		h.onLockChange = cb;
+		return () => {};
+	},
 }));
 
 // The two keypairs and the admission signer come from the OS credential store over Tauri IPC,
@@ -159,6 +174,8 @@ beforeEach(() => {
 	h.linkSource = null;
 	h.linkPaired = null;
 	h.syncStarts = [];
+	h.sessions = [];
+	h.onLockChange = null;
 	h.meta.set("active-vault", VAULT);
 	h.meta.set(`sync.group:${VAULT}`, {
 		groupKey: "k",
@@ -311,5 +328,112 @@ describe("an invite delivered over the link", () => {
 			new Promise((r) => setTimeout(() => r("waiting"), 30)),
 		]);
 		expect(answer).toBe("waiting");
+	});
+});
+
+describe("locking with an invite open", () => {
+	const SAS = { digits: "123456", emoji: [1, 2, 3, 4, 5, 6] };
+	const lock = () => h.onLockChange?.(true);
+	const latest = () => h.sessions.at(-1);
+	const approve = () =>
+		(
+			h.enrollOpts as unknown as {
+				approve: (sas: typeof SAS, label: string) => Promise<boolean>;
+			}
+		).approve(SAS, "Phone");
+
+	async function watching() {
+		const mod = await loadTransport();
+		mod.endInviteOnLock();
+		return mod;
+	}
+
+	it("ends an invite still waiting for a device", async () => {
+		const mod = await watching();
+		await invite(mod);
+		lock();
+		expect(latest()).toEqual({ role: "inviter", stopped: 1 });
+	});
+
+	it("refuses a device waiting on the approval prompt, and lets it hear so", async () => {
+		const mod = await watching();
+		await invite(mod);
+		const answer = approve();
+		lock();
+		expect(await answer).toBe(false);
+		expect(await mod.getPendingEnrollApproval()).toBeNull();
+		// The host sends the refusal and then ends the session itself. Cut off here, the other
+		// device would sit on its symbols until they time out.
+		expect(latest()?.stopped).toBe(0);
+	});
+
+	it("lets a vault the user approved finish sending", async () => {
+		const mod = await watching();
+		await invite(mod);
+		const answer = approve();
+		await mod.approveEnrollment(true);
+		expect(await answer).toBe(true);
+		lock();
+		expect(latest()?.stopped).toBe(0);
+	});
+
+	it("stops waiting for the browser a link invite was bound to", async () => {
+		const mod = await watching();
+		await mod.startEnrollInvite({
+			relayUrl: "wss://relay.invalid",
+			groupKeyB64: "k",
+			psk: "psk",
+			roster: { devices: [INVITER], revoked: [] },
+			entries: { entries: [], tombstones: [] },
+			viaLink: true,
+		});
+		lock();
+		h.linkPaired?.({ payload: { peerId: "browser" } });
+		await new Promise((r) => setTimeout(r, 0));
+		expect(h.sessions).toEqual([]);
+	});
+
+	it("lets a copy over the link finish once it started", async () => {
+		const mod = await watching();
+		await mod.startEnrollInvite({
+			relayUrl: "wss://relay.invalid",
+			groupKeyB64: "k",
+			psk: "psk",
+			roster: { devices: [INVITER], revoked: [] },
+			entries: { entries: [], tombstones: [] },
+			viaLink: true,
+		});
+		h.linkPaired?.({ payload: { peerId: "browser" } });
+		await vi.waitFor(() => expect(h.enrollOpts).not.toBeNull());
+		expect(await approve()).toBe(true);
+		lock();
+		expect(latest()).toEqual({ role: "inviter", stopped: 0 });
+	});
+
+	it("leaves this device's own join running", async () => {
+		const mod = await watching();
+		await invite(mod);
+		await mod.startEnrollJoin({
+			relayUrl: "wss://relay.invalid",
+			groupKeyB64: "k",
+			psk: "psk",
+			inviterPub: "inviterPub",
+			ownEntry: JOINER,
+		});
+		lock();
+		expect(latest()).toEqual({ role: "joiner", stopped: 0 });
+	});
+
+	it("says nothing about an invite that already expired", async () => {
+		const mod = await watching();
+		const { onSyncStatus } = await import("./bus");
+		await invite(mod);
+		(h.enrollOpts as unknown as { onInviteExpired: () => void }).onInviteExpired();
+		const lines: string[] = [];
+		const off = onSyncStatus((line) => lines.push(line));
+		lines.length = 0; // drop the replayed history
+		lock();
+		off();
+		expect(lines).toEqual([]);
 	});
 });
