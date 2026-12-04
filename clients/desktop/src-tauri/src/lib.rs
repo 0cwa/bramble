@@ -48,6 +48,7 @@ mod totp;
 mod update_log;
 #[cfg(desktop)]
 mod updates;
+mod window_bounds;
 
 use tauri::{Manager, RunEvent, WindowEvent};
 use tauri_plugin_global_shortcut::ShortcutState;
@@ -158,6 +159,7 @@ pub fn run() {
             // mapped after the fact came up with a titlebar that was drawn but dead — the X did
             // nothing and produced no CloseRequested at all. A brief flash on autostart is the
             // cheaper of the two.
+            lifetime::build_main(app.handle())?;
             if autostart::launched_hidden() {
                 lifetime::hide_main(app.handle());
             }
@@ -496,7 +498,13 @@ pub fn run() {
             RunEvent::ExitRequested {
                 code: None, api, ..
             } => api.prevent_exit(),
-            RunEvent::ExitRequested { .. } => {}
+            // A quit takes the window without a close, so this is where its bounds are kept. Exit
+            // too: Cmd-Q is AppKit's own terminate, which skips ExitRequested.
+            RunEvent::ExitRequested { .. } | RunEvent::Exit => {
+                if let Some(window) = app.get_webview_window(lifetime::MAIN) {
+                    window_bounds::save(&window);
+                }
+            }
             _ => {
                 let _ = app;
             }

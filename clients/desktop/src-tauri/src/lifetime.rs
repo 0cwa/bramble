@@ -89,6 +89,7 @@ pub fn close_destroys() -> bool {
 /// screen makes macOS reshuffle focus underneath it.
 pub fn hide_main(app: &AppHandle) {
     if let Some(window) = app.get_webview_window(MAIN) {
+        crate::window_bounds::save(&window);
         if close_destroys() {
             let _ = window.destroy();
         } else {
@@ -110,7 +111,7 @@ pub fn show_main(app: &AppHandle) {
     set_dock_visible(app, true);
     let window = match app.get_webview_window(MAIN) {
         Some(window) => window,
-        None => match rebuild_main(app) {
+        None => match build_main(app) {
             Ok(window) => window,
             // Nothing else can bring the UI back, so this is the one failure worth shouting
             // about: the tray still works, and every item on it would appear to do nothing.
@@ -122,16 +123,18 @@ pub fn show_main(app: &AppHandle) {
     let _ = window.set_focus();
 }
 
-/// Build the vault window again after a close destroyed it.
+/// Build the vault window, at launch and again after a close destroyed it.
 ///
-/// From the `tauri.conf.json` entry the app launched with, not from a second description here, so
-/// a reopen cannot drift from a launch and the size, minimums and centring stay in one place.
+/// From the `tauri.conf.json` entry (`create: false`, so this is the only place it is built), not
+/// from a second description here, so a reopen cannot drift from a launch. Built at the bounds it
+/// was left at (see `window_bounds`) rather than moved there after, which would show.
 ///
-/// The cost is a webview that starts from nothing: the router is back at the vault list and
-/// anything half-typed is gone. The vault does *not* relock, because the VEK lives in this process
-/// and not in the webview, which is the same property that makes the spotlight panel possible.
-fn rebuild_main(app: &AppHandle) -> tauri::Result<WebviewWindow> {
-    let config = app
+/// On a reopen, the cost is a webview that starts from nothing: the router is back at the vault
+/// list and anything half-typed is gone. The vault does *not* relock, because the VEK lives in this
+/// process and not in the webview, which is the same property that makes the spotlight panel
+/// possible.
+pub fn build_main(app: &AppHandle) -> tauri::Result<WebviewWindow> {
+    let mut config = app
         .config()
         .app
         .windows
@@ -139,6 +142,7 @@ fn rebuild_main(app: &AppHandle) -> tauri::Result<WebviewWindow> {
         .find(|window| window.label == MAIN)
         .cloned()
         .ok_or(tauri::Error::WebviewNotFound)?;
+    crate::window_bounds::apply(app, &mut config);
     let window = WebviewWindowBuilder::from_config(app, &config)?.build()?;
     // The config protects it; the setting may say otherwise.
     crate::screen_capture::apply(app);
@@ -146,7 +150,7 @@ fn rebuild_main(app: &AppHandle) -> tauri::Result<WebviewWindow> {
 }
 
 /// Whether this is a Wayland session, which is the only place a close cannot simply hide.
-fn wayland() -> bool {
+pub(crate) fn wayland() -> bool {
     cfg!(target_os = "linux") && std::env::var_os("WAYLAND_DISPLAY").is_some()
 }
 

@@ -14,9 +14,10 @@
 		"windows": [
 			{
 				"label": "main",
+				"create": false,
 				"title": "Bramble",
 				"width": 660,
-				"height": 580,
+				"height": 700,
 				"minWidth": 420,
 				"minHeight": 420,
 				"center": true,
