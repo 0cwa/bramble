@@ -118,14 +118,14 @@ describe("createSimpleLoginClient on a chosen domain", () => {
 	};
 
 	/** Route by path, so the three-call custom flow can be exercised end to end. */
-	function routeAll(): { url: string; init: RequestInit }[] {
+	function routeAll(options: object = OPTIONS): { url: string; init: RequestInit }[] {
 		const calls: { url: string; init: RequestInit }[] = [];
 		vi.stubGlobal(
 			"fetch",
 			vi.fn(async (url: string | URL, init?: RequestInit) => {
 				const u = String(url);
 				calls.push({ url: u, init: init ?? {} });
-				if (u.includes("/alias/options")) return json(OPTIONS);
+				if (u.includes("/alias/options")) return json(options);
 				if (u.includes("/mailboxes")) return json(MAILBOXES);
 				return json({ email: "example-a1b2c3d4@mail.example.com" }, 201);
 			}),
@@ -175,6 +175,40 @@ describe("createSimpleLoginClient on a chosen domain", () => {
 		});
 		const body = sentBody(calls.find((x) => x.url.includes("/custom/new"))?.init);
 		expect(body.alias_prefix).toBe("example");
+	});
+
+	// #311: the style only reached the random endpoint, so with a domain picked it did nothing, and
+	// a UUID alias still carried the site's name: the one thing that style promises it won't.
+	describe("with an alias style chosen", () => {
+		const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+		const prefixOf = (calls: { url: string; init: RequestInit }[]) =>
+			sentBody(calls.find((x) => x.url.includes("/custom/new"))?.init).alias_prefix;
+
+		it.each(["simplelogin.com", "mail.example.com"])(
+			"makes a UUID alias on %s that never names the site",
+			async (domain) => {
+				const calls = routeAll();
+				await createSimpleLoginClient({ domain, mode: "uuid" }, "key").create({
+					site: "example.com",
+				});
+				expect(prefixOf(calls)).toMatch(UUID);
+			},
+		);
+
+		it("makes a word alias from words when there is no site to name", async () => {
+			const calls = routeAll({ ...OPTIONS, prefix_suggestion: "" });
+			await createSimpleLoginClient({ domain: "simplelogin.com", mode: "word" }, "key").create({});
+			const prefix = prefixOf(calls);
+			expect(prefix).toMatch(/^[a-z]+(-[a-z]+)+-\d{2}$/);
+		});
+
+		it("keeps the site's name in a word alias, as SimpleLogin's own word style does", async () => {
+			const calls = routeAll();
+			await createSimpleLoginClient({ domain: "simplelogin.com", mode: "word" }, "key").create({
+				site: "example.com",
+			});
+			expect(prefixOf(calls)).toBe("example");
+		});
 	});
 
 	it("uses the random endpoint when no domain is chosen", async () => {

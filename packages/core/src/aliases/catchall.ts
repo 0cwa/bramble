@@ -44,7 +44,7 @@ function characterLocalPart(): string {
  * restarted service worker cannot fetch a chunk, the module is statically imported by
  * background/password-gen.ts and this resolves from the same bundle rather than over the wire.
  */
-async function wordLocalPart(): Promise<string> {
+export async function wordLocalPart(): Promise<string> {
 	const { effWordlist } = await import("../util/wordlist-eff");
 	const words = effWordlist();
 	const picked: string[] = [];

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { HttpTransport } from "../adapters/http";
+import { wordLocalPart } from "./catchall";
 import { requestVia } from "./http";
 import {
 	type AliasAccount,
@@ -103,6 +104,21 @@ export function createSimpleLoginClient(
 	const optionsUrl = (site?: string) =>
 		`${base}/api/v5/alias/options${site ? `?hostname=${encodeURIComponent(site)}` : ""}`;
 
+	/**
+	 * The custom endpoint takes the prefix from us, so the alias style is ours to honour there; the
+	 * random endpoint does it server-side. UUID never names the site. Word names it like
+	 * SimpleLogin's own word style, and is words when there is no site.
+	 *
+	 * A shared suffix already carries its own random word (`.angriness537@simplelogin.com`), so
+	 * the site name alone is unique enough. A custom domain's suffix is bare (`@example.com`), so
+	 * the prefix has to supply the uniqueness or the second alias for a site collides.
+	 */
+	async function prefixFor(stem: string, custom: boolean): Promise<string> {
+		if (cfg.mode === "uuid") return globalThis.crypto.randomUUID();
+		if (!stem) return cfg.mode === "word" ? wordLocalPart() : randomToken();
+		return custom ? `${stem}-${randomToken()}` : stem;
+	}
+
 	/** The random endpoint: one call, the account's default domain, no naming decisions. */
 	async function createRandom(req: AliasRequest): Promise<AliasResult> {
 		const params = new URLSearchParams();
@@ -151,14 +167,10 @@ export function createSimpleLoginClient(
 		const mailbox = boxes.mailboxes.find((m) => m.default) ?? boxes.mailboxes[0];
 		if (!mailbox) throw new AliasError("config", "This SimpleLogin account has no mailbox.");
 
-		// A shared suffix already carries its own random word (`.angriness537@simplelogin.com`), so
-		// the site name alone is unique enough. A custom domain's suffix is bare (`@example.com`),
-		// so the prefix has to supply the uniqueness or the second alias for a site collides.
-		const stem = sanitizePrefix(opts.prefix_suggestion || req.site || "");
-		const needsEntropy = match.is_custom === true;
-		const prefix = needsEntropy
-			? `${stem ? `${stem}-` : ""}${randomToken()}`
-			: stem || randomToken();
+		const prefix = await prefixFor(
+			sanitizePrefix(opts.prefix_suggestion || req.site || ""),
+			match.is_custom === true,
+		);
 
 		const res = await call(
 			`${base}/api/v3/alias/custom/new${req.site ? `?hostname=${encodeURIComponent(req.site)}` : ""}`,
