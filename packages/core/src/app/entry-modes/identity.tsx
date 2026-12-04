@@ -2,13 +2,13 @@ import { i18n } from "@lingui/core";
 import { msg } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
 import { IdCard } from "lucide-react";
-import { useId, useMemo } from "react";
+import { useMemo } from "react";
 import { useFormContext } from "react-hook-form";
 import type { IdentityEntryData } from "../../hooks/useVault";
 import { formatAddress } from "../../identity/address-format";
 import { COUNTRIES, countryByCode } from "../../identity/countries";
 import { fullName } from "../../identity/names";
-import { regionList } from "../../identity/regions";
+import { type Region, regionEntry, regionList } from "../../identity/regions";
 import { NotesField } from "../components/ui/notes-field";
 import { SelectField } from "../components/ui/select-field";
 import { TextArea } from "../components/ui/text-area";
@@ -80,14 +80,34 @@ function countryName(code: string, locale: string): string {
 	}
 }
 
+/**
+ * A country's provinces or states as a dropdown's choices. The stored value stands for its own
+ * entry, so "ON" shows as Ontario and a save that doesn't touch it keeps "ON"; a value the list
+ * doesn't have (an import's, or a state from before the country changed) is a choice of its own.
+ * A dropdown rather than suggestions on a text box: a browser shows a datalist's suggestions
+ * nowhere in an extension's popup.
+ */
+function regionChoices(
+	regions: readonly Region[],
+	stored: string,
+	country: string,
+): { value: string; label: string }[] {
+	const own = stored.trim() ? regionEntry(stored, country) : undefined;
+	const choices = regions.map((r) => ({
+		value: own?.code === r.code ? stored : r.name,
+		label: r.name,
+	}));
+	return stored.trim() && !own ? [{ value: stored, label: stored }, ...choices] : choices;
+}
+
 /** Blank means absent; anything else is kept, trimmed. */
 const opt = (value: string | undefined) => value?.trim() || undefined;
 
 function IdentityFields() {
 	const { register, watch } = useFormContext<IdentityFormValues>();
 	const { t, i18n: lingui } = useLingui();
-	const regionsId = useId();
 	const country = watch("country") ?? "";
+	const region = watch("region") ?? "";
 	const regions = regionList(country);
 	const countries = useMemo(
 		() =>
@@ -125,13 +145,23 @@ function IdentityFields() {
 			<TextArea label={t`Street address`} rows={2} autoGrow {...register("street")} />
 			<TextField label={t`City`} type="text" autoComplete="off" {...register("city")} />
 			<div className="grid grid-cols-2 gap-3">
-				<TextField
-					label={regionLabel(country)}
-					type="text"
-					autoComplete="off"
-					list={regions ? regionsId : undefined}
-					{...register("region")}
-				/>
+				{regions ? (
+					<SelectField label={regionLabel(country)} {...register("region")}>
+						<option value="">{t`None`}</option>
+						{regionChoices(regions, region, country).map((choice) => (
+							<option key={choice.value} value={choice.value}>
+								{choice.label}
+							</option>
+						))}
+					</SelectField>
+				) : (
+					<TextField
+						label={regionLabel(country)}
+						type="text"
+						autoComplete="off"
+						{...register("region")}
+					/>
+				)}
 				<TextField
 					label={postalLabel(country)}
 					type="text"
@@ -139,13 +169,6 @@ function IdentityFields() {
 					{...register("postalCode")}
 				/>
 			</div>
-			{regions && (
-				<datalist id={regionsId}>
-					{regions.map((r) => (
-						<option key={r.code} value={r.name} />
-					))}
-				</datalist>
-			)}
 			<TextField
 				label={t`Birthday`}
 				type="date"

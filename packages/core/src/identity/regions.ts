@@ -102,10 +102,18 @@ const LISTS: Record<string, readonly (readonly string[])[]> = {
 /** Spaces dropped too, so "B.C." reads as "BC". */
 const key = (s: string) => fold(s).replace(/ /g, "");
 
-/** The country's list, for the editor's suggestions; undefined where forms take free text. */
+/** The country's list, for the editor's dropdown; undefined where forms take free text. */
 export function regionList(country: string | undefined): Region[] | undefined {
 	const list = country ? LISTS[country.toUpperCase()] : undefined;
 	return list?.map(([code = "", name = ""]) => ({ code, name }));
+}
+
+/** The entry of the country's list `region` names, by its code, its name or another name for it. */
+export function regionEntry(region: string, country: string | undefined): Region | undefined {
+	const list = country ? LISTS[country.toUpperCase()] : undefined;
+	const k = key(region);
+	const hit = k ? list?.find((names) => names.some((n) => key(n) === k)) : undefined;
+	return hit ? { code: hit[0] ?? "", name: hit[1] ?? "" } : undefined;
 }
 
 /** `region` as stored, then its code and its name where the country has a list. */
