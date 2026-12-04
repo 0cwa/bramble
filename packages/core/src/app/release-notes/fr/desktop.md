@@ -1,15 +1,11 @@
 ---
-version: 0.24.0
+version: 0.25.0
 ---
 
-L’ajout d’un appareil vérifie désormais votre mot de passe maître avant l’envoi de votre coffre, et vous pouvez vous déverrouiller avec une Apple Watch sur un Mac.
+Chaque coffre peut désormais avoir ses propres couleurs, y compris les palettes de Catppuccin.
 
-- Sous Windows, Bramble ne fait plus saccader tout l’écran pendant son exécution, et Accès rapide s’ouvre à la bonne taille.
-- L’ajout d’un appareil vérifie désormais que les deux appareils connaissent votre mot de passe maître avant l’envoi de votre coffre. Un nouvel appareil ne se synchronise qu’une fois que vos autres appareils l’ont confirmé, et Paramètres → Synchronisation affiche les appareils en attente.
-- Sur un Mac, vous pouvez vous déverrouiller avec une Apple Watch, même sur un Mac sans Touch ID.
-- La taille du texte dans Paramètres → Général agrandit ou réduit le texte de Bramble, et Bramble suit désormais la taille du texte, le contraste et la réduction des animations de votre appareil.
-- Changez de coffre depuis le menu en haut, attribuez une couleur à chaque coffre, et déplacez ou copiez des entrées vers un autre coffre.
-- Les notes peuvent désormais être mises en forme, avec une barre d’outils et un aperçu.
-- Bramble supprime désormais les détails cachés, comme le lieu où une photo a été prise, des photos et documents que vous joignez. Désactivez-le avec Nettoyer les métadonnées dans Paramètres → Sécurité.
-- Si vous perdez un appareil, Renouveler le secret dans Paramètres → Sécurité change la clé de votre coffre, de sorte que l’appareil perdu ne puisse rien ouvrir de ce que vous enregistrez ensuite.
-- Le code de récupération s’appelle désormais le code d’urgence.
+- Attribuez à chaque coffre ses propres couleurs dans Paramètres → Apparence : celles de Bramble, ou les palettes Frappé, Macchiato ou Mocha de Catppuccin. Les couleurs suivent le coffre sur vos autres appareils.
+- Vous pouvez désormais importer depuis mSecure, en utilisant le CSV exporté par son application Mac ou Windows.
+- Les imports depuis 1Password conservent les choix dans les listes déroulantes, affichent les dates comme des dates et conservent les sites web sur les éléments qui ne sont pas des identifiants.
+- Si un autre appareil enregistre un élément que cette version ne connaît pas encore, il s'affiche avec une note vous invitant à mettre à jour Bramble au lieu d'empêcher le chargement de votre liste.
+- Si un serveur de synchronisation perd ses données, vos appareils s'envoient mutuellement une copie complète lorsqu'ils se reconnectent, afin qu'aucune modification ne soit perdue.

@@ -1,11 +1,12 @@
 ---
-version: 1.32.0
+version: 1.33.0
 ---
 
-Rendere il testo di Bramble più grande o più piccolo, cambiare archivio dalla parte superiore dello schermo e formattare le note.
+Ogni cassaforte può ora avere i propri colori, incluse le palette di Catppuccin.
 
-- Dimensione testo in Impostazioni → Generale ingrandisce o riduce il testo di Bramble, e Bramble ora segue le impostazioni del dispositivo per dimensione del testo, contrasto e riduzione del movimento.
-- Cambi cassaforte dal menu in alto, assegni un colore a ogni cassaforte e sposti o copi le voci in un'altra cassaforte.
-- Ora le note si possono formattare, con una barra degli strumenti e un'anteprima.
-- Bramble ora rimuove i dettagli nascosti, come il luogo in cui è stata scattata una foto, dalle foto e dai documenti che allega. Può disattivarlo con Rimuovere metadati in Impostazioni → Sicurezza.
-- Se perde un dispositivo, Ruotare segreto in Impostazioni → Sicurezza cambia la chiave della cassaforte, così il dispositivo smarrito non può aprire nulla di ciò che salva in seguito.
+- Assegni a ogni cassaforte i propri colori in Impostazioni → Aspetto: i colori di Bramble oppure le palette Frappé, Macchiato o Mocha di Catppuccin. I colori seguono la cassaforte sugli altri dispositivi.
+- Ora è possibile importare da mSecure utilizzando il CSV esportato dall'app per Mac o Windows.
+- Le importazioni da 1Password mantengono le scelte nei menu a tendina, mostrano le date come date e conservano i siti web sugli elementi che non sono accessi.
+- Passaporti, patenti di guida e documenti d'identità importati da un'altra app arrivano con nomi dei campi chiari e numeri nascosti.
+- Se un altro dispositivo salva qualcosa che questa versione non riconosce ancora, l'elemento viene mostrato con una nota che invita ad aggiornare Bramble invece di impedire il caricamento dell'elenco.
+- Se un server di sincronizzazione perde i propri dati, i dispositivi si inviano reciprocamente una copia completa quando si riconnettono, così nessuna modifica va persa.

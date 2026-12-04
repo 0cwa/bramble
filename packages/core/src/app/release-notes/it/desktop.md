@@ -1,15 +1,11 @@
 ---
-version: 0.24.0
+version: 0.25.0
 ---
 
-Quando si aggiunge un dispositivo, ora viene controllata la password principale prima che venga inviata qualsiasi parte della cassaforte, ed è possibile sbloccare con un Apple Watch su un Mac.
+Ogni cassaforte può ora avere i propri colori, incluse le palette di Catppuccin.
 
-- Su Windows, Bramble non fa più andare a scatti l'intero schermo mentre è in esecuzione, e Accesso rapido si apre con le dimensioni corrette.
-- Quando si aggiunge un dispositivo, ora viene verificato che entrambi i dispositivi conoscano la password principale prima che venga inviata qualsiasi parte della cassaforte. Un nuovo dispositivo si sincronizza solo dopo che gli altri dispositivi lo confermano, e Impostazioni → Sincronizzazione mostra quali dispositivi sono in attesa.
-- Su un Mac, è possibile sbloccare con un Apple Watch, anche su un Mac senza Touch ID.
-- Dimensione testo in Impostazioni → Generale ingrandisce o riduce il testo di Bramble, e Bramble ora segue le impostazioni del dispositivo per dimensione del testo, contrasto e riduzione del movimento.
-- Cambi cassaforte dal menu in alto, assegni un colore a ogni cassaforte e sposti o copi le voci in un'altra cassaforte.
-- Ora le note si possono formattare, con una barra degli strumenti e un'anteprima.
-- Bramble ora rimuove i dettagli nascosti, come il luogo in cui è stata scattata una foto, dalle foto e dai documenti che allega. Può disattivarlo con Rimuovere metadati in Impostazioni → Sicurezza.
-- Se perde un dispositivo, Ruotare segreto in Impostazioni → Sicurezza cambia la chiave della cassaforte, così il dispositivo smarrito non può aprire nulla di ciò che salva in seguito.
-- Il codice di recupero ora si chiama codice di emergenza.
+- Assegni a ogni cassaforte i propri colori in Impostazioni → Aspetto: i colori di Bramble oppure le palette Frappé, Macchiato o Mocha di Catppuccin. I colori seguono la cassaforte sugli altri dispositivi.
+- Ora è possibile importare da mSecure utilizzando il CSV esportato dall'app per Mac o Windows.
+- Le importazioni da 1Password mantengono le scelte nei menu a tendina, mostrano le date come date e conservano i siti web sugli elementi che non sono accessi.
+- Se un altro dispositivo salva qualcosa che questa versione non riconosce ancora, l'elemento viene mostrato con una nota che invita ad aggiornare Bramble invece di impedire il caricamento dell'elenco.
+- Se un server di sincronizzazione perde i propri dati, i dispositivi si inviano reciprocamente una copia completa quando si riconnettono, così nessuna modifica va persa.

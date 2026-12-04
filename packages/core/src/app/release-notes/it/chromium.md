@@ -1,13 +1,12 @@
 ---
-version: 1.46.0
+version: 1.47.0
 ---
 
-L'icona di Bramble ora si trova nei campi di accesso: faccia clic per vedere gli accessi salvati per il sito.
+L'icona di Bramble ora appare in ogni campo che può compilare e ogni cassaforte può avere i propri colori.
 
-- L'icona di Bramble ora si trova nei campi di accesso, con il numero di accessi salvati per il sito. Faccia clic per vederli, oppure scelga quando aprire l'elenco in Impostazioni → Generale.
-- Dimensione testo in Impostazioni → Generale ingrandisce o riduce il testo di Bramble, e Bramble ora segue le impostazioni del dispositivo per dimensione del testo, contrasto e riduzione del movimento.
-- Cambi cassaforte dal menu in alto, assegni un colore a ogni cassaforte e sposti o copi le voci in un'altra cassaforte.
-- Ora le note si possono formattare, con una barra degli strumenti e un'anteprima.
-- Bramble ora rimuove i dettagli nascosti, come il luogo in cui è stata scattata una foto, dalle foto e dai documenti che allega. Può disattivarlo con Rimuovere metadati in Impostazioni → Sicurezza.
-- Se perde un dispositivo, Ruotare segreto in Impostazioni → Sicurezza cambia la chiave della cassaforte, così il dispositivo smarrito non può aprire nulla di ciò che salva in seguito.
-- Usare un nuovo alias email ora compare nelle caselle email di più moduli di registrazione.
+- L'icona di Bramble ora appare contemporaneamente in tutti i campi compilabili, non solo in quello in cui ci si trova: accessi, carte, codici monouso e caselle email per cui può creare un alias.
+- Assegni a ogni cassaforte i propri colori in Impostazioni → Aspetto: i colori di Bramble oppure le palette Frappé, Macchiato o Mocha di Catppuccin. I colori seguono la cassaforte sugli altri dispositivi.
+- Ora è possibile importare da mSecure utilizzando il CSV esportato dall'app per Mac o Windows.
+- Le importazioni da 1Password mantengono le scelte nei menu a tendina, mostrano le date come date e conservano i siti web sugli elementi che non sono accessi.
+- Se un altro dispositivo salva qualcosa che questa versione non riconosce ancora, l'elemento viene mostrato con una nota che invita ad aggiornare Bramble invece di impedire il caricamento dell'elenco.
+- Se un server di sincronizzazione perde i propri dati, i dispositivi si inviano reciprocamente una copia completa quando si riconnettono, così nessuna modifica va persa.

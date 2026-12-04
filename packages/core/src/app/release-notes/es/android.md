@@ -1,12 +1,11 @@
 ---
-version: 0.37.0
+version: 0.38.0
 ---
 
-Aumente o reduzca el texto de Bramble, cambie de bóveda desde la parte superior de la pantalla y dé formato a sus notas.
+Cada bóveda ahora puede tener sus propios colores, incluidas las paletas de Catppuccin.
 
-- El tamaño del texto en Configuración → General hace el texto de Bramble más grande o más pequeño, y Bramble ahora sigue las preferencias de tamaño del texto, contraste y reducción de movimiento de su dispositivo.
-- Cambie de bóveda desde el menú de la parte superior, asigne un color a cada bóveda y mueva o copie entradas a otra bóveda.
-- Las notas ahora se pueden formatear, con una barra de herramientas y una vista previa.
-- Bramble ahora elimina detalles ocultos, como dónde se tomó una foto, de las fotos y documentos que adjunte. Desactívelo con Limpiar metadatos en Configuración → Seguridad.
-- Si pierde un dispositivo, Rotar secreto en Configuración → Seguridad cambia la clave de su bóveda, de modo que el dispositivo perdido no pueda abrir nada de lo que guarde después.
-- Las contraseñas y códigos que copia ahora se marcan como confidenciales, para que los teclados no los conserven en su historial del portapapeles.
+- Puede asignar a cada bóveda sus propios colores en Configuración → Apariencia: los de Bramble o los de Catppuccin (Frappé, Macchiato o Mocha). Los colores acompañan a la bóveda en sus otros dispositivos.
+- Ahora puede importar desde mSecure mediante el CSV que exporta su aplicación para Mac o Windows.
+- Las importaciones desde 1Password conservan las opciones de los campos desplegables, muestran las fechas como fechas y mantienen los sitios web en elementos que no son inicios de sesión.
+- Si otro dispositivo guarda algo que esta versión aún no conoce, aparece con una nota para actualizar Bramble en lugar de impedir que su lista se cargue.
+- Si un servidor de sincronización pierde sus datos, sus dispositivos se envían una copia completa entre sí cuando se vuelven a conectar, para que no se pierda ningún cambio.
