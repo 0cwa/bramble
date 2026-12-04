@@ -19,9 +19,11 @@ import DeviceMobile from "@tabler/icons/outline/device-mobile.svg";
 import Download from "@tabler/icons/outline/download.svg";
 import ExternalLink from "@tabler/icons/outline/external-link.svg";
 import Package from "@tabler/icons/outline/package.svg";
+import Packages from "@tabler/icons/outline/packages.svg";
 import Puzzle from "@tabler/icons/outline/puzzle.svg";
 import Snowflake from "@tabler/icons/outline/snowflake.svg";
 
+import Since from "@/components/docs/Since.astro";
 import ShellCommand from "@/components/ShellCommand.astro";
 import { Button } from "@/components/starwind/button";
 import { LINKS } from "@/consts";
@@ -30,8 +32,10 @@ import {
 	BREW_INSTALL,
 	DESKTOP_RELEASES,
 	DESKTOP_VERSION,
+	DNF_INSTALL,
 	DOWNLOADS,
 	NIX_INSTALL,
+	ZYPPER_INSTALL,
 } from "@/downloads";
 
 type Icon = typeof BrandApple;
@@ -116,6 +120,18 @@ const categories: Category[] = [
 				body: "Install from our APT repository and apt upgrade keeps Bramble current along with the rest of your system.",
 				action: { shell: APT_INSTALL },
 				note: "The key is scoped to this repository alone, so it can never vouch for a package from anywhere else.",
+			},
+			{
+				// Waits for the desktop release that first publishes the repository: the tab and the
+				// panel below are each gated on it, and `pnpm docs:gates` lists both like an article's.
+				id: "rpm",
+				label: "Fedora / openSUSE",
+				icon: Packages,
+				title: "Fedora, openSUSE and friends",
+				body: "Install from our RPM repository and dnf or zypper keeps Bramble current along with the rest of your system.",
+				action: { shell: DNF_INSTALL },
+				alt: { shell: ZYPPER_INSTALL },
+				note: "Fedora takes the first, openSUSE the second. The first time, each asks you to trust Bramble's signing key.",
 			},
 			{
 				id: "appimage",
@@ -266,7 +282,7 @@ const tab =
 						>
 							{category.options.map((option, j) => {
 								const Icon = option.icon;
-								return (
+								const button = (
 									<button
 										type="button"
 										role="tab"
@@ -281,6 +297,11 @@ const tab =
 										<span class="min-w-0 md:flex-1">{option.label}</span>
 									</button>
 								);
+								return option.id === "rpm" ? (
+									<Since commit="2391639d" on="desktop">{button}</Since>
+								) : (
+									button
+								);
 							})}
 						</div>
 					</div>
@@ -291,7 +312,8 @@ const tab =
 		{/* And how to get it */}
 		<div class="p-4 sm:p-5">
 			{
-				options.map((option, i) => (
+				options.map((option, i) => {
+					const panel = (
 					<div
 						role="tabpanel"
 						id={`dl-panel-${option.id}`}
@@ -340,7 +362,13 @@ const tab =
 							</p>
 						)}
 					</div>
-				))
+					);
+					return option.id === "rpm" ? (
+						<Since commit="2391639d" on="desktop">{panel}</Since>
+					) : (
+						panel
+					);
+				})
 			}
 		</div>
 	</div>
@@ -395,10 +423,11 @@ const tab =
 		const { os, family, mobile } = detect();
 
 		// A browser cannot tell Debian from Fedora from NixOS, so Linux leads with the packaged
-		// install that covers the most people and leaves the other two one click away.
+		// install that covers the most people and leaves the others one click away.
 		if (os === "linux") {
 			order(root.querySelector('[data-options="desktop"]'), "option", [
 				"debian",
+				"rpm",
 				"appimage",
 				"nix",
 				"macos",
@@ -410,6 +439,7 @@ const tab =
 				"windows",
 				"macos",
 				"debian",
+				"rpm",
 				"appimage",
 				"nix",
 			]);

@@ -107,6 +107,10 @@ The first time, dnf asks to import each key in `keys.asc` and zypper asks to tru
 signed the index; that is the user's one trust decision, in place of `rpm --import`. `curl | tee`
 rather than `dnf config-manager`, whose syntax differs between dnf 4 and dnf 5.
 
+The download box on the front page hands out the same commands, from `website/src/downloads.ts`,
+and `e2e/dnf/install-test.sh` runs them. Change them here and change them there. The box offers
+them only once a desktop release has published the repository (a `<Since>` gate on 2391639d).
+
 `clients/desktop/rpm/bramble.repo`, line by line:
 
 | Line | Why |

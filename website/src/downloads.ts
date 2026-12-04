@@ -65,6 +65,21 @@ export const APT_INSTALL = [
 	"sudo apt update && sudo apt install bramble",
 ].join("\n");
 
+/**
+ * The RPM repository beside the APT one, the same commands as the help center's. dnf asks to
+ * import the keys in `keys.asc` the first time; zypper asks to trust the one that signed the
+ * index. See docs/apt-releases.md, "The RPM repository".
+ */
+export const DNF_INSTALL = [
+	"curl -fsSL https://apt.bramble.sh/rpm/bramble.repo | sudo tee /etc/yum.repos.d/bramble.repo > /dev/null",
+	"sudo dnf install bramble",
+].join("\n");
+
+export const ZYPPER_INSTALL = [
+	"sudo zypper addrepo https://apt.bramble.sh/rpm/bramble.repo",
+	"sudo zypper install bramble",
+].join("\n");
+
 /** Built from source by the flake at the repository root. See docs/desktop-port.md. */
 export const NIX_INSTALL = "nix profile install github:bramble-sh/bramble";
 
