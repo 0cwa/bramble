@@ -23,7 +23,9 @@ keywords:
   - Fedora
   - openSUSE
   - zypper
+  - dnf
   - rpm
+  - repository
   - signing key
   - AppImage
   - Nix
@@ -98,6 +100,26 @@ chmod +x Bramble_*.AppImage
 
 ### Fedora, openSUSE and other RPM-based distributions
 
+<Since commit="2391639d" on="desktop">
+Add Bramble's repository and install it. On Fedora:
+
+```bash
+curl -fsSL https://apt.bramble.sh/rpm/bramble.repo | sudo tee /etc/yum.repos.d/bramble.repo > /dev/null
+sudo dnf install bramble
+```
+
+On openSUSE:
+
+```bash
+sudo zypper addrepo https://apt.bramble.sh/rpm/bramble.repo
+sudo zypper install bramble
+```
+
+The first time, dnf asks to import Bramble's signing keys and zypper asks whether to trust Bramble's key. Answer yes.
+
+It's available for 64-bit x86 (Intel and AMD) and ARM computers. If you installed a downloaded `.rpm` before, add the repository the same way and your system keeps that install up to date.
+</Since>
+<Until commit="2391639d" on="desktop">
 Download the `.rpm` for your computer from the [releases page](https://github.com/bramble-sh/bramble/releases?q=desktop&expanded=true). Import Bramble's signing key once, then install it:
 
 ```bash
@@ -106,6 +128,7 @@ sudo dnf install ./Bramble-*.rpm
 ```
 
 On openSUSE, install it with `sudo zypper install ./Bramble-*.rpm` instead.
+</Until>
 
 ### Nix and NixOS
 
@@ -131,7 +154,7 @@ How Bramble updates depends on how you installed it:
 | AppImage or the Windows installer | Bramble updates itself. |
 | APT | Your system updates it with everything else, for example with `sudo apt upgrade`. |
 | Nix | It updates when you upgrade your Nix profile or system. |
-| `.rpm` | It doesn't update itself. Install the new `.rpm` from the releases page. |
+| <Since commit="2391639d" on="desktop">dnf or zypper</Since><Until commit="2391639d" on="desktop">`.rpm`</Until> | <Since commit="2391639d" on="desktop">Your system updates it with everything else, for example with `sudo dnf upgrade` or `sudo zypper update`.</Since><Until commit="2391639d" on="desktop">It doesn't update itself. Install the new `.rpm` from the releases page.</Until> |
 
 When Bramble updates itself, it checks for a new version a few seconds after it opens. If there is one, it asks first: choose **Update now** to download it and restart. Your vault isn't touched. However it updates, Bramble then shows what's new in that version under your vault list. Choose **Read more** for the full notes.
 
