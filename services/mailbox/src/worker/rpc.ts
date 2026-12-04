@@ -1,18 +1,22 @@
 // The one narrow call billing has into accounts (docs/mailbox-service.md, "The server"), over a
 // service binding: open an account, find one by its number, add or remove paid time, freeze or
-// unfreeze, delete it. Billing keeps the account id, never the number, and this Worker never sees payment data.
+// unfreeze, delete it, and for auto-renew read its paid time and keep its state. Billing keeps the
+// account id, never the number, and this Worker never sees payment data.
 
 import { WorkerEntrypoint } from "cloudflare:workers";
+import type { Renewal } from "@vault/core/src/sync/mailbox/protocol.ts";
 import { drizzle } from "drizzle-orm/d1";
 import { rootMessage } from "../core/errors.ts";
 import * as schema from "../core/schema.ts";
 import {
 	accountKey,
+	accountStanding,
 	credit,
 	deleteAccount,
 	freeze,
 	openAccount,
 	resolveAccount,
+	setRenewal,
 } from "./accounts.ts";
 import { r2Bodies } from "./r2-bodies.ts";
 
@@ -40,6 +44,10 @@ export interface AccountsRpc {
 	freeze(accountId: string, frozen: boolean): Promise<void>;
 	/** The account and everything stored under it, for good. Asking again is not an error. */
 	remove(accountId: string): Promise<void>;
+	/** What auto-renew charges against, or null for no such account. */
+	status(accountId: string): Promise<{ paidThrough: number; frozen: boolean } | null>;
+	/** Auto-renew's state for the apps to show (`Renewal`), or null when it's off. */
+	setRenewal(accountId: string, renewal: Renewal | null): Promise<void>;
 }
 
 // Outside the class: anything on its prototype, a private getter included, is callable over RPC.
@@ -72,5 +80,13 @@ export class Accounts extends WorkerEntrypoint<Env> implements AccountsRpc {
 
 	remove(accountId: string): Promise<void> {
 		return flat(() => deleteAccount(database(this.env), r2Bodies(this.env.BODIES), accountId));
+	}
+
+	status(accountId: string): Promise<{ paidThrough: number; frozen: boolean } | null> {
+		return flat(() => accountStanding(database(this.env), accountId));
+	}
+
+	setRenewal(accountId: string, renewal: Renewal | null): Promise<void> {
+		return flat(() => setRenewal(database(this.env), accountId, renewal));
 	}
 }

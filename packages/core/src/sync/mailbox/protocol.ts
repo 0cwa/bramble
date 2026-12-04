@@ -214,11 +214,21 @@ export async function accountKeyOf(number: string): Promise<string> {
 }
 
 /** The hosted service's answer about an account (`GET /v1/accounts/status`). */
+/** Auto-renew, as billing tells the account (docs/mailbox-service.md, "Auto-renew"): how many
+ * months each renewal buys, and where it stands. No payment data. */
+export const RenewalSchema = z.object({
+	months: z.int().min(6).max(36),
+	state: z.enum(["on", "retrying", "needs_card", "stopped"]),
+});
+export type Renewal = z.infer<typeof RenewalSchema>;
+
 export const AccountStatusResponseSchema = z.object({
 	paidThrough: z.int().min(0),
 	frozen: z.boolean(),
 	usedBytes: z.int().min(0),
 	quotaBytes: z.int().min(0),
+	/** Absent from a server older than auto-renew. */
+	renewal: RenewalSchema.nullable().default(null),
 });
 export type AccountStatusResponse = z.infer<typeof AccountStatusResponseSchema>;
 

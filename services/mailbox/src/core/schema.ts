@@ -12,6 +12,8 @@ export const accounts = sqliteTable("accounts", {
 	paidThrough: integer("paid_through").notNull(),
 	frozen: integer("frozen", { mode: "boolean" }).notNull(),
 	createdAt: integer("created_at").notNull(),
+	/** Auto-renew's state as billing last set it (`Renewal`, as JSON), or null when it's off. */
+	renewal: text("renewal"),
 });
 
 /** Credits billing applied, by the operation it names, so a retried credit applies once. `token`

@@ -7,6 +7,8 @@ import {
 	type AccountStatusResponse,
 	formatAccountNumber,
 	parseAccountNumber,
+	type Renewal,
+	RenewalSchema,
 } from "@vault/core/src/sync/mailbox/protocol.ts";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import type { DrizzleD1Database } from "drizzle-orm/d1";
@@ -182,10 +184,46 @@ export async function accountStatus(
 	quotaBytes: number,
 ): Promise<AccountStatusResponse> {
 	const row = await db
-		.select({ paidThrough: accounts.paidThrough, frozen: accounts.frozen })
+		.select({
+			paidThrough: accounts.paidThrough,
+			frozen: accounts.frozen,
+			renewal: accounts.renewal,
+		})
 		.from(accounts)
 		.where(eq(accounts.id, accountId))
 		.get();
 	if (!row) throw new Error("no such account");
-	return { ...row, usedBytes: await accountUsedBytes(db, accountId), quotaBytes };
+	const renewal = row.renewal ? RenewalSchema.safeParse(JSON.parse(row.renewal)) : null;
+	return {
+		paidThrough: row.paidThrough,
+		frozen: row.frozen,
+		usedBytes: await accountUsedBytes(db, accountId),
+		quotaBytes,
+		renewal: renewal?.success ? renewal.data : null,
+	};
+}
+
+/** The paid time and freeze auto-renew charges against, or null for no such account. */
+export async function accountStanding(
+	db: Db,
+	accountId: string,
+): Promise<{ paidThrough: number; frozen: boolean } | null> {
+	return (
+		(await db
+			.select({ paidThrough: accounts.paidThrough, frozen: accounts.frozen })
+			.from(accounts)
+			.where(eq(accounts.id, accountId))
+			.get()) ?? null
+	);
+}
+
+/** Keep auto-renew's state on the account for the apps to show, or clear it. Only a `Renewal` is
+ * kept, so nothing else can be parked on the account. */
+export async function setRenewal(
+	db: Db,
+	accountId: string,
+	renewal: Renewal | null,
+): Promise<void> {
+	const value = renewal === null ? null : JSON.stringify(RenewalSchema.parse(renewal));
+	await db.update(accounts).set({ renewal: value }).where(eq(accounts.id, accountId));
 }

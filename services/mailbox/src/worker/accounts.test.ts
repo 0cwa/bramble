@@ -212,6 +212,46 @@ describe("account status", () => {
 	});
 });
 
+describe("auto-renew's state", () => {
+	it("billing sets it, the account status shows it, and null clears it", async () => {
+		const { number, accountId } = await account(30);
+		const rpc = new Accounts(createExecutionContext(), env);
+		const read = async () =>
+			AccountStatusResponseSchema.parse(
+				await (
+					await exports.default.fetch(
+						new Request("https://mailbox.test/v1/accounts/status", withAccount(number)),
+					)
+				).json(),
+			).renewal;
+		expect(await read()).toBeNull();
+		await rpc.setRenewal(accountId, { months: 12, state: "on" });
+		expect(await read()).toEqual({ months: 12, state: "on" });
+		await rpc.setRenewal(accountId, { months: 12, state: "needs_card" });
+		expect(await read()).toEqual({ months: 12, state: "needs_card" });
+		await rpc.setRenewal(accountId, null);
+		expect(await read()).toBeNull();
+	});
+
+	it("refuses a state that isn't one, so nothing else can be parked on the account", async () => {
+		const { accountId } = await account();
+		const rpc = new Accounts(createExecutionContext(), env);
+		await expect(
+			rpc.setRenewal(accountId, { months: 12, state: "card 4242" } as never),
+		).rejects.toThrow();
+		await expect(rpc.setRenewal(accountId, { months: 5, state: "on" })).rejects.toThrow();
+	});
+
+	it("billing reads the paid time and freeze it renews against, and null for no account", async () => {
+		const { accountId } = await account(30);
+		const rpc = new Accounts(createExecutionContext(), env);
+		const status = await rpc.status(accountId);
+		expect(status?.paidThrough).toBeGreaterThan(Date.now() + 29 * DAY);
+		expect(status?.frozen).toBe(false);
+		expect(await rpc.status("no-such-account")).toBeNull();
+	});
+});
+
 describe("deleting an account", () => {
 	const bodiesOf = async (mailbox: string) =>
 		(await env.BODIES.list({ prefix: `m/${mailbox}/` })).objects.length;
@@ -282,7 +322,15 @@ describe("the RPC billing uses", () => {
 		const members = Object.getOwnPropertyNames(Accounts.prototype).filter(
 			(n) => n !== "constructor",
 		);
-		expect(members.sort()).toEqual(["credit", "freeze", "open", "remove", "resolve"]);
+		expect(members.sort()).toEqual([
+			"credit",
+			"freeze",
+			"open",
+			"remove",
+			"resolve",
+			"setRenewal",
+			"status",
+		]);
 	});
 
 	it("opens, resolves, credits, freezes and removes", async () => {
