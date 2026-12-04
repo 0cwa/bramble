@@ -1,0 +1,8 @@
+# Paths CodeQL doesn't analyse.
+#
+# clients/extension/src/fixtures/heuristics/: Chromium's autofill heuristics corpus, vendored
+# unchanged (BSD) as test data for identity detection. Each file is a third-party site's saved
+# checkout page with that site's own scripts in it. Nothing in it runs in Bramble, and editing the
+# pages would change the corpus the detection is scored against (see its README).
+paths-ignore:
+  - clients/extension/src/fixtures/heuristics/**
