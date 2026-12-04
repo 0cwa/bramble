@@ -46,6 +46,7 @@ async function mergeDirect(from: TestDevice, to: TestDevice) {
 		entries: await from.vault.mutations.readEntriesPayload(),
 		roster: from.roster.current,
 	});
+	await to.ctx.vault.flush();
 }
 
 describe("file blobs through the mailbox", () => {

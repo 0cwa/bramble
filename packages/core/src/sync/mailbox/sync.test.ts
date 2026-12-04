@@ -44,6 +44,7 @@ describe("a mailbox round against a server that fabricates rows", () => {
 			readLocal: async () => ({ entries: { entries: [], tombstones: [] }, roster }),
 			previewRoster: async () => roster,
 			apply: async () => ({ setAside: false, refused: [] }),
+			flush: async () => true,
 			quarantine: async () => {},
 			current: () => true,
 		};
@@ -124,6 +125,7 @@ describe("a mailbox round on a collect-only account", () => {
 			readLocal: async () => ({ entries: { entries: [], tombstones: [] }, roster }),
 			previewRoster: async () => roster,
 			apply: async () => ({ setAside: false, refused: [] }),
+			flush: async () => true,
 			quarantine: async () => {},
 			current: () => true,
 		};
@@ -187,6 +189,7 @@ describe("a mailbox round every request of which fails the same way", () => {
 			readLocal: async () => ({ entries: { entries: [], tombstones: [] }, roster }),
 			previewRoster: async () => roster,
 			apply: async () => ({ setAside: false, refused: [] }),
+			flush: async () => true,
 			quarantine: async () => {},
 			current: () => true,
 		};
@@ -283,6 +286,7 @@ describe("fetching on a collect-only account", () => {
 			readLocal: async () => ({ entries, roster }),
 			previewRoster: async () => roster,
 			apply: async () => ({ setAside: false, refused: [] }),
+			flush: async () => true,
 			quarantine: async () => {},
 			current: () => true,
 		} as unknown as MailboxVaultPort;

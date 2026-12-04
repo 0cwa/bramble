@@ -45,6 +45,7 @@ async function setup(api: Partial<MailboxApi>) {
 		readLocal: unused,
 		previewRoster: unused,
 		apply: unused,
+		flush: async () => true,
 		quarantine: unused,
 		current: () => true,
 	};
@@ -59,15 +60,16 @@ async function setup(api: Partial<MailboxApi>) {
 		random,
 	};
 	const message = { id: ID, sender: sender.sigKey, size: 1, createdAt: 0 };
-	const seal = (plaintext: string) =>
+	const sealFor = (messageId: string, plaintext: string) =>
 		sealMessage(fakeMailboxCrypto(MAILBOX, sender), {
 			groupKeyB64: "G",
 			mailboxId: MAILBOX,
-			messageId: ID,
+			messageId,
 			sender: sender.sigKey,
 			plaintext,
 		});
-	return { ctx, api: full, message, seal, state: freshState(random) };
+	const seal = (plaintext: string) => sealFor(ID, plaintext);
+	return { ctx, api: full, message, seal, sealFor, state: freshState(random) };
 }
 
 describe("drainInbox", () => {
@@ -206,5 +208,97 @@ describe("answers to a gap", () => {
 	it("an answer without covers heals nothing", async () => {
 		const state = await answered(undefined);
 		expect(state.senders[gone]).toEqual({ epoch: E, through: 1, above: [3] });
+	});
+});
+
+describe("a page of messages", () => {
+	const ids = ["1", "2", "3"].map((n) => n.padStart(22, "m"));
+
+	/** A page of three deltas from a member, every vault call noted in `events`. */
+	async function threeDeltas(opts: { flush?: () => Promise<boolean>; failAt?: string } = {}) {
+		const s = await setup({});
+		const events: string[] = [];
+		const roster = {
+			devices: [
+				{
+					id: "sender",
+					publicKey: "pk",
+					label: "sender",
+					addedAt: 1,
+					hlc: { wall: 1, counter: 0, node: "sender" },
+					sigKey: s.message.sender,
+				},
+			],
+			revoked: [],
+		};
+		Object.assign(s.ctx.vault, {
+			readLocal: async () => ({ entries: { entries: [], tombstones: [] }, roster }),
+			previewRoster: async () => roster,
+			apply: async () => {
+				events.push("apply");
+				return { setAside: false, refused: [] };
+			},
+			flush: async () => {
+				events.push("flush");
+				return opts.flush ? opts.flush() : true;
+			},
+		});
+		const bodies = new Map<string, Uint8Array>();
+		for (const [i, id] of ids.entries()) {
+			const delta = {
+				v: 1,
+				kind: "delta",
+				epoch: "e".repeat(22),
+				seq: i + 1,
+				entries: { entries: [], tombstones: [] },
+				roster,
+			};
+			bodies.set(id, await s.sealFor(id, JSON.stringify(delta)));
+		}
+		const ack = vi.fn(async () => {
+			events.push("ack");
+		});
+		Object.assign(s.api, {
+			inbox: async () => page({ messages: ids.map((id) => ({ ...s.message, id })) }),
+			message: async (id: string) => {
+				if (id === opts.failAt) throw new Error("offline");
+				return bodies.get(id);
+			},
+			ack,
+		});
+		return { ...s, events, ack };
+	}
+
+	it("is written once, after its merges and before its acknowledgement", async () => {
+		const s = await threeDeltas();
+		const result = await drainInbox(s.ctx, s.state);
+		expect(s.events).toEqual(["apply", "apply", "apply", "flush", "ack"]);
+		expect(result).toMatchObject({ merged: 3, interrupted: false });
+		expect(s.ack).toHaveBeenCalledWith({ messages: ids, blobs: [], markers: [] });
+	});
+
+	it("whose write can't land acknowledges none of its merges", async () => {
+		const s = await threeDeltas({ flush: async () => false });
+		const result = await drainInbox(s.ctx, s.state);
+		expect(result).toMatchObject({ merged: 0, interrupted: true });
+		expect(s.ack).not.toHaveBeenCalled();
+		// Not counted as arrived either: they come again and fill no gap until written.
+		expect(s.state.senders).toEqual({});
+	});
+
+	it("whose write can't land holds nothing back: a part-merged message comes again next time", async () => {
+		const s = await threeDeltas({ flush: async () => false });
+		Object.assign(s.ctx.vault, {
+			apply: async () => ({ setAside: true, refused: [] }),
+		});
+		await drainInbox(s.ctx, s.state);
+		expect(s.state.held).toEqual({});
+	});
+
+	it("cut short by a fault still writes what it merged, and acknowledges nothing", async () => {
+		const s = await threeDeltas({ failAt: ids[1] });
+		await expect(drainInbox(s.ctx, s.state)).rejects.toThrow("offline");
+		expect(s.events).toEqual(["apply", "flush"]);
+		expect(s.ack).not.toHaveBeenCalled();
 	});
 });

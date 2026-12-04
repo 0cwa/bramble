@@ -116,7 +116,11 @@ export function mailboxVaultPort(vaultId: string, current: () => boolean): Mailb
 		vaultId,
 		current,
 	});
-	return { ...vault, apply: (remote) => queueApply(vaultId, () => vault.apply(remote)) };
+	return {
+		...vault,
+		apply: (remote) => queueApply(vaultId, () => vault.apply(remote)),
+		flush: () => queueApply(vaultId, () => vault.flush()),
+	};
 }
 
 /** null: this vault cannot use a mailbox yet (no sync group, or no signing key). */

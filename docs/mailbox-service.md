@@ -220,7 +220,11 @@ an unchanged stamp still counts as changed.
 ### Acknowledgement and deletion
 
 A recipient acknowledges a message only once its merge is durably written to that device's
-vault storage. Receiving is not enough. Two further rules:
+vault storage. Receiving is not enough. The merges of one inbox page are written together, in
+one write before that page's acknowledgement: a device catching up then shows where a backlog
+ends, not every step of it (a run of color changes made elsewhere used to play back one by
+one). A write that can't land (the vault locked or switched) acknowledges none of them. Two
+further rules:
 
 - **Set aside means not acknowledged.** If the merge dropped anything as future-dated, the
   recipient does not acknowledge and retries on a later fetch. Time heals it: once the clocks

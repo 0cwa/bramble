@@ -3,6 +3,9 @@
 // aside, or a newer client's message, is held; one that fails to verify or open, or comes from a
 // revoked device, is quarantined and acknowledged. A local fault stops the drain with nothing
 // acknowledged for it, so the next sync tries again.
+//
+// A page's merges are written together, before its acknowledgement: one write, so an open window
+// shows where a backlog ends rather than every step of it.
 
 import { bytesToBase64 } from "../../util/bytes";
 import type { QuarantinedMessage } from "../../vault/quarantine";
@@ -198,30 +201,49 @@ export async function drainInbox(ctx: MailboxContext, state: MailboxState): Prom
 		}
 		const ack = { messages: [] as string[], blobs: [] as string[], markers: [] as number[] };
 		const observed: Observed[] = [];
-		for (const msg of page.messages) {
-			if (seen.has(msg.id)) continue;
-			seen.add(msg.id);
-			const until = state.held[msg.id];
-			if (until !== undefined && ctx.now() < until) {
-				result.held++;
-				continue;
+		// What the flush below has to write: merged, or merged in part and held.
+		const merged: string[] = [];
+		const heldMerged: string[] = [];
+		try {
+			for (const msg of page.messages) {
+				if (seen.has(msg.id)) continue;
+				seen.add(msg.id);
+				const until = state.held[msg.id];
+				if (until !== undefined && ctx.now() < until) {
+					result.held++;
+					continue;
+				}
+				const verdict = await receive(ctx, state, msg, observed);
+				if (verdict === "stop") {
+					result.interrupted = true;
+					break;
+				}
+				if (verdict === "hold" || verdict === "newer") {
+					const wait = limit(ctx, verdict === "hold" ? "heldRetryMs" : "newerRetryMs");
+					state.held[msg.id] = ctx.now() + wait;
+					if (verdict === "hold") heldMerged.push(msg.id);
+					result.held++;
+				} else {
+					delete state.held[msg.id];
+					if (verdict === "merged") merged.push(msg.id);
+					ack.messages.push(msg.id);
+				}
 			}
-			const verdict = await receive(ctx, state, msg, observed);
-			if (verdict === "stop") {
-				result.interrupted = true;
-				break;
-			}
-			if (verdict === "hold" || verdict === "newer") {
-				const wait = limit(ctx, verdict === "hold" ? "heldRetryMs" : "newerRetryMs");
-				state.held[msg.id] = ctx.now() + wait;
-				result.held++;
-			} else {
-				delete state.held[msg.id];
-				if (verdict === "merged") result.merged++;
-				ack.messages.push(msg.id);
-			}
+		} catch (err) {
+			// Nothing is acknowledged, so these come again; what did merge is still written.
+			await ctx.vault.flush().catch(() => {});
+			throw err;
 		}
-		trackAll(state, observed, ctx.now());
+		if (await ctx.vault.flush()) {
+			result.merged += merged.length;
+			trackAll(state, observed, ctx.now());
+		} else {
+			// Not written: neither acknowledged nor counted as arrived, so they come again, and
+			// one held here comes again next time rather than after its wait.
+			ack.messages = ack.messages.filter((id) => !merged.includes(id));
+			for (const id of heldMerged) delete state.held[id];
+			result.interrupted = true;
+		}
 		if (!result.interrupted) {
 			for (const marker of page.markers) {
 				addGap(state, marker.sender);

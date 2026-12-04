@@ -145,8 +145,12 @@ export function createInProcessMailbox(platform: InProcessMailboxPlatform): InPr
 		const sync = mailboxSync({
 			api,
 			crypto,
-			// Its merges queue behind P2P's.
-			vault: { ...vault, apply: (remote) => platform.queueApply(() => vault.apply(remote)) },
+			// Its merges, and the write that lands them, queue behind P2P's.
+			vault: {
+				...vault,
+				apply: (remote) => platform.queueApply(() => vault.apply(remote)),
+				flush: () => platform.queueApply(() => vault.flush()),
+			},
 			blobs: platform.blobs(vaultId),
 			groupKeyB64: group.groupKey,
 			sigKey,

@@ -31,12 +31,16 @@ function setup(
 	let roster: RosterPayload = { devices: [device("laptop")], revoked: [] };
 	let quarantine: string | null = null;
 	const current = { value: true };
+	const told = { value: 0 };
 	const port = createMailboxVaultPort({
 		sync: createVaultSyncPort({
 			store: h.mutations,
 			crypto: h.crypto,
 			witnessRemote: async (stamps) => {
 				for (const s of stamps) h.clock.witness(s);
+			},
+			onChanged: () => {
+				told.value++;
 			},
 		}),
 		rejected: new Set(),
@@ -56,8 +60,10 @@ function setup(
 		current: () => current.value,
 	});
 	return {
+		h,
 		port,
 		current,
+		told,
 		roster: () => roster,
 		vaultIds: async () => (await h.mutations.readEntriesPayload()).entries.map((e) => e.id),
 		quarantined: () => (quarantine === null ? [] : (JSON.parse(quarantine) as QuarantineRecord[])),
@@ -78,6 +84,7 @@ describe("mailbox vault port", () => {
 			roster: remoteRoster(),
 		});
 		expect(applied).toEqual({ setAside: false, refused: [stray] });
+		expect(await s.port.flush()).toBe(true);
 		expect(await s.vaultIds()).toEqual(["good"]);
 		expect(s.quarantined()).toEqual([expect.objectContaining({ id: "stray" })]);
 		expect(
@@ -96,6 +103,7 @@ describe("mailbox vault port", () => {
 			roster: remoteRoster(),
 		});
 		expect(applied?.setAside).toBe(true);
+		await s.port.flush();
 		expect(await s.vaultIds()).toEqual([]);
 	});
 
@@ -139,7 +147,52 @@ describe("mailbox vault port", () => {
 			roster: remoteRoster(),
 		});
 		expect(s.roster().devices.map((d) => d.id)).toEqual(["laptop"]);
+		await s.port.flush();
 		expect(await s.vaultIds()).toEqual(["good"]);
 		expect((await s.port.previewRoster(remoteRoster())).devices).toHaveLength(1);
+	});
+
+	it("writes a run of merges once, on flush, so a window redraws once", async () => {
+		const s = setup();
+		for (const [i, id] of ["a", "b", "c"].entries()) {
+			await s.port.apply({
+				entries: { entries: [env(id, "ct:{}", hlc(i + 1))], tombstones: [] },
+				roster: remoteRoster(),
+			});
+		}
+		expect(await s.vaultIds()).toEqual([]);
+		expect(await s.port.flush()).toBe(true);
+		expect((await s.vaultIds()).sort()).toEqual(["a", "b", "c"]);
+		expect(s.told.value).toBe(1);
+		// Nothing left over to write again.
+		expect(await s.port.flush()).toBe(true);
+		expect(s.told.value).toBe(1);
+	});
+
+	it("keeps a save made between the merges and the flush", async () => {
+		const s = setup();
+		await s.port.apply({
+			entries: { entries: [env("posted", "ct:{}")], tombstones: [] },
+			roster: remoteRoster(),
+		});
+		const now = await s.h.mutations.readEntriesPayload();
+		await s.h.mutations.writeEntriesBlob({
+			...now,
+			entries: [...now.entries, env("typed", "ct:{}", hlc(2, "here"))],
+		});
+		await s.port.flush();
+		expect((await s.vaultIds()).sort()).toEqual(["posted", "typed"]);
+	});
+
+	it("writes nothing on flush once the vault is no longer current", async () => {
+		const s = setup();
+		await s.port.apply({
+			entries: { entries: [env("good", "ct:{}")], tombstones: [] },
+			roster: remoteRoster(),
+		});
+		s.current.value = false;
+		expect(await s.port.flush()).toBe(false);
+		expect(await s.vaultIds()).toEqual([]);
+		expect(s.told.value).toBe(0);
 	});
 });

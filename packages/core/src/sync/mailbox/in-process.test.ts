@@ -17,8 +17,12 @@ const h = vi.hoisted(() => ({
 	switchedOff: 0,
 	/** Held open by a test to act mid-round. */
 	gate: null as Promise<void> | null,
-	built: [] as { vault: VaultPortDeps & { apply(r: unknown): Promise<unknown> }; mover: unknown }[],
+	built: [] as {
+		vault: VaultPortDeps & { apply(r: unknown): Promise<unknown>; flush(): Promise<boolean> };
+		mover: unknown;
+	}[],
 	applied: [] as string[],
+	flushed: [] as string[],
 }));
 
 vi.mock("./api", async (importOriginal) => ({
@@ -34,11 +38,15 @@ vi.mock("./vault-port", () => ({
 			h.applied.push(deps.vaultId);
 			return null;
 		},
+		flush: async () => {
+			h.flushed.push(deps.vaultId);
+			return true;
+		},
 	}),
 }));
 vi.mock("./sync", () => ({
 	mailboxSync: (opts: {
-		vault: VaultPortDeps & { apply(r: unknown): Promise<unknown> };
+		vault: VaultPortDeps & { apply(r: unknown): Promise<unknown>; flush(): Promise<boolean> };
 		blobs: { mover: unknown };
 	}) => {
 		h.built.push({ vault: opts.vault, mover: opts.blobs.mover });
@@ -151,6 +159,7 @@ beforeEach(() => {
 	h.gate = null;
 	h.built.length = 0;
 	h.applied.length = 0;
+	h.flushed.length = 0;
 });
 afterEach(() => vi.useRealTimers());
 
@@ -206,14 +215,16 @@ describe("the in-process mailbox", () => {
 		release();
 	});
 
-	it("mailbox merges go through the platform's merge queue", async () => {
+	it("mailbox merges, and the write that lands them, go through the platform's merge queue", async () => {
 		const t = setup();
 		t.ready(A);
 		t.cues.state?.(false);
 		await vi.waitFor(() => expect(h.built).toHaveLength(1));
 		await h.built[0]?.vault.apply({});
-		expect(t.queued).toEqual(["queued"]);
+		await h.built[0]?.vault.flush();
+		expect(t.queued).toEqual(["queued", "queued"]);
 		expect(h.applied).toEqual([A]);
+		expect(h.flushed).toEqual([A]);
 	});
 
 	it("a wake, a tick and a vault write together run one round, not a burst", async () => {
