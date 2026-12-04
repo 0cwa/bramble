@@ -32,6 +32,14 @@ written even though it will not match as a URL. A Never website stays out of the
 because there it would be offered and filled on exactly the site the user ruled out. Each kind is
 counted in one warning. A website only `urls` lists is kept too, so an older export loses nothing.
 
+## Identities
+
+With identities on ([identities.md](identities.md)), an identity item becomes an identity. Its
+other details (gender, the work email and phones, social handles, document numbers) are fields
+under Proton's own names for them (`X handle`, `Passport number`), document numbers hidden, and
+its extra details and sections follow. A full name that says more than the first and last name is
+kept as a field.
+
 ## Files sit beside data.json
 
 Proton writes files only when the export's file attachments option is on, and not in a CSV. Each

@@ -175,7 +175,9 @@ so that field comes back empty; we only ever copy it out.
 
 Unknown CXF types on import (passport, wifi, drivers-license, ...) become custom fields on a note
 entry with a warning rather than being dropped, matching how the KDBX importer handles foreign
-databases. A credential of a type we *do* model that arrives malformed takes the same salvage path,
+databases. A `passport`, `drivers-license` or `identity-document` keeps its fields under the names
+people read (`Passport number`, `Expires`) with its number hidden, and sits on the identity when the
+item also holds a `person-name` or `address` ([identities.md](identities.md)). A credential of a type we *do* model that arrives malformed takes the same salvage path,
 so one bad field can't cost the user the whole item.
 
 ## iOS integration

@@ -72,8 +72,14 @@ Any other number is kept as a text field.
 | --- | --- |
 | A card number field | Card |
 | A username or one-time password field, or the template is Login (`Login`, `Anmelden`) | Login |
+| The Identity template's field types in its order (0, 0, 0, 10, 0, 0, 0, 0, 0, 0, 0, 3, 4, 4, 4, 5), with identities on | Identity |
 | Anything else (bank account, ID, Wi-Fi, licence, custom templates) | Note with every field |
 
+- **Identity.** The template's name and labels are in the app's language, its field types aren't,
+  so it is read by position: first and last name, birth date (MM/DD/YYYY), company, the two address
+  lines, city, state, country, zip, the first of the three phones, the first email. Nickname,
+  title (a job title), the other phones, the second email, Skype and website stay fields under their
+  own labels. A template laid out any other way stays a note.
 - **Login.** Every URL field is a URL. The first username, password and one-time password fill
   the login; the rest are fields. A one-time password value is passed through, base32 or
   `otpauth://`.

@@ -581,18 +581,35 @@ the page's run-to-run noise.
 
 - **Importers** whose formats carry an identity or address record map it to an identity: the name's
   parts, the first email and phone (any others as custom fields), company, the address lines as the
-  street, city, region, postal code, country (resolved to a code when it is a name or code the app
-  knows, kept as written otherwise), and birthday (read in the format's own date shape, kept as a
-  custom field when it won't parse). Everything else becomes a custom field, and identity document
-  numbers become hidden ones. A format that writes one row per detail without saying which rows
-  belong together keeps importing them as it does today.
+  street, city, region, postal code, country (resolved to a code when it is a code or a name in any
+  language the app speaks, kept as written otherwise), and birthday (read in the format's own date
+  shape, or any date only one order can read; kept as a custom field when it could be read two
+  ways). A title written in capitals or lower case reads as people write it (`MR` and `mrs` as `Mr`
+  and `Mrs`). Everything else becomes a custom field under the name the source app shows it by
+  (`Passport number`, not `passportNumber`), a full name that says more than its parts included, and
+  identity document numbers become hidden ones. Per format, with the identities flag on:
+
+  | Format | Identity records |
+  | --- | --- |
+  | Bitwarden | type 4 items |
+  | 1Password `.1pux`, `.1pif` | Identity items; an email or phone kept in a field the person added counts when the built-in one is empty |
+  | Proton Pass | identity items, their extra details and sections as custom fields |
+  | Enpass | the `identity.default` template, read by the template's field ids (the same in every language), by label only in an export without them; the work address stays custom fields named with its section (`Street (Work address)`) |
+  | LastPass | `Address` notes |
+  | Dashlane | personal info rows: where the export names one person, an identity at each of their addresses with their name, birthday and first email, phone and company (the rest as fields on the first); where it names several, an identity per name and per address, and the emails, phones, companies and websites stay notes with a warning |
+  | mSecure | records with the Identity template's field types in its order, the same in every language, read by position; dates are MM/DD/YYYY |
+  | KeePass (XML, `.kdbx`) | an entry with no sign-in and two or more of the names Bramble exports an identity's details under; one with a passkey stays a login |
+  | Credential exchange | an item with a `person-name` or `address` credential; a passport, licence or identity document beside it as fields, its number hidden |
+
+  Identity documents on their own (a passport item, a driving licence) stay notes in every format.
+  With the flag off, every importer makes notes as before.
 - **Duplicates.** An identity with the same full name, email, first street line and postal code as
   one already in the vault is held back for the person to confirm, as a card with the same number is
   ([encrypted-import.md](encrypted-import.md)).
 - **CXF**: in from `person-name` and `address` credentials, and out as those two, with email,
   birthday and custom fields as custom fields.
 - **KDBX**: one entry, each detail a string field ("First name", "Street" and so on), the street's
-  lines joined by newlines.
+  lines joined by newlines. It comes back an identity (see the table above).
 - **`.bramble`**: as it is.
 
 ## Android (phase 3)

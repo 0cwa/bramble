@@ -51,6 +51,15 @@ the name Dashlane gave it, so a column added later is not lost.
 - **Personal info** has one row per detail (a name, an email, a phone number, an address). Each row
   is its own note: a `name` row is named after the person, any other row by its `item_name`, or by
   its kind (`Email`, `Phone`, `Address`) when that is empty, as it is on a real email row.
+- **Personal info with identities on** ([identities.md](identities.md)). The rows never say which
+  go together. Where the export has at most one `name` row, each `address` row becomes an identity
+  named by its `item_name`, carrying the person's name, birthday and first email, phone and company
+  (a `company` row's `item_name` is the company's name); with no address there is one identity,
+  named after the person. Further emails, phones, companies and websites are fields on the first.
+  Where it has several `name` rows, each name and each address is an identity (an address's
+  recipient as its person), and email, phone, company and website rows stay notes, with a warning.
+  A state written `DE-0-HH` (country, level, code) reads as `HH`; building, apartment, floor, door
+  code and recipient are fields.
 
 ## Provenance
 

@@ -137,6 +137,9 @@ The vault has `login`, `card`, `note`, `ssh-key`:
   from the number via `cardBrand()`, falling back to `Type` only when that names a real brand. A
   `Type` that did not supply the brand is kept as a field rather than dropped.
 - `SSH Key` becomes an `ssh-key` when a key actually came across, and a `note` when it did not.
+- `Address` becomes an `identity` with identities on ([identities.md](identities.md)): the name,
+  the first of `Phone`, `Mobile Phone` and `Evening Phone`, `Address 1` to `3` as the street,
+  `State` (else `County`) as the region, and `Birthday` (`Month,D,YYYY`). The rest are fields.
 - Everything else becomes a `note` carrying the `Key:Value` pairs as custom fields, which is what
   the Bitwarden importer already does for identities. `Password`, `Pin` and `Passphrase` fields
   arrive masked.
