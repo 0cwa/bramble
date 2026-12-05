@@ -29,6 +29,7 @@ let keys: {
 	kind: string;
 	synced: boolean;
 	heldByBramble?: true;
+	uv?: boolean;
 }[] = [];
 
 vi.mock("../../../../hooks/useVault", () => ({
@@ -136,5 +137,37 @@ describe("TapToUnlockSection, where only security keys can be added", () => {
 			screen.getByText("Use a security key like a YubiKey instead of typing your master password."),
 		).toBeTruthy();
 		expect(screen.queryByText(/Registering with this device/)).toBeNull();
+	});
+});
+
+describe("TapToUnlockSection, a key that skips its PIN", () => {
+	it("says when a key does not use its PIN", async () => {
+		keys = [
+			{
+				slotIdB64: "AA==",
+				label: "YubiKey",
+				addedAt: 1,
+				kind: "securityKey",
+				synced: false,
+				uv: false,
+			},
+		];
+		await mount();
+		expect(screen.getByText("PIN not used. Add this key again to use its PIN.")).toBeTruthy();
+	});
+
+	it("says nothing about a key that uses its PIN", async () => {
+		keys = [
+			{
+				slotIdB64: "AA==",
+				label: "YubiKey",
+				addedAt: 1,
+				kind: "securityKey",
+				synced: false,
+				uv: true,
+			},
+		];
+		await mount();
+		expect(screen.queryByText(/PIN not used/)).toBeNull();
 	});
 });

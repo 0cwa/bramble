@@ -24,6 +24,7 @@ import {
 	removePasswordSlot,
 	removeWebauthnSlot,
 	type StoredKeyLabel,
+	unlockUserVerification,
 	upsertPasswordSlot,
 	upsertRecoverySlot,
 } from "./slot-policy";
@@ -383,5 +384,47 @@ describe("describeWebauthnKeys", () => {
 			"First",
 			"Second",
 		]);
+	});
+});
+
+// A key returns a different secret with and without its PIN, so unlock asks the way each key was
+// added. See docs/security-keys-desktop-firefox.md, "Keys use their PIN".
+describe("unlockUserVerification", () => {
+	const label = (uv?: boolean): StoredKeyLabel => ({
+		label: "YubiKey",
+		addedAt: 1,
+		kind: "securityKey",
+		...(uv === undefined ? {} : { uv }),
+	});
+
+	it("asks for the PIN when every key was added with it", () => {
+		expect(unlockUserVerification(["a", "b"], { a: label(true), b: label(true) })).toBe("required");
+	});
+
+	it("skips the PIN when every key was added without it", () => {
+		expect(unlockUserVerification(["a", "b"], { a: label(false), b: label(false) })).toBe(
+			"discouraged",
+		);
+	});
+
+	it("leaves it to the key when any of them is unknown", () => {
+		expect(unlockUserVerification(["a", "b"], { a: label(true), b: label() })).toBe("preferred");
+		expect(unlockUserVerification(["a", "b"], { a: label(true) })).toBe("preferred");
+	});
+
+	it("leaves it to the key when they disagree, since one prompt serves them all", () => {
+		expect(unlockUserVerification(["a", "b"], { a: label(true), b: label(false) })).toBe(
+			"preferred",
+		);
+	});
+
+	it("leaves it to the key when there are no keys", () => {
+		expect(unlockUserVerification([], {})).toBe("preferred");
+	});
+
+	it("is carried to the key list, so the list can say a key skips its PIN", () => {
+		const slot = { slotId: new Uint8Array([1]) };
+		const [key] = describeWebauthnKeys([slot], { "1": label(false) }, (b) => String(b[0]));
+		expect(key?.uv).toBe(false);
 	});
 });

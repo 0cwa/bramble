@@ -124,7 +124,7 @@ export function TapToUnlockSection() {
 					{webauthnKeys.map((k) => (
 						<li
 							key={k.slotIdB64}
-							className="flex items-center justify-between gap-3 text-xs rounded-md border border-border/40 px-3 py-1.5"
+							className="flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5 text-xs rounded-md border border-border/40 px-3 py-1.5"
 						>
 							<span className="flex items-center gap-2 min-w-0">
 								{k.kind === "platform" ? (
@@ -165,6 +165,13 @@ export function TapToUnlockSection() {
 									</Button>
 								)}
 							/>
+							{/* Added before keys had to use their PIN, and read without it since: a thief
+							    holding the key needs no PIN. Adding it again asks for one. */}
+							{k.kind === "securityKey" && k.uv === false && (
+								<p className="basis-full text-muted-foreground">
+									<Trans>PIN not used. Add this key again to use its PIN.</Trans>
+								</p>
+							)}
 						</li>
 					))}
 				</ul>

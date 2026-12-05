@@ -65,6 +65,10 @@ export interface StoredKeyLabel {
 	addedAt: number;
 	kind?: WebauthnKeyKind;
 	synced?: boolean;
+	/** Whether the read behind this slot's secret verified the user (a key's PIN). A key computes
+	 * a different secret without it, so unlock asks the same way. Absent on labels written before
+	 * this was recorded. See docs/security-keys-desktop-firefox.md, "Keys use their PIN". */
+	uv?: boolean;
 }
 
 export interface WebauthnKeyMeta {
@@ -75,6 +79,8 @@ export interface WebauthnKeyMeta {
 	synced: boolean;
 	/** Present (true) only for a key Bramble Desktop's AutoFill extension holds. */
 	heldByBramble?: true;
+	/** As recorded on its label; absent when unknown. */
+	uv?: boolean;
 }
 
 /**
@@ -103,8 +109,24 @@ export function describeWebauthnKeys(
 			...(slot.credentialId && isHeldByBramble(slot.credentialId)
 				? { heldByBramble: true as const }
 				: {}),
+			...(meta?.uv === undefined ? {} : { uv: meta.uv }),
 		};
 	});
+}
+
+/**
+ * How to ask for the keys of an unlock, from how each was added. One prompt serves every key, so
+ * only agreement decides; anything unknown or mixed leaves it to the key, as unlock always did.
+ */
+export function unlockUserVerification(
+	slotIdsB64: string[],
+	labels: Record<string, StoredKeyLabel>,
+): UserVerificationRequirement {
+	const recorded = slotIdsB64.map((id) => labels[id]?.uv);
+	if (recorded.length === 0 || recorded.includes(undefined)) return "preferred";
+	if (recorded.every((uv) => uv)) return "required";
+	if (recorded.every((uv) => !uv)) return "discouraged";
+	return "preferred";
 }
 
 export function addWebauthnSlot(blob: VaultBlob, slot: WebauthnSlot): VaultBlob {

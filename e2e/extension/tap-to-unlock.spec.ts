@@ -81,6 +81,37 @@ test("a security key still registers after platform keys moved to a shared rpID"
 	await expectUnlocked(popup);
 });
 
+test("a security key is added with its PIN and unlocks asking for it again", async ({
+	context,
+	extensionId,
+}) => {
+	// A key returns a different secret with and without its PIN, so a new key is added with it and
+	// its label records that; unlock then asks the same way (useVault.webauthnUv.test.tsx pins the
+	// request). The virtual key verifies the user the way a key with a PIN does. See
+	// docs/security-keys-desktop-firefox.md, "Keys use their PIN".
+	const setup = await context.newPage();
+	await createVault(setup, extensionId);
+
+	const popup = await context.newPage();
+	await addVirtualAuthenticator(popup, { hasPrf: true, transport: "usb" });
+	await openPopup(popup, extensionId, { detached: true });
+	await expectUnlocked(popup);
+
+	await addTapToUnlockKey(popup, "Security key", "PIN YubiKey");
+	await expect(popup.getByText("PIN YubiKey")).toBeVisible();
+	const labels = await popup.evaluate(
+		async () =>
+			(await chrome.storage.local.get("pref.securityKeyLabels"))["pref.securityKeyLabels"],
+	);
+	expect(Object.values(labels as object)).toEqual([
+		expect.objectContaining({ label: "PIN YubiKey", kind: "securityKey", uv: true }),
+	]);
+
+	await lock(popup);
+	await popup.getByRole("button", { name: /Tap to unlock/i }).click();
+	await expectUnlocked(popup);
+});
+
 test("falls back to the other rpID when the first one has nothing to offer", async ({
 	context,
 	extensionId,
