@@ -4201,7 +4201,7 @@ msgstr "Neu laden"
 
 #: packages/core/src/app/screens/VaultSetup/components/PasswordCard.tsx
 msgid "Remember this password, then save the emergency code on the next screen. They're the only ways into your vault."
-msgstr "Merken Sie sich dieses Passwort und speichern Sie anschließend den Notfallcode auf dem nächsten Bildschirm. Nur so erhalten Sie Zugriff auf Ihren Tresor."
+msgstr "Merken Sie sich dieses Passwort und speichern Sie anschließend den Notfallcode auf dem nächsten Bildschirm. Diese beiden sind die einzigen Zugänge zu Ihrem Tresor."
 
 #: packages/core/src/app/screens/Settings/components/SupportSection.tsx
 msgid "Remind me every two weeks"

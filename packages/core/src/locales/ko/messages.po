@@ -3908,7 +3908,7 @@ msgstr "다시 불러오기"
 
 #: packages/core/src/app/screens/VaultSetup/components/PasswordCard.tsx
 msgid "Remember this password, then save the emergency code on the next screen. They're the only ways into your vault."
-msgstr "이 비밀번호를 기억한 다음, 다음 화면에서 비상 코드를 저장하십시오. 두 가지 모두 보관함에 접근할 수 있는 유일한 방법입니다."
+msgstr "이 비밀번호를 기억한 후, 다음 화면에서 비상 코드를 저장하십시오. 이 두 가지는 보관함에 들어갈 수 있는 유일한 방법입니다."
 
 #: packages/core/src/app/screens/Settings/components/SupportSection.tsx
 msgid "Remind me every two weeks"
