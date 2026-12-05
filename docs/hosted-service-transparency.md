@@ -142,7 +142,10 @@ built and attested exactly that file.
   key to do it is). The bodies are ciphertext.
 - **Billing** is a separate, closed-source Worker. The mailbox's code, checked here, decides what
   billing can do through the `Accounts` RPC: open an account, find one by its number, credit,
-  freeze and delete. What billing does with that is outside this.
+  freeze and delete. What billing does with that is outside this. Billing's own deploys name the
+  mailbox in that binding, so the audit check lets `bramble-billing`'s changes through when that
+  binding, to the `Accounts` entrypoint, is all of the mailbox they name; one that also binds its
+  database, bucket or anything else of it is reported.
 - **TURN** is Cloudflare's own service. The relay's code, checked here, decides who gets a
   credential; the TURN servers that carry the relayed traffic are Cloudflare's.
 

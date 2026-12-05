@@ -359,6 +359,7 @@ describe("auditFindings", () => {
 			result?: string;
 			time?: string;
 			actor?: AuditEntry["actor"];
+			resource?: unknown;
 		} = {},
 	): AuditEntry & { actor: { email?: string; ip_address?: string } } => ({
 		action: {
@@ -371,6 +372,7 @@ describe("auditFindings", () => {
 			method: over.method ?? (over.type === "view" ? "GET" : "PUT"),
 			uri: `${uri}?token=hidden`,
 		},
+		...(over.resource === undefined ? {} : { resource: over.resource }),
 	});
 	const person = {
 		type: "user",
@@ -385,6 +387,8 @@ describe("auditFindings", () => {
 			deployTokenId: DEPLOY,
 			deployRuns: [{ from: at("2026-12-01T09:00:00Z"), to: at("2026-12-01T09:30:00Z") }],
 			redact: (s) => s.replaceAll(ACCOUNT, "<account>").replaceAll(ZONE, "<zone>"),
+			script: mailbox.script,
+			boundBy: mailbox.boundBy,
 		});
 	const script = `/accounts/${ACCOUNT}/workers/scripts/bramble-mailbox`;
 
@@ -454,6 +458,77 @@ describe("auditFindings", () => {
 				"2026-12-01T10:00:00Z a person (dash): update PUT /zones/<zone>/rulesets/abc/rules",
 				"2026-12-01T10:00:00Z a person (dash): create PUT /accounts/<account>/logpush/jobs",
 				"2026-12-01T10:00:00Z Cloudflare staff: update PUT /accounts/<account>/workers/scripts/bramble-mailbox/settings",
+			],
+		);
+	});
+});
+
+describe("auditFindings for a Worker bound to the mailbox", () => {
+	const find = (uri: string, resource: unknown) =>
+		auditFindings(
+			[
+				{
+					action: { type: "create", result: "success", time: "2026-12-05T05:08:16Z" },
+					actor: { type: "user", context: "oauth" },
+					raw: { method: "POST", uri },
+					resource,
+				},
+			],
+			{
+				watched: watchedPattern(config, mailbox),
+				zoneId: ZONE,
+				deployTokenId: "deploy-token-id",
+				deployRuns: [],
+				redact: (s) => s.replaceAll(ACCOUNT, "<account>"),
+				script: mailbox.script,
+				boundBy: mailbox.boundBy,
+			},
+		);
+	const billing = `/accounts/${ACCOUNT}/workers/scripts/bramble-billing/versions`;
+	const accounts = {
+		type: "service",
+		name: "ACCOUNTS",
+		service: "bramble-mailbox",
+		entrypoint: "Accounts",
+		environment: "production",
+	};
+	const bindings = (...more: unknown[]) => ({
+		id: "bramble-billing",
+		type: "worker_script",
+		request: {
+			metadata: { bindings: [{ type: "d1", name: "DB", id: "other-db" }, accounts, ...more] },
+		},
+	});
+
+	it("lets billing's deploy through when its Accounts binding is all it names", () => {
+		assert.deepEqual(find(billing, bindings()), []);
+		// The same, with the request kept as a string of JSON.
+		assert.deepEqual(find(billing, { request: JSON.stringify(bindings().request) }), []);
+		assert.deepEqual(find(`/accounts/${ACCOUNT}/workers/scripts/bramble-billing`, bindings()), []);
+	});
+
+	it("reports billing binding the mailbox's data or classes, or another of its entrypoints", () => {
+		for (const more of [
+			{ type: "d1", name: "MAILBOX_DB", id: D1 },
+			{ type: "r2_bucket", name: "B", bucket_name: "bramble-mailbox-bodies" },
+			{
+				type: "durable_object_namespace",
+				name: "DO",
+				class_name: "Mailbox",
+				script_name: "bramble-mailbox",
+			},
+			{ type: "service", name: "FRONT", service: "bramble-mailbox" },
+			{ type: "service", name: "X", service: "bramble-mailbox", entrypoint: "Admin" },
+			{ type: "tail_consumer", service: "bramble-mailbox" },
+		])
+			assert.equal(find(billing, bindings(more)).length, 1, JSON.stringify(more));
+	});
+
+	it("reports any other Worker bound to the mailbox", () => {
+		assert.deepEqual(
+			find(`/accounts/${ACCOUNT}/workers/scripts/another-project/versions`, bindings()),
+			[
+				"2026-12-05T05:08:16Z a person (oauth): create POST /accounts/<account>/workers/scripts/another-project/versions",
 			],
 		);
 	});

@@ -40,6 +40,11 @@ export interface Service {
 	host: string;
 	/** Secret names wrangler.jsonc can't require: self-hosters deploy the same file without them. */
 	secrets?: string[];
+	/**
+	 * Other Workers that call this one through a service binding to one entrypoint. Their changes
+	 * don't count for naming this Worker there; anything else in them that names it still does.
+	 */
+	boundBy?: { script: string; entrypoint: string }[];
 }
 
 export const SERVICES: Record<string, Service> = {
@@ -48,6 +53,8 @@ export const SERVICES: Record<string, Service> = {
 		project: "services/mailbox",
 		package: "bramble-mailbox-server",
 		host: "mailbox.bramble.sh",
+		// Billing (docs/hosted-service-transparency.md, "What it does not cover").
+		boundBy: [{ script: "bramble-billing", entrypoint: "Accounts" }],
 	},
 	relay: {
 		script: "bramble-relay",
@@ -424,6 +431,39 @@ function who(a: AuditEntry["actor"]): string {
 	}
 }
 
+/**
+ * `value` without the service bindings `binding` allows (their `service` and `entrypoint` taken
+ * out, the rest kept), looking inside strings that hold JSON too.
+ */
+export function withoutBinding(
+	value: unknown,
+	binding: { service: string; entrypoint: string },
+): unknown {
+	if (typeof value === "string") {
+		if (!/^\s*[[{]/.test(value)) return value;
+		try {
+			return JSON.stringify(withoutBinding(JSON.parse(value), binding));
+		} catch {
+			return value;
+		}
+	}
+	if (Array.isArray(value)) return value.map((v) => withoutBinding(v, binding));
+	if (!value || typeof value !== "object") return value;
+	const o = value as Record<string, unknown>;
+	const allowed =
+		o.service === binding.service &&
+		o.entrypoint === binding.entrypoint &&
+		(o.type === undefined || o.type === "service");
+	const out: Record<string, unknown> = {};
+	for (const [k, v] of Object.entries(o)) {
+		if (allowed && (k === "service" || k === "entrypoint")) continue;
+		out[k] = withoutBinding(v, binding);
+	}
+	return out;
+}
+
+const OTHER_SCRIPT = /\/workers\/(?:scripts|services)\/([^/]+)/;
+
 /** The successful changes in `entries` that reach the mailbox, made by anything but the deploy
  * token inside a deploy run; each described without who the person was. */
 export function auditFindings(
@@ -434,13 +474,26 @@ export function auditFindings(
 		deployTokenId: string;
 		deployRuns: { from: number; to: number }[];
 		redact: (s: string) => string;
+		/** This service's Worker, and the Workers bound to it (`Service.boundBy`). */
+		script?: string;
+		boundBy?: Service["boundBy"];
 	},
 ): string[] {
 	const out: string[] = [];
 	for (const e of entries) {
 		if (e.actor.type === "system" || (e.action.result && e.action.result !== "success")) continue;
 		const path = (e.raw?.uri ?? "").split("?")[0] ?? "";
-		const mentions = opts.watched.test(JSON.stringify([path, e.resource ?? null]));
+		// A change to a Worker bound to this one names it in that binding, which is allowed.
+		const other = OTHER_SCRIPT.exec(path)?.[1];
+		const bound = opts.script ? opts.boundBy?.find((b) => b.script === other) : undefined;
+		const resource =
+			bound && opts.script
+				? withoutBinding(e.resource ?? null, {
+						service: opts.script,
+						entrypoint: bound.entrypoint,
+					})
+				: (e.resource ?? null);
+		const mentions = opts.watched.test(JSON.stringify([path, resource]));
 		const zoneWide =
 			path.includes(`/zones/${opts.zoneId}/`) &&
 			/\/(rulesets|snippets|workers\/routes)(\/|$)/.test(path);
@@ -761,6 +814,8 @@ async function watch(service: Service, mode: { deployed?: string }): Promise<Lin
 				deployTokenId: DEPLOY_TOKEN_ID,
 				deployRuns: await deployRuns(since),
 				redact,
+				script: service.script,
+				boundBy: service.boundBy,
 			});
 			for (const f of found) fail(`Changed outside ${DEPLOY_WORKFLOW}: ${f}`);
 			if (!found.length)
