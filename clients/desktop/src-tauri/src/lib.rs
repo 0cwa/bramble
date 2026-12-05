@@ -33,6 +33,7 @@ mod otpauth;
 mod pairing;
 mod screen_capture;
 mod secure_store;
+mod security_key;
 mod socket;
 // Shared with the proxy binary through `#[path]` rather than linked, so the app only uses
 // SOCKET_NAME from it and the rest is live over there.
@@ -346,6 +347,12 @@ pub fn run() {
             crypto::crypto_verify_password_slot,
             crypto::crypto_wrap_vek_webauthn,
             crypto::crypto_unwrap_vek_webauthn,
+            security_key::security_key_available,
+            security_key::security_key_create,
+            security_key::security_key_get,
+            security_key::security_key_cancel,
+            security_key::security_key_pin,
+            security_key::security_key_set_pin,
             crypto::crypto_verify_webauthn_slot,
             crypto::crypto_encrypt_entry,
             crypto::crypto_decrypt_entry,
