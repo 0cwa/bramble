@@ -39,6 +39,8 @@ describe("can()", () => {
 		// mobile, whose webviews have no PRF. See docs/security-keys-desktop-firefox.md.
 		expect(can("securityKeys", "chromium")).toBe(true);
 		expect(can("securityKeys", "firefox")).toBe(true);
+		// The desktop app reaches the key natively (src-tauri/src/security_key).
+		expect(can("securityKeys", "desktop")).toBe(true);
 		expect(can("securityKeys", "android")).toBe(false);
 		// `saveCapture`: android yes, iOS no (no save surface).
 		expect(can("saveCapture", "android")).toBe(true);

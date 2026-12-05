@@ -81,8 +81,9 @@ export const CAPABILITIES = {
 	cloudBackup: { extension: true, mobile: true, desktop: true },
 	// EXTERNAL security keys (YubiKey) as an unlock slot. Firefox registers them under the shared
 	// rpID (its own origin is refused), and has PRF for keys from 135 (152 and macOS 26.4 on a Mac).
-	// Not yet desktop; see docs/security-keys-desktop-firefox.md. Mobile webviews have no `prf`.
-	securityKeys: { chromium: true, firefox: true, android: false, ios: false, desktop: false },
+	// The desktop app talks to the key natively (src-tauri/src/security_key). Mobile webviews have
+	// no `prf`. See docs/security-keys-desktop-firefox.md.
+	securityKeys: { chromium: true, firefox: true, android: false, ios: false, desktop: true },
 	// Touch ID / Windows Hello as an unlock slot. Browsers only: the desktop app keeps its own
 	// OS-gated unlock (docs/desktop-biometric-unlock.md). Tap to unlock shows wherever this or
 	// securityKeys is on (useWebauthnUnlock); Firefox needs an explicit rpID, see docs/security-keys.md.

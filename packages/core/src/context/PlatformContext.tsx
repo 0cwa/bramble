@@ -10,6 +10,7 @@ import type { CredentialExchangeAdapter } from "../adapters/exchange";
 import type { FileAdapter } from "../adapters/files";
 import type { HttpTransport } from "../adapters/http";
 import type { PairingAdapter } from "../adapters/pairing";
+import type { SecurityKeyPromptAdapter } from "../adapters/security-key";
 import type { ShellAdapter } from "../adapters/shell";
 import type { SshAgentAdapter } from "../adapters/ssh-agent";
 import type { StorageAdapter } from "../adapters/storage";
@@ -25,6 +26,9 @@ export interface Platform {
 	clipboard: ClipboardAdapter;
 	/** Device-local biometric unlock. Mobile only; undefined on the extension. */
 	biometric?: BiometricUnlock;
+	/** Bramble's own prompt for a security key the platform talks to itself (desktop on macOS and
+	 * Linux). Undefined where the OS or browser asks, and the prompt does not render. */
+	securityKeyPrompt?: SecurityKeyPromptAdapter;
 	/** OS-driven credential exchange (FIDO CXP). iOS 26+ only; undefined elsewhere. */
 	exchange?: CredentialExchangeAdapter;
 	/** Pairing with a browser extension over a local channel. Desktop only; undefined
