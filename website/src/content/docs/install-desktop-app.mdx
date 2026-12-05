@@ -104,7 +104,7 @@ chmod +x Bramble_*.AppImage
 
 ### Fedora, openSUSE and other RPM-based distributions
 
-<Since commit="2391639d" on="desktop">
+<Since commit="811557c5" on="desktop">
 Add Bramble's repository and install it. On Fedora:
 
 ```bash
@@ -128,7 +128,7 @@ dnf shows them without the spaces. If they match, answer `y` in dnf, or `a` (tru
 
 It's available for 64-bit x86 (Intel and AMD) and ARM computers. If you installed a downloaded `.rpm` before, add the repository the same way and your system keeps that install up to date.
 </Since>
-<Until commit="2391639d" on="desktop">
+<Until commit="811557c5" on="desktop">
 Download the `.rpm` for your computer from the [releases page](https://github.com/bramble-sh/bramble/releases?q=desktop&expanded=true). Import Bramble's signing key once, then install it:
 
 ```bash
@@ -163,7 +163,7 @@ How Bramble updates depends on how you installed it:
 | AppImage or the Windows installer | Bramble updates itself. |
 | APT | Your system updates it with everything else, for example with `sudo apt upgrade`. |
 | Nix | It updates when you upgrade your Nix profile or system. |
-| <Since commit="2391639d" on="desktop">dnf or zypper</Since><Until commit="2391639d" on="desktop">`.rpm`</Until> | <Since commit="2391639d" on="desktop">Your system updates it with everything else, for example with `sudo dnf upgrade` or `sudo zypper update`.</Since><Until commit="2391639d" on="desktop">It doesn't update itself. Install the new `.rpm` from the releases page.</Until> |
+| <Since commit="811557c5" on="desktop">dnf or zypper</Since><Until commit="811557c5" on="desktop">`.rpm`</Until> | <Since commit="811557c5" on="desktop">Your system updates it with everything else, for example with `sudo dnf upgrade` or `sudo zypper update`.</Since><Until commit="811557c5" on="desktop">It doesn't update itself. Install the new `.rpm` from the releases page.</Until> |
 
 When Bramble updates itself, it checks for a new version a few seconds after it opens. If there is one, it asks first: choose **Update now** to download it and restart. Your vault isn't touched. However it updates, Bramble then shows what's new in that version under your vault list. Choose **Read more** for the full notes.
 
