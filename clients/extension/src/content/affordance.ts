@@ -14,6 +14,7 @@ import {
 	markMetrics,
 	reservedAtEnd,
 } from "./mark";
+import { styleShadow } from "./shadow-style";
 
 /** One field's host and the parts of its closed shadow root, built the first time it is drawn. */
 interface MarkUi {
@@ -420,12 +421,12 @@ function build(mark: Mark): MarkUi {
 		"position: absolute; top: 0; left: 0; margin: 0; padding: 0; border: 0; pointer-events: none; display: none; z-index: 2147483646;";
 	if (mark.field !== engaged) el.setAttribute("aria-hidden", "true");
 	const root = el.attachShadow({ mode: "closed" });
-	root.innerHTML = `<style>${STYLE}</style>
-		<div class="wrap">
+	root.innerHTML = `<div class="wrap">
 			<button class="mark" type="button" tabindex="-1"><span class="berry">${BERRY_SVG}<span class="count" aria-hidden="true"></span></span></button>
 			<span class="pick" aria-hidden="true"><span class="pick-chip"><span class="pick-name"></span><span class="pick-detail"></span></span></span>
 			<div class="hint" aria-hidden="true">${BERRY_SVG}<span class="hint-text"></span></div>
 		</div>`;
+	styleShadow(root, STYLE);
 	(document.body ?? document.documentElement).appendChild(el);
 	const part = <T extends Element>(selector: string): T => root.querySelector<T>(selector)!;
 	const ui: MarkUi = {
@@ -872,7 +873,8 @@ function liveRegion(): { el: HTMLElement; fresh: boolean } | null {
 	host.style.cssText =
 		"position: absolute; top: 0; left: 0; width: 1px; height: 1px; margin: -1px; padding: 0; border: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; pointer-events: none;";
 	const root = host.attachShadow({ mode: "closed" });
-	root.innerHTML = `<style>${LIVE_STYLE}</style><span class="live" role="status" aria-live="polite" aria-atomic="true"></span>`;
+	root.innerHTML = `<span class="live" role="status" aria-live="polite" aria-atomic="true"></span>`;
+	styleShadow(root, LIVE_STYLE);
 	(document.body ?? document.documentElement).appendChild(host);
 	liveHost = host;
 	liveEl = root.querySelector<HTMLElement>(".live");

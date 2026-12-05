@@ -1,5 +1,3 @@
-import { html } from "../template";
-
 // Colours reference the local --tp-* tokens defined below, never literals. The tokens mirror the
 // @vault/theme scale (packages/theme/theme.css); the on-page UI has no Bramble app shell to read a
 // `.dark` class, so light/dark follows the OS via prefers-color-scheme. Keep values in sync with
@@ -10,8 +8,7 @@ import { html } from "../template";
 // a pill-shaped SaaS sign-in each get a menu that belongs to them. The surface is the field's
 // surface lifted toward the popover, not the field's fill: a menu painted in the field's own grey
 // reads as another form control rather than something floating above it.
-export const dropdownStyles = html`
-		<style>
+export const dropdownStyles = `
 			:host {
 				display: block;
 				color-scheme: light dark;
@@ -438,5 +435,4 @@ export const dropdownStyles = html`
 				.tp-item { padding: 8px; gap: 8px; }
 				.tp-avatar { display: none; }
 			}
-		</style>
-	`;
+`;

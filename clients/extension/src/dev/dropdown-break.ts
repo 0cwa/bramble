@@ -100,7 +100,7 @@ const host = document.getElementById("menu") as HTMLElement;
 const empty = document.getElementById("empty") as HTMLElement;
 const statusEl = document.getElementById("status") as HTMLElement;
 const shadow = host.attachShadow({ mode: "open" });
-shadow.innerHTML = `${dropdownStyles}<div class="tp-dropdown" role="listbox"></div>`;
+shadow.innerHTML = `<style>${dropdownStyles}</style><div class="tp-dropdown" role="listbox"></div>`;
 const list = shadow.querySelector<HTMLElement>(".tp-dropdown")!;
 
 function rowsFor(next: State): Fixture[] {

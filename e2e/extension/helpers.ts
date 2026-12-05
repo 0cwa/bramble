@@ -260,16 +260,41 @@ async function withCornerNode<T>(
 	selector: string,
 	use: (cdp: CDPSession, nodeId: number) => Promise<T>,
 ): Promise<T> {
+	return withShadowNode(page, "bramble-corner-prompt", selector, use);
+}
+
+/** Run `use` on the first node matching `selector` in the closed shadow root of host `#hostId`. */
+async function withShadowNode<T>(
+	page: Page,
+	hostId: string,
+	selector: string,
+	use: (cdp: CDPSession, nodeId: number) => Promise<T>,
+): Promise<T> {
 	const cdp = await page.context().newCDPSession(page);
 	try {
 		const { root } = await cdp.send("DOM.getDocument", { depth: -1, pierce: true });
-		const shadow = findById(root, "bramble-corner-prompt")?.shadowRoots?.[0];
-		if (!shadow) throw new Error("corner prompt is not mounted");
+		const shadow = findById(root, hostId)?.shadowRoots?.[0];
+		if (!shadow) throw new Error(`#${hostId} is not mounted`);
 		const { nodeId } = await cdp.send("DOM.querySelector", { nodeId: shadow.nodeId, selector });
 		return await use(cdp, nodeId);
 	} finally {
 		await cdp.detach();
 	}
+}
+
+/** The on-screen size of `selector` inside the mark drawn on `field` (a top-frame field). */
+export async function markPartSize(
+	page: Page,
+	field: Locator,
+	selector: string,
+): Promise<{ width: number; height: number }> {
+	const id = await markHostId(field);
+	if (!id) throw new Error("the field has no mark");
+	return withShadowNode(page, id, selector, async (cdp, nodeId) => {
+		if (!nodeId) throw new Error(`the mark has no ${selector}`);
+		const { model } = await cdp.send("DOM.getBoxModel", { nodeId });
+		return { width: model.width, height: model.height };
+	});
 }
 
 /** Send a real mouse click to the centre of the corner prompt's `selector`. */

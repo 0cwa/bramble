@@ -314,15 +314,18 @@ describe("affordance: the in-field mark", () => {
 		mod.affordance.show(field);
 		const live = mod.__liveRootForTest();
 		expect(live).not.toBeNull();
+		// Constructed sheets, not <style> elements, which a page's CSP can block.
+		expect([root(field), live!].map((r) => r.querySelectorAll("style").length)).toEqual([0, 0]);
 		const css = [root(field), live!]
-			.map((r) => r.querySelector("style")!.textContent ?? "")
+			.flatMap((r) => [...r.adoptedStyleSheets].flatMap((s) => [...s.cssRules]))
+			.map((rule) => rule.cssText)
 			.join("\n");
 		const families = [...css.matchAll(/font-family:\s*([^;]+);/g)].flatMap((m) =>
 			(m[1] ?? "").split(",").map((f) => f.trim()),
 		);
 		expect(families.length).toBeGreaterThan(0);
 		expect(families.filter((f) => !["system-ui", "sans-serif", "inherit"].includes(f))).toEqual([]);
-		expect(css.replace(/\s+/g, " ")).toContain("button { font-family: inherit; }");
+		expect(css).toMatch(/button\s*\{\s*font-family:\s*inherit;\s*\}/);
 	});
 
 	it("puts what a pick couldn't fill on the chip's second line, and reads both out", async () => {

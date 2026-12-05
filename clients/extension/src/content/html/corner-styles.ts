@@ -1,8 +1,6 @@
-import { html } from "../template";
 import { brambleGlyphDataUrl } from "./bramble-glyph-data";
 
-export const cornerStyles = html`
-		<style>
+export const cornerStyles = `
 			:host {
 				display: block;
 			}
@@ -65,8 +63,8 @@ export const cornerStyles = html`
 				width: 22px;
 				height: 22px;
 				background: currentColor;
-				-webkit-mask: url(${[brambleGlyphDataUrl]}) center / contain no-repeat;
-				mask: url(${[brambleGlyphDataUrl]}) center / contain no-repeat;
+				-webkit-mask: url(${brambleGlyphDataUrl}) center / contain no-repeat;
+				mask: url(${brambleGlyphDataUrl}) center / contain no-repeat;
 			}
 			/* Vault text is generated content, which the page's find and selection don't reach. */
 			[data-tp-text]::before {
@@ -354,5 +352,4 @@ export const cornerStyles = html`
 			.tp-menu button:hover {
 				background: rgba(255, 255, 255, 0.08);
 			}
-		</style>
-	`;
+`;
