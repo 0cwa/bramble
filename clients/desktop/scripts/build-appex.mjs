@@ -72,6 +72,7 @@ function compile(arch) {
 			join(src, "VaultCopies.swift"),
 			join(src, "AppSession.swift"),
 			join(shared, "AutofillCore.swift"),
+			join(shared, "AutofillMatch.swift"),
 			join(shared, "AutofillStyle.swift"),
 			join(shared, "Totp.swift"),
 			join(ffi, "vault_crypto.swift"),

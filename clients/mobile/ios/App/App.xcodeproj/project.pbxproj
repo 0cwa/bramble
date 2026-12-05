@@ -29,6 +29,7 @@
 		AA1E7019A9755380A0B4D80A /* CredentialProviderViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = FF834C57F536934CFEE77A5F /* CredentialProviderViewController.swift */; };
 		B100000000000000000C0011 /* Totp.swift in Sources */ = {isa = PBXBuildFile; fileRef = B100000000000000000C0010 /* Totp.swift */; };
 		B100000000000000000C0021 /* AutofillCore.swift in Sources */ = {isa = PBXBuildFile; fileRef = B100000000000000000C0020 /* AutofillCore.swift */; };
+		B100000000000000000C0041 /* AutofillMatch.swift in Sources */ = {isa = PBXBuildFile; fileRef = B100000000000000000C0040 /* AutofillMatch.swift */; };
 		B100000000000000000C0031 /* AutofillStyle.swift in Sources */ = {isa = PBXBuildFile; fileRef = B100000000000000000C0030 /* AutofillStyle.swift */; };
 		B100000000000000000B0001 /* BiometricVault.swift in Sources */ = {isa = PBXBuildFile; fileRef = B100000000000000000A0001 /* BiometricVault.swift */; };
 		B100000000000000000B0002 /* QrScanner.swift in Sources */ = {isa = PBXBuildFile; fileRef = B100000000000000000A0002 /* QrScanner.swift */; };
@@ -98,6 +99,7 @@
 		FF834C57F536934CFEE77A5F /* CredentialProviderViewController.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = CredentialProviderViewController.swift; sourceTree = "<group>"; };
 		B100000000000000000C0010 /* Totp.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Totp.swift; sourceTree = "<group>"; };
 		B100000000000000000C0020 /* AutofillCore.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AutofillCore.swift; sourceTree = "<group>"; };
+		B100000000000000000C0040 /* AutofillMatch.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AutofillMatch.swift; sourceTree = "<group>"; };
 		B100000000000000000C0030 /* AutofillStyle.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AutofillStyle.swift; sourceTree = "<group>"; };
 		B100000000000000000C0001 /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
 /* End PBXFileReference section */
@@ -144,6 +146,7 @@
 				FF834C57F536934CFEE77A5F /* CredentialProviderViewController.swift */,
 				B100000000000000000C0010 /* Totp.swift */,
 				B100000000000000000C0020 /* AutofillCore.swift */,
+				B100000000000000000C0040 /* AutofillMatch.swift */,
 				B100000000000000000C0030 /* AutofillStyle.swift */,
 				B100000000000000000C0001 /* Localizable.xcstrings */,
 				7032D4DE80695ED12D43BB6A /* Info.plist */,
@@ -353,6 +356,7 @@
 				AA1E7019A9755380A0B4D80A /* CredentialProviderViewController.swift in Sources */,
 				B100000000000000000C0011 /* Totp.swift in Sources */,
 				B100000000000000000C0021 /* AutofillCore.swift in Sources */,
+				B100000000000000000C0041 /* AutofillMatch.swift in Sources */,
 				B100000000000000000C0031 /* AutofillStyle.swift in Sources */,
 				B100000000000000000B0006 /* vault_crypto.autofill.swift in Sources */,
 				DA77030FEB0F1014AA5F80D0 /* BrambleConstants.swift in Sources */,

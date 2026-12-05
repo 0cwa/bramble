@@ -124,53 +124,6 @@ func evalPrf(_ secretB64: String, _ salts: PrfSalts) -> (first: SymmetricKey, se
 	return (SymmetricKey(data: first), second.map { SymmetricKey(data: $0) })
 }
 
-enum AutofillMatch {
-	static func normalizeHost(_ raw: String) -> String {
-		var s = raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-		if s.isEmpty { return s }
-		if let h = URL(string: s)?.host {
-			s = h
-		} else {
-			if let r = s.range(of: "://") { s = String(s[r.upperBound...]) }
-			if let slash = s.firstIndex(of: "/") { s = String(s[..<slash]) }
-			if let q = s.firstIndex(of: "?") { s = String(s[..<q]) }
-			if let colon = s.firstIndex(of: ":") { s = String(s[..<colon]) }
-		}
-		if s.hasPrefix("www.") { s = String(s.dropFirst(4)) }
-		return s
-	}
-
-	// One saved host against one page host, both normalized, under the login's subdomain match
-	// setting: "exact" is that host only, "subdomain" adds the hosts under it. Mirrors Android's
-	// VaultReader.hostMatches.
-	static func hostMatches(_ saved: String, _ page: String, _ mode: String?) -> Bool {
-		switch mode {
-		case "exact": return saved == page
-		case "subdomain": return saved == page || page.hasSuffix("." + saved)
-		default: return saved == page || saved.hasSuffix("." + page) || page.hasSuffix("." + saved)
-		}
-	}
-
-	// How closely hosts fit the requested ones, lower first, for ordering the list (#183): the
-	// same host (0), then parent domains nearest first, then hosts under it. Pure, on hosts
-	// already through normalizeHost. Mirrors Android's VaultReader.hostRank.
-	static func hostRank(_ services: [String], _ requested: [String]) -> Int {
-		let labels = { (host: String) in host.split(separator: ".", omittingEmptySubsequences: false).count }
-		var best = Int.max
-		for s in services {
-			for w in requested {
-				let score: Int
-				if s == w { score = 0 }
-				else if w.hasSuffix("." + s) { score = labels(w) - labels(s) }
-				else if s.hasSuffix("." + w) { score = 100 + labels(s) - labels(w) }
-				else { score = 1000 }
-				best = min(best, score)
-			}
-		}
-		return best
-	}
-}
-
 /// The browser extension's unlock rpID: Bramble never holds a passkey for it (core-rust's rule).
 func isReservedRpId(_ rpId: String) -> Bool {
 	let id = rpId.hasSuffix(".") ? String(rpId.dropLast()) : rpId

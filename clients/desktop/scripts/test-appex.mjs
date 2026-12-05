@@ -14,16 +14,20 @@ if (process.platform !== "darwin") {
 	process.exit(0);
 }
 
-const src = join(dirname(fileURLToPath(import.meta.url)), "..", "macos", "BrambleAutoFill");
+const here = dirname(fileURLToPath(import.meta.url));
+const src = join(here, "..", "macos", "BrambleAutoFill");
+// The code iOS's extension shares with this one (build-appex.mjs).
+const shared = join(here, "..", "..", "mobile", "ios", "App", "AutoFillProbe");
 const out = mkdtempSync(join(tmpdir(), "bramble-appex-test-"));
 try {
 	const suites = [
-		["VaultCopies.swift", "VaultCopiesTests.swift"],
-		["AppSession.swift", "AppSessionTests.swift"],
+		[join(src, "VaultCopies.swift"), "VaultCopiesTests.swift"],
+		[join(src, "AppSession.swift"), "AppSessionTests.swift"],
+		[join(shared, "AutofillMatch.swift"), "AutofillMatchTests.swift"],
 	];
 	for (const [file, tests] of suites) {
 		const bin = join(out, tests.replace(".swift", ""));
-		execFileSync("swiftc", ["-parse-as-library", "-o", bin, join(src, file), join(src, "Tests", tests)], {
+		execFileSync("swiftc", ["-parse-as-library", "-o", bin, file, join(src, "Tests", tests)], {
 			stdio: "inherit",
 		});
 		execFileSync(bin, { stdio: "inherit" });
