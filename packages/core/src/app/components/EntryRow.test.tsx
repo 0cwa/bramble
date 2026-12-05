@@ -127,6 +127,32 @@ describe("EntryRow same-password menu item", () => {
 	});
 });
 
+// Discussion #304: archiving one entry meant opening it, or selecting it for a bulk action.
+describe("EntryRow archive menu item", () => {
+	it("archives a live entry", () => {
+		const onSetArchived = vi.fn();
+		renderRow({ onSetArchived });
+		fireEvent.click(screen.getByLabelText("More options"));
+		fireEvent.click(screen.getByText("Archive"));
+		expect(onSetArchived).toHaveBeenCalledWith("e1", true);
+	});
+
+	it("restores an archived one", () => {
+		const onSetArchived = vi.fn();
+		renderRow({ archived: true, onSetArchived });
+		fireEvent.click(screen.getByLabelText("More options"));
+		expect(screen.queryByText("Archive")).toBeNull();
+		fireEvent.click(screen.getByText("Restore"));
+		expect(onSetArchived).toHaveBeenCalledWith("e1", false);
+	});
+
+	it("is not offered without a handler", () => {
+		renderRow({});
+		fireEvent.click(screen.getByLabelText("More options"));
+		expect(screen.queryByText("Archive")).toBeNull();
+	});
+});
+
 describe("EntryRow action controls", () => {
 	const copyItems = [{ label: "password", value: "s3cret" }];
 

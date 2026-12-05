@@ -83,6 +83,7 @@ export function VaultHomeRoute() {
 		isLocked,
 		lockedAway,
 		deleteEntry,
+		setEntriesArchived,
 		touchEntry,
 		hasPasswordSlot,
 	} = useVault();
@@ -199,6 +200,29 @@ export function VaultHomeRoute() {
 		[entries, duplicate],
 	);
 	const onAttachEntry = useListAttach();
+	// The row leaves the list as it goes, so the toast says where it went and offers it back.
+	const onSetArchived = useCallback(
+		(entryId: string, archived: boolean) => {
+			setEntriesArchived([entryId], archived).then(
+				() =>
+					show({
+						message: archived ? t`Archived` : t`Restored`,
+						action: {
+							label: t`Undo`,
+							onClick: () => void setEntriesArchived([entryId], !archived),
+						},
+					}),
+				() =>
+					show({
+						message: archived
+							? t`Couldn't archive this entry. Try again.`
+							: t`Couldn't restore this entry. Try again.`,
+						variant: "error",
+					}),
+			);
+		},
+		[setEntriesArchived, show, t],
+	);
 	const onFillEntry = useMemo(() => {
 		if (!shell.fillLogin) return undefined;
 		return (entryId: string) => {
@@ -238,6 +262,7 @@ export function VaultHomeRoute() {
 			onDeleteEntry={deleteEntry}
 			onDuplicateEntry={onDuplicateEntry}
 			onAttachEntry={onAttachEntry}
+			onSetArchived={onSetArchived}
 			entries={entries}
 			onUseEntry={onUseEntry}
 			onFillEntry={onFillEntry}

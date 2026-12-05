@@ -109,6 +109,7 @@ interface VaultHomeProps {
 	onDuplicateEntry?: (id: string) => void;
 	/** Absent where files can't be added. */
 	onAttachEntry?: (id: string) => void;
+	onSetArchived?: (id: string, archived: boolean) => void;
 	/**
 	 * The decrypted entries behind `items`. Bulk actions run on real entries (an export
 	 * needs the secrets, a delete needs the passkey count), which a list projection drops.
@@ -143,6 +144,7 @@ export function VaultHome({
 	onDeleteEntry,
 	onDuplicateEntry,
 	onAttachEntry,
+	onSetArchived,
 	entries,
 	onUseEntry,
 	onFillEntry,
@@ -471,6 +473,8 @@ export function VaultHome({
 											onDelete={onDeleteEntry}
 											onDuplicate={item.readOnly ? undefined : onDuplicateEntry}
 											onAttach={onAttachEntry}
+											archived={item.archived}
+											onSetArchived={onSetArchived}
 											onUse={onUseEntry}
 											onFill={
 												item.type === "login" && matchedIds?.has(item.id) ? onFillEntry : undefined

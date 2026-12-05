@@ -1,6 +1,8 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import {
 	AlertTriangle,
+	Archive,
+	ArchiveRestore,
 	Check,
 	Copy,
 	CopyPlus,
@@ -53,6 +55,10 @@ interface EntryRowProps {
 	onDuplicate?: (id: string) => void;
 	/** Attach a file to this entry (#260). Absent where files can't be added. */
 	onAttach?: (id: string) => void;
+	/** Listed in the archive view: the menu offers Restore instead of Archive. */
+	archived?: boolean;
+	/** Archive or restore this entry (#304). Reversible, so it runs without a confirmation. */
+	onSetArchived?: (id: string, archived: boolean) => void;
 	/** Called after a successful quick-copy, to record the entry as recently used. */
 	onUse?: (id: string) => void;
 	/** Fill this login into the page behind Bramble's window; set only on rows matched to it. */
@@ -89,6 +95,8 @@ export const EntryRow = memo(function EntryRow({
 	onDelete,
 	onDuplicate,
 	onAttach,
+	archived = false,
+	onSetArchived,
 	onUse,
 	onFill,
 	highlighted,
@@ -165,6 +173,10 @@ export const EntryRow = memo(function EntryRow({
 	const handleAttach = () => {
 		setMoreOpen(false);
 		onAttach?.(id);
+	};
+	const handleSetArchived = () => {
+		setMoreOpen(false);
+		onSetArchived?.(id, !archived);
 	};
 
 	const handleDelete = async () => {
@@ -436,6 +448,20 @@ export const EntryRow = memo(function EntryRow({
 															onClick={handleAttach}
 														>
 															<Trans>Attach a file</Trans>
+														</MenuItem>
+													)}
+													{onSetArchived && (
+														<MenuItem
+															icon={
+																archived ? (
+																	<ArchiveRestore className="w-3 h-3 text-muted-foreground" />
+																) : (
+																	<Archive className="w-3 h-3 text-muted-foreground" />
+																)
+															}
+															onClick={handleSetArchived}
+														>
+															{archived ? <Trans>Restore</Trans> : <Trans>Archive</Trans>}
 														</MenuItem>
 													)}
 													<MenuItem
