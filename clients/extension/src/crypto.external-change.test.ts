@@ -93,3 +93,26 @@ describe("windows telling each other a vault changed", () => {
 		expect(reload).toHaveBeenCalledOnce();
 	});
 });
+
+describe("windows telling each other a vault opened", () => {
+	beforeEach(() => {
+		h.listeners.clear();
+	});
+
+	it("hears its own vault opened in another window, and not another vault", () => {
+		const open = vi.fn();
+		VAULT_A?.onExternalUnlock?.(open);
+		hear({ type: "VAULT_OPENED", payload: { vaultId: "b" } });
+		hear({ type: "VAULT_CHANGED_EXTERNAL", vaultId: "a" });
+		expect(open).not.toHaveBeenCalled();
+		hear({ type: "VAULT_OPENED", payload: { vaultId: "a" } });
+		expect(open).toHaveBeenCalledWith("a");
+	});
+
+	it("stops hearing once let go", () => {
+		const open = vi.fn();
+		VAULT_A?.onExternalUnlock?.(open)();
+		hear({ type: "VAULT_OPENED", payload: { vaultId: "a" } });
+		expect(open).not.toHaveBeenCalled();
+	});
+});

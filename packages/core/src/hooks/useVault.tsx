@@ -1278,18 +1278,21 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 		});
 	}, [crypto, closeOpenVault]);
 
-	// The macOS AutoFill extension unlocked this vault and the shell loaded its key: open it here
-	// too, as after the app's own Touch ID, so the next fill asks for nothing. The shell only does
-	// that for the active vault while locked; the id check keeps a stale event from opening another.
+	// The vault was unlocked elsewhere: in the macOS AutoFill extension, whose key the shell loaded, or
+	// in another of the extension's windows. Open it here too, as after this window's own unlock. The
+	// id check keeps a stale event from opening another vault; a window already open has nothing to
+	// do, and opening it again would tell the others, which would tell it back.
+	const isLockedRef = useRef(isLocked);
+	isLockedRef.current = isLocked;
 	useEffect(() => {
 		return crypto.onExternalUnlock?.((vaultId) => {
-			if (vaultId !== activeId) return;
+			if (vaultId !== activeId || !isLockedRef.current) return;
 			void openUnlocked(vaultId)
 				.then(() => {
 					setIsLocked(false);
 					void shell.flushPendingCornerCapture().catch(() => {});
 				})
-				.catch((e) => console.error("[vault] AutoFill unlock did not open the vault:", e));
+				.catch((e) => console.error("[vault] an unlock elsewhere did not open the vault:", e));
 		});
 	}, [crypto, activeId, openUnlocked, shell]);
 

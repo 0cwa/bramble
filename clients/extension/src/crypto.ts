@@ -135,6 +135,19 @@ function makeCrypto(vaultId?: string): CryptoAdapter {
 			return () => api.storage.session.onChanged.removeListener(handler);
 		},
 
+		onExternalUnlock(callback: (vaultId: string) => void) {
+			// Another window opened a vault (shell.notifyVaultOpened). It never reaches the window that
+			// sent it, so a window hears only of unlocks it didn't make.
+			const handler = (message: { type?: string; payload?: { vaultId?: unknown } } | undefined) => {
+				if (message?.type !== "VAULT_OPENED") return;
+				const opened = message.payload?.vaultId;
+				if (typeof opened !== "string" || (vaultId && opened !== vaultId)) return;
+				callback(opened);
+			};
+			api.runtime.onMessage.addListener(handler);
+			return () => api.runtime.onMessage.removeListener(handler);
+		},
+
 		onExternalChange(callback: () => void) {
 			const handler = (message: { type?: string; vaultId?: string } | undefined) => {
 				if (message?.type !== "VAULT_CHANGED_EXTERNAL") return;

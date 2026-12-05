@@ -47,6 +47,7 @@ const PAYLOAD = JSON.stringify({
 function makePlatform() {
 	let heard: ((vaultId: string) => void) | null = null;
 	let locked = true;
+	const notifyVaultOpened = vi.fn(async () => {});
 	const crypto = {
 		isLocked: async () => locked,
 		onExternalLock: () => () => {},
@@ -87,7 +88,7 @@ function makePlatform() {
 		shell: {
 			setActiveVault: async () => {},
 			getActiveVault: async () => "v1",
-			notifyVaultOpened: vi.fn(async () => {}),
+			notifyVaultOpened,
 			onSyncStatus: () => () => {},
 			onSyncEvent: () => () => {},
 			flushPendingCornerCapture: async () => false,
@@ -105,6 +106,7 @@ function makePlatform() {
 			heard?.(vaultId);
 		},
 		listening: () => heard !== null,
+		notifyVaultOpened,
 	};
 }
 
@@ -130,5 +132,21 @@ describe("an unlock in AutoFill unlocks the app", () => {
 
 		await new Promise((r) => setTimeout(r, 20));
 		expect(vault.state().isLocked).toBe(true);
+	});
+});
+
+describe("an unlock elsewhere reaches a window already open", () => {
+	it("leaves an open window as it is, so two open windows don't keep telling each other", async () => {
+		const p = makePlatform();
+		const vault = mountVault(p.platform);
+		await waitFor(() => expect(p.listening()).toBe(true));
+		await act(async () => p.unlockedInAutofill("v1"));
+		await waitFor(() => expect(vault.state().isLocked).toBe(false));
+		const opened = p.notifyVaultOpened.mock.calls.length;
+
+		await act(async () => p.unlockedInAutofill("v1"));
+
+		await new Promise((r) => setTimeout(r, 20));
+		expect(p.notifyVaultOpened.mock.calls.length).toBe(opened);
 	});
 });
