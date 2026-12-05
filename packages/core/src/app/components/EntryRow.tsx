@@ -25,6 +25,8 @@ import { breakable } from "./ui/breakable";
 import { Button } from "./ui/button";
 import { Checkbox } from "./ui/checkbox";
 import { InlineConfirm } from "./ui/inline-confirm";
+import { useMenuPlacement } from "./ui/menu-placement";
+import { cn } from "./ui/utils";
 
 interface EntryRowProps {
 	id: string;
@@ -119,6 +121,10 @@ export const EntryRow = memo(function EntryRow({
 	const passkeyLabel = passkeys === 1 ? t`Holds a passkey` : t`Holds ${passkeys} passkeys`;
 	const copyRef = useRef<HTMLDivElement>(null);
 	const moreRef = useRef<HTMLDivElement>(null);
+	const copyMenuRef = useRef<HTMLDivElement>(null);
+	const moreMenuRef = useRef<HTMLDivElement>(null);
+	const copyMenuSide = useMenuPlacement(copyOpen, copyRef, copyMenuRef);
+	const moreMenuSide = useMenuPlacement(moreOpen, moreRef, moreMenuRef);
 	// Whether the click now toggling the row held Shift. Read from the click, since the
 	// checkbox only reports a change event, which carries no modifier keys.
 	const shift = useRef(false);
@@ -376,7 +382,13 @@ export const EntryRow = memo(function EntryRow({
 										)}
 									</Button>
 									{copyOpen && (
-										<div className="absolute right-0 mt-2 min-w-44 rounded-lg border border-border/50 bg-card shadow-xl shadow-black/10 overflow-hidden z-50">
+										<div
+											ref={copyMenuRef}
+											className={cn(
+												"absolute right-0 min-w-44 rounded-lg border border-border/50 bg-card shadow-xl shadow-black/10 overflow-hidden z-50",
+												copyMenuSide,
+											)}
+										>
 											{copyItems.map((item) => (
 												<MenuItem
 													key={item.label}
@@ -406,7 +418,13 @@ export const EntryRow = memo(function EntryRow({
 									<MoreVertical className="w-3.5 h-3.5" />
 								</Button>
 								{moreOpen && (
-									<div className="absolute right-0 mt-2 min-w-44 rounded-lg border border-border/50 bg-card shadow-xl shadow-black/10 overflow-hidden z-50">
+									<div
+										ref={moreMenuRef}
+										className={cn(
+											"absolute right-0 min-w-44 rounded-lg border border-border/50 bg-card shadow-xl shadow-black/10 overflow-hidden z-50",
+											moreMenuSide,
+										)}
+									>
 										<InlineConfirm
 											layout="stacked"
 											className="p-3"

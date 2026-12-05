@@ -1,6 +1,7 @@
 import { Check, ChevronDown } from "lucide-react";
 import { createContext, type ReactNode, useContext, useEffect, useRef, useState } from "react";
 import { Button, type ButtonProps } from "./button";
+import { useMenuPlacement } from "./menu-placement";
 import { cn } from "./utils";
 
 // The app's menu primitive. AddDropdown and EntryRow's row menus predate it and still
@@ -43,6 +44,8 @@ export function DropdownMenu({
 }: DropdownMenuProps) {
 	const [open, setOpen] = useState(false);
 	const ref = useRef<HTMLDivElement>(null);
+	const panel = useRef<HTMLDivElement>(null);
+	const side = useMenuPlacement(open, ref, panel);
 
 	useEffect(() => {
 		if (!open) return;
@@ -79,9 +82,11 @@ export function DropdownMenu({
 
 			{open && (
 				<div
+					ref={panel}
 					role="menu"
 					className={cn(
-						"absolute mt-2 min-w-44 rounded-lg border border-border/50 bg-card shadow-xl shadow-black/10 overflow-hidden z-50",
+						"absolute min-w-44 rounded-lg border border-border/50 bg-card shadow-xl shadow-black/10 overflow-hidden z-50",
+						side,
 						align === "right" ? "right-0" : "left-0",
 						panelClassName,
 					)}
