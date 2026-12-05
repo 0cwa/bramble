@@ -128,6 +128,8 @@ test("flipping it off deletes the card, and says so", async ({ page }) => {
 	await expect(autoRenew(page)).not.toBeChecked();
 	await expect(page.getByRole("button", { name: "Save a card" })).toBeHidden();
 	await expect(page.getByRole("button", { name: "Use another card" })).toBeHidden();
+	// With nothing left to renew, there's no renewal length to pick.
+	await expect(page.getByLabel("Each renewal buys")).toBeHidden();
 });
 
 for (const [state, line, button] of [

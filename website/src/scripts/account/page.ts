@@ -185,6 +185,7 @@ export function start(
 			renewalLine(renewal, paidThrough) +
 			(renewalStopped && state === "off" ? " Your card was deleted at Stripe." : "");
 		renewalSwitch.setAttribute("aria-checked", state === "off" ? "false" : "true");
+		part("renewal-months-row").hidden = state === "off";
 		// Saving a card is what's left to do while it waits for one; otherwise it's a choice.
 		renewalSave.hidden = state !== "pending" && state !== "needs_card";
 		renewalReplace.hidden = state !== "on" && state !== "retrying";
