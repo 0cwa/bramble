@@ -1,6 +1,7 @@
 // When a client runs a mailbox round (docs/mailbox-service.md, "Clients"): on unlock, after a
 // local change, on a timer, and on "Sync now", for the unlocked active vault only. Rounds never
-// overlap; a trigger during one queues one more. Free of any platform, so each client wires it.
+// overlap; a trigger during one queues one more, except a wake, which that round already answers.
+// Free of any platform, so each client wires it.
 
 import { type MailboxApi, MailboxApiError, type MailboxServer } from "./api";
 import {
@@ -55,6 +56,8 @@ export interface MailboxDriver {
 	retarget(vaultId: string | null): void;
 	/** A local change: one round after 3 s of quiet. */
 	changed(): void;
+	/** The app came back (resume, focus): as `changed`, unless a round is running or just ended. */
+	woke(): void;
 	alarm(): Promise<void>;
 	syncNow(): Promise<Status>;
 	members(): Promise<MembersResponse["members"] | null>;
@@ -68,6 +71,7 @@ export function createMailboxDriver(deps: MailboxDriverDeps): MailboxDriver {
 	/** The engine key this device already switched off for, so it deactivates once. */
 	let switchedOff: string | null = null;
 	let running: Promise<Status> | null = null;
+	let settledAt = Number.NEGATIVE_INFINITY;
 	let again = false;
 	let quiet: ReturnType<typeof setTimeout> | null = null;
 
@@ -220,9 +224,19 @@ export function createMailboxDriver(deps: MailboxDriverDeps): MailboxDriver {
 				return status;
 			} finally {
 				running = null;
+				settledAt = deps.now();
 			}
 		})();
 		return running;
+	}
+
+	function changed(): void {
+		if (!target) return;
+		if (quiet) clearTimeout(quiet);
+		quiet = setTimeout(() => {
+			quiet = null;
+			void run();
+		}, CHANGE_QUIET_MS);
 	}
 
 	return {
@@ -239,13 +253,11 @@ export function createMailboxDriver(deps: MailboxDriverDeps): MailboxDriver {
 			}
 			void run();
 		},
-		changed() {
-			if (!target) return;
-			if (quiet) clearTimeout(quiet);
-			quiet = setTimeout(() => {
-				quiet = null;
-				void run();
-			}, CHANGE_QUIET_MS);
+		changed,
+		woke() {
+			// That round already looked for what this one would.
+			if (running || deps.now() - settledAt < CHANGE_QUIET_MS) return;
+			changed();
 		},
 		async alarm() {
 			if (!target) return;

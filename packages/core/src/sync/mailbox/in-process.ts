@@ -1,8 +1,8 @@
 // The mailbox for clients that run it in their own process, mobile and desktop: core's driver and
-// engine over the app's own pieces, for the unlocked active vault. Rounds run on unlock, after a
-// write to that vault or a change to its group or this device's opt-out, on the platform's tick
-// while the mailbox is on, on a wake (mobile's resume), and on "Sync now". See
-// docs/mailbox-service.md, "Clients".
+// engine over the app's own pieces, for the unlocked active vault. Rounds run on unlock (or at
+// start, onto a vault already unlocked), after a write to that vault or a change to its group or
+// this device's opt-out, on the platform's tick while the mailbox is on, on a wake (mobile's
+// resume) unless a round just ran, and on "Sync now". See docs/mailbox-service.md, "Clients".
 
 import type { CryptoAdapter } from "../../adapters/crypto";
 import type { HttpTransport } from "../../adapters/http";
@@ -55,7 +55,7 @@ export interface InProcessMailboxPlatform {
 	onVaultWritten(cb: (vaultId: string) => void): () => void;
 	/** A periodic cue; it asks for a round only while the mailbox is on. */
 	onTick(cb: () => void): () => void;
-	/** Cues that always ask for a round (mobile: resume). */
+	/** The app coming back (mobile: resume; desktop: focus). */
 	onWake?(cb: () => void): () => void;
 	/** Whether Bramble's hosted mailbox is on for this target. */
 	hosted: boolean;
@@ -206,12 +206,19 @@ export function createInProcessMailbox(platform: InProcessMailboxPlatform): InPr
 						platform.storage.subscribeMeta?.(syncKeyFor(key, vaultId), changed) ?? (() => {}),
 				);
 			};
+			// Lock reports so far: an answer still on its way for an earlier one is dropped.
+			let reports = 0;
+			const followActive = (asOf: number) =>
+				void platform.activeVaultId().then((id) => {
+					if (asOf === reports) follow(id ?? null);
+				});
 			// Cues landing together are one round: the others share the quiet window, and the tick's
 			// round takes in a change still waiting for it.
 			const offs = [
 				platform.onVaultStateChange((locked) => {
+					reports++;
 					if (locked) follow(null);
-					else void platform.activeVaultId().then((id) => follow(id ?? null));
+					else followActive(reports);
 				}),
 				platform.onVaultWritten((vaultId) => {
 					if (driver.current(vaultId)) driver.changed();
@@ -221,9 +228,18 @@ export function createInProcessMailbox(platform: InProcessMailboxPlatform): InPr
 				platform.onTick(() => {
 					if (armed) void driver.alarm();
 				}),
-				platform.onWake?.(() => driver.changed()) ?? (() => {}),
+				platform.onWake?.(() => driver.woke()) ?? (() => {}),
 			];
+			// A window that opens onto a vault already unlocked sees no unlock event.
+			const asOf = reports;
+			void platform.crypto.isLocked().then(
+				(locked) => {
+					if (!locked) followActive(asOf);
+				},
+				(err) => console.warn("[mailbox] could not read the lock state at start:", err),
+			);
 			return () => {
+				reports++;
 				for (const off of offs) off();
 				unwatch();
 			};

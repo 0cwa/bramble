@@ -124,6 +124,45 @@ describe("the mailbox driver", () => {
 		expect(s.sync.sync).toHaveBeenCalledTimes(2);
 	});
 
+	it("a wake during a round, or within the quiet window after it, asks for nothing more", async () => {
+		vi.useFakeTimers();
+		const s = setup();
+		let finish!: () => void;
+		s.sync.sync.mockImplementationOnce(
+			() =>
+				new Promise((resolve) => {
+					finish = () => resolve("synced");
+				}),
+		);
+		const driver = createMailboxDriver(s.deps);
+		driver.retarget("v1");
+		await vi.advanceTimersByTimeAsync(0);
+		driver.woke();
+		finish();
+		await vi.advanceTimersByTimeAsync(0);
+		s.clock.now += 2999;
+		driver.woke();
+		await vi.advanceTimersByTimeAsync(10_000);
+		expect(s.sync.sync).toHaveBeenCalledTimes(1);
+	});
+
+	it("a wake after the quiet window runs one round, once the window has passed", async () => {
+		vi.useFakeTimers();
+		const s = setup();
+		const driver = createMailboxDriver(s.deps);
+		driver.retarget("v1");
+		await vi.advanceTimersByTimeAsync(0);
+		s.clock.now += 3000;
+		driver.woke();
+		driver.woke();
+		await vi.advanceTimersByTimeAsync(2999);
+		expect(s.sync.sync).toHaveBeenCalledTimes(1);
+		await vi.advanceTimersByTimeAsync(1);
+		expect(s.sync.sync).toHaveBeenCalledTimes(2);
+		await vi.advanceTimersByTimeAsync(10_000);
+		expect(s.sync.sync).toHaveBeenCalledTimes(2);
+	});
+
 	it("rebuilds the engine when the server changes", async () => {
 		const s = setup();
 		const driver = createMailboxDriver(s.deps);
