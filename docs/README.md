@@ -13,6 +13,7 @@ comments point here instead of repeating it.
 | [vek-residency-hardening.md](vek-residency-hardening.md) | Plan: shrink where the in-memory VEK exists outside the Rust core (drop unused returns, MTE, mlock, native-only biometric gate, enrollment last) and why allocator hardening is declined |
 | [auth-and-unlock.md](auth-and-unlock.md) | Unlock flows, the slot-policy invariant (always one primary method), verify-without-unlock, error sanitization |
 | [security-keys.md](security-keys.md) | WebAuthn PRF / hmac-secret unlock, two-ceremony registration, one-prompt unlock across keys |
+| [security-keys-desktop-firefox.md](security-keys-desktop-firefox.md) | Design: security-key unlock in Firefox and the desktop app (authenticator-rs on macOS and Linux, Windows' WebAuthn API), the YubiKey spike that proved it, and new keys always using their PIN so they keep unlocking |
 | [totp.md](totp.md) | Stored authenticator keys: accepted input shapes and the "only digits reach the page" model |
 | [totp-uri-handler.md](totp-uri-handler.md) | Appearing in iOS's and macOS's "Set Up Codes In" and Android's chooser by handling inbound `otpauth://` URIs (macOS planned), and why an arriving URI is both untrusted and a secret |
 | [recovery-codes.md](recovery-codes.md) | High-entropy offline recovery codes (the UI's emergency code): format, entropy, normalization |

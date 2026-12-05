@@ -121,8 +121,11 @@ is supported behaviour on both engines, not a trick: Chrome M122+ and Firefox 15
 extension claim an rpID that a domain in its `host_permissions` could claim.
 
 **Security keys deliberately did not move.** They keep Chromium's implicit extension-id rpID,
-because changing it would invalidate every already-registered key and wins nothing: Firefox has
-no PRF for external keys, so there is no roaming to gain. `rpIdFor()` holds that rule.
+because changing it would invalidate every already-registered key and wins nothing: slots never
+travel between devices or browsers, so there is no roaming to gain. `rpIdFor()` holds that rule.
+(This used to say Firefox has no PRF for external keys. That was never measured and is wrong:
+Firefox 135+ has it on Linux and Windows, and Firefox 152+ on macOS 26.4+. Measured on a YubiKey
+2026-12-05; see [security-keys-desktop-firefox.md](security-keys-desktop-firefox.md).)
 
 The cost is that a vault can hold slots under two rpIDs, and the vault file does not record
 which is which. Unlock therefore tries both, ordered by what this device knows it registered

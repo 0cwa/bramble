@@ -22,9 +22,10 @@ Fast-moving platform facts are dated **mid-2026**; re-verify before acting on th
 - **The passkey provider now works on Firefox** via a MAIN-world content-script transport (built,
   unit-tested, and device-verified on webauthn.io). `chrome.webAuthenticationProxy` is Chrome-only, so Firefox
   overrides `navigator.credentials.create/get` in the page's own world and drives the same
-  transport-free ceremony handlers Chrome uses. **Security-key unlock stays gated off** (the
-  `moz-extension://` origin can't be a WebAuthn RP, and Firefox lacks PRF over external keys
-  regardless). See "Passkey provider", "Security-key … unlock", and "Status".
+  transport-free ceremony handlers Chrome uses. **Security-key unlock is still gated off**, but
+  only for want of building it: Firefox does have PRF over external keys, measured 2026-12-05 (see
+  [security-keys-desktop-firefox.md](security-keys-desktop-firefox.md)). See "Passkey provider",
+  "Security-key … unlock", and "Status".
 - **P2P sync is mandatory for Firefox v1, and works via a relay-forward fallback.** With no FSA,
   file-anywhere sync is impossible on Firefox, so P2P is the only cross-device sync it can offer. But
   Firefox has no `RTCPeerConnection` in any reachable context (WebRTC off by default in hardened
@@ -390,7 +391,12 @@ both macOS and Windows): explicit `rp.id: "bramble.sh"` plus
 `authenticatorAttachment: "platform"` and `residentKey: "required"` returns a PRF secret in one
 tap, from Apple Passwords and Windows Hello respectively. See
 [security-keys.md](security-keys.md) for the full matrix. External-key (YubiKey) unlock stays
-Chrome-only, for the reason below. The notes below stand as the analysis that predicted this:
+Chrome-only for now, but not for the reason the notes below give: their second bullet is wrong.
+Firefox shipped PRF for security keys on Linux and Windows in Firefox 135 (Mozilla bugs 1935277,
+1935278) and on macOS 26.4+ in Firefox 152 (bug 2036607), and a YubiKey returned a stable PRF
+secret under `bramble.sh` in Firefox 161 on 2026-12-05. The plan to turn it on is
+[security-keys-desktop-firefox.md](security-keys-desktop-firefox.md). The notes below stand as the
+analysis that predicted the platform result:
 
 What it would take, and why it stayed deferred (verified 2026-07, confirmed by measurement
 2026-08-31):
@@ -399,7 +405,7 @@ What it would take, and why it stayed deferred (verified 2026-07, confirmed by m
   domain in its `host_permissions` (`<all_urls>` covers any), so `rp.id: "bramble.sh"` on Firefox is
   accepted. Keep Chrome's *implicit* rpID (the extension origin) unchanged — changing it invalidates
   every already-registered Chrome user's key.
-- **The real blocker is PRF over external keys.** Firefox supports the PRF extension for **platform**
+- **(Wrong, see above.) The real blocker is PRF over external keys.** Firefox supports the PRF extension for **platform**
   authenticators (Touch ID / Windows Hello, ~FF 135/139) but **not for external hardware keys
   (YubiKeys)** — that's still Chrome-only. So even with the rpID fixed, only platform-authenticator
   unlock would work on Firefox; YubiKey unlock can't until Firefox ships external-key PRF.
@@ -419,7 +425,7 @@ optional feature.
 
 Plan, now confirmed by measurement: enable on FF 150+ as **platform-authenticator** PRF unlock
 (explicit `bramble.sh` rpID, version-gated, Chrome untouched), leaving YubiKey unlock
-Chrome-only pending Firefox. The explicit rpID depends on `bramble.sh` being covered by
+Chrome-only until [security-keys-desktop-firefox.md](security-keys-desktop-firefox.md) is built. The explicit rpID depends on `bramble.sh` being covered by
 `host_permissions`; the manifest ships `<all_urls>`, so narrowing that would break this path.
 
 ## Namespace: `chrome.*` vs `browser.*`
