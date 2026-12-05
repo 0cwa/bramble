@@ -112,7 +112,7 @@ const yours = [
 	title="Privacy Policy"
 	description="Bramble is a local-first password manager. It stores everything encrypted on your device. Its network use is limited to optional, off-by-default features you control (a password breach check, peer-to-peer sync between your own devices, a mailbox that holds encrypted changes for devices that are never online together, encrypted backups to a storage provider you choose, and email aliases from a provider you already use), plus an update check in the desktop and mobile apps that you can turn off."
 	path="/privacy"
-	meta="Effective date: 27 November 2026"
+	meta="Effective date: 4 December 2026"
 >
 	<p class="lead">
 		<strong>The short version:</strong> Bramble is a local-first password manager, available as a
@@ -315,20 +315,21 @@ const yours = [
 			connection. The vault stays end-to-end encrypted under a key that only your devices hold.
 		</li>
 		<li>
-			<strong>A signaling relay only helps your devices find each other.</strong> To set up the
+			<strong>A signaling relay helps your devices find each other.</strong> To set up the
 			direct connection, your devices exchange brief connection details through a relay (a WebSocket
 			server). By default this is a relay we run, but you can point Bramble at your own relay or at
-			any public relay that speaks the same protocol. The relay never receives your vault, your
-			passwords, your master password, or any key that could decrypt them.
+			any public relay that speaks the same protocol. The relay never receives your vault in readable
+			form, your master password, or any key that could decrypt it.
 		</li>
 		<li>
 			<strong>The relay sees only opaque data and basic metadata.</strong> The signaling messages
 			it passes along are themselves encrypted with a key it does not have, and the "room" your
 			devices meet in is addressed by an unguessable value derived from that key, so the relay
 			cannot tie it to you. The most it can observe is that two network addresses connected, and
-			when. The direct channel between your devices is mutually authenticated, so a dishonest relay
-			cannot read, alter, or impersonate either device; it can at most refuse to help, in which case
-			you can link devices by scanning a QR code instead.
+			when, and how much encrypted data passed if it carried their sync traffic (see below). The
+			channel between your devices is mutually authenticated, so a dishonest relay cannot read,
+			alter, or impersonate either device; it can at most refuse to help, in which case you can link
+			devices by scanning a QR code instead.
 		</li>
 		<li>
 			<strong>When a direct connection is not possible, it is relayed.</strong> Two devices on
@@ -341,6 +342,13 @@ const yours = [
 			relay. To keep that free service from being abused, the signaling relay limits how often an
 			address may ask for TURN access, and for that keeps a salted hash of the address that asked
 			(never the address itself) for at most a day.
+		</li>
+		<li>
+			<strong>When neither works, the signaling relay carries it.</strong> If two devices still
+			can't connect, or one of them can't make these connections at all (some Firefox setups turn
+			them off), the signaling relay passes on their sync traffic itself. It is the same end-to-end
+			encrypted connection, padded so the relay learns only roughly how much passes, and when.
+			File attachments never travel this way.
 		</li>
 	</ul>
 

@@ -74,7 +74,7 @@ const features = [
     {
         icon: Route,
         title: "Peer-to-peer sync",
-        body: "Share one vault across your devices directly, device-to-device, end-to-end encrypted. A relay only helps them find each other; it never sees your data.",
+        body: "Share one vault across your devices directly, device-to-device, end-to-end encrypted. A relay helps them connect and only ever sees encrypted data.",
     },
     {
         icon: DeviceLaptop,
@@ -126,7 +126,7 @@ const faqs: { id: string; q: string; a: string; link?: { href: string; label: st
         {
             id: "servers",
             q: "Does anything get sent to your servers?",
-            a: "By default, only an update check in the desktop and mobile apps, which you can turn off. Three optional features reach servers we run or chose, once you turn them on: the breach check (which sends only a partial password hash via k-anonymity), device sync (whose signaling relay only helps your devices connect and never receives your vault, passwords, or keys), and Bramble's mailbox (which holds encrypted changes it can't read until your other devices collect them).",
+            a: "By default, only an update check in the desktop and mobile apps, which you can turn off. Three optional features reach servers we run or chose, once you turn them on: the breach check (which sends only a partial password hash via k-anonymity), device sync (whose signaling relay helps your devices connect and only ever carries encrypted data, never your passwords or keys), and Bramble's mailbox (which holds encrypted changes it can't read until your other devices collect them).",
             link: { href: "/privacy", label: "The privacy policy has the details." },
         },
         {
