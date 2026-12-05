@@ -1,0 +1,11 @@
+What's new in this release:
+
+- Archive an entry from its ⋮ menu in the list, with Undo. Restore it the same way from your archived items.
+- Show a password in large type, to read it from one screen while you type it on another.
+- Copying or sharing a pairing code no longer locks Bramble and cancels the invite, and a device that joins again replaces its old entry instead of showing twice.
+- Devices that can't reach each other directly now sync through the relay instead of retrying forever.
+- Imports from 1Password 7 and earlier no longer stop at a date they can't read.
+- Custom-domain email aliases can be named after the site, and SimpleLogin keeps your alias style once you choose a domain.
+- Various UI improvements.
+
+No account needed, and anything that leaves your device is end-to-end encrypted.
