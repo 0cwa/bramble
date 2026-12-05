@@ -36,6 +36,8 @@ keywords:
   - code doesn't work
   - nothing happens
   - stuck connecting
+  - slow to connect
+  - firewall
   - devices don't sync
   - phone won't connect to laptop
   - master password doesn't match this one
@@ -62,7 +64,7 @@ updatedDate: 2026-11-07
 
 ## Stuck on “Connecting to your other device…”
 
-The new device can't reach your other device. Try these in order:
+The new device can't reach your other device.<Since commit="939406f9"> Give it half a minute first: devices that can't connect directly take about 20 seconds to switch to the relay.</Since> Try these in order:
 
 1. Make sure the code hasn't expired. If it has, choose **Generate a new code**.
 2. Try a different network, or allow Bramble through your VPN or firewall.
