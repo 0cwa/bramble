@@ -1,8 +1,8 @@
-// One WebRTC connection to a single remote peer (dev sync spike). The initiator
-// creates the data channel and offer; the responder answers. ICE is host-candidate
-// only (same-network v1, no STUN/TURN). SDP/ICE are emitted via onSignal and fed
-// back in via handleSignal; the relay carries them (see sync-host.ts). Lives in the
-// offscreen document because RTCPeerConnection needs a DOM context. See docs/p2p-sync.md.
+// One WebRTC connection to a single remote peer. The initiator creates the data channel
+// and offer; the responder answers. ICE uses whatever servers the mesh passes (STUN and
+// TURN from the relay's ICE endpoint, or none). SDP/ICE are emitted via onSignal and fed
+// back in via handleSignal; the relay carries them (see mesh.ts). Lives in the offscreen
+// document because RTCPeerConnection needs a DOM context. See docs/p2p-sync.md.
 
 export type PeerSignal =
 	| { kind: "offer"; sdp: string }
@@ -27,6 +27,8 @@ export interface PeerCallbacks {
 	/** ICE/connection state transitions, surfaced for diagnostics (e.g. an ICE stall that
 	 * would otherwise hang silently at "initiating"). */
 	onState?(state: string): void;
+	/** How long the channel gets to open before the connection gives up. */
+	connectDeadlineMs?: number;
 }
 
 // Past ICE's own timeout: nothing reports a connection that never gets going. See docs/p2p-sync.md.
@@ -40,6 +42,7 @@ export function createPeer({
 	onMessage,
 	onClose,
 	onState,
+	connectDeadlineMs = CONNECT_DEADLINE_MS,
 }: PeerCallbacks): Peer {
 	const pc = new RTCPeerConnection({ iceServers: iceServers ?? [] });
 	let channel: RTCDataChannel | null = null;
@@ -62,7 +65,7 @@ export function createPeer({
 	const connectDeadline = setTimeout(() => {
 		onState?.("not connected, giving up");
 		end();
-	}, CONNECT_DEADLINE_MS);
+	}, connectDeadlineMs);
 
 	const wire = (ch: RTCDataChannel) => {
 		channel = ch;
@@ -95,7 +98,14 @@ export function createPeer({
 	};
 
 	if (initiator) {
-		wire(pc.createDataChannel("sync"));
+		try {
+			wire(pc.createDataChannel("sync"));
+		} catch (e) {
+			// Thrown to a caller that never holds this connection, so nothing may report its end.
+			clearTimeout(connectDeadline);
+			pc.close();
+			throw e;
+		}
 		void (async () => {
 			try {
 				const offer = await pc.createOffer();

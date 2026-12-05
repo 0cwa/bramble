@@ -129,6 +129,8 @@ describe("ICE credentials for new peer connections", () => {
 			Date.now() / 1000,
 		);
 
+		// Up, then dropped: one that never opened would move the pair to the relay instead.
+		first.onOpen();
 		first.onClose();
 		vi.setSystemTime(new Date("2026-10-08T10:02:02Z"));
 		await deliver({ kind: "hello", rtc: true });
@@ -181,6 +183,7 @@ describe("ICE credentials for new peer connections", () => {
 		const first = vi.mocked(createPeer).mock.calls[0]![0];
 		expect(first.iceServers).toEqual([]);
 
+		first.onOpen();
 		first.onClose();
 		await deliver({ kind: "hello", rtc: true });
 		await vi.waitFor(() => expect(createPeer).toHaveBeenCalledTimes(2));

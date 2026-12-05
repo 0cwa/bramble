@@ -219,7 +219,14 @@ problem disappears.
   a Firefox device sync via relay-forward automatically.
 
 This is cross-browser, not just a Firefox patch: it also rescues Chrome↔Chrome pairs that can't
-establish a WebRTC data channel (symmetric NAT, no TURN, corporate firewall).
+establish a WebRTC data channel (symmetric NAT, no TURN, corporate firewall). A WebRTC connection
+that hasn't opened after 20 s (`DIRECT_WAIT_MS` in `mesh.ts`), or that ICE reports failed first,
+moves that pair to relay-forward for the rest of the session. The other side follows the first
+relayed frame, or the next `hello`, which lists the peers its sender relays to (`relayTo`): in
+pairing only the joiner speaks first, so an inviter that falls back first would otherwise wait on a
+joiner still expecting an offer. Each session signs with a fresh key, so the next session tries WebRTC
+again. A WebRTC-only session (file bytes) never falls back and keeps the 60 s connection deadline.
+Before this, two WebRTC-capable devices that couldn't connect retried WebRTC for as long as they ran.
 
 **Work (contained, in `@core/sync/transport`):**
 
@@ -250,7 +257,9 @@ establish a WebRTC data channel (symmetric NAT, no TURN, corporate firewall).
 Relay-forward moves the vault ciphertext through the relay on every sync (vs direct WebRTC, where
 it's peer-to-peer and often never touches the relay). Content stays sealed — the relay only ever
 sees Noise ciphertext and cannot decrypt (session keys come from the device roster, never the relay)
-— but it's a **metadata step-down**, so it's worth hardening.
+— but it's a **metadata step-down**, so it's worth hardening. Since WebRTC pairs fall back to it, a
+relay that drops their offers and answers can push a pair onto this path and see the padded sizes
+and timing of its traffic, never its contents.
 
 What the relay can observe, and the mitigations:
 

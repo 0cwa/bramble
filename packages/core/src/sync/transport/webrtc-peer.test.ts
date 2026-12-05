@@ -48,12 +48,13 @@ class FakeConnection {
 	});
 }
 
-function start(initiator: boolean) {
+function start(initiator: boolean, connectDeadlineMs?: number) {
 	const onClose = vi.fn();
 	const onOpen = vi.fn();
 	const states: string[] = [];
 	const peer = createPeer({
 		initiator,
+		connectDeadlineMs,
 		onSignal: () => {},
 		onOpen,
 		onMessage: () => {},
@@ -129,6 +130,17 @@ describe("a connection that never gets going", () => {
 		expect(states.at(-1)).toMatch(/giving up/);
 	});
 
+	it("gives up sooner when told to, as a mesh that can fall back to the relay does", async () => {
+		const { onClose, states } = start(true, 20_000);
+
+		await vi.advanceTimersByTimeAsync(19_000);
+		expect(onClose).not.toHaveBeenCalled();
+
+		await vi.advanceTimersByTimeAsync(2_000);
+		expect(onClose).toHaveBeenCalledTimes(1);
+		expect(states.at(-1)).toMatch(/giving up/);
+	});
+
 	it("leaves a connection alone once its channel has opened", async () => {
 		const { pc, onClose, onOpen } = start(true);
 
@@ -146,6 +158,34 @@ describe("a connection that never gets going", () => {
 		await vi.advanceTimersByTimeAsync(10 * 60_000);
 
 		expect(onClose).toHaveBeenCalledTimes(1);
+	});
+});
+
+describe("a data channel that could not be made", () => {
+	// createPeer throws, so the caller never holds this connection. An end reported later would be
+	// for nothing it knows, and the mesh would take it for a connection that failed to open.
+	it("throws without leaving a deadline to report an end later", async () => {
+		const createDataChannel = vi
+			.spyOn(FakeConnection.prototype, "createDataChannel")
+			.mockImplementationOnce(() => {
+				throw new Error("no data channel here");
+			});
+		const onClose = vi.fn();
+
+		expect(() =>
+			createPeer({
+				initiator: true,
+				onSignal: () => {},
+				onOpen: () => {},
+				onMessage: () => {},
+				onClose,
+			}),
+		).toThrow("no data channel here");
+		await vi.advanceTimersByTimeAsync(10 * 60_000);
+
+		expect(onClose).not.toHaveBeenCalled();
+		expect(FakeConnection.last.close).toHaveBeenCalledTimes(1);
+		createDataChannel.mockRestore();
 	});
 });
 

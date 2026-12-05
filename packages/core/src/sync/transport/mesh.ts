@@ -91,7 +91,8 @@ const relayHost = (url: string): string => {
 // WebRTC availability in THIS runtime context: absent in the Firefox extension background
 // (and disabled browser-wide in hardened Firefoxes), present in the Chrome offscreen
 // document and mobile webviews. Cached. A data-channel peer is only attempted when both
-// sides advertise it (hello caps); otherwise we relay-forward. See docs/firefox-port.md.
+// sides advertise it (hello caps); otherwise, or when it doesn't open, we relay-forward.
+// See docs/firefox-port.md.
 let webrtcCache: boolean | null = null;
 function webrtcAvailable(): boolean {
 	if (webrtcCache !== null) return webrtcCache;
@@ -130,6 +131,10 @@ const epochNow = (): number => Math.floor(Date.now() / EPOCH_MS);
 // what rediscovers a peer whose channel died without saying so.
 const ANNOUNCE_MS = 30 * 1000;
 
+// How long a WebRTC connection gets to open before the pair moves to the relay: well past a slow
+// TURN setup. A WebRTC-only session has nothing to move to, so it keeps the connection's own deadline.
+const DIRECT_WAIT_MS = 20_000;
+
 class Mesh {
 	private readonly peers = new Map<string, Peer>();
 	/** Offers and candidates share the pending setup while ICE credentials are fetched. */
@@ -141,6 +146,9 @@ class Mesh {
 	private readonly known = new Set<string>();
 	/** Peers the caller skipped. See PeerSession.skip. */
 	private readonly skipped = new Set<string>();
+	/** Peers whose WebRTC connection didn't open, or that moved to the relay first: relay-forwarded
+	 * for the rest of the session. */
+	private readonly viaRelay = new Set<string>();
 	/** Candidates that arrived before the offer they belong to, by peer. See routeSignal. */
 	private readonly early = new Map<string, PeerSignal[]>();
 	private socket!: WebSocket;
@@ -321,7 +329,14 @@ class Mesh {
 	}
 
 	private sendHello(): void {
-		void this.publish({ kind: "hello", rtc: webrtcAvailable() });
+		// Names the peers this side relays to: one that never got an offer has no attempt to give up
+		// on, and in pairing it may be the side that has to speak first.
+		const relayTo = [...this.viaRelay].filter((remote) => this.relayPeers.has(remote));
+		void this.publish({
+			kind: "hello",
+			rtc: webrtcAvailable(),
+			...(relayTo.length ? { relayTo } : {}),
+		});
 	}
 
 	// A verified peer event carries the peer's live wall time (created_at) — the relay stores nothing,
@@ -363,13 +378,20 @@ class Mesh {
 			idx?: number;
 			total?: number;
 			chunk?: string;
+			relayTo?: unknown;
 		};
 		try {
 			payload = JSON.parse(await decryptSignal(this.opts.groupKey, ev.content));
 		} catch {
 			return; // not encrypted under our group key
 		}
-		if (payload.kind === "hello") return this.discover(ev.pubkey, payload.rtc === true);
+		if (payload.kind === "hello") {
+			const relayTo = payload.relayTo;
+			if (Array.isArray(relayTo) && relayTo.includes(this.opts.signer.pubkeyHex)) {
+				this.followToRelay(ev.pubkey);
+			}
+			return this.discover(ev.pubkey, payload.rtc === true);
+		}
 		if (payload.to && payload.to !== this.opts.signer.pubkeyHex) return;
 		if (payload.kind === "data") {
 			// Never accepted on a WebRTC-only mesh, so nothing can arrive through the relay either.
@@ -387,9 +409,9 @@ class Mesh {
 		this.opts.onPeerState?.(remote, "found");
 		this.sendHello();
 		const initiator = this.opts.signer.pubkeyHex < remote;
-		// WebRTC only when both sides have it; otherwise relay-forward (Firefox, WebRTC
-		// disabled, or a data channel that won't connect). See docs/firefox-port.md.
-		if (webrtcAvailable() && remoteRtc) {
+		// WebRTC only when both sides have it and it hasn't already failed to open this session;
+		// otherwise relay-forward (Firefox, WebRTC disabled). See docs/firefox-port.md.
+		if (webrtcAvailable() && remoteRtc && !this.viaRelay.has(remote)) {
 			if (initiator) {
 				this.opts.onStatus(`peer ${short(remote)} found — initiating (webrtc)`);
 				try {
@@ -412,7 +434,7 @@ class Mesh {
 	}
 
 	private async routeSignal(remote: string, signal: PeerSignal): Promise<void> {
-		if (this.skipped.has(remote)) return;
+		if (this.skipped.has(remote) || this.viaRelay.has(remote)) return;
 		let peer = this.peers.get(remote);
 		// An offer means the other side started over, so whatever is held for it is finished.
 		if (peer && signal.kind === "offer") {
@@ -458,7 +480,8 @@ class Mesh {
 			const iceServers = this.opts.getIceServers
 				? await this.opts.getIceServers((await this.client?.ticket()) ?? null)
 				: this.opts.iceServers;
-			if (this.stopped) return;
+			// The pair may have moved to the relay while the credentials were on their way.
+			if (this.stopped || this.viaRelay.has(remote)) return;
 			return this.openPeer(remote, initiator, iceServers);
 		})().finally(() => this.pendingPeers.delete(remote));
 		this.pendingPeers.set(remote, setup);
@@ -466,14 +489,19 @@ class Mesh {
 	}
 
 	private openPeer(remote: string, initiator: boolean, iceServers?: RTCIceServer[]): Peer {
-		let peer: Peer;
-		const { channel, push } = makeChannel((data) => peer.send(data));
-		peer = createPeer({
+		let opened = false;
+		// Closed by the mesh itself (a newer offer, a skip, the relay, stopping): not a failure.
+		let retired = false;
+		let connection: Peer;
+		const { channel, push } = makeChannel((data) => connection.send(data));
+		connection = createPeer({
 			initiator,
 			iceServers,
+			connectDeadlineMs: this.opts.webrtcOnly ? undefined : DIRECT_WAIT_MS,
 			onSignal: (signal) => void this.publish({ to: remote, ...signal }),
 			onMessage: push,
 			onOpen: () => {
+				opened = true;
 				this.opts.onPeerState?.(remote, "open");
 				this.opts.onPeer({
 					remotePubkey: remote,
@@ -493,11 +521,41 @@ class Mesh {
 				// on its next hello instead of being ignored until the whole mesh restarts.
 				this.known.delete(remote);
 				this.opts.onStatus(`channel closed with ${short(remote)}`);
+				if (!opened && !retired) this.relayInstead(remote);
 			},
 			onState: (state) => this.opts.onStatus(`${short(remote)}: ${state}`),
 		});
+		const peer: Peer = {
+			...connection,
+			close: () => {
+				retired = true;
+				connection.close();
+			},
+		};
 		this.peers.set(remote, peer);
 		return peer;
+	}
+
+	/** Its WebRTC connection ended without ever opening, so the relay carries this pair for the rest
+	 * of the session. The other side follows the first relayed frame, or the hello naming it. */
+	private relayInstead(remote: string): void {
+		if (this.opts.webrtcOnly || this.skipped.has(remote) || this.stopped) return;
+		this.viaRelay.add(remote);
+		this.known.add(remote);
+		this.early.delete(remote);
+		this.opts.onStatus(`${short(remote)}: no direct connection, using the relay`);
+		this.ensureRelayPeer(remote, this.opts.signer.pubkeyHex < remote);
+		this.sendHello();
+	}
+
+	/** The other side moved our pair to the relay: follow it, ending any WebRTC attempt of ours. */
+	private followToRelay(remote: string): void {
+		if (this.opts.webrtcOnly || this.skipped.has(remote) || this.stopped) return;
+		if (this.viaRelay.has(remote)) return;
+		this.viaRelay.add(remote);
+		this.early.delete(remote);
+		this.peers.get(remote)?.close();
+		this.ensureRelayPeer(remote, this.opts.signer.pubkeyHex < remote);
 	}
 
 	// Relay-forward: a peer we can't (or won't) reach over WebRTC. The Channel rides the
@@ -505,6 +563,7 @@ class Mesh {
 	// Idempotent + lazy so it works whichever arrives first, a peer's hello or its data.
 	private routeData(remote: string, frame: DataFrame): void {
 		if (this.skipped.has(remote)) return;
+		this.followToRelay(remote);
 		this.ensureRelayPeer(remote, this.opts.signer.pubkeyHex < remote).receive(frame);
 	}
 

@@ -408,6 +408,13 @@ that failed before anything held it, and a connection that hasn't opened after 6
 offer for a peer already held starts a new connection, since an offer only comes from a connection
 the other side just started. Issue #205.
 
+**A pair that can't connect directly uses the relay.** Two devices that both had WebRTC but couldn't
+open a connection (no TURN, a firewall, a relay that hands out no ICE servers) used to retry it for
+as long as they ran and never synced or paired. Now a connection that hasn't opened after 20 s, or
+fails first, moves the pair to relay-forward for the rest of the session, and the other side follows;
+see [firefox-port.md](firefox-port.md), "Firefox P2P transport". Connections the mesh closes itself
+(a newer offer, a skip, stopping) don't count. The blob session is WebRTC-only and keeps the 60 s.
+
 **Sync now restarts by hand.** Settings, Sync has a **Sync now** button (issue #230) that does what an
 unlock does, without the lock: it stops this vault's sessions and starts them again, so every peer is
 dropped and found afresh. A pairing in progress is left alone (the extension sends a roster stop, not
