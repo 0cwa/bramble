@@ -105,8 +105,9 @@ export const IMPORT_PROVIDERS: readonly ImportProviderInfo[] = [
 	{
 		id: "onepassword",
 		label: "1Password",
-		// 1Password 7 writes a folder: data.1pif inside it, or the folder zipped with its files.
-		blurb: ".1pux export, or data.1pif from 1Password 7",
+		// 1Password 7 and earlier write a folder: data.1pif inside it, or the folder zipped with its
+		// files.
+		blurb: ".1pux export, or data.1pif from 1Password 7 or earlier",
 		accept: ".1pux,.zip,.1pif",
 		reads: "bytes",
 	},
