@@ -137,6 +137,24 @@ test("the dropdown's New login row opens the create form for the site", async ({
 	const row = pickerFrame(page)?.locator("[data-tp-new-login]");
 	if (!row) throw new Error("no picker");
 	await expect(row).toBeVisible();
+	// A button, not a bare link: it has a wash. Its label sits as far from the divider above it as
+	// from the menu's bottom edge.
+	const look = await row.evaluate((button) => {
+		const b = button.getBoundingClientRect();
+		const line = b.top + Number.parseFloat(getComputedStyle(button, "::before").top) + 1;
+		const list = button.closest(".tp-list")!;
+		const inner =
+			list.getBoundingClientRect().bottom -
+			Number.parseFloat(getComputedStyle(list).borderBottomWidth);
+		return {
+			wash: getComputedStyle(button).backgroundColor !== "rgba(0, 0, 0, 0)",
+			above: b.top - line,
+			below: inner - b.bottom,
+		};
+	});
+	expect(look.wash).toBe(true);
+	expect(look.above).toBeGreaterThan(0);
+	expect(look.above).toBeCloseTo(look.below, 0);
 
 	const [form] = await Promise.all([context.waitForEvent("page"), row.click()]);
 	await expect(form.getByRole("heading", { name: "New Login" })).toBeVisible();

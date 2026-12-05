@@ -485,24 +485,43 @@ const STYLE = `
 				color: var(--tp-muted);
 				font-size: calc(12px * var(--tp-text-scale, 1));
 			}
+			/* A small button under the rows: a faint wash that deepens on hover, as a row's does. The
+			   divider above it is its own line, as far above the button as the list's padding is
+			   below it, so the label sits as far from the divider as from the menu's edge. */
 			.tp-new-login {
+				position: relative;
 				display: flex;
 				align-items: center;
 				gap: 6px;
 				width: 100%;
-				padding: 6px 12px;
+				margin: 7px 0 0;
+				padding: 5px 10px;
 				border: 0;
-				border-top: 1px solid var(--tp-border);
-				background: none;
+				border-radius: 8px;
+				background: color-mix(in oklab, var(--tp-foreground) 5%, transparent);
 				color: var(--tp-muted);
 				font: inherit;
 				font-size: calc(12px * var(--tp-text-scale, 1));
 				text-align: left;
 				cursor: pointer;
+				transition: background 0.12s ease, color 0.12s ease;
 				-webkit-tap-highlight-color: transparent;
+			}
+			.tp-new-login::before {
+				content: "";
+				position: absolute;
+				top: -7px;
+				left: 0;
+				right: 0;
+				border-top: 1px solid var(--tp-border);
+			}
+			.tp-new-login:focus-visible {
+				outline: 2px solid var(--tp-foreground);
+				outline-offset: -2px;
 			}
 			@media (hover: hover) and (pointer: fine) {
 				.tp-new-login:hover {
+					background: color-mix(in oklab, var(--tp-foreground) 9%, transparent);
 					color: var(--tp-foreground);
 				}
 			}
