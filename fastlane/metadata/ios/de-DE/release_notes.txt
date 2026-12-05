@@ -1,10 +1,12 @@
-What's new in this release:
+Was ist neu in dieser Version:
 
-- Vergeben Sie jedem Tresor unter Einstellungen → Erscheinungsbild eigene Farben: die von Bramble oder die Catppuccin-Varianten Frappé, Macchiato oder Mocha. Die Farben folgen dem Tresor auf Ihre anderen Geräte.
-- Sie können jetzt aus mSecure importieren, indem Sie die CSV-Datei verwenden, die die mSecure-App für Mac oder Windows exportiert.
-- Importe aus 1Password behalten die Auswahl in Dropdown-Feldern bei, zeigen Datumswerte als Datum an und übernehmen Websites auch für Elemente, die keine Logins sind.
-- Reisepässe, Führerscheine und Ausweisdokumente, die aus einer anderen App übernommen wurden, erhalten klare Feldnamen; ihre Nummern sind ausgeblendet.
-- Wenn ein anderes Gerät etwas speichert, das diese Version noch nicht kennt, wird es mit einem Hinweis angezeigt, Bramble zu aktualisieren, statt das Laden Ihrer Liste zu blockieren.
-- Wenn ein Sync-Server seine Daten verliert, senden Ihre Geräte einander beim erneuten Verbinden eine vollständige Kopie, sodass keine Änderung verloren geht.
+- Eintrag über das ⋮-Menü in der Liste archivieren, mit Rückgängig-Funktion. Auf dieselbe Weise aus Ihren archivierten Einträgen wiederherstellen.
+- Passwort in großer Schrift anzeigen, um es auf einem Bildschirm abzulesen, während Sie es auf einem anderen eingeben.
+- Das Kopieren oder Teilen eines Kopplungscodes sperrt Bramble nicht mehr und bricht die Einladung nicht mehr ab. Ein Gerät, das erneut beitritt, ersetzt seinen alten Eintrag, statt doppelt angezeigt zu werden.
+- Geräte, die einander nicht direkt erreichen können, synchronisieren jetzt über das Relay, statt es endlos zu versuchen.
+- Importe aus 1Password 7 und älter brechen nicht mehr bei einem Datum ab, das sie nicht lesen können.
+- E-Mail-Aliasse mit benutzerdefinierter Domain können nach der Website benannt werden, und SimpleLogin behält Ihren Alias-Stil bei, sobald Sie eine Domain gewählt haben.
+- Beim Ausfüllen eines Passworts werden Logins für die eigene Subdomain der jeweiligen Seite zuerst aufgeführt.
+- Verschiedene Verbesserungen der Benutzeroberfläche.
 
 Kein Konto erforderlich, und alles, was Ihr Gerät verlässt, ist Ende-zu-Ende-verschlüsselt.

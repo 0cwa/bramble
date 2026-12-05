@@ -1,10 +1,12 @@
 Novedades de esta versión:
 
-- Asigne a cada bóveda sus propios colores en Configuración → Apariencia: los de Bramble o los Frappé, Macchiato o Mocha de Catppuccin. Los colores acompañan a la bóveda en sus otros dispositivos.
-- Ahora puede importar desde mSecure con el CSV que exporta su aplicación para Mac o Windows.
-- Las importaciones desde 1Password conservan las opciones de los campos desplegables, muestran las fechas como fechas y mantienen los sitios web en elementos que no son inicios de sesión.
-- Los pasaportes, los permisos de conducir y los documentos de identidad traídos desde otra aplicación llegan con nombres de campo claros y con sus números ocultos.
-- Si otro dispositivo guarda algo que esta versión todavía no conoce, se muestra con una nota para actualizar Bramble en lugar de impedir que se cargue su lista.
-- Si un servidor de sincronización pierde sus datos, sus dispositivos se envían entre sí una copia completa al reconectarse, de modo que no se pierda ningún cambio.
+- Archivar un elemento desde su menú ⋮ en la lista, con opción de deshacer. Restaurarlo de la misma forma desde sus elementos archivados.
+- Mostrar una contraseña en tamaño grande para leerla en una pantalla mientras se escribe en otra.
+- Copiar o compartir un código de emparejamiento ya no bloquea Bramble ni cancela la invitación, y un dispositivo que se une de nuevo reemplaza su entrada anterior en lugar de aparecer dos veces.
+- Los dispositivos que no pueden conectarse directamente entre sí ahora se sincronizan a través del servidor de retransmisión en lugar de reintentar indefinidamente.
+- Las importaciones desde 1Password 7 y versiones anteriores ya no se detienen ante una fecha que no pueden interpretar.
+- Los alias de correo electrónico con dominio personalizado pueden llevar el nombre del sitio, y SimpleLogin mantiene el estilo de sus alias una vez que elija un dominio.
+- Al rellenar una contraseña, los inicios de sesión del subdominio propio de la página se muestran primero.
+- Varias mejoras de la interfaz.
 
-No se necesita una cuenta y todo lo que sale de su dispositivo está cifrado de extremo a extremo.
+No necesita cuenta y todo lo que sale de su dispositivo está cifrado de extremo a extremo.
