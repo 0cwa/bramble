@@ -226,7 +226,7 @@ async function fillShortcut(context: import("@playwright/test").BrowserContext) 
 
 // The menu's own look in a light-scheme browser, whatever the field it opened from looks like.
 const BRAMBLE_LOOK = {
-	radius: "16px",
+	radius: "8px",
 	surface: "rgb(255, 255, 255)",
 	systemFont: true,
 	avatarInk: "rgb(255, 255, 255)",
@@ -314,7 +314,7 @@ test("quiet mode: Tab keeps its native focus move, and the menu keeps Bramble's 
 	expect(menuBox).not.toBeNull();
 	expect(menuBox!.width).toBeCloseTo(fieldBox!.width, 0);
 
-	// Bramble's own card, not the square serif field it opened from: 16px corners, the system font,
+	// Bramble's own card, not the square serif field it opened from: 8px corners, the system font,
 	// and the entry's own avatar colour with white initials.
 	expect(await menuLook(frame)).toEqual(BRAMBLE_LOOK);
 

@@ -389,7 +389,7 @@ shared by the menu's and the card's stylesheets. The iframe menu and the Usernam
 it, so they carry the block verbatim, and `template-parity.test.ts` holds those copies, and the
 three `paintColors`, equal.
 
-The rest of the menu is fixed: 16px corners, the system font, and a coloured avatar per entry with
+The rest of the menu is fixed: 8px corners (4px on the rows inside), the system font, and a coloured avatar per entry with
 white initials. Its shadow is small and mostly under the card, since the iframe renderer clips
 anything past its own box. The avatar takes one of nine colours, picked from the entry's name by
 `hueFor`, so an entry keeps its colour from site to site. The colours are classes (`.tp-hue-0` to

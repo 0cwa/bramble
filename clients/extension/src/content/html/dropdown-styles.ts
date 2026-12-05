@@ -12,7 +12,7 @@ ${themeTokens(".tp-dropdown")}
 				container-type: inline-size;
 				background: var(--tp-surface);
 				border: 1px solid var(--tp-border);
-				border-radius: 16px;
+				border-radius: 8px;
 				/* Kept small and mostly under the card: the iframe renderer clips anything past its box. */
 				box-shadow:
 					0 20px 48px -22px rgba(0, 0, 0, 0.38),
@@ -55,7 +55,7 @@ ${themeTokens(".tp-dropdown")}
 				display: flex;
 				align-items: center;
 				gap: 12px;
-				border-radius: 12px;
+				border-radius: 4px;
 				transition: background 0.12s ease;
 				-webkit-tap-highlight-color: transparent;
 			}
@@ -287,7 +287,7 @@ ${themeTokens(".tp-dropdown")}
 				margin: 7px 0 0;
 				padding: 5px 10px;
 				border: 0;
-				border-radius: 8px;
+				border-radius: 4px;
 				background: color-mix(in oklab, var(--tp-foreground) 5%, transparent);
 				color: var(--tp-muted);
 				font: inherit;
