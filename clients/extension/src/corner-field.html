@@ -13,6 +13,26 @@
 				overflow: hidden;
 				color-scheme: light dark;
 			}
+			/* content/html/theme-tokens.ts's block, copied verbatim: corner-field.ts sets .tp-dark and
+			   paints the vault's palette over these, as the card around this box does. */
+			input {
+				color-scheme: light;
+				--tp-surface: #ffffff; /* --popover */
+				--tp-foreground: oklch(20.5% 0 0); /* --popover-foreground */
+				--tp-muted: oklch(52% 0 0); /* --muted-foreground */
+				--tp-border: oklch(87% 0 0); /* --border */
+				--tp-primary: oklch(20.5% 0 0); /* --primary */
+				--tp-on-primary: #ffffff; /* --primary-foreground */
+			}
+			input.tp-dark {
+				color-scheme: dark;
+				--tp-surface: oklch(26.9% 0 0);
+				--tp-foreground: oklch(97% 0 0);
+				--tp-muted: oklch(70.8% 0 0);
+				--tp-border: oklch(37.1% 0 0);
+				--tp-primary: oklch(97% 0 0);
+				--tp-on-primary: oklch(20.5% 0 0);
+			}
 			/* The card's own box, input.tp-input in content/html/corner-styles.ts. */
 			input {
 				display: block;
@@ -20,17 +40,17 @@
 				height: 100%;
 				box-sizing: border-box;
 				margin: 0;
-				background: rgba(255, 255, 255, 0.06);
-				border: 1px solid rgba(255, 255, 255, 0.1);
+				background: color-mix(in oklab, var(--tp-foreground) 6%, transparent);
+				border: 1px solid var(--tp-border);
 				border-radius: 8px;
-				color: #fff;
+				color: var(--tp-foreground);
 				padding: 10px 12px;
 				font-family: system-ui, sans-serif;
 				font-size: calc(13px * var(--tp-text-scale, 1));
 				outline: none;
 			}
 			input:focus {
-				border-color: rgba(255, 255, 255, 0.7);
+				border-color: color-mix(in oklab, var(--tp-foreground) 70%, transparent);
 			}
 		</style>
 	</head>

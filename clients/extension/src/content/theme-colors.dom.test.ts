@@ -73,7 +73,7 @@ afterEach(() => {
 
 describe("paintColors", () => {
 	it("draws a palette's dark colours under the Dark setting, whatever the OS", async () => {
-		const { paintColors } = await import("./menu-colors");
+		const { paintColors } = await import("./theme-colors");
 		const el = box();
 		paintColors(el, { ...MOCHA, mode: "dark" });
 		expect(el.classList.contains("tp-dark")).toBe(true);
@@ -89,7 +89,7 @@ describe("paintColors", () => {
 	});
 
 	it("draws light under the Light setting on a dark OS", async () => {
-		const { paintColors } = await import("./menu-colors");
+		const { paintColors } = await import("./theme-colors");
 		osDark = true;
 		const el = box();
 		paintColors(el, { ...MOCHA, mode: "light" });
@@ -98,7 +98,7 @@ describe("paintColors", () => {
 	});
 
 	it("follows the OS under System", async () => {
-		const { paintColors } = await import("./menu-colors");
+		const { paintColors } = await import("./theme-colors");
 		const el = box();
 		paintColors(el, MOCHA);
 		expect(el.classList.contains("tp-dark")).toBe(false);
@@ -109,7 +109,7 @@ describe("paintColors", () => {
 	});
 
 	it("leaves Bramble's own colours when there is no palette, clearing an earlier one", async () => {
-		const { paintColors } = await import("./menu-colors");
+		const { paintColors } = await import("./theme-colors");
 		const el = box();
 		paintColors(el, { ...MOCHA, mode: "light" });
 		paintColors(el, { mode: "light" });
@@ -119,7 +119,7 @@ describe("paintColors", () => {
 	});
 
 	it("takes hex colours only", async () => {
-		const { paintColors } = await import("./menu-colors");
+		const { paintColors } = await import("./theme-colors");
 		const el = box();
 		paintColors(el, {
 			mode: "light",
@@ -137,7 +137,7 @@ describe("paintColors", () => {
 describe("applyColors", () => {
 	it("paints what the popup stored, once it arrives, and follows a change", async () => {
 		h.stored["display.colors"] = { ...MOCHA, mode: "dark" };
-		const { applyColors } = await import("./menu-colors");
+		const { applyColors } = await import("./theme-colors");
 		const el = box();
 		document.body.append(el);
 		applyColors(el);
@@ -149,9 +149,22 @@ describe("applyColors", () => {
 		expect(el.style.getPropertyValue("--tp-surface")).toBe("");
 	});
 
+	it("keeps every open surface in step, a menu and a save card together, and forgets a closed one", async () => {
+		const { applyColors } = await import("./theme-colors");
+		const [menu, card, gone] = [box(), box(), box()];
+		document.body.append(menu, card);
+		for (const el of [menu, card, gone]) applyColors(el);
+		await new Promise((r) => setTimeout(r, 0));
+
+		for (const cb of h.listeners) cb({ "display.colors": { newValue: MOCHA } }, "local");
+		for (const el of [menu, card])
+			expect(el.style.getPropertyValue("--tp-surface")).toBe("#eff1f5");
+		expect(gone.style.getPropertyValue("--tp-surface")).toBe("");
+	});
+
 	it("reads a value it doesn't know as Bramble's own colours", async () => {
 		h.stored["display.colors"] = { mode: "sepia", light: MOCHA.light };
-		const { applyColors } = await import("./menu-colors");
+		const { applyColors } = await import("./theme-colors");
 		const el = box();
 		document.body.append(el);
 		applyColors(el);

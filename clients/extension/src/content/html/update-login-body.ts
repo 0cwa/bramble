@@ -21,7 +21,7 @@ export function updateLoginBody({
 	let candidatesBody = html`
 		<div class="tp-row">
 			<div class="tp-label">${t("fieldAccount")}</div>
-			<div><span data-tp-text="${candidates[0]?.name ?? ""}"></span>${candidates[0]?.username ? [html` <span style="color: rgba(235,235,245,0.55)" data-tp-text="(${candidates[0].username})"></span>`] : []}</div>
+			<div><span data-tp-text="${candidates[0]?.name ?? ""}"></span>${candidates[0]?.username ? [html` <span class="tp-dim" data-tp-text="(${candidates[0].username})"></span>`] : []}</div>
 			<input type="hidden" name="tp-update-target" value="${candidates[0]?.id ?? ""}" />
 		</div>
 	`;

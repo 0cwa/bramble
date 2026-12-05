@@ -372,23 +372,31 @@ the fill without a second thing to explain.
 
 ### The menu's look
 
-The menu draws Bramble's own look on every site, in the colours the popup draws with: Settings >
-Appearance's **Mode** (light, dark, or System, which follows the OS) and the open vault's
-**Colors** palette. The popup's root hands both to `shell.shareColors`, which keeps them in
-extension storage as `display.colors`, as `shareTextSize` keeps `display.textSize`. Each renderer
-reads the key itself and follows changes, including an OS scheme change under System
-(`content/menu-colors.ts` for the shadow renderer, its twin in `autofill-ui.ts`). `paintColors`
-sets the stylesheet's `.tp-dark` class and lays the palette's colours for that scheme over
-Bramble's: card and card text for the surface and ink, then muted text, border, primary and
-destructive. Only hex values reach a declaration, as palettes are hex only. With nothing stored,
-the menu is Bramble's colours under the OS scheme. The rest is fixed: 16px corners, the system
-font, and a coloured avatar per entry with white initials. Its shadow is small and mostly under the card, since the iframe renderer clips
-anything past its own box. The avatar takes one of nine colours, picked from the entry's name by `hueFor`, so
-an entry keeps its colour from site to site. The colours are classes (`.tp-hue-0` to `.tp-hue-8`),
-not a `style` attribute: a page's CSP `style-src` can block an inline style in the shadow renderer.
-Both renderers carry the same stylesheet (`autofill-ui.ts` and `content/html/dropdown-styles.ts`),
-and `template-parity.test.ts` holds `hueFor`, the colour classes and the colour painting equal in
-both.
+The menu and the save card draw in the colours the popup draws with: Settings > Appearance's
+**Mode** (light, dark, or System, which follows the OS) and the open vault's **Colors** palette.
+The popup's root hands both to `shell.shareColors`, which keeps them in extension storage as
+`display.colors`, as `shareTextSize` keeps `display.textSize`. Everything that draws over pages
+reads the key itself and follows changes, including an OS scheme change under System:
+`content/theme-colors.ts` for the shadow menu and the save card, and twins in `autofill-ui.ts`
+(the iframe menu) and `corner-field.ts` (the card's Username box). `paintColors` sets the
+`.tp-dark` class and lays the palette's colours for that scheme over Bramble's: card and card text
+for the surface and ink, then muted text, border, primary and destructive. Only hex values reach a
+declaration, as palettes are hex only. With nothing stored, it is Bramble's colours under the OS
+scheme.
+
+Bramble's colours are the theme's popover tokens, kept once in `content/html/theme-tokens.ts` and
+shared by the menu's and the card's stylesheets. The iframe menu and the Username box can't import
+it, so they carry the block verbatim, and `template-parity.test.ts` holds those copies, and the
+three `paintColors`, equal.
+
+The rest of the menu is fixed: 16px corners, the system font, and a coloured avatar per entry with
+white initials. Its shadow is small and mostly under the card, since the iframe renderer clips
+anything past its own box. The avatar takes one of nine colours, picked from the entry's name by
+`hueFor`, so an entry keeps its colour from site to site. The colours are classes (`.tp-hue-0` to
+`.tp-hue-8`), not a `style` attribute: a page's CSP `style-src` can block an inline style in the
+shadow renderer. Both menu renderers carry the same stylesheet (`autofill-ui.ts` and
+`content/html/dropdown-styles.ts`), and `template-parity.test.ts` holds `hueFor` and the colour
+classes equal in both.
 
 For a while (#252) the menu sampled the anchor field instead: its corner radius, background, text
 and border colours, and font, so it would look part of each form. It was taken out. A field's
@@ -952,10 +960,10 @@ with one `<style>` element only where an engine can't construct one. A page's CS
 without `'unsafe-inline'` governs a `<style>` element but not an adopted sheet. On a user's
 Wagepoint sign-in (whose CSP is that) Firefox blocked our `<style>` elements ("blocked an inline
 style (style-src-elem)", from content-script.js), so the mark drew its icon at full size and the
-save card came out as bare HTML. Chromium doesn't apply the page's CSP to them, and neither did a
-Firefox with the add-on installed as a temporary one (e2e/firefox/driver.mjs), so neither
-reproduces it. `e2e/extension/page-csp-styles.spec.ts` checks the mark and the save card under
-that CSP in Chromium.
+save card came out as bare HTML. It did in a `web-ext run` of a local build too. Chromium doesn't
+apply the page's CSP to them, and the Firefox that `e2e/firefox/driver.mjs` starts didn't either,
+for no reason found, so neither reproduces it. `e2e/extension/page-csp-styles.spec.ts` checks the
+mark and the save card under that CSP in Chromium.
 
 The iframe holds **no secrets**. It receives only summaries (name + masked
 secondary) over `postMessage` and reports the user's pick back; the fill still

@@ -11,14 +11,17 @@
 import { describe, expect, it } from "vitest";
 import uiSource from "../autofill-ui.ts?raw";
 import { html as uiHtml } from "../autofill-ui-template";
+import fieldPage from "../corner-field.html?raw";
+import fieldSource from "../corner-field.ts?raw";
 import aliasSource from "./html/dropdown-alias.ts?raw";
 import fillsSource from "./html/dropdown-fills.ts?raw";
 import itemSource from "./html/dropdown-item.ts?raw";
 import moreSource from "./html/dropdown-more.ts?raw";
 import newLoginSource from "./html/dropdown-new-login.ts?raw";
 import stylesSource from "./html/dropdown-styles.ts?raw";
-import colorsSource from "./menu-colors.ts?raw";
+import { themeTokens } from "./html/theme-tokens";
 import { html as contentHtml } from "./template";
+import colorsSource from "./theme-colors.ts?raw";
 
 const HOSTILE = [
 	"<script>alert(1)</script>",
@@ -177,9 +180,10 @@ describe("the avatar colour is identical in both renderers", () => {
 	});
 });
 
-// The colours from Settings > Appearance are painted by both renderers. Drifted, a menu would wear
-// the palette on a page where it is an iframe and not where it falls back to the shadow renderer.
-describe("the shared colours are painted the same way in both renderers", () => {
+// The colours from Settings > Appearance are painted three times: the shadow menu and the save card
+// (content/theme-colors.ts), the iframe menu and the card's username box. Drifted, one of them would
+// wear the palette and its neighbour not.
+describe("the shared colours are painted the same way everywhere", () => {
 	/** From `marker` to the end of that declaration: a function's closing brace, or a const's. */
 	function source(src: string, marker: string, end: string): string {
 		const start = src.indexOf(marker);
@@ -188,30 +192,32 @@ describe("the shared colours are painted the same way in both renderers", () => 
 		expect(stop).toBeGreaterThan(start);
 		return src.slice(start, stop + end.length);
 	}
+	const copies = [uiSource, fieldSource];
 
 	it("maps the same palette colours to the same properties", () => {
 		const tokens = (src: string) => source(src, "const COLOR_TOKENS = [", "] as const;");
-		expect(tokens(uiSource)).toBe(tokens(colorsSource));
+		for (const src of copies) expect(tokens(src)).toBe(tokens(colorsSource));
 	});
 
 	it("paints and reads the stored value identically", () => {
 		for (const fn of ["function paintColors(", "function sharedColors("]) {
-			expect(source(uiSource, fn, "\n}\n")).toBe(source(colorsSource, fn, "\n}\n"));
+			for (const src of copies) {
+				expect(source(src, fn, "\n}\n")).toBe(source(colorsSource, fn, "\n}\n"));
+			}
 		}
 	});
 
 	it("reads the key the popup writes", () => {
-		for (const src of [uiSource, colorsSource])
+		for (const src of [...copies, colorsSource]) {
 			expect(src).toContain('COLORS_KEY = "display.colors"');
+		}
 	});
 
-	it("draws dark by the class it sets, not by the OS alone", () => {
-		const dark = (src: string, box: string) => source(src, `${box}.tp-dark {`, "}");
-		expect(dark(uiSource, ".tp-list")).toBe(
-			dark(stylesSource, ".tp-dropdown").replace(".tp-dropdown", ".tp-list"),
-		);
-		for (const src of [uiSource, stylesSource]) {
-			expect(src).not.toContain("@media (prefers-color-scheme: dark)");
+	it("starts from the same Bramble colours, dark by the class it sets rather than the OS alone", () => {
+		expect(uiSource).toContain(themeTokens(".tp-list"));
+		expect(fieldPage).toContain(themeTokens("input"));
+		for (const src of [uiSource, fieldPage, stylesSource]) {
+			expect(src).not.toContain("@media (prefers-color-scheme");
 		}
 	});
 });

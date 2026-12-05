@@ -1,32 +1,15 @@
-// Colours reference the local --tp-* tokens defined below, never literals. The tokens mirror the
-// @vault/theme scale (packages/theme/theme.css); keep the values in sync with it. Light or dark and
-// the vault's palette follow the popup's Settings > Appearance: content/menu-colors.ts sets the
-// .tp-dark class and paints a palette's colours over these. The iframe renderer (autofill-ui.ts)
-// carries a byte-identical copy for its flat bundle.
+import { themeTokens } from "./theme-tokens";
+
+// Colours reference the --tp-* tokens (./theme-tokens.ts), never literals. The iframe renderer
+// (autofill-ui.ts) carries a byte-identical copy for its flat bundle.
 export const dropdownStyles = `
 			:host {
 				display: block;
 				color-scheme: light dark;
-				--tp-surface: #ffffff; /* --popover */
-				--tp-foreground: oklch(20.5% 0 0); /* --popover-foreground */
-				--tp-muted: oklch(52% 0 0); /* --muted-foreground */
-				--tp-border: oklch(87% 0 0); /* --border */
-				--tp-primary: oklch(20.5% 0 0); /* --primary */
-				--tp-on-primary: #ffffff; /* --primary-foreground */
 			}
-			/* Dark by the Theme setting, System following the OS: paintColors sets the class. */
-			.tp-dropdown.tp-dark {
-				color-scheme: dark;
-				--tp-surface: oklch(26.9% 0 0);
-				--tp-foreground: oklch(97% 0 0);
-				--tp-muted: oklch(70.8% 0 0);
-				--tp-border: oklch(37.1% 0 0);
-				--tp-primary: oklch(97% 0 0);
-				--tp-on-primary: oklch(20.5% 0 0);
-			}
+${themeTokens(".tp-dropdown")}
 			.tp-dropdown {
 				container-type: inline-size;
-				color-scheme: light;
 				background: var(--tp-surface);
 				border: 1px solid var(--tp-border);
 				border-radius: 16px;

@@ -17,10 +17,10 @@ import { t } from "./i18n";
 import { EARLY_CLICK_MS, hostIsTrustworthy } from "./legibility";
 import { onTeardown } from "./lifecycle";
 import { type MenuCollapse, startMenuCollapse } from "./menu-collapse";
-import { applyColors } from "./menu-colors";
 import { flipsAbove, maxMenuHeight, pickerWidth } from "./placement";
 import { styleShadow } from "./shadow-style";
 import { applyTextScale, currentTextScale, textScaleIn, watchTextScale } from "./text-scale";
+import { applyColors } from "./theme-colors";
 import type { MatchSummary } from "./types";
 
 // The autofill picker: an extension-origin iframe (primary) with a closed-shadow COEP fallback,

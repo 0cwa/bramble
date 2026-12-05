@@ -92,6 +92,21 @@ describe("passkey card consent", () => {
 // A box in the page's own document hands the page every key typed into it, closed shadow root
 // or not. The card's Username is typed in an extension-origin frame, and the box left in the
 // page takes no typing at all.
+describe("the card's colours", () => {
+	it("draws in the Theme setting's scheme, which with nothing stored follows the OS", () => {
+		vi.stubGlobal("matchMedia", (query: string) => ({
+			matches: query === "(prefers-color-scheme: dark)",
+			addEventListener: () => {},
+		}));
+		try {
+			const root = mount();
+			expect(root.querySelector(".tp-card")?.classList.contains("tp-dark")).toBe(true);
+		} finally {
+			vi.unstubAllGlobals();
+		}
+	});
+});
+
 describe("save card username", () => {
 	const save = {
 		kind: "save-login" as const,

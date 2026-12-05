@@ -2,8 +2,7 @@
 // page; it reaches the card over extension messaging only. See docs/autofill.md ("Typing on the
 // card"). Self-contained so the bundle stays flat.
 
-// A module, so these names stay out of the other entries' global scope.
-export {};
+import type { SharedColors } from "@core/app/palettes";
 
 type Reply = { ok?: boolean; data?: { value?: string } } | undefined;
 type Api = {
@@ -45,6 +44,62 @@ api.storage?.onChanged.addListener((changes, area) => {
 	if (area === "local" && "display.textSize" in changes) {
 		applyTextScale(changes["display.textSize"]?.newValue);
 	}
+});
+
+// Settings > Appearance: Theme and the vault's palette, which the popup leaves in storage, as the
+// card around this box is drawn in. Twin of content/theme-colors.ts.
+const COLORS_KEY = "display.colors";
+
+/** The menu's colour properties and the palette token each one is drawn from. */
+const COLOR_TOKENS = [
+	["--tp-surface", "card"],
+	["--tp-foreground", "card-foreground"],
+	["--tp-muted", "muted-foreground"],
+	["--tp-border", "border"],
+	["--tp-primary", "primary"],
+	["--tp-on-primary", "primary-foreground"],
+	["--tp-danger", "destructive"],
+] as const;
+
+/** Paint `box` in the shared colours: dark or light by the Theme setting (System follows the OS),
+ *  with the palette's colours for that scheme over Bramble's. Twin of content/theme-colors.ts's. */
+function paintColors(box: HTMLElement, colors: SharedColors | null): void {
+	const dark =
+		colors?.mode === "dark" ||
+		(colors?.mode !== "light" &&
+			window.matchMedia?.("(prefers-color-scheme: dark)").matches === true);
+	box.classList.toggle("tp-dark", dark);
+	const set: Record<string, unknown> = (dark ? colors?.dark : colors?.light) ?? {};
+	for (const [prop, token] of COLOR_TOKENS) {
+		const value = set[token];
+		// Hex only, as palettes are: nothing else reaches a declaration.
+		if (typeof value === "string" && /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(value)) {
+			box.style.setProperty(prop, value);
+		} else box.style.removeProperty(prop);
+	}
+}
+
+/** A stored value, or null for Bramble's own colours under the OS scheme. */
+function sharedColors(raw: unknown): SharedColors | null {
+	const mode = (raw as { mode?: unknown } | null)?.mode;
+	return mode === "light" || mode === "dark" || mode === "system" ? (raw as SharedColors) : null;
+}
+
+let colors: SharedColors | null = null;
+const repaint = () => paintColors(input, colors);
+repaint();
+window.matchMedia?.("(prefers-color-scheme: dark)").addEventListener("change", repaint);
+api.storage?.local.get(COLORS_KEY).then(
+	(stored) => {
+		colors = sharedColors(stored[COLORS_KEY]);
+		repaint();
+	},
+	() => {},
+);
+api.storage?.onChanged.addListener((changes, area) => {
+	if (area !== "local" || !(COLORS_KEY in changes)) return;
+	colors = sharedColors(changes[COLORS_KEY]?.newValue);
+	repaint();
 });
 
 function send(payload: Record<string, unknown>): Promise<Reply> {

@@ -151,15 +151,17 @@ function initials(name: string): string {
 	return graphemes(firstWord).slice(0, 2).join("").toUpperCase() || "??";
 }
 
-// Colours reference the local --tp-* tokens below, never literals. The tokens mirror the
-// @vault/theme scale (packages/theme/theme.css); keep the values in sync with it. Light or dark and
-// the vault's palette follow the popup's Settings > Appearance: followColors sets the .tp-dark class
-// and paints a palette's colours over these. Byte-identical to the shadow renderer's copy
-// (content/html/dropdown-styles.ts).
+// Colours reference the --tp-* tokens below, never literals: content/html/theme-tokens.ts's block,
+// copied verbatim. Light or dark and the vault's palette follow the popup's Settings > Appearance
+// (followColors). Byte-identical to the shadow renderer's copy (content/html/dropdown-styles.ts).
 const STYLE = `
 		html, body { margin: 0; padding: 0; background: transparent; }
 			:root {
 				color-scheme: light dark;
+			}
+
+			.tp-list {
+				color-scheme: light;
 				--tp-surface: #ffffff; /* --popover */
 				--tp-foreground: oklch(20.5% 0 0); /* --popover-foreground */
 				--tp-muted: oklch(52% 0 0); /* --muted-foreground */
@@ -167,7 +169,6 @@ const STYLE = `
 				--tp-primary: oklch(20.5% 0 0); /* --primary */
 				--tp-on-primary: #ffffff; /* --primary-foreground */
 			}
-			/* Dark by the Theme setting, System following the OS: paintColors sets the class. */
 			.tp-list.tp-dark {
 				color-scheme: dark;
 				--tp-surface: oklch(26.9% 0 0);
@@ -179,7 +180,6 @@ const STYLE = `
 			}
 			.tp-list {
 				container-type: inline-size;
-				color-scheme: light;
 				background: var(--tp-surface);
 				border: 1px solid var(--tp-border);
 				border-radius: 16px;
@@ -855,7 +855,7 @@ function followTextSize(): void {
 followTextSize();
 
 // Settings > Appearance: Theme and the vault's palette, which the popup leaves in storage. Twin of
-// content/menu-colors.ts, kept inline so this bundle stays flat.
+// content/theme-colors.ts, kept inline so this bundle stays flat.
 const COLORS_KEY = "display.colors";
 
 /** The menu's colour properties and the palette token each one is drawn from. */
@@ -870,7 +870,7 @@ const COLOR_TOKENS = [
 ] as const;
 
 /** Paint `box` in the shared colours: dark or light by the Theme setting (System follows the OS),
- *  with the palette's colours for that scheme over Bramble's. Twin of content/menu-colors.ts's. */
+ *  with the palette's colours for that scheme over Bramble's. Twin of content/theme-colors.ts's. */
 function paintColors(box: HTMLElement, colors: SharedColors | null): void {
 	const dark =
 		colors?.mode === "dark" ||

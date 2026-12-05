@@ -1,23 +1,26 @@
 import { brambleGlyphDataUrl } from "./bramble-glyph-data";
+import { themeTokens } from "./theme-tokens";
 
+// Colours reference the --tp-* tokens (./theme-tokens.ts), never literals: the card is drawn in the
+// colours Bramble draws with, as the menu is.
 export const cornerStyles = `
 			:host {
 				display: block;
+				color-scheme: light dark;
 			}
+${themeTokens(".tp-card")}
 			.tp-card {
-				background: linear-gradient(120deg, rgba(44, 44, 48, 0.9), rgba(14, 14, 16, 0.9));
-				-webkit-backdrop-filter: saturate(180%) blur(20px);
-				backdrop-filter: saturate(180%) blur(20px);
-				border: 1px solid rgba(255, 255, 255, 0.08);
+				background: var(--tp-surface);
+				border: 1px solid var(--tp-border);
 				border-radius: 14px;
 				box-shadow:
-					0 16px 48px rgba(0, 0, 0, 0.5),
-					0 0 0 1px rgba(0, 0, 0, 0.3);
+					0 16px 48px rgba(0, 0, 0, 0.4),
+					0 0 0 1px rgba(0, 0, 0, 0.15);
 				font-family: system-ui, sans-serif;
 				font-size: calc(13px * var(--tp-text-scale, 1));
 				/* A long unbroken username wraps rather than running off the card. */
 				overflow-wrap: anywhere;
-				color: #fff;
+				color: var(--tp-foreground);
 				text-align: left;
 				letter-spacing: normal;
 				text-transform: none;
@@ -52,12 +55,12 @@ export const cornerStyles = `
 				width: 38px;
 				height: 38px;
 				border-radius: 11px;
-				background: rgba(255, 255, 255, 0.08);
-				border: 1px solid rgba(255, 255, 255, 0.08);
+				background: color-mix(in oklab, var(--tp-foreground) 8%, transparent);
+				border: 1px solid var(--tp-border);
 				display: flex;
 				align-items: center;
 				justify-content: center;
-				color: #fff;
+				color: var(--tp-foreground);
 			}
 			.tp-glyph {
 				width: 22px;
@@ -82,8 +85,8 @@ export const cornerStyles = `
 				gap: 12px;
 				width: 100%;
 				padding: 10px 12px;
-				background: rgba(255, 255, 255, 0.04);
-				border: 1px solid rgba(255, 255, 255, 0.08);
+				background: color-mix(in oklab, var(--tp-foreground) 4%, transparent);
+				border: 1px solid var(--tp-border);
 				border-radius: 10px;
 				color: inherit;
 				font: inherit;
@@ -95,8 +98,8 @@ export const cornerStyles = `
 					transform 0.05s ease;
 			}
 			.tp-choice:hover {
-				background: rgba(255, 255, 255, 0.08);
-				border-color: rgba(255, 255, 255, 0.2);
+				background: color-mix(in oklab, var(--tp-foreground) 8%, transparent);
+				border-color: color-mix(in oklab, var(--tp-foreground) 20%, transparent);
 			}
 			.tp-choice:active {
 				transform: scale(0.99);
@@ -106,25 +109,25 @@ export const cornerStyles = `
 				height: 18px;
 				margin-left: auto;
 				flex-shrink: 0;
-				color: rgba(235, 235, 245, 0.7);
+				color: var(--tp-muted);
 			}
 			.tp-choice:hover .tp-chevron {
-				color: rgba(235, 235, 245, 0.75);
+				color: var(--tp-foreground);
 			}
 			.tp-avatar {
 				flex-shrink: 0;
 				width: 34px;
 				height: 34px;
 				border-radius: 50%;
-				background: rgba(255, 255, 255, 0.1);
-				border: 1px solid rgba(255, 255, 255, 0.1);
+				background: color-mix(in oklab, var(--tp-foreground) 10%, transparent);
+				border: 1px solid var(--tp-border);
 				display: flex;
 				align-items: center;
 				justify-content: center;
 				font-size: calc(12px * var(--tp-text-scale, 1));
 				font-weight: 600;
 				letter-spacing: 0.3px;
-				color: #fff;
+				color: var(--tp-foreground);
 			}
 			.tp-choice-text {
 				display: flex;
@@ -140,7 +143,7 @@ export const cornerStyles = `
 			}
 			.tp-choice-sub {
 				font-size: calc(12px * var(--tp-text-scale, 1));
-				color: rgba(235, 235, 245, 0.7);
+				color: var(--tp-muted);
 				margin-top: 1px;
 				white-space: nowrap;
 				overflow: hidden;
@@ -152,12 +155,12 @@ export const cornerStyles = `
 				line-height: 1.3;
 			}
 			.tp-host {
-				color: rgba(235, 235, 245, 0.7);
+				color: var(--tp-muted);
 				font-size: calc(12px * var(--tp-text-scale, 1));
 				margin-top: 4px;
 			}
 			.tp-note {
-				color: rgba(235, 235, 245, 0.75);
+				color: var(--tp-muted);
 				font-size: calc(13px * var(--tp-text-scale, 1));
 				line-height: 1.45;
 				margin: 2px 0 6px;
@@ -165,7 +168,7 @@ export const cornerStyles = `
 			.tp-close {
 				background: transparent;
 				border: 0;
-				color: rgba(235, 235, 245, 0.7);
+				color: var(--tp-muted);
 				cursor: pointer;
 				font-size: calc(18px * var(--tp-text-scale, 1));
 				line-height: 1;
@@ -173,8 +176,8 @@ export const cornerStyles = `
 				border-radius: 6px;
 			}
 			.tp-close:hover {
-				background: rgba(255, 255, 255, 0.06);
-				color: #fff;
+				background: color-mix(in oklab, var(--tp-foreground) 6%, transparent);
+				color: var(--tp-foreground);
 			}
 			.tp-row {
 				display: flex;
@@ -184,16 +187,16 @@ export const cornerStyles = `
 			}
 			.tp-label {
 				font-size: calc(11px * var(--tp-text-scale, 1));
-				color: rgba(235, 235, 245, 0.7);
+				color: var(--tp-muted);
 				text-transform: uppercase;
 				letter-spacing: 0.5px;
 				font-weight: 500;
 			}
 			input.tp-input {
-				background: rgba(255, 255, 255, 0.06);
-				border: 1px solid rgba(255, 255, 255, 0.1);
+				background: color-mix(in oklab, var(--tp-foreground) 6%, transparent);
+				border: 1px solid var(--tp-border);
 				border-radius: 8px;
-				color: #fff;
+				color: var(--tp-foreground);
 				padding: 10px 12px;
 				font: inherit;
 				font-size: calc(13px * var(--tp-text-scale, 1));
@@ -202,7 +205,7 @@ export const cornerStyles = `
 				box-sizing: border-box;
 			}
 			input.tp-input:focus {
-				border-color: rgba(255, 255, 255, 0.7);
+				border-color: color-mix(in oklab, var(--tp-foreground) 70%, transparent);
 			}
 			iframe.tp-field {
 				display: block;
@@ -226,15 +229,15 @@ export const cornerStyles = `
 				transform: translateY(-50%);
 				background: transparent;
 				border: 0;
-				color: rgba(235, 235, 245, 0.7);
+				color: var(--tp-muted);
 				cursor: pointer;
 				font-size: calc(11px * var(--tp-text-scale, 1));
 				padding: 6px 8px;
 				border-radius: 6px;
 			}
 			.tp-password-toggle:hover {
-				background: rgba(255, 255, 255, 0.08);
-				color: #fff;
+				background: color-mix(in oklab, var(--tp-foreground) 8%, transparent);
+				color: var(--tp-foreground);
 			}
 			.tp-candidates {
 				display: flex;
@@ -247,16 +250,20 @@ export const cornerStyles = `
 				align-items: center;
 				gap: 12px;
 				padding: 12px 14px;
-				background: rgba(255, 255, 255, 0.04);
-				border: 1px solid rgba(255, 255, 255, 0.08);
+				background: color-mix(in oklab, var(--tp-foreground) 4%, transparent);
+				border: 1px solid var(--tp-border);
 				border-radius: 10px;
 				cursor: pointer;
 			}
 			.tp-candidate:hover {
-				background: rgba(255, 255, 255, 0.08);
+				background: color-mix(in oklab, var(--tp-foreground) 8%, transparent);
 			}
 			.tp-candidate input[type="radio"] {
-				accent-color: #fff;
+				accent-color: var(--tp-primary);
+			}
+			/* The username beside a single account's name on the update card. */
+			.tp-dim {
+				color: var(--tp-muted);
 			}
 			/* Spans, not divs: Firefox runs a label's generated text together across divs. */
 			.tp-candidate .tp-cand-name {
@@ -266,7 +273,7 @@ export const cornerStyles = `
 			}
 			.tp-candidate .tp-cand-user {
 				display: block;
-				color: rgba(235, 235, 245, 0.7);
+				color: var(--tp-muted);
 				font-size: calc(12px * var(--tp-text-scale, 1));
 				margin-top: 2px;
 			}
@@ -279,8 +286,8 @@ export const cornerStyles = `
 			}
 			button.tp-btn {
 				background: transparent;
-				color: #fff;
-				border: 1px solid rgba(255, 255, 255, 0.14);
+				color: var(--tp-foreground);
+				border: 1px solid var(--tp-border);
 				border-radius: 8px;
 				padding: 10px 16px;
 				font: inherit;
@@ -292,28 +299,28 @@ export const cornerStyles = `
 					border-color 0.1s ease;
 			}
 			.tp-btn:hover {
-				background: rgba(255, 255, 255, 0.06);
-				border-color: rgba(255, 255, 255, 0.24);
+				background: color-mix(in oklab, var(--tp-foreground) 6%, transparent);
+				border-color: color-mix(in oklab, var(--tp-foreground) 24%, transparent);
 			}
 			button.tp-btn-primary {
-				background: #fafafa;
-				color: #18181b;
-				border: 1px solid rgba(255, 255, 255, 0.2);
+				background: var(--tp-primary);
+				color: var(--tp-on-primary);
+				border: 1px solid var(--tp-primary);
 			}
 			button.tp-btn-primary:hover {
-				background: #e4e4e7;
-				border-color: rgba(255, 255, 255, 0.3);
+				background: color-mix(in oklab, var(--tp-primary) 88%, var(--tp-surface));
+				border-color: color-mix(in oklab, var(--tp-primary) 88%, var(--tp-surface));
 			}
 			button.tp-btn-primary:disabled {
 				opacity: 0.4;
 				cursor: default;
-				background: #fafafa;
+				background: var(--tp-primary);
 			}
 			.tp-overflow {
 				margin-left: auto;
 				background: transparent;
 				border: 1px solid transparent;
-				color: rgba(235, 235, 245, 0.7);
+				color: var(--tp-muted);
 				cursor: pointer;
 				font-size: calc(18px * var(--tp-text-scale, 1));
 				padding: 6px 10px;
@@ -321,16 +328,16 @@ export const cornerStyles = `
 				line-height: 1;
 			}
 			.tp-overflow:hover {
-				background: rgba(255, 255, 255, 0.06);
-				border-color: rgba(255, 255, 255, 0.14);
-				color: #fff;
+				background: color-mix(in oklab, var(--tp-foreground) 6%, transparent);
+				border-color: var(--tp-border);
+				color: var(--tp-foreground);
 			}
 			.tp-menu {
 				position: absolute;
 				right: 0;
 				bottom: 52px;
-				background: rgba(40, 40, 44, 0.98);
-				border: 1px solid rgba(255, 255, 255, 0.1);
+				background: var(--tp-surface);
+				border: 1px solid var(--tp-border);
 				border-radius: 10px;
 				padding: 6px;
 				box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
@@ -339,7 +346,7 @@ export const cornerStyles = `
 			}
 			.tp-menu button {
 				background: transparent;
-				color: #fff;
+				color: var(--tp-foreground);
 				border: 0;
 				padding: 9px 12px;
 				font: inherit;
@@ -350,6 +357,6 @@ export const cornerStyles = `
 				text-align: left;
 			}
 			.tp-menu button:hover {
-				background: rgba(255, 255, 255, 0.08);
+				background: color-mix(in oklab, var(--tp-foreground) 8%, transparent);
 			}
 `;

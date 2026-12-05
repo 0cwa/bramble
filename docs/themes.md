@@ -91,9 +91,9 @@ Mantle clear 4.6:1.
 ## Not yet
 
 - Importing a palette (a file or a paste), so community palettes don't need a release.
-- Surfaces outside the React UI: the extension's in-page save card, the native AutoFill sheets and
-  the desktop's Quick Access window. None follows the Mode either. The extension's autofill menu
-  does both (docs/autofill.md, "The menu's look").
+- Surfaces outside the React UI: the native AutoFill sheets and the desktop's Quick Access window.
+  Neither follows the Mode either. The extension's autofill menu and save card do both
+  (docs/autofill.md, "The menu's look").
 - About 90 hard-coded Tailwind colors in `packages/core` (vault colors, password strength, badges)
   stay as they are.
 - Before any script runs, the page is blank in theme.css's pre-mount color, which follows the OS

@@ -1,9 +1,10 @@
 import type { SharedColors } from "@core/app/palettes";
 import { api } from "./content-api";
 
-// The colours Bramble draws with (Settings > Appearance: Theme and the vault's palette) on the
-// fallback menu drawn over pages (docs/autofill.md, "The menu's look"). The popup leaves them in
-// storage; the iframe menu reads the same key itself (autofill-ui.ts).
+// The colours Bramble draws with (Settings > Appearance: Theme and the vault's palette) on the UI it
+// draws over pages: the fallback menu and the save card (docs/autofill.md, "The menu's look"). The
+// popup leaves them in storage; the iframe menu and the card's username box read the same key
+// themselves (autofill-ui.ts, corner-field.ts).
 
 export const COLORS_KEY = "display.colors";
 
@@ -19,7 +20,8 @@ const COLOR_TOKENS = [
 ] as const;
 
 /** Paint `box` in the shared colours: dark or light by the Theme setting (System follows the OS),
- *  with the palette's colours for that scheme over Bramble's. Twin of autofill-ui.ts's. */
+ *  with the palette's colours for that scheme over Bramble's. Twin of autofill-ui.ts's and
+ *  corner-field.ts's. */
 export function paintColors(box: HTMLElement, colors: SharedColors | null): void {
 	const dark =
 		colors?.mode === "dark" ||
@@ -43,17 +45,21 @@ function sharedColors(raw: unknown): SharedColors | null {
 }
 
 let shared: SharedColors | null = null;
-let painted: HTMLElement | null = null;
+/** What is on screen: a menu and a save card can be up together. */
+const painted = new Set<HTMLElement>();
 let watching = false;
 
 const repaint = () => {
-	if (painted?.isConnected) paintColors(painted, shared);
+	for (const box of painted) {
+		if (box.isConnected) paintColors(box, shared);
+		else painted.delete(box);
+	}
 };
 
-/** Paint `box` now and keep it in step: the stored colours can arrive a moment after the first menu
+/** Paint `box` now and keep it in step: the stored colours can arrive a moment after the first UI
  *  of a page, and the Theme setting or the OS scheme can change while it is open. */
 export function applyColors(box: HTMLElement): void {
-	painted = box;
+	painted.add(box);
 	paintColors(box, shared);
 	if (watching) return;
 	watching = true;

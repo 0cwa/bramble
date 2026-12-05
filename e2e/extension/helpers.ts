@@ -364,6 +364,27 @@ export async function cornerBox(
 	});
 }
 
+/** The corner prompt's `selector` as painted: its background and text colours, and whether it is in
+ *  the dark scheme. */
+export async function cornerColors(
+	page: Page,
+	selector: string,
+): Promise<{ background: string; ink: string; dark: boolean }> {
+	return withCornerNode(page, selector, async (cdp, nodeId) => {
+		if (!nodeId) throw new Error(`corner prompt has no ${selector}`);
+		const { object } = await cdp.send("DOM.resolveNode", { nodeId });
+		const { result } = await cdp.send("Runtime.callFunctionOn", {
+			objectId: object.objectId,
+			functionDeclaration: `function () {
+				const cs = getComputedStyle(this);
+				return { background: cs.backgroundColor, ink: cs.color, dark: this.classList.contains("tp-dark") };
+			}`,
+			returnByValue: true,
+		});
+		return result.value as { background: string; ink: string; dark: boolean };
+	});
+}
+
 /** What on the corner prompt's card reaches past the card's right edge, by class or tag. */
 export async function cornerSpills(page: Page): Promise<string[]> {
 	return withCornerNode(page, ".tp-card", async (cdp, nodeId) => {

@@ -11,6 +11,7 @@ import { isExtensionAlive, markExtensionDead, onTeardown, safeSendMessage } from
 import { styleShadow } from "./shadow-style";
 import { html } from "./template";
 import { applyTextScale, watchTextScale } from "./text-scale";
+import { applyColors } from "./theme-colors";
 import type { CornerPromptPayload } from "./types";
 
 const CORNER_ID = "bramble-corner-prompt";
@@ -388,6 +389,7 @@ export function handleCornerPromptShow(payload: CornerPromptPayload): void {
 	// page's CSS reset can't reach it; the shadow boundary keeps it encapsulated.
 	shadow.innerHTML = `<div class="tp-card">${body}</div>`;
 	styleShadow(shadow, cornerStyles);
+	applyColors(shadow.querySelector(".tp-card") as HTMLElement);
 	watchTextScale();
 	applyTextScale(shadow, shadow.querySelector(".tp-card") as HTMLElement);
 	shadow.addEventListener("click", handleCornerCardClick, true);
