@@ -956,11 +956,13 @@ holds the stylesheets to this, and the two e2e files check it in the browsers.
 Each of these closed shadow roots (the mark, its live region, the corner cards, the fallback list)
 takes its stylesheet as a constructed, adopted sheet (`styleShadow` in `content/shadow-style.ts`),
 with one `<style>` element only where an engine can't construct one. A page's CSP `style-src`
-without `'unsafe-inline'` governs a `<style>` element but not an adopted sheet. A user's Wagepoint
-sign-in (whose CSP is that) drew the mark's icon at full size and the save card as bare HTML;
-neither Chromium nor Firefox reproduced it with the `<style>` elements, so the cause on that
-machine is open, but nothing on these surfaces now hangs on an inline stylesheet.
-`e2e/extension/page-csp-styles.spec.ts` checks the mark and the save card under that CSP.
+without `'unsafe-inline'` governs a `<style>` element but not an adopted sheet. On a user's
+Wagepoint sign-in (whose CSP is that) Firefox blocked our `<style>` elements ("blocked an inline
+style (style-src-elem)", from content-script.js), so the mark drew its icon at full size and the
+save card came out as bare HTML. Chromium doesn't apply the page's CSP to them, and neither did a
+Firefox with the add-on installed as a temporary one (e2e/firefox/driver.mjs), so neither
+reproduces it. `e2e/extension/page-csp-styles.spec.ts` checks the mark and the save card under
+that CSP in Chromium.
 
 The iframe holds **no secrets**. It receives only summaries (name + masked
 secondary) over `postMessage` and reports the user's pick back; the fill still
