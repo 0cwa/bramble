@@ -51,7 +51,7 @@ async function hasPendingCapture(context: BrowserContext): Promise<boolean> {
 async function readLogin(popup: Page, name: string) {
 	await popup.getByText(name, { exact: true }).click();
 	await expect(popup.getByRole("button", { name: "Edit entry" })).toBeVisible();
-	await popup.getByRole("button", { name: "Show password" }).click();
+	await popup.getByRole("button", { name: "Show password", exact: true }).click();
 	const text = await popup.locator("#root").innerText();
 	await popup.getByRole("button", { name: "Go back" }).click();
 	return text;

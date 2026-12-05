@@ -74,7 +74,7 @@ async function pick(page: Page, username: string) {
 
 async function passwordOf(popup: Page, name: string): Promise<string> {
 	await popup.getByText(name, { exact: true }).click();
-	await popup.getByRole("button", { name: "Show password" }).click();
+	await popup.getByRole("button", { name: "Show password", exact: true }).click();
 	const text = await popup.locator("#root").innerText();
 	await popup.getByRole("button", { name: "Go back" }).click();
 	return text;

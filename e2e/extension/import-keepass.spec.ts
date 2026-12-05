@@ -123,7 +123,7 @@ test("decodes XML entities from a KeePass XML export (#79)", async ({ context, e
 	await popup.getByLabel(/Search vault/i).fill("Amazon");
 	await popup.getByText("Amazon").first().click();
 
-	await popup.getByRole("button", { name: /Show password/i }).click();
+	await popup.getByRole("button", { name: "Show password", exact: true }).click();
 	await expect(popup.getByText(`P@ssw&rd<1>"2"'3'&4`)).toBeVisible({ timeout: 10_000 });
 });
 
