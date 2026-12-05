@@ -223,7 +223,7 @@ test("a key tap in the confirm window lets the site's retry through", async ({
 	await createVault(setup, extensionId);
 	const popup = await context.newPage();
 	const { authenticatorId, cdp } = await addVirtualAuthenticator(popup, { hasPrf: true });
-	await openPopup(popup, extensionId);
+	await openPopup(popup, extensionId, { detached: true });
 	await expectUnlocked(popup);
 	await addTapToUnlockKey(popup, "This device", "Test Touch ID");
 	await expect(popup.getByText("Test Touch ID")).toBeVisible();
