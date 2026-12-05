@@ -5,7 +5,7 @@ import { deriveKeyType } from "../util/ssh";
 import { mimeFor } from "../vault/mime";
 import { normalizeTags } from "../vault/tags";
 import { type IdentityFieldMap, toIdentity } from "./identity";
-import { PIF_FORMAT_ERROR, parseOnePif, pifPaths } from "./onepassword-1pif";
+import { dayOf, PIF_FORMAT_ERROR, parseOnePif, pifPaths } from "./onepassword-1pif";
 import {
 	asText,
 	missingFilesWarning,
@@ -165,12 +165,6 @@ function mapIdentity(item: OpItem, name: string, notes: string | undefined): Ent
 /** An item's websites when it isn't a login: kept, never filled. */
 function siteFields(item: OpItem): RawField[] {
 	return allUrls(item).map((value) => ({ key: "URL", value }));
-}
-
-/** Unix seconds as the day they fall on: 1Password keeps a date at noon UTC. */
-function dayOf(seconds: number): string {
-	const date = new Date(seconds * 1000);
-	return Number.isNaN(date.getTime()) ? String(seconds) : date.toISOString().slice(0, 10);
 }
 
 /** YYYYMM as MM/YYYY. */

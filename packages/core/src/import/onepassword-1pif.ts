@@ -168,6 +168,13 @@ function contentsOf(item: PifItem): Contents {
 	return { ...parsed, raw, sectionFields: [...sectionOf.keys()], sectionOf };
 }
 
+/** Unix seconds as the day they fall on: 1Password keeps a date at noon UTC. A value no calendar
+ * holds stays as written, since throwing here would end the whole import (#318). */
+export function dayOf(seconds: number): string {
+	const date = new Date(seconds * 1000);
+	return Number.isNaN(date.getTime()) ? String(seconds) : date.toISOString().slice(0, 10);
+}
+
 /** A section field's value as text. Dates are Unix seconds, monthYear is YYYYMM. */
 function fieldText(f: SectionField): string {
 	const v = f.v;
@@ -178,9 +185,7 @@ function fieldText(f: SectionField): string {
 			.filter((p) => typeof p === "string" && p)
 			.join(", ");
 	}
-	if (f.k === "date" && typeof v === "number") {
-		return new Date(v * 1000).toISOString().slice(0, 10);
-	}
+	if (f.k === "date" && typeof v === "number") return dayOf(v);
 	if (f.k === "monthYear" && /^\d{6}$/.test(String(v))) {
 		const s = String(v);
 		return `${s.slice(4)}/${s.slice(0, 4)}`;
@@ -397,7 +402,9 @@ function mapNote(item: PifItem, c: Contents, base: Base): EntryData {
 	return { type: "note", ...base, customFields: toCustomFields([...extras(c), ...sites]) };
 }
 
-const seconds = (s: number | null | undefined) => (s && s > 0 ? s * 1000 : undefined);
+/** Unix seconds as epoch ms, or nothing for a time no Date can hold. */
+const seconds = (s: number | null | undefined) =>
+	s && s > 0 && !Number.isNaN(new Date(s * 1000).getTime()) ? s * 1000 : undefined;
 
 /** Folder names from the top down: Mac folders nest by `folderUuid`, Windows ones by `parent`. */
 function folderPath(id: string | null | undefined, folders: Map<string, PifItem>): string[] {

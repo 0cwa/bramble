@@ -314,6 +314,31 @@ describe("parseOnePassword .1pif", () => {
 		});
 	});
 
+	// Discussion #318: a 1Password 6 export stopped at "Invalid Date", WebKit's wording for a date
+	// out of range. One such value must not cost the rest of the export.
+	it("keeps a date it can't place on a calendar as written, and imports the rest", () => {
+		const res = parseOnePassword(
+			pif(
+				{
+					typeName: "securenotes.SecureNote",
+					title: "Old note",
+					createdAt: 10_000_000_000_000,
+					updatedAt: 1_552_305_660,
+					secureContents: {
+						notesPlain: "kept",
+						sections: [{ fields: [{ k: "date", n: "since", t: "since", v: 10_000_000_000_000 }] }],
+					},
+				},
+				macLogin,
+			),
+		);
+		expect(res.imported).toHaveLength(2);
+		const note = res.imported[0];
+		expect(note?.customFields).toEqual([{ key: "since", value: "10000000000000" }]);
+		expect(note?.createdAt).toBeUndefined();
+		expect(note?.updatedAt).toBe(1_552_305_660_000);
+	});
+
 	it("leaves trash, tombstones and saved searches behind", () => {
 		const res = parseOnePassword(
 			pif(
