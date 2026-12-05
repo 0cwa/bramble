@@ -100,6 +100,15 @@ const host = document.getElementById("menu") as HTMLElement;
 const empty = document.getElementById("empty") as HTMLElement;
 const statusEl = document.getElementById("status") as HTMLElement;
 const shadow = host.attachShadow({ mode: "open" });
+// The dark values in dropdownStyles' prefers-color-scheme block.
+const DARK_TOKENS: [string, string][] = [
+	["--tp-surface", "oklch(26.9% 0 0)"],
+	["--tp-foreground", "oklch(97% 0 0)"],
+	["--tp-muted", "oklch(70.8% 0 0)"],
+	["--tp-border", "oklch(37.1% 0 0)"],
+	["--tp-primary", "oklch(97% 0 0)"],
+	["--tp-on-primary", "oklch(20.5% 0 0)"],
+];
 shadow.innerHTML = `<style>${dropdownStyles}</style><div class="tp-dropdown" role="listbox"></div>`;
 const list = shadow.querySelector<HTMLElement>(".tp-dropdown")!;
 
@@ -120,12 +129,12 @@ function rowsFor(next: State): Fixture[] {
 
 function render(): void {
 	document.body.classList.toggle("dark", theme === "dark");
-	host.style.setProperty("--tp-surface", theme === "dark" ? "#23262b" : "#ffffff");
-	host.style.setProperty("--tp-foreground", theme === "dark" ? "#f2f3f5" : "#17202b");
-	host.style.setProperty("--tp-border", theme === "dark" ? "#3a3d44" : "#dfe3e8");
-	// The real skin returns a muted colour with a 4.5:1 floor; mirror that here so the dark
-	// state shows what the component will draw, not the old fixed theme grey.
-	host.style.setProperty("--tp-muted", theme === "dark" ? "#b9bec7" : "#5a6068");
+	// The menu's colours follow the OS (prefers-color-scheme). Dark applies the stylesheet's own dark
+	// tokens, so both themes can be checked without switching the OS.
+	for (const [name, value] of DARK_TOKENS) {
+		if (theme === "dark") host.style.setProperty(name, value);
+		else host.style.removeProperty(name);
+	}
 
 	empty.style.display = "none";
 	host.style.display = "block";
@@ -165,7 +174,7 @@ function render(): void {
 		statusEl.textContent =
 			state === "thousand"
 				? `${rows.length.toLocaleString()} matches · ${shown.length} ${noun} + note in ${elapsed.toFixed(1)} ms · ${layout} · ${locale.toUpperCase()}`
-				: `${shown.length} ${noun} · ${layout} · ${locale.toUpperCase()} · ${theme} field`;
+				: `${shown.length} ${noun} · ${layout} · ${locale.toUpperCase()} · ${theme}`;
 	}
 
 	for (const button of document.querySelectorAll<HTMLButtonElement>("[data-state]")) {

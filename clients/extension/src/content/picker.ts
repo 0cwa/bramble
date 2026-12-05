@@ -19,7 +19,6 @@ import { onTeardown } from "./lifecycle";
 import { type MenuCollapse, startMenuCollapse } from "./menu-collapse";
 import { flipsAbove, maxMenuHeight, pickerWidth } from "./placement";
 import { styleShadow } from "./shadow-style";
-import { type DropdownSkin, skinKey } from "./skin";
 import { applyTextScale, currentTextScale, textScaleIn, watchTextScale } from "./text-scale";
 import type { MatchSummary } from "./types";
 
@@ -56,8 +55,8 @@ type RowOpts = {
 	suggest?: SuggestOpt;
 	alias?: AliasRowState;
 	carriedId?: string;
-	// Geometry and palette borrowed from the anchor field. See skin.ts.
-	skin?: DropdownSkin;
+	// The user's compact density: one-line rows.
+	compact?: boolean;
 	// The match list was capped; draw the "keep typing" note after the rows.
 	more?: boolean;
 	// A trailing "new login" row, under a login field's matches (#213).
@@ -88,9 +87,8 @@ function renderKey(matches: MatchSummary[], opts?: RowOpts): string {
 	// The carried id is part of the content: the same rows with a different card marked is a
 	// different dropdown, and keyed on ids alone the badge would stay where it was first drawn.
 	const c = opts?.carriedId ? `c:${opts.carriedId}\0` : "";
-	// A re-query can land after a theme switch or a class change on the field. The skin is part of
-	// what is on screen, so an unchanged match set with a new radius or surface must repaint.
-	const s = opts?.skin ? `k:${skinKey(opts.skin)}\0` : "";
+	// The density setting can change under an open menu; the same rows drawn the other way repaint.
+	const k = opts?.compact ? "k:1\0" : "";
 	const m = opts?.more ? "m:1\0" : "";
 	const n = opts?.newLogin ? "n:1\0" : "";
 	const f = opts?.fills ? `f:${opts.fills}\0` : "";
@@ -102,7 +100,7 @@ function renderKey(matches: MatchSummary[], opts?: RowOpts): string {
 		n +
 		f +
 		i +
-		s +
+		k +
 		(opts?.suggest ? `s:${opts.suggest.password}\0` : "") +
 		matchesKey(matches)
 	);
@@ -446,26 +444,6 @@ function positionDropdown(field: HTMLInputElement): void {
 	positionHostElement(dropdownEl, field);
 }
 
-/** Apply the field's geometry and palette to the shadow menu. Every value has already been
- *  parsed and re-serialized by skin.ts; this only turns it into custom properties. */
-function applySkin(el: HTMLElement, skin?: DropdownSkin): void {
-	if (!skin) return;
-	el.style.setProperty("--tp-radius", `${skin.radius}px`);
-	el.style.setProperty("--tp-surface", skin.surface);
-	el.style.setProperty("--tp-foreground", skin.ink);
-	el.style.setProperty("--tp-muted", skin.muted);
-	el.style.setProperty(
-		"--tp-border",
-		skin.border || `color-mix(in oklab, ${skin.ink} 18%, transparent)`,
-	);
-	// Deliberately not the field's font: this renderer lives in the page's document, so the page's
-	// @font-face rules apply inside the closed root and could draw the menu in blank or swapped
-	// glyphs. The extension-origin iframe keeps the sampled font; page fonts cannot reach it.
-	el.classList.toggle("tp-dark", skin.dark);
-	el.classList.toggle("tp-compact", skin.compact);
-	el.style.colorScheme = skin.dark ? "dark" : "light";
-}
-
 function mountDropdown(
 	field: HTMLInputElement,
 	bodyHtml: string,
@@ -474,7 +452,7 @@ function mountDropdown(
 ): ShadowRoot {
 	removeDropdown();
 	setAnchorField(field, opts?.identity === true);
-	pickerCompact = opts?.skin?.compact === true;
+	pickerCompact = opts?.compact === true;
 	pickerEstimate = opts?.estimatedHeight ?? 0;
 
 	const root = document.createElement("div");
@@ -500,7 +478,6 @@ function mountDropdown(
 	dropdownShadow = shadow;
 	shadowHighlight = -1;
 	shadowOtpOnly = opts?.otpOnly === true;
-	applySkin(shadow.querySelector<HTMLElement>(".tp-dropdown") ?? root, opts?.skin);
 
 	dropdownEl = root;
 	document.body.appendChild(dropdownEl);
@@ -537,7 +514,7 @@ function buildDropdown(matches: MatchSummary[], field: HTMLInputElement, opts?: 
 			dropdownItem({
 				...m,
 				carried: m.id === opts?.carriedId,
-				compact: opts?.skin?.compact === true,
+				compact: opts?.compact === true,
 			}),
 		);
 	}
@@ -599,13 +576,13 @@ function buildDropdown(matches: MatchSummary[], field: HTMLInputElement, opts?: 
 	});
 }
 
-function buildLockedDropdown(field: HTMLInputElement, skin?: DropdownSkin): void {
+function buildLockedDropdown(field: HTMLInputElement): void {
 	if (dropdownEl && anchorField === field && openDropdownKind === "locked") {
 		positionDropdown(field);
 		return;
 	}
 	const fresh = !dropdownEl || anchorField !== field || openDropdownKind !== "locked";
-	const root = mountDropdown(field, dropdownLocked(), { skin }, fresh);
+	const root = mountDropdown(field, dropdownLocked(), undefined, fresh);
 	openDropdownKind = "locked";
 
 	// mousedown beats the field's blur; otherwise the row never gets the click.
@@ -648,7 +625,8 @@ type IframeRender =
 			suggest?: SuggestOpt;
 			alias?: AliasRowState;
 			carriedId?: string;
-			skin?: DropdownSkin;
+			// The user's compact density: one-line rows.
+			compact?: boolean;
 			// The match list was capped; draw the "keep typing" note after the rows.
 			more?: boolean;
 			// A trailing "new login" row, under a login field's matches (#213).
@@ -665,7 +643,6 @@ type IframeRender =
 	  }
 	| {
 			kind: "locked";
-			skin?: DropdownSkin;
 			animate?: boolean;
 			above?: boolean;
 			estimatedHeight?: number;
@@ -810,7 +787,7 @@ function flushPendingRender(): void {
 			suggest: render.suggest,
 			alias: render.alias,
 			carriedId: render.carriedId,
-			skin: render.skin,
+			compact: render.compact === true,
 			more: render.more === true,
 			newLogin: render.newLogin === true,
 			fills: render.fills,
@@ -821,7 +798,6 @@ function flushPendingRender(): void {
 	} else {
 		postToUi({
 			type: "RENDER_LOCKED",
-			skin: render.skin,
 			animate: render.animate === true,
 			above: render.above === true,
 			maxHeight: pickerMaxHeight,
@@ -851,9 +827,9 @@ function armReadinessTimeout(): void {
 					newLogin: render.newLogin === true,
 					fills: render.fills,
 					identity: render.identity === true,
-					skin: render.skin,
+					compact: render.compact === true,
 				});
-			else buildLockedDropdown(field, render.skin);
+			else buildLockedDropdown(field);
 		}
 	}, 700);
 }
@@ -864,7 +840,7 @@ function iframeShow(field: HTMLInputElement, render: IframeRender): void {
 	if (!wasVisible) pickerHeight = 0;
 	if (!iframeHostEl) return;
 	setAnchorField(field, render.kind === "matches" && render.identity === true);
-	pickerCompact = render.kind === "matches" && render.skin?.compact === true;
+	pickerCompact = render.kind === "matches" && render.compact === true;
 	pickerEstimate = render.estimatedHeight ?? 0;
 	render.animate = !wasVisible;
 	positionHostElement(iframeHostEl, field);
@@ -884,9 +860,9 @@ function iframeShow(field: HTMLInputElement, render: IframeRender): void {
 					newLogin: render.newLogin === true,
 					fills: render.fills,
 					identity: render.identity === true,
-					skin: render.skin,
+					compact: render.compact === true,
 				})
-			: `\0locked${render.skin ? `k:${skinKey(render.skin)}` : ""}`;
+			: "\0locked";
 	if (iframeReady && key === iframeMatchesKey) return;
 	iframeMatchesKey = key;
 	pendingRender = render;
@@ -980,7 +956,7 @@ function showMatchesUi(matches: MatchSummary[], field: HTMLInputElement, opts?: 
 		suggest: opts?.suggest,
 		alias: opts?.alias,
 		carriedId: opts?.carriedId,
-		skin: opts?.skin,
+		compact: opts?.compact === true,
 		more: opts?.more === true,
 		newLogin: opts?.newLogin === true,
 		fills: opts?.fills,
@@ -989,17 +965,13 @@ function showMatchesUi(matches: MatchSummary[], field: HTMLInputElement, opts?: 
 	});
 }
 
-function showLockedUi(
-	field: HTMLInputElement,
-	skin?: DropdownSkin,
-	estimatedHeight?: number,
-): void {
+function showLockedUi(field: HTMLInputElement, estimatedHeight?: number): void {
 	cancelExit();
 	if (uiMode === "shadow") {
-		buildLockedDropdown(field, skin);
+		buildLockedDropdown(field);
 		return;
 	}
-	iframeShow(field, { kind: "locked", skin, estimatedHeight });
+	iframeShow(field, { kind: "locked", estimatedHeight });
 }
 
 // Handshake: READY from OUR iframe's window on an extension origin (a page-forged postMessage has a

@@ -23,7 +23,6 @@
 import { isExtensionOrigin } from "./ext-origin";
 import type { FrameRelay, RelayRect } from "./frame-relay";
 import type { AliasRowState } from "./html/dropdown-alias";
-import type { DropdownSkin } from "./skin";
 import type { MatchSummary } from "./types";
 
 // The UI announces itself; this frame cannot go looking for it. `window.frames`
@@ -42,7 +41,8 @@ export type RelayRender =
 			suggest?: SuggestOpt;
 			alias?: AliasRowState;
 			carriedId?: string;
-			skin?: DropdownSkin;
+			// The user's compact density: one-line rows.
+			compact?: boolean;
 			// The match list was capped; draw the "keep typing" note after the rows.
 			more?: boolean;
 			// A trailing "new login" row, under a login field's matches (#213).
@@ -50,7 +50,7 @@ export type RelayRender =
 			// An identity menu's last line: what a pick sends.
 			fills?: string;
 	  }
-	| { kind: "locked"; skin?: DropdownSkin };
+	| { kind: "locked" };
 
 export interface RelayClientHandlers {
 	onPick(entryId: string, otpOnly: boolean): void;
@@ -105,7 +105,7 @@ function flush(): void {
 	pending = null;
 	if (render.kind === "locked") {
 		renderedIds = new Set();
-		post({ type: "RENDER_LOCKED", skin: render.skin });
+		post({ type: "RENDER_LOCKED" });
 		return;
 	}
 	renderedIds = new Set(render.matches.map((m) => m.id));
@@ -117,7 +117,7 @@ function flush(): void {
 		suggest: render.suggest,
 		alias: render.alias,
 		carriedId: render.carriedId,
-		skin: render.skin,
+		compact: render.compact === true,
 		more: render.more === true,
 		newLogin: render.newLogin === true,
 		fills: render.fills,

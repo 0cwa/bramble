@@ -191,7 +191,5 @@ Two consequences worth stating, because both have been got wrong:
 - **Trigger mode**: `pref.autofillTrigger`, the Settings choice of how the list is
   reached: `icon` draws the mark and nothing else, `focus` opens the list on focus,
   and `shortcut` draws nothing and leaves the browser command as the only path.
-- **Skin**: the menu's sampled look (`content/skin.ts`): corner radius, surface,
-  ink, hairline and font, read from the anchor field.
 - **Carry**: the card or login this tab picked last, so the next field's menu leads
   with the entry already used on the page.

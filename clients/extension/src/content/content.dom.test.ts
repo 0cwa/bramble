@@ -1027,8 +1027,8 @@ describe("content: row density", () => {
 		invalidatePageFields();
 	});
 
-	const skinOf = (call: unknown[] | undefined) =>
-		(call?.[2] as { skin?: { compact?: boolean } } | undefined)?.skin;
+	const compactOf = (call: unknown[] | undefined) =>
+		(call?.[2] as { compact?: boolean } | undefined)?.compact;
 
 	function openWith(density: "compact" | "comfortable"): void {
 		const user = document.getElementById("user") as HTMLInputElement;
@@ -1037,14 +1037,14 @@ describe("content: row density", () => {
 		send({ type: "AUTOFILL_MATCHES", payload: result({ logins: [LOGIN], density }) });
 	}
 
-	it("draws the comfortable two-row skin by default", () => {
+	it("draws comfortable two-line rows by default", () => {
 		openWith("comfortable");
-		expect(skinOf(showMatches.mock.calls.at(-1))?.compact).not.toBe(true);
+		expect(compactOf(showMatches.mock.calls.at(-1))).not.toBe(true);
 	});
 
 	it("keeps comfortable rows on a short field", () => {
-		// The field-height compact skin is for the menu's chrome, not the row layout. A 32px input
-		// used to force one-line rows on the comfortable default; the user's setting must win.
+		// Row density is the user's setting, never the field's height. A 32px input once forced
+		// one-line rows on the comfortable default.
 		const user = document.getElementById("user") as HTMLInputElement;
 		user.getBoundingClientRect = () =>
 			({
@@ -1059,19 +1059,19 @@ describe("content: row density", () => {
 				toJSON: () => ({}),
 			}) as DOMRect;
 		openWith("comfortable");
-		expect(skinOf(showMatches.mock.calls.at(-1))?.compact).not.toBe(true);
+		expect(compactOf(showMatches.mock.calls.at(-1))).not.toBe(true);
 	});
 
 	it("draws compact rows when the query says compact", () => {
 		openWith("compact");
-		expect(skinOf(showMatches.mock.calls.at(-1))?.compact).toBe(true);
+		expect(compactOf(showMatches.mock.calls.at(-1))).toBe(true);
 	});
 
 	it("re-renders an open menu when the density push changes", () => {
 		openWith("comfortable");
 		showMatches.mockClear();
 		send({ type: "AUTOFILL_DENSITY", payload: { density: "compact" } });
-		expect(skinOf(showMatches.mock.calls.at(-1))?.compact).toBe(true);
+		expect(compactOf(showMatches.mock.calls.at(-1))).toBe(true);
 	});
 });
 

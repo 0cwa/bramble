@@ -26,6 +26,14 @@ function graphemes(text: string): string[] {
 // should read CM, not CI or CA.
 const NAME_SUFFIXES = new Set(["jr", "jr.", "sr", "sr.", "ii", "iii", "iv", "v"]);
 
+/** Which of the nine avatar colours (.tp-hue-0 to .tp-hue-8) an entry gets: picked from its name,
+ *  so an entry keeps its colour. Twin of autofill-ui.ts's. */
+function hueFor(name: string): number {
+	let hash = 0;
+	for (let i = 0; i < name.length; i++) hash = (hash * 31 + name.charCodeAt(i)) >>> 0;
+	return hash % 9;
+}
+
 /** Uppercase avatar initials from grapheme clusters: first + last significant word, else the
  *  first two graphemes of a single-word name. Twin of autofill-ui.ts's `initials`. */
 function initials(name: string): string {
@@ -72,7 +80,7 @@ export function dropdownItem({
 	if (compact) {
 		return html`
 		<div class="tp-item tp-item-compact" data-entry-id="${id}" role="option" aria-selected="false">
-			<div class="tp-avatar tp-avatar-compact" aria-hidden="true" data-tp-text="${initials(primary)}"></div>
+			<div class="tp-avatar tp-avatar-compact tp-hue-${hueFor(primary)}" aria-hidden="true" data-tp-text="${initials(primary)}"></div>
 			<div class="tp-text tp-text-compact">
 				<span class="tp-name" title="${primary}" data-tp-text="${primary}"></span>
 				<span class="tp-user" title="${detail}" data-tp-text="${detail}"></span>
@@ -83,7 +91,7 @@ export function dropdownItem({
 	}
 	return html`
 		<div class="tp-item" data-entry-id="${id}" role="option" aria-selected="false">
-			<div class="tp-avatar" aria-hidden="true" data-tp-text="${initials(primary)}"></div>
+			<div class="tp-avatar tp-hue-${hueFor(primary)}" aria-hidden="true" data-tp-text="${initials(primary)}"></div>
 			<div class="tp-text">
 				<span class="tp-name" title="${primary}" data-tp-text="${primary}"></span>
 				<span class="tp-user" title="${detail}" data-tp-text="${detail}"></span>

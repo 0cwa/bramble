@@ -370,44 +370,28 @@ than kept: the completion's only action was that keypress, a page-side visibilit
 vouch for what the user sees while the key is taken, and the menu and the command already cover
 the fill without a second thing to explain.
 
-### The adaptive skin
+### The menu's look
 
-The menu used to be a 16px-radius white card on every site, which read as an extension floating
-over the page rather than part of the form. `content/skin.ts` reads the anchor field's computed
-style and returns a small `DropdownSkin`:
+The menu draws Bramble's own look on every site: the theme's popover colours, light or dark with
+the OS (`prefers-color-scheme`), 16px corners, the system font, and a coloured avatar per entry with
+white initials. Its shadow is small and mostly under the card, since the iframe renderer clips
+anything past its own box. The avatar takes one of nine colours, picked from the entry's name by `hueFor`, so
+an entry keeps its colour from site to site. The colours are classes (`.tp-hue-0` to `.tp-hue-8`),
+not a `style` attribute: a page's CSP `style-src` can block an inline style in the shadow renderer.
+Both renderers carry the same stylesheet (`autofill-ui.ts` and `content/html/dropdown-styles.ts`),
+and `template-parity.test.ts` holds `hueFor` and the colour classes equal in both.
 
-- **radius**: clamped to 16px; a pill-shaped field is capped at 10 so the menu is not a lozenge.
-- **surface**: the field's effective background (walking ancestors through a transparent field),
-  **lifted** toward the popover: 72% white for a light field, 22% of an elevated grey for a dark
-  one. Borrowing the field's exact fill made the menu read as another form control - on a grey SaaS
-  field it looked flat - while the radius, border and font still make it belong to the form.
-- **ink**: the field's text colour, with a 4.5:1 contrast floor against the lifted surface.
-- **muted**: a softer ink for the username, badge and row actions, still at 4.5:1 against the
-  lifted surface. A fixed theme grey broke on a dark field under a light OS.
-- **border**: the field's border colour when it has a visible one; otherwise the renderer derives
-  a hairline from the ink.
-- **font**: the field's family only. Size, weight and colour stay ours, so a tiny or huge page font
-  cannot shrink or blow up the menu. The extension-origin iframe uses it; the COEP shadow renderer
-  keeps the default stack, because it lives in the page's document where the page's `@font-face`
-  rules would apply and could draw the menu in blank or swapped glyphs.
-- **dark / compact**: for shadow strength, `color-scheme` and row height.
-
-The monogram is one treatment, tinted from the field's own ink, the way the vault list draws its
-avatars. A per-entry colour palette put nine fixed hues on a menu that otherwise borrows the site's
-palette; the initials already identify the row, so colour only competed with the name.
-
-Every colour is parsed and re-serialized and every length is clamped before it reaches a
-declaration, so a page can make its own menu ugly but cannot inject CSS through it. `skinKey` is
-part of the render cache key, so a theme switch that changes the field repaints. The skin itself is
-cached for a second per field: it costs several computed-style reads and a canvas colour parse, and
-a render happens on every keystroke that changes the filtered list.
+For a while (#252) the menu sampled the anchor field instead: its corner radius, background, text
+and border colours, and font, so it would look part of each form. It was taken out. A field's
+colours are often a state rather than its look, and on Wagepoint's sign-in the menu wore the
+field's validation red for its border and divider.
 
 Settings -> General -> **Dropdown rows** chooses the row layout independently of how the menu is
 opened. **Comfortable** (the default) gives the entry title the full row, wrapping to a second line
 when it needs one, with the username on the next line; a distinguishing suffix such as "Dad" or
 "Mom" is not the part that gets clipped. **Compact** puts the name and username on one line with a
-30px monogram and 54px rows for density. The comfortable row keeps the 40px avatar; a field shorter
-than 38px still falls back to compact rows so the menu fits. The keyboard legend is deliberately
+30px monogram and 54px rows for density. The comfortable row keeps the 40px avatar, on any field
+height: the density is the setting, never the field's. The keyboard legend is deliberately
 gone: the arrow/Enter path still works, and the shortcut is documented in Settings rather than as
 `↑↓ ⏎ esc` chrome in the menu. A fresh open gets a 160ms unfold; a filtered re-render does not, so
 typing in a field never replays the animation.

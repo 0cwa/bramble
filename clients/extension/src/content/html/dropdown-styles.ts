@@ -2,21 +2,16 @@
 // @vault/theme scale (packages/theme/theme.css); the on-page UI has no Bramble app shell to read a
 // `.dark` class, so light/dark follows the OS via prefers-color-scheme. Keep values in sync with
 // theme.css. The iframe renderer (autofill-ui.ts) carries a byte-identical copy for its flat bundle.
-//
-// The picker also takes a skin from the anchor field (content/skin.ts): --tp-radius, --tp-surface,
-// --tp-foreground and --tp-border are overwritten per render so a square bank login and
-// a pill-shaped SaaS sign-in each get a menu that belongs to them. The surface is the field's
-// surface lifted toward the popover, not the field's fill: a menu painted in the field's own grey
-// reads as another form control rather than something floating above it.
 export const dropdownStyles = `
 			:host {
 				display: block;
 				color-scheme: light dark;
 				--tp-surface: #ffffff; /* --popover */
 				--tp-foreground: oklch(20.5% 0 0); /* --popover-foreground */
-				--tp-muted: oklch(55.6% 0 0); /* --muted-foreground */
+				--tp-muted: oklch(52% 0 0); /* --muted-foreground */
 				--tp-border: oklch(87% 0 0); /* --border */
-				--tp-radius: 16px;
+				--tp-primary: oklch(20.5% 0 0); /* --primary */
+				--tp-on-primary: #ffffff; /* --primary-foreground */
 			}
 			@media (prefers-color-scheme: dark) {
 				:host {
@@ -24,13 +19,16 @@ export const dropdownStyles = `
 					--tp-foreground: oklch(97% 0 0);
 					--tp-muted: oklch(70.8% 0 0);
 					--tp-border: oklch(37.1% 0 0);
+					--tp-primary: oklch(97% 0 0);
+					--tp-on-primary: oklch(20.5% 0 0);
 				}
 			}
 			.tp-dropdown {
 				container-type: inline-size;
 				background: var(--tp-surface);
 				border: 1px solid var(--tp-border);
-				border-radius: var(--tp-radius);
+				border-radius: 16px;
+				/* Kept small and mostly under the card: the iframe renderer clips anything past its box. */
 				box-shadow:
 					0 20px 48px -22px rgba(0, 0, 0, 0.38),
 					0 3px 10px rgba(0, 0, 0, 0.06);
@@ -48,14 +46,9 @@ export const dropdownStyles = `
 				overflow-y: auto;
 				overscroll-behavior: contain;
 				margin: 0;
-				padding: 4px;
+				padding: 6px;
 				box-sizing: border-box;
 				transform-origin: top center;
-			}
-			.tp-dropdown.tp-dark {
-				box-shadow:
-					0 24px 56px -20px rgba(0, 0, 0, 0.72),
-					0 3px 10px rgba(0, 0, 0, 0.28);
 			}
 			.tp-dropdown.tp-animate {
 				animation: tp-unfold 0.16s cubic-bezier(0.2, 0.8, 0.2, 1) both;
@@ -72,30 +65,27 @@ export const dropdownStyles = `
 			}
 			.tp-item {
 				box-sizing: border-box;
-				padding: 8px 10px;
+				padding: 10px 12px;
 				cursor: pointer !important;
 				display: flex;
 				align-items: center;
-				gap: 10px;
-				border-radius: max(0px, calc(var(--tp-radius) - 4px));
-				transition: background 0.1s ease;
+				gap: 12px;
+				border-radius: 12px;
+				transition: background 0.12s ease;
 				-webkit-tap-highlight-color: transparent;
 			}
 			@media (hover: hover) and (pointer: fine) {
 				.tp-item:hover {
-					background: color-mix(in oklab, var(--tp-foreground) 7%, transparent);
+					background: color-mix(in oklab, var(--tp-foreground) 8%, transparent);
 				}
 			}
-			/* Keyboard navigation has no hover to lean on: the active row gets the same wash and a ring
-			   in the menu's ink, which the skin holds at 4.5:1 or more against the surface. */
+			/* Keyboard navigation has no hover to lean on: the active row gets a stronger wash and a ring
+			   in the menu's ink. */
 			.tp-item.tp-active {
-				background: color-mix(in oklab, var(--tp-foreground) 7%, transparent);
+				background: color-mix(in oklab, var(--tp-foreground) 12%, transparent);
 				outline: 2px solid var(--tp-foreground);
 				outline-offset: -2px;
 			}
-			/* One monogram treatment, tinted from the field's own ink: the avatar the vault list
-			   draws. A per-entry colour put nine fixed hues on a menu that otherwise borrows the
-			   site's palette, and the initials already identify the row. */
 			.tp-avatar {
 				width: 40px;
 				height: 40px;
@@ -105,9 +95,43 @@ export const dropdownStyles = `
 				justify-content: center;
 				font-size: calc(15px * var(--tp-text-scale, 1));
 				font-weight: 700;
-				color: var(--tp-muted);
-				background: color-mix(in oklab, var(--tp-foreground) 8%, transparent);
+				color: #fff;
 				flex-shrink: 0;
+				letter-spacing: 0.3px;
+				box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), inset 0 -1px 0 rgba(0, 0, 0, 0.14);
+			}
+			/* An entry's own colour, picked from its name by hueFor so it stays the same. Classes, not a
+			   style attribute: a page's CSP style-src can block an inline style. */
+			.tp-hue-0 {
+				background: #7C3AED;
+			}
+			.tp-hue-1 {
+				background: #2563EB;
+			}
+			.tp-hue-2 {
+				background: #0E7490;
+			}
+			.tp-hue-3 {
+				background: #047857;
+			}
+			.tp-hue-4 {
+				background: #4D7C0F;
+			}
+			.tp-hue-5 {
+				background: #A16207;
+			}
+			.tp-hue-6 {
+				background: #C2410C;
+			}
+			.tp-hue-7 {
+				background: #DC2626;
+			}
+			.tp-hue-8 {
+				background: #DB2777;
+			}
+			.tp-avatar-locked {
+				background: color-mix(in oklab, var(--tp-foreground) 10%, transparent);
+				color: var(--tp-muted);
 			}
 			.tp-avatar-locked svg {
 				width: 20px;
@@ -154,12 +178,12 @@ export const dropdownStyles = `
 			}
 			.tp-badge {
 				font-size: calc(11px * var(--tp-text-scale, 1));
-				font-weight: 500;
+				font-weight: 600;
 				letter-spacing: 0.2px;
 				padding: 3px 8px;
 				border-radius: 999px;
-				color: var(--tp-foreground);
-				background: color-mix(in oklab, var(--tp-foreground) 7%, transparent);
+				color: var(--tp-muted);
+				background: color-mix(in oklab, var(--tp-foreground) 10%, transparent);
 				transition: opacity 0.08s ease;
 			}
 			/* The trailing slot. The carried badge and the open action share one cell and swap on
@@ -288,8 +312,8 @@ export const dropdownStyles = `
 				}
 			}
 			.tp-avatar-suggest {
-				background: var(--tp-foreground);
-				color: var(--tp-surface);
+				background: var(--tp-primary);
+				color: var(--tp-on-primary);
 			}
 			.tp-avatar-suggest svg {
 				width: 20px;
@@ -347,7 +371,7 @@ export const dropdownStyles = `
 				width: 30px;
 				height: 30px;
 				font-size: 11px;
-				border-radius: clamp(6px, calc(var(--tp-radius) - 2px), 10px);
+				border-radius: 10px;
 			}
 			.tp-text-compact {
 				flex-direction: row;
@@ -370,7 +394,7 @@ export const dropdownStyles = `
 			.tp-text-compact .tp-user:empty::before {
 				content: none;
 			}
-			.tp-compact .tp-item-compact + .tp-item-compact {
+			.tp-item-compact + .tp-item-compact {
 				margin-top: 2px;
 			}
 			@keyframes tp-unfold {

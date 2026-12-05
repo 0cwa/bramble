@@ -17,7 +17,6 @@ import itemSource from "./html/dropdown-item.ts?raw";
 import moreSource from "./html/dropdown-more.ts?raw";
 import newLoginSource from "./html/dropdown-new-login.ts?raw";
 import stylesSource from "./html/dropdown-styles.ts?raw";
-import skinSource from "./skin.ts?raw";
 import { html as contentHtml } from "./template";
 
 const HOSTILE = [
@@ -136,17 +135,6 @@ describe("the new-login row is identical in both renderers", () => {
 	});
 });
 
-// The iframe cannot import skin.ts as a value: both entries would share it, Vite would hoist it
-// into a chunk, and the content script cannot import one. The constant is copied, so pin it.
-describe("the corner-radius ceiling is the same in both renderers", () => {
-	const value = (src: string): string | undefined => src.match(/const MAX_RADIUS = (\d+);/)?.[1];
-
-	it("matches content/skin.ts", () => {
-		expect(value(uiSource)).toBeDefined();
-		expect(value(uiSource)).toBe(value(skinSource));
-	});
-});
-
 // The avatar initials live twice for the same reason the escaper does. A name that produces a
 // broken surrogate in one renderer and a whole emoji in the other is exactly the drift this
 // catches; keep the two functions byte-identical.
@@ -161,6 +149,30 @@ describe("the avatar initials are identical in both renderers", () => {
 
 	it("renders the same initials", () => {
 		expect(initialsSource(uiSource)).toBe(initialsSource(itemSource));
+	});
+});
+
+// The avatar colour is picked the same way twice. Drifted, an entry would change colour between a
+// page where the menu is an iframe and one where it falls back to the shadow renderer.
+describe("the avatar colour is identical in both renderers", () => {
+	function hueSource(src: string): string {
+		const start = src.indexOf("function hueFor(");
+		expect(start).toBeGreaterThan(-1);
+		const end = src.indexOf("\n}\n", start);
+		expect(end).toBeGreaterThan(start);
+		return src.slice(start, end + 3);
+	}
+
+	it("picks the same colour", () => {
+		expect(hueSource(uiSource)).toBe(hueSource(itemSource));
+	});
+
+	it("draws every colour it can pick in both stylesheets", () => {
+		for (const src of [uiSource, stylesSource]) {
+			for (let i = 0; i < 9; i++) expect(src).toContain(`.tp-hue-${i} {`);
+			expect(src).not.toContain(".tp-hue-9 {");
+		}
+		expect(hueSource(itemSource)).toContain("% 9;");
 	});
 });
 

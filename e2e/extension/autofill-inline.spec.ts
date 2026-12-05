@@ -15,7 +15,7 @@ import {
 // The quiet default: a mark in the field and a compact menu only when the mark is clicked. The
 // mark lives in a closed shadow root, so the
 // assertions here are about what the user can do (Enter completes, the click opens the panel) and
-// about the frame's own skin, not about reading the shadow's text.
+// about the frame's own look, not about reading the shadow's text.
 
 const SQUARE_LOGIN = `<!doctype html><html><head><title>login</title><style>
 	body { margin: 40px; background: #eef0f3; }
@@ -224,7 +224,32 @@ async function fillShortcut(context: import("@playwright/test").BrowserContext) 
 	});
 }
 
-test("quiet mode: Tab keeps its native focus move, and the menu borrows the field's skin", async ({
+// The menu's own look in a light-scheme browser, whatever the field it opened from looks like.
+const BRAMBLE_LOOK = {
+	radius: "16px",
+	surface: "rgb(255, 255, 255)",
+	systemFont: true,
+	avatarInk: "rgb(255, 255, 255)",
+	avatarHue: true,
+};
+
+async function menuLook(frame: Frame): Promise<typeof BRAMBLE_LOOK> {
+	return frame.evaluate(() => {
+		const list = getComputedStyle(document.querySelector(".tp-list")!);
+		const avatar = document.querySelector(".tp-item .tp-avatar")!;
+		return {
+			radius: list.borderTopLeftRadius,
+			surface: list.backgroundColor,
+			systemFont: list.fontFamily.startsWith("system-ui"),
+			avatarInk: getComputedStyle(avatar).color,
+			avatarHue:
+				/\btp-hue-[0-8]\b/.test(avatar.className) &&
+				getComputedStyle(avatar).backgroundColor !== "rgba(0, 0, 0, 0)",
+		};
+	});
+}
+
+test("quiet mode: Tab keeps its native focus move, and the menu keeps Bramble's own look", async ({
 	context,
 	extensionId,
 }) => {
@@ -289,15 +314,9 @@ test("quiet mode: Tab keeps its native focus move, and the menu borrows the fiel
 	expect(menuBox).not.toBeNull();
 	expect(menuBox!.width).toBeCloseTo(fieldBox!.width, 0);
 
-	// The skin is the field's: square corners and the page's serif font, not the old 16px card.
-	const skin = await frame.evaluate(() => {
-		const list = document.querySelector<HTMLElement>(".tp-list")!;
-		const cs = getComputedStyle(list);
-		return { radius: cs.borderTopLeftRadius, font: cs.fontFamily, surface: cs.backgroundColor };
-	});
-	expect(skin.radius).toBe("0px");
-	expect(skin.font).toContain("Georgia");
-	expect(skin.surface).toBe("rgb(255, 255, 255)");
+	// Bramble's own card, not the square serif field it opened from: 16px corners, the system font,
+	// and the entry's own avatar colour with white initials.
+	expect(await menuLook(frame)).toEqual(BRAMBLE_LOOK);
 
 	await waitOutPickerClickGuard(page);
 	await frame.locator("[data-entry-id]").click();
@@ -376,7 +395,7 @@ test("Enter on an empty field submits without filling", async ({ context, extens
 	await expect(page.locator("#pass")).toHaveValue("");
 });
 
-test("the compact menu follows a rounded field", async ({ context, extensionId }) => {
+test("a rounded, tinted field leaves the menu's look alone", async ({ context, extensionId }) => {
 	const popup = await context.newPage();
 	await createVault(popup, extensionId);
 	await openPopup(popup, extensionId);
@@ -393,13 +412,7 @@ test("the compact menu follows a rounded field", async ({ context, extensionId }
 	}).toPass({ timeout: 20_000 });
 	const frame = pickerFrame(page)!;
 	await expect(frame.locator(".tp-item-compact")).toHaveCount(1, { timeout: 10_000 });
-	const skin = await frame.evaluate(() => {
-		const list = document.querySelector<HTMLElement>(".tp-list")!;
-		const cs = getComputedStyle(list);
-		return { radius: cs.borderTopLeftRadius, surface: cs.backgroundColor };
-	});
-	expect(skin.radius).toBe("12px");
-	expect(skin.surface).toBe("rgb(252, 251, 253)");
+	expect(await menuLook(frame)).toEqual(BRAMBLE_LOOK);
 });
 
 test("focus mode still opens the panel on focus; shortcut mode draws nothing", async ({
@@ -537,8 +550,8 @@ test("comfortable rows stay two-line on a short field", async ({ context, extens
 	await openPopup(popup, extensionId);
 	await seedLogin(popup, "Bank of America - Dad", "dad@example.com", "s3cr3t-pw-01");
 	await setTrigger(popup, "icon");
-	// The fixture sets compact for icon mode; this spec is about the comfortable setting on a
-	// field shorter than the skin's old compact threshold.
+	// The fixture sets compact for icon mode; this spec is about the comfortable setting on a short
+	// field. Row density is the setting, never the field's height.
 	await popup.evaluate(() => chrome.storage.local.set({ "pref.autofillDensity": "comfortable" }));
 
 	const page = await context.newPage();
@@ -551,6 +564,7 @@ test("comfortable rows stay two-line on a short field", async ({ context, extens
 	const frame = pickerFrame(page)!;
 	await expect(frame.locator(".tp-item")).toHaveCount(1, { timeout: 10_000 });
 	await expect(frame.locator(".tp-item-compact")).toHaveCount(0);
+	expect(await menuLook(frame)).toEqual(BRAMBLE_LOOK);
 });
 
 test("the login last used on the site leads the next menu", async ({ context, extensionId }) => {

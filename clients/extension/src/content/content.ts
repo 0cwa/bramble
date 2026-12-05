@@ -76,7 +76,6 @@ import {
 	shouldSuggestPassword,
 	signupPasswordFields,
 } from "./signup-detect";
-import { type DropdownSkin, dropdownSkin } from "./skin";
 import type {
 	AliasCreateResponse,
 	AutofillQueryResponse,
@@ -314,31 +313,6 @@ function removePicker(): void {
 	dropRelayed();
 }
 
-/**
- * The field's skin, cached briefly.
- *
- * `dropdownSkin` reads several computed styles and may parse a modern colour through a canvas. A
- * render happens on every keystroke that changes the filtered list, so repeating that work for an
- * unchanged field is waste. A one-second window still lets a theme switch land on the next render.
- */
-let skinCache: { field: HTMLInputElement; skin: DropdownSkin; at: number } | null = null;
-const SKIN_TTL_MS = 1000;
-function skinFor(field: HTMLInputElement): DropdownSkin {
-	const now = performance.now();
-	if (skinCache && skinCache.field === field && now - skinCache.at < SKIN_TTL_MS) {
-		return skinCache.skin;
-	}
-	const skin = dropdownSkin(field);
-	skinCache = { field, skin, at: now };
-	return skin;
-}
-
-/** The skin the menu draws with. Row density is the user's setting, never the field's height: a
- *  32px input would otherwise force the one-line compact rows on the comfortable default. */
-function menuSkin(field: HTMLInputElement, provided?: DropdownSkin): DropdownSkin {
-	return { ...(provided ?? skinFor(field)), compact: autofillDensity === "compact" };
-}
-
 /** The menu shows this many matches at most; the rest are reachable by typing. A site with 1,000
  *  saved logins should not put 1,000 rows in the iframe for a menu that shows six. */
 const MAX_MENU_ROWS = 50;
@@ -356,20 +330,18 @@ function showMatchesFor(
 		// An identity menu's last line: what a pick sends.
 		fills?: string;
 		identity?: boolean;
-		skin?: DropdownSkin;
 	},
 ): void {
 	if (matches.length === 0 && !opts?.suggest && !opts?.alias) return;
 	const shown = matches.length > MAX_MENU_ROWS ? matches.slice(0, MAX_MENU_ROWS) : matches;
 	const more = shown.length < matches.length;
-	const base = opts?.skin ?? skinFor(field);
 	// The compact density puts the name and username on one line; comfortable gives the title its
 	// own row (and a second line when it needs one). The trigger mode only decides when the list
 	// opens, not how its rows are drawn.
-	const skin = menuSkin(field, base);
+	const compact = autofillDensity === "compact";
 	// A first-paint height so a low field opens above the caret rather than flashing below. The
 	// UI's real height replaces it on the resize.
-	const rowHeight = skin.compact ? 54 : 56;
+	const rowHeight = compact ? 54 : 56;
 	const estimatedHeight = Math.min(
 		MAX_MENU_HEIGHT,
 		shown.length * rowHeight +
@@ -387,7 +359,7 @@ function showMatchesFor(
 	if (where === "local") {
 		dropRelayed();
 		affordance.setExpanded(field);
-		picker.showMatches(shown, field, { ...opts, skin, more, estimatedHeight });
+		picker.showMatches(shown, field, { ...opts, compact, more, estimatedHeight });
 		return;
 	}
 	picker.remove();
@@ -400,7 +372,7 @@ function showMatchesFor(
 		suggest: opts?.suggest,
 		alias: opts?.alias,
 		carriedId: opts?.carriedId,
-		skin,
+		compact,
 		more,
 		newLogin: opts?.newLogin === true,
 		fills: opts?.fills,
@@ -461,7 +433,6 @@ function handleRelayedKey(e: KeyboardEvent): boolean {
 }
 
 function showLockedFor(field: HTMLInputElement): void {
-	const skin = menuSkin(field);
 	const where = placement(field);
 	if (where === "none") {
 		removePicker();
@@ -470,13 +441,13 @@ function showLockedFor(field: HTMLInputElement): void {
 	if (where === "local") {
 		dropRelayed();
 		affordance.setExpanded(field);
-		picker.showLocked(field, skin, 76);
+		picker.showLocked(field, 76);
 		return;
 	}
 	picker.remove();
 	relayedField = field;
 	affordance.setExpanded(field);
-	showRelayed(rectOf(field), { kind: "locked", skin });
+	showRelayed(rectOf(field), { kind: "locked" });
 	armRelayFallback(() => showLockedFor(field));
 }
 
