@@ -3906,6 +3906,10 @@ msgstr "거부"
 msgid "Reload"
 msgstr "다시 불러오기"
 
+#: packages/core/src/app/screens/VaultSetup/components/PasswordCard.tsx
+msgid "Remember this password, then save the emergency code on the next screen. They're the only ways into your vault."
+msgstr "이 비밀번호를 기억한 다음, 다음 화면에서 비상 코드를 저장하십시오. 두 가지 모두 보관함에 접근할 수 있는 유일한 방법입니다."
+
 #: packages/core/src/app/screens/Settings/components/SupportSection.tsx
 msgid "Remind me every two weeks"
 msgstr "2주마다 다시 알림"
@@ -5032,8 +5036,8 @@ msgid "Theme"
 msgstr "테마"
 
 #: packages/core/src/app/screens/VaultSetup/components/PasswordCard.tsx
-msgid "There's no vendor reset. Memorize this password and keep the emergency code you'll get next somewhere safe. If you lose both, your vault can't be recovered."
-msgstr "공급업체 초기화는 없습니다. 이 비밀번호를 외우고 다음에 받게 될 비상 코드를 안전한 곳에 보관하세요. 둘 다 잃어버리면 저장소를 복구할 수 없습니다."
+#~ msgid "There's no vendor reset. Memorize this password and keep the emergency code you'll get next somewhere safe. If you lose both, your vault can't be recovered."
+#~ msgstr "공급업체 초기화는 없습니다. 이 비밀번호를 외우고 다음에 받게 될 비상 코드를 안전한 곳에 보관하세요. 둘 다 잃어버리면 저장소를 복구할 수 없습니다."
 
 #: packages/core/src/app/screens/VaultSetup/components/PasswordCard.tsx
 #~ msgid "There's no vendor reset. Memorize this password and keep the recovery code you'll get next somewhere safe. If you lose both, your vault can't be recovered."

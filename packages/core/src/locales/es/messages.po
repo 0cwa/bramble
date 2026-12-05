@@ -4199,6 +4199,10 @@ msgstr "Rechazar"
 msgid "Reload"
 msgstr "Recargar"
 
+#: packages/core/src/app/screens/VaultSetup/components/PasswordCard.tsx
+msgid "Remember this password, then save the emergency code on the next screen. They're the only ways into your vault."
+msgstr "Recuerde esta contraseña y guarde el código de emergencia en la siguiente pantalla. Son las únicas formas de acceder a su bóveda."
+
 #: packages/core/src/app/screens/Settings/components/SupportSection.tsx
 msgid "Remind me every two weeks"
 msgstr "Recordármelo cada dos semanas"
@@ -5385,8 +5389,8 @@ msgid "Theme"
 msgstr "Tema"
 
 #: packages/core/src/app/screens/VaultSetup/components/PasswordCard.tsx
-msgid "There's no vendor reset. Memorize this password and keep the emergency code you'll get next somewhere safe. If you lose both, your vault can't be recovered."
-msgstr "No hay restablecimiento por parte del proveedor. Memorice esta contraseña y guarde en un lugar seguro el código de emergencia que recibirá a continuación. Si pierde ambos, no se podrá recuperar su bóveda."
+#~ msgid "There's no vendor reset. Memorize this password and keep the emergency code you'll get next somewhere safe. If you lose both, your vault can't be recovered."
+#~ msgstr "No hay restablecimiento por parte del proveedor. Memorice esta contraseña y guarde en un lugar seguro el código de emergencia que recibirá a continuación. Si pierde ambos, no se podrá recuperar su bóveda."
 
 #: packages/core/src/app/screens/VaultSetup/components/PasswordCard.tsx
 #~ msgid "There's no vendor reset. Memorize this password and keep the recovery code you'll get next somewhere safe. If you lose both, your vault can't be recovered."

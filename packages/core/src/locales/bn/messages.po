@@ -4199,6 +4199,10 @@ msgstr "প্রত্যাখ্যান করুন"
 msgid "Reload"
 msgstr "রিলোড করুন"
 
+#: packages/core/src/app/screens/VaultSetup/components/PasswordCard.tsx
+msgid "Remember this password, then save the emergency code on the next screen. They're the only ways into your vault."
+msgstr "এই পাসওয়ার্ডটি মনে রাখুন, তারপর পরের স্ক্রিনে জরুরি কোডটি সংরক্ষণ করুন। আপনার ভল্টে প্রবেশের একমাত্র উপায় এগুলোই।"
+
 #: packages/core/src/app/screens/Settings/components/SupportSection.tsx
 msgid "Remind me every two weeks"
 msgstr "প্রতি দুই সপ্তাহে আমাকে মনে করিয়ে দিন"
@@ -5381,8 +5385,8 @@ msgid "Theme"
 msgstr "থিম"
 
 #: packages/core/src/app/screens/VaultSetup/components/PasswordCard.tsx
-msgid "There's no vendor reset. Memorize this password and keep the emergency code you'll get next somewhere safe. If you lose both, your vault can't be recovered."
-msgstr "কোনো ভেন্ডর রিসেট নেই। এই পাসওয়ার্ডটি মনে রাখুন এবং পরবর্তীতে যে জরুরি কোড পাবেন তা নিরাপদ স্থানে রাখুন। দুটিই হারিয়ে ফেললে আপনার ভল্ট পুনরুদ্ধার করা সম্ভব হবে না।"
+#~ msgid "There's no vendor reset. Memorize this password and keep the emergency code you'll get next somewhere safe. If you lose both, your vault can't be recovered."
+#~ msgstr "কোনো ভেন্ডর রিসেট নেই। এই পাসওয়ার্ডটি মনে রাখুন এবং পরবর্তীতে যে জরুরি কোড পাবেন তা নিরাপদ স্থানে রাখুন। দুটিই হারিয়ে ফেললে আপনার ভল্ট পুনরুদ্ধার করা সম্ভব হবে না।"
 
 #: packages/core/src/app/screens/VaultSetup/components/PasswordCard.tsx
 #~ msgid "There's no vendor reset. Memorize this password and keep the recovery code you'll get next somewhere safe. If you lose both, your vault can't be recovered."
