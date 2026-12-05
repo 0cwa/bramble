@@ -806,6 +806,7 @@ msgid "Approve only if your browser shows the same symbols."
 msgstr "Apruebe solo si su navegador muestra los mismos símbolos."
 
 #: packages/core/src/app/bulk-actions/archive.tsx
+#: packages/core/src/app/components/EntryRow.tsx
 #: packages/core/src/app/screens/EntryDetail/EntryDetail.tsx
 msgid "Archive"
 msgstr "Archivar"
@@ -814,6 +815,7 @@ msgstr "Archivar"
 msgid "Archive entry"
 msgstr "Archivar entrada"
 
+#: packages/core/src/app/routes/VaultHomeRoute.tsx
 #: packages/core/src/app/screens/EntryDetail/EntryDetail.tsx
 msgid "Archived"
 msgstr "Archivado"
@@ -1778,6 +1780,10 @@ msgstr "No se pudo conectar con la aplicación de escritorio."
 msgid "Could not sync with the desktop app."
 msgstr "No se pudo sincronizar con la aplicación de escritorio."
 
+#: packages/core/src/app/routes/VaultHomeRoute.tsx
+msgid "Couldn't archive this entry. Try again."
+msgstr "No se pudo archivar esta entrada. Inténtelo de nuevo."
+
 #: packages/core/src/app/entry-modes/login.tsx
 msgid "Couldn't check for breaches"
 msgstr "No se han podido comprobar las filtraciones"
@@ -1819,6 +1825,10 @@ msgstr "No se pudo eliminar. Ha cambiado: revíselo."
 #: packages/core/src/app/screens/Restore/RestoreShell.tsx
 msgid "Couldn't restore this backup."
 msgstr "No se pudo restaurar esta copia de seguridad."
+
+#: packages/core/src/app/routes/VaultHomeRoute.tsx
+msgid "Couldn't restore this entry. Try again."
+msgstr "No se pudo restaurar esta entrada. Inténtelo de nuevo."
 
 #: packages/core/src/app/screens/TotpSetup/TotpSetup.tsx
 msgid "Couldn't save the 2FA code. Try again."
@@ -4338,6 +4348,7 @@ msgid "Resolve sync conflicts first, or keep a copy here."
 msgstr "Resuelva primero los conflictos de sincronización o conserve una copia aquí."
 
 #: packages/core/src/app/bulk-actions/archive.tsx
+#: packages/core/src/app/components/EntryRow.tsx
 #: packages/core/src/app/screens/EntryDetail/EntryDetail.tsx
 msgid "Restore"
 msgstr "Restaurar"
@@ -4371,6 +4382,10 @@ msgstr "Restaurar desde la copia de seguridad"
 #: packages/core/src/app/screens/Restore/RestoreShell.tsx
 msgid "Restore vault"
 msgstr "Restaurar bóveda"
+
+#: packages/core/src/app/routes/VaultHomeRoute.tsx
+msgid "Restored"
+msgstr "Restaurada"
 
 #: packages/core/src/app/bulk-actions/archive.tsx
 #: packages/core/src/app/screens/Restore/RestoreShell.tsx
@@ -5891,6 +5906,10 @@ msgstr "En Aplicaciones conectadas y tokens de API, cree un token con solo Maske
 #: packages/core/src/app/components/PasswordGenerator.tsx
 msgid "Underscore (_)"
 msgstr "Guion bajo (_)"
+
+#: packages/core/src/app/routes/VaultHomeRoute.tsx
+msgid "Undo"
+msgstr "Deshacer"
 
 #: packages/core/src/app/components/SasDisplay.tsx
 msgid "Unicorn"

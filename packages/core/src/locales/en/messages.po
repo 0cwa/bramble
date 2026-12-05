@@ -810,6 +810,7 @@ msgid "Approve only if your browser shows the same symbols."
 msgstr "Approve only if your browser shows the same symbols."
 
 #: packages/core/src/app/bulk-actions/archive.tsx
+#: packages/core/src/app/components/EntryRow.tsx
 #: packages/core/src/app/screens/EntryDetail/EntryDetail.tsx
 msgid "Archive"
 msgstr "Archive"
@@ -818,6 +819,7 @@ msgstr "Archive"
 msgid "Archive entry"
 msgstr "Archive entry"
 
+#: packages/core/src/app/routes/VaultHomeRoute.tsx
 #: packages/core/src/app/screens/EntryDetail/EntryDetail.tsx
 msgid "Archived"
 msgstr "Archived"
@@ -1786,6 +1788,10 @@ msgstr "Could not reach the desktop app."
 msgid "Could not sync with the desktop app."
 msgstr "Could not sync with the desktop app."
 
+#: packages/core/src/app/routes/VaultHomeRoute.tsx
+msgid "Couldn't archive this entry. Try again."
+msgstr "Couldn't archive this entry. Try again."
+
 #: packages/core/src/app/entry-modes/login.tsx
 msgid "Couldn't check for breaches"
 msgstr "Couldn't check for breaches"
@@ -1827,6 +1833,10 @@ msgstr "Couldn't remove it. It changed: look again."
 #: packages/core/src/app/screens/Restore/RestoreShell.tsx
 msgid "Couldn't restore this backup."
 msgstr "Couldn't restore this backup."
+
+#: packages/core/src/app/routes/VaultHomeRoute.tsx
+msgid "Couldn't restore this entry. Try again."
+msgstr "Couldn't restore this entry. Try again."
 
 #: packages/core/src/app/screens/TotpSetup/TotpSetup.tsx
 msgid "Couldn't save the 2FA code. Try again."
@@ -4354,6 +4364,7 @@ msgid "Resolve sync conflicts first, or keep a copy here."
 msgstr "Resolve sync conflicts first, or keep a copy here."
 
 #: packages/core/src/app/bulk-actions/archive.tsx
+#: packages/core/src/app/components/EntryRow.tsx
 #: packages/core/src/app/screens/EntryDetail/EntryDetail.tsx
 msgid "Restore"
 msgstr "Restore"
@@ -4387,6 +4398,10 @@ msgstr "Restore from backup"
 #: packages/core/src/app/screens/Restore/RestoreShell.tsx
 msgid "Restore vault"
 msgstr "Restore vault"
+
+#: packages/core/src/app/routes/VaultHomeRoute.tsx
+msgid "Restored"
+msgstr "Restored"
 
 #: packages/core/src/app/bulk-actions/archive.tsx
 #: packages/core/src/app/screens/Restore/RestoreShell.tsx
@@ -5915,6 +5930,10 @@ msgstr "Under Connected apps & API tokens, create a token with only Masked Email
 #: packages/core/src/app/components/PasswordGenerator.tsx
 msgid "Underscore (_)"
 msgstr "Underscore (_)"
+
+#: packages/core/src/app/routes/VaultHomeRoute.tsx
+msgid "Undo"
+msgstr "Undo"
 
 #: packages/core/src/app/components/SasDisplay.tsx
 msgid "Unicorn"

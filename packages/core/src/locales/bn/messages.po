@@ -806,6 +806,7 @@ msgid "Approve only if your browser shows the same symbols."
 msgstr "আপনার ব্রাউজারে একই চিহ্নগুলো দেখালে তবেই অনুমোদন দিন।"
 
 #: packages/core/src/app/bulk-actions/archive.tsx
+#: packages/core/src/app/components/EntryRow.tsx
 #: packages/core/src/app/screens/EntryDetail/EntryDetail.tsx
 msgid "Archive"
 msgstr "আর্কাইভ"
@@ -814,6 +815,7 @@ msgstr "আর্কাইভ"
 msgid "Archive entry"
 msgstr "এন্ট্রি আর্কাইভ করুন"
 
+#: packages/core/src/app/routes/VaultHomeRoute.tsx
 #: packages/core/src/app/screens/EntryDetail/EntryDetail.tsx
 msgid "Archived"
 msgstr "আর্কাইভ করা হয়েছে"
@@ -1774,6 +1776,10 @@ msgstr "ডেস্কটপ অ্যাপের সাথে কানেক
 msgid "Could not sync with the desktop app."
 msgstr "ডেস্কটপ অ্যাপের সাথে সিঙ্ক করা যায়নি।"
 
+#: packages/core/src/app/routes/VaultHomeRoute.tsx
+msgid "Couldn't archive this entry. Try again."
+msgstr "এই এন্ট্রিটি আর্কাইভ করা যায়নি। আবার চেষ্টা করুন।"
+
 #: packages/core/src/app/entry-modes/login.tsx
 msgid "Couldn't check for breaches"
 msgstr "ব্রিচের জন্য পরীক্ষা করা যায়নি"
@@ -1815,6 +1821,10 @@ msgstr "এটি সরানো যায়নি। এটি পরিব�
 #: packages/core/src/app/screens/Restore/RestoreShell.tsx
 msgid "Couldn't restore this backup."
 msgstr "এই ব্যাকআপটি রিস্টোর করা যায়নি।"
+
+#: packages/core/src/app/routes/VaultHomeRoute.tsx
+msgid "Couldn't restore this entry. Try again."
+msgstr "এই এন্ট্রিটি পুনরুদ্ধার করা যায়নি। আবার চেষ্টা করুন।"
 
 #: packages/core/src/app/screens/TotpSetup/TotpSetup.tsx
 msgid "Couldn't save the 2FA code. Try again."
@@ -4338,6 +4348,7 @@ msgid "Resolve sync conflicts first, or keep a copy here."
 msgstr "প্রথমে সিঙ্ক দ্বন্দ্ব সমাধান করুন, অথবা এখানে একটি কপি রাখুন।"
 
 #: packages/core/src/app/bulk-actions/archive.tsx
+#: packages/core/src/app/components/EntryRow.tsx
 #: packages/core/src/app/screens/EntryDetail/EntryDetail.tsx
 msgid "Restore"
 msgstr "রিস্টোর"
@@ -4371,6 +4382,10 @@ msgstr "ব্যাকআপ থেকে রিস্টোর করুন"
 #: packages/core/src/app/screens/Restore/RestoreShell.tsx
 msgid "Restore vault"
 msgstr "ভল্ট রিস্টোর করুন"
+
+#: packages/core/src/app/routes/VaultHomeRoute.tsx
+msgid "Restored"
+msgstr "পুনরুদ্ধার করা হয়েছে"
 
 #: packages/core/src/app/bulk-actions/archive.tsx
 #: packages/core/src/app/screens/Restore/RestoreShell.tsx
@@ -5879,6 +5894,10 @@ msgstr "Connected apps & API tokens থেকে একটি টোকেন �
 #: packages/core/src/app/components/PasswordGenerator.tsx
 msgid "Underscore (_)"
 msgstr "আন্ডারস্কোর (_)"
+
+#: packages/core/src/app/routes/VaultHomeRoute.tsx
+msgid "Undo"
+msgstr "পূর্বাবস্থায় ফিরিয়ে নিন"
 
 #: packages/core/src/app/components/SasDisplay.tsx
 msgid "Unicorn"

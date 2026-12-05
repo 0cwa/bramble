@@ -806,6 +806,7 @@ msgid "Approve only if your browser shows the same symbols."
 msgstr "Genehmigen Sie nur, wenn Ihr Browser dieselben Symbole anzeigt."
 
 #: packages/core/src/app/bulk-actions/archive.tsx
+#: packages/core/src/app/components/EntryRow.tsx
 #: packages/core/src/app/screens/EntryDetail/EntryDetail.tsx
 msgid "Archive"
 msgstr "Archivieren"
@@ -814,6 +815,7 @@ msgstr "Archivieren"
 msgid "Archive entry"
 msgstr "Eintrag archivieren"
 
+#: packages/core/src/app/routes/VaultHomeRoute.tsx
 #: packages/core/src/app/screens/EntryDetail/EntryDetail.tsx
 msgid "Archived"
 msgstr "Archiviert"
@@ -1778,6 +1780,10 @@ msgstr "Die Desktop-App konnte nicht erreicht werden."
 msgid "Could not sync with the desktop app."
 msgstr "Konnte nicht mit der Desktop-App synchronisiert werden."
 
+#: packages/core/src/app/routes/VaultHomeRoute.tsx
+msgid "Couldn't archive this entry. Try again."
+msgstr "Dieser Eintrag konnte nicht archiviert werden. Versuchen Sie es erneut."
+
 #: packages/core/src/app/entry-modes/login.tsx
 msgid "Couldn't check for breaches"
 msgstr "Prüfung auf Datenlecks nicht möglich"
@@ -1819,6 +1825,10 @@ msgstr "Es konnte nicht entfernt werden. Es hat sich geändert: Sehen Sie noch e
 #: packages/core/src/app/screens/Restore/RestoreShell.tsx
 msgid "Couldn't restore this backup."
 msgstr "Dieses Backup konnte nicht wiederhergestellt werden."
+
+#: packages/core/src/app/routes/VaultHomeRoute.tsx
+msgid "Couldn't restore this entry. Try again."
+msgstr "Dieser Eintrag konnte nicht wiederhergestellt werden. Versuchen Sie es erneut."
 
 #: packages/core/src/app/screens/TotpSetup/TotpSetup.tsx
 msgid "Couldn't save the 2FA code. Try again."
@@ -4338,6 +4348,7 @@ msgid "Resolve sync conflicts first, or keep a copy here."
 msgstr "Beheben Sie zuerst Sync-Konflikte oder behalten Sie hier eine Kopie."
 
 #: packages/core/src/app/bulk-actions/archive.tsx
+#: packages/core/src/app/components/EntryRow.tsx
 #: packages/core/src/app/screens/EntryDetail/EntryDetail.tsx
 msgid "Restore"
 msgstr "Wiederherstellen"
@@ -4371,6 +4382,10 @@ msgstr "Aus Backup wiederherstellen"
 #: packages/core/src/app/screens/Restore/RestoreShell.tsx
 msgid "Restore vault"
 msgstr "Tresor wiederherstellen"
+
+#: packages/core/src/app/routes/VaultHomeRoute.tsx
+msgid "Restored"
+msgstr "Wiederhergestellt"
 
 #: packages/core/src/app/bulk-actions/archive.tsx
 #: packages/core/src/app/screens/Restore/RestoreShell.tsx
@@ -5891,6 +5906,10 @@ msgstr "Unter „Verbundene Apps & API-Tokens“ erstellen Sie ein Token, bei de
 #: packages/core/src/app/components/PasswordGenerator.tsx
 msgid "Underscore (_)"
 msgstr "Unterstrich (_)"
+
+#: packages/core/src/app/routes/VaultHomeRoute.tsx
+msgid "Undo"
+msgstr "Rückgängig machen"
 
 #: packages/core/src/app/components/SasDisplay.tsx
 msgid "Unicorn"
