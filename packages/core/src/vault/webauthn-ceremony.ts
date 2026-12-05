@@ -28,10 +28,11 @@ export function setWebauthnInterceptionPauser(pauser: WebauthnPauser): void {
 // 150+ both let an extension claim an rpID that a host_permissions origin could claim, so this
 // is supported on both, not a trick.
 //
-// Security keys deliberately do NOT move: they keep Chromium's implicit extension-id rpID,
-// because changing it would invalidate every already-registered key, and there is no roaming
-// benefit to win (Firefox has no PRF for external keys anyway). The platform installs the value,
-// the same way it installs the pauser above. See docs/security-keys.md.
+// Chromium's security keys deliberately do NOT move: they keep the implicit extension-id rpID,
+// because changing it would invalidate every already-registered key, and slots never travel
+// between browsers, so there is no roaming to win. Where the implicit rpID is unusable (Firefox,
+// the desktop app) security keys take the shared one too. The platform installs the value, the
+// same way it installs the pauser above. See docs/security-keys-desktop-firefox.md.
 let platformRpId: string | undefined;
 // Whether the implicit rpID (the extension's own origin) can be used at all. Firefox rejects a
 // moz-extension:// origin as an RP outright - it does not miss, it throws SecurityError - so
@@ -61,7 +62,8 @@ export function webauthnUnlockPossible(): boolean {
 
 /** The rpID a given kind registers under; undefined means the implicit extension origin. */
 export function rpIdFor(kind: WebauthnKeyKind): string | undefined {
-	return kind === "platform" ? platformRpId : undefined;
+	if (kind === "platform") return platformRpId;
+	return implicitRpIdUsable ? undefined : platformRpId;
 }
 
 /**
@@ -118,6 +120,9 @@ export interface WebauthnCredential {
 	 * Read off authData rather than guessed from the OS, and only used for UI copy.
 	 */
 	synced: boolean;
+	/** The read that produced `hmacSecret` verified the user (a PIN or biometric). A key returns a
+	 * different secret without verification, so unlock has to ask the same way. */
+	uv: boolean;
 }
 
 function selectionFor(kind: WebauthnKeyKind): AuthenticatorSelectionCriteria {
@@ -127,16 +132,154 @@ function selectionFor(kind: WebauthnKeyKind): AuthenticatorSelectionCriteria {
 				residentKey: "required",
 				userVerification: "required",
 			}
-		: { residentKey: "discouraged", userVerification: "preferred" };
+		: // "required": a key returns a different secret with and without its PIN, so a key added
+			// without one would stop unlocking once a PIN is set. See "Keys use their PIN" in
+			// docs/security-keys-desktop-firefox.md.
+			{ residentKey: "discouraged", userVerification: "required" };
 }
 
-/** Backup-state bit of authData's flags: set when the provider syncs this credential. */
-function readSyncedFlag(response: AuthenticatorAttestationResponse): boolean {
-	const authData = response.getAuthenticatorData?.();
-	if (!authData) return false;
+/** authData's flags byte (after the 32-byte rpIdHash); 0 when the response has none. */
+function authFlags(authData: ArrayBuffer | undefined): number {
+	if (!authData) return 0;
 	const bytes = new Uint8Array(authData);
-	// 32 bytes rpIdHash, then flags. BS (0x10) means "currently backed up".
-	return bytes.length > 32 && (bytes[32]! & 0x10) !== 0;
+	return bytes.length > 32 ? bytes[32]! : 0;
+}
+const FLAG_UV = 0x04;
+/** Backup state: set when the provider syncs this credential. */
+const FLAG_BS = 0x10;
+
+/** What a backend's create() learned. `prfFirst` is set only by a key that can evaluate PRF at
+ * create; the rest need a second ceremony. */
+export interface BackendCreateResult {
+	rawId: Uint8Array;
+	prfEnabled?: boolean;
+	prfFirst?: Uint8Array;
+	uv: boolean;
+	synced: boolean;
+}
+
+export interface BackendGetResult {
+	rawId: Uint8Array;
+	prfFirst?: Uint8Array;
+	uv: boolean;
+}
+
+/**
+ * Who actually talks to the authenticator. The browsers use navigator.credentials; the desktop
+ * app, whose webview has no usable WebAuthn, installs one that reaches the key natively. Errors
+ * follow WebAuthn's: a cancel or timeout is a DOMException named NotAllowedError, so the copy
+ * above the seam applies to every backend alike. See docs/security-keys-desktop-firefox.md.
+ */
+export interface WebauthnBackend {
+	create(o: {
+		rpId?: string;
+		userName: string;
+		userId: Uint8Array;
+		salt: Uint8Array;
+		selection: AuthenticatorSelectionCriteria;
+	}): Promise<BackendCreateResult>;
+	get(o: {
+		rpId?: string;
+		allow: PrfAllow[];
+		salt: Uint8Array;
+		userVerification: UserVerificationRequirement;
+	}): Promise<BackendGetResult>;
+}
+
+function randomBytes(n: number): Uint8Array {
+	const bytes = new Uint8Array(n);
+	globalThis.crypto.getRandomValues(bytes);
+	return bytes;
+}
+
+export const browserBackend: WebauthnBackend = {
+	async create({ rpId, userName, userId, salt, selection }) {
+		const created = (await pauseHostInterception(() =>
+			navigator.credentials.create({
+				publicKey: {
+					challenge: randomBytes(32) as BufferSource,
+					rp: rpId ? { name: "Vault", id: rpId } : { name: "Vault" },
+					// The name is what the passkey sheet and Bramble Desktop show for this key.
+					user: { id: userId as BufferSource, name: userName, displayName: userName },
+					pubKeyCredParams: [
+						{ type: "public-key", alg: -7 }, // ES256
+						{ type: "public-key", alg: -257 }, // RS256
+					],
+					authenticatorSelection: selection,
+					attestation: "none",
+					extensions: {
+						prf: { eval: { first: salt as BufferSource } },
+					} as unknown as AuthenticationExtensionsClientInputs,
+				},
+			}),
+		)) as PublicKeyCredential | null;
+		if (!created) throw new Error("Authenticator returned no credential.");
+		const ext = created.getClientExtensionResults() as {
+			prf?: { enabled?: boolean; results?: { first?: ArrayBuffer } };
+		};
+		const first = ext.prf?.results?.first;
+		const flags = authFlags(
+			(created.response as AuthenticatorAttestationResponse).getAuthenticatorData?.(),
+		);
+		return {
+			rawId: new Uint8Array(created.rawId),
+			prfEnabled: ext.prf?.enabled,
+			...(first ? { prfFirst: new Uint8Array(first) } : {}),
+			uv: (flags & FLAG_UV) !== 0,
+			synced: (flags & FLAG_BS) !== 0,
+		};
+	},
+
+	async get({ rpId, allow, salt, userVerification }) {
+		const perCredential = allow.filter((s) => s.salt);
+		const publicKey = {
+			challenge: randomBytes(32) as BufferSource,
+			...(rpId ? { rpId } : {}),
+			allowCredentials: allow.map((s) => ({
+				type: "public-key",
+				id: s.credentialId as BufferSource,
+			})),
+			userVerification,
+			extensions: {
+				prf: {
+					eval: { first: salt as BufferSource },
+					...(perCredential.length > 0
+						? {
+								evalByCredential: Object.fromEntries(
+									perCredential.map((s) => [
+										bytesToBase64Url(s.credentialId),
+										{ first: s.salt as BufferSource },
+									]),
+								),
+							}
+						: {}),
+				},
+			},
+		} as unknown as PublicKeyCredentialRequestOptions;
+		const credential = (await pauseHostInterception(() =>
+			navigator.credentials.get({ publicKey }),
+		)) as PublicKeyCredential | null;
+		// With an allow list a browser rejects rather than resolving null, so a null is the same
+		// "nothing answered".
+		if (!credential) throw new DOMException("No credential was returned.", "NotAllowedError");
+		const ext = credential.getClientExtensionResults() as {
+			prf?: { results?: { first?: ArrayBuffer } };
+		};
+		const first = ext.prf?.results?.first;
+		const flags = authFlags(
+			(credential.response as AuthenticatorAssertionResponse).authenticatorData,
+		);
+		return {
+			rawId: new Uint8Array(credential.rawId),
+			...(first ? { prfFirst: new Uint8Array(first) } : {}),
+			uv: (flags & FLAG_UV) !== 0,
+		};
+	},
+};
+
+let backend: WebauthnBackend = browserBackend;
+export function setWebauthnBackend(b: WebauthnBackend): void {
+	backend = b;
 }
 
 /**
@@ -168,6 +311,11 @@ function noPrfError(kind: WebauthnKeyKind): Error {
 const UNLOCK_FAILED =
 	"No key was used to unlock. If you dismissed the prompt, try again. Keys are registered per browser, so one added in a different browser won't work here - add a key in this browser, or use your master password.";
 
+// The secret came from a read that skipped the PIN, which a later unlock asking for the PIN could
+// not reproduce. "required" should prevent it; this is the guard for an authenticator that ignores it.
+const NO_PIN =
+	"This key didn't ask for its PIN, so it can't unlock your vault. Try again and enter its PIN.";
+
 // A key Bramble Desktop holds also fails this way once it is removed there.
 const UNLOCK_FAILED_HELD =
 	"No key was used to unlock. If you dismissed the prompt, try again. If you removed this browser's key in Bramble Desktop, remove it here too, under Tap to unlock, after unlocking with your master password.";
@@ -190,41 +338,16 @@ function unlockFailed(allow: PrfAllow[]): string {
 export async function getPrfSecret(
 	allow: PrfAllow[],
 	salt: Uint8Array,
-	opts: { rpId?: string; forUnlock?: boolean } = {},
-): Promise<{ rawId: Uint8Array; hmacSecret: Uint8Array }> {
-	const challenge = new Uint8Array(32);
-	globalThis.crypto.getRandomValues(challenge);
-	const rpId = opts.rpId;
-	const perCredential = allow.filter((s) => s.salt);
-	const publicKey = {
-		challenge: challenge as BufferSource,
-		...(rpId ? { rpId } : {}),
-		allowCredentials: allow.map((s) => ({
-			type: "public-key",
-			id: s.credentialId as BufferSource,
-		})),
-		userVerification: "preferred",
-		extensions: {
-			prf: {
-				eval: { first: salt as BufferSource },
-				...(perCredential.length > 0
-					? {
-							evalByCredential: Object.fromEntries(
-								perCredential.map((s) => [
-									bytesToBase64Url(s.credentialId),
-									{ first: s.salt as BufferSource },
-								]),
-							),
-						}
-					: {}),
-			},
-		},
-	} as unknown as PublicKeyCredentialRequestOptions;
-	let credential: PublicKeyCredential | null;
+	opts: { rpId?: string; forUnlock?: boolean; userVerification?: UserVerificationRequirement } = {},
+): Promise<{ rawId: Uint8Array; hmacSecret: Uint8Array; uv: boolean }> {
+	let got: BackendGetResult;
 	try {
-		credential = (await pauseHostInterception(() =>
-			navigator.credentials.get({ publicKey }),
-		)) as PublicKeyCredential | null;
+		got = await backend.get({
+			rpId: opts.rpId,
+			allow,
+			salt,
+			userVerification: opts.userVerification ?? "preferred",
+		});
 	} catch (e) {
 		// Only on the unlock path: during registration the credential was just created, so a
 		// refusal there means something else and should surface as itself.
@@ -233,14 +356,8 @@ export async function getPrfSecret(
 		}
 		throw e;
 	}
-	if (!credential)
-		throw new Error(opts.forUnlock ? unlockFailed(allow) : "Authenticator returned no credential.");
-	const ext = credential.getClientExtensionResults() as {
-		prf?: { results?: { first?: ArrayBuffer } };
-	};
-	const first = ext.prf?.results?.first;
-	if (!first) throw noPrfError("securityKey");
-	return { rawId: new Uint8Array(credential.rawId), hmacSecret: new Uint8Array(first) };
+	if (!got.prfFirst) throw noPrfError("securityKey");
+	return { rawId: got.rawId, hmacSecret: got.prfFirst, uv: got.uv };
 }
 
 /**
@@ -257,13 +374,14 @@ export async function getPrfSecretAcrossRpIds(
 	allow: PrfAllow[],
 	salt: Uint8Array,
 	candidates: (string | undefined)[],
-): Promise<{ rawId: Uint8Array; hmacSecret: Uint8Array; rpId: string | undefined }> {
+	userVerification: UserVerificationRequirement = "preferred",
+): Promise<{ rawId: Uint8Array; hmacSecret: Uint8Array; uv: boolean; rpId: string | undefined }> {
 	let lastError: unknown;
 	for (let i = 0; i < candidates.length; i++) {
 		const rpId = candidates[i];
 		const isLast = i === candidates.length - 1;
 		try {
-			const got = await getPrfSecret(allow, salt, { rpId, forUnlock: isLast });
+			const got = await getPrfSecret(allow, salt, { rpId, forUnlock: isLast, userVerification });
 			return { ...got, rpId };
 		} catch (e) {
 			if (isLast) throw e;
@@ -288,54 +406,33 @@ export async function createPrfCredential(
 	label: string,
 	opts: CeremonyOptions = { kind: "securityKey" },
 ): Promise<WebauthnCredential> {
-	const challenge = new Uint8Array(32);
-	globalThis.crypto.getRandomValues(challenge);
-	const userId = new Uint8Array(16);
-	globalThis.crypto.getRandomValues(userId);
-	const salt = new Uint8Array(LEN_HMAC_SECRET_SALT);
-	globalThis.crypto.getRandomValues(salt);
+	const salt = randomBytes(LEN_HMAC_SECRET_SALT);
 	const rpId = opts.rpId ?? rpIdFor(opts.kind);
+	const selection = selectionFor(opts.kind);
 	try {
-		const created = (await pauseHostInterception(() =>
-			navigator.credentials.create({
-				publicKey: {
-					challenge: challenge as BufferSource,
-					rp: rpId ? { name: "Vault", id: rpId } : { name: "Vault" },
-					// The name is what the passkey sheet and Bramble Desktop show for this key.
-					user: {
-						id: userId as BufferSource,
-						name: label || "Vault",
-						displayName: label || "Vault",
-					},
-					pubKeyCredParams: [
-						{ type: "public-key", alg: -7 }, // ES256
-						{ type: "public-key", alg: -257 }, // RS256
-					],
-					authenticatorSelection: selectionFor(opts.kind),
-					attestation: "none",
-					extensions: {
-						prf: { eval: { first: salt as BufferSource } },
-					} as unknown as AuthenticationExtensionsClientInputs,
-				},
-			}),
-		)) as PublicKeyCredential | null;
-		if (!created) throw new Error("Authenticator returned no credential.");
-		const credentialId = new Uint8Array(created.rawId);
-		const createdExt = created.getClientExtensionResults() as {
-			prf?: { enabled?: boolean; results?: { first?: ArrayBuffer } };
-		};
-		const evaluated = createdExt.prf?.results?.first;
+		const created = await backend.create({
+			rpId,
+			userName: label || "Vault",
+			userId: randomBytes(16),
+			salt,
+			selection,
+		});
 		// `enabled: false` is the provider saying it has no PRF for this credential, so a
 		// second tap would only fail. Bail now rather than asking for one.
-		if (!evaluated && createdExt.prf?.enabled === false) throw noPrfError(opts.kind);
-		const hmacSecret = evaluated
-			? new Uint8Array(evaluated)
-			: (await getPrfSecret([{ credentialId }], salt, { rpId })).hmacSecret;
+		if (!created.prfFirst && created.prfEnabled === false) throw noPrfError(opts.kind);
+		const read = created.prfFirst
+			? { hmacSecret: created.prfFirst, uv: created.uv }
+			: await getPrfSecret([{ credentialId: created.rawId }], salt, {
+					rpId,
+					userVerification: selection.userVerification,
+				});
+		if (opts.kind === "securityKey" && !read.uv) throw new Error(NO_PIN);
 		return {
-			credentialId,
+			credentialId: created.rawId,
 			salt,
-			hmacSecret,
-			synced: readSyncedFlag(created.response as AuthenticatorAttestationResponse),
+			hmacSecret: read.hmacSecret,
+			synced: created.synced,
+			uv: read.uv,
 		};
 	} catch (e) {
 		// Claiming an rpID from a host_permissions domain needs Chrome M122+ or Firefox 150+.
