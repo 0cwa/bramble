@@ -289,11 +289,23 @@ export function setWebauthnBackend(b: WebauthnBackend): void {
  * user-verified credential and then decline PRF.
  */
 function noPrfError(kind: WebauthnKeyKind): Error {
+	if (kind === "platform") {
+		return new Error(
+			"That passkey provider can't unlock your vault. Try again and choose iCloud Keychain or Windows Hello rather than saving the passkey to your browser.",
+		);
+	}
+	// Firefox on a Mac reaches a key through Apple's API, which hands over its secret only from
+	// macOS 26.4 (Mozilla bug 2036607). Its UA freezes the macOS version, so say what it needs.
 	return new Error(
-		kind === "platform"
-			? "That passkey provider can't unlock your vault. Try again and choose iCloud Keychain or Windows Hello rather than saving the passkey to your browser."
+		firefoxOnMac()
+			? "Firefox on a Mac needs macOS 26.4 or later to unlock with a security key."
 			: "This authenticator didn't return a PRF secret. Try a YubiKey 5+ or Windows Hello.",
 	);
+}
+
+function firefoxOnMac(): boolean {
+	const ua = globalThis.navigator?.userAgent ?? "";
+	return /Firefox\//.test(ua) && /Macintosh/.test(ua);
 }
 
 /**

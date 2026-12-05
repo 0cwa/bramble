@@ -210,6 +210,21 @@ describe("providers that cannot unlock the vault", () => {
 		);
 	});
 
+	it("names the macOS version when Firefox on a Mac returns no PRF", async () => {
+		// Firefox reaches a key through Apple's API on a Mac, which reads its secret only from
+		// macOS 26.4 (Mozilla bug 2036607). The UA cannot tell which macOS it is, so say what it needs.
+		const create = vi.fn(async () => credential({ prf: { enabled: false } }));
+		vi.stubGlobal("navigator", {
+			credentials: { create, get: vi.fn() },
+			userAgent:
+				"Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:161.0) Gecko/20100101 Firefox/161.0",
+		});
+
+		await expect(createPrfCredential("YubiKey", { kind: "securityKey" })).rejects.toThrow(
+			"Firefox on a Mac needs macOS 26.4 or later to unlock with a security key.",
+		);
+	});
+
 	it("still takes a second tap when create is merely silent about prf", async () => {
 		// An older key that ignores eval-at-create says nothing, rather than enabled: false.
 		const create = vi.fn(async () => credential({}));

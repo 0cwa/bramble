@@ -61,8 +61,8 @@ const manifest = api.runtime.getManifest();
 
 // Both browsers register PLATFORM keys (Touch ID / Windows Hello) under this shared rpID, so one
 // registration unlocks in either. Firefox additionally needs it because it rejects its own
-// moz-extension:// origin as an RP. Security keys are unaffected and keep Chromium's implicit
-// extension-id rpID; see rpIdFor(). Depends on bramble.sh being covered by host_permissions
+// moz-extension:// origin as an RP, so its security keys use it too. Chromium's security keys keep
+// the implicit extension-id rpID; see rpIdFor(). Depends on bramble.sh being covered by host_permissions
 // (<all_urls> today) - narrowing that would break unlock. Needs Chrome M122+ / Firefox 150+.
 // bramble.sh because we OWN it. WebAuthn never verifies ownership of an rpID (there is no DNS or
 // .well-known lookup for a plain rp.id; the check is only "could an origin I have permission for
@@ -73,7 +73,7 @@ const manifest = api.runtime.getManifest();
 // The apex, not a subdomain: an rpID can be narrowed later but never widened, so this keeps the
 // door open for bramble.sh itself to share credentials one day.
 // Firefox cannot use its implicit moz-extension:// rpID at all (SecurityError, not a miss), and
-// has no security keys to have registered under one either, so the shared rpID is its only option.
+// has no keys registered under one either, so the shared rpID is its only option, for both kinds.
 //
 // Claiming an rpID from host_permissions needs Firefox 150+, and the manifest supports 128+, so
 // older Firefox gets NO rpID: its implicit origin is refused too, leaving nothing usable, and

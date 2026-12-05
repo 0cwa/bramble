@@ -35,9 +35,11 @@ describe("can()", () => {
 	});
 
 	it("resolves a per-target capability that varies within a surface", () => {
-		// `securityKeys`: chromium yes, firefox no (moz-extension origin rejected); mobile no.
+		// `securityKeys`: both browsers (Firefox has PRF for keys since 135, 152 on a Mac), not
+		// mobile, whose webviews have no PRF. See docs/security-keys-desktop-firefox.md.
 		expect(can("securityKeys", "chromium")).toBe(true);
-		expect(can("securityKeys", "firefox")).toBe(false);
+		expect(can("securityKeys", "firefox")).toBe(true);
+		expect(can("securityKeys", "android")).toBe(false);
 		// `saveCapture`: android yes, iOS no (no save surface).
 		expect(can("saveCapture", "android")).toBe(true);
 		expect(can("saveCapture", "ios")).toBe(false);

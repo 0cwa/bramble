@@ -79,9 +79,10 @@ export const CAPABILITIES = {
 	// see @core/adapters/http. The one-click OAuth tile stays hidden off the extension until the
 	// shell adapter grows `connectBackupOAuth`.
 	cloudBackup: { extension: true, mobile: true, desktop: true },
-	// EXTERNAL security keys (YubiKey) as an unlock slot. Not yet on Firefox or desktop; see
-	// docs/security-keys-desktop-firefox.md. Mobile webviews have no `prf`.
-	securityKeys: { chromium: true, firefox: false, android: false, ios: false, desktop: false },
+	// EXTERNAL security keys (YubiKey) as an unlock slot. Firefox registers them under the shared
+	// rpID (its own origin is refused), and has PRF for keys from 135 (152 and macOS 26.4 on a Mac).
+	// Not yet desktop; see docs/security-keys-desktop-firefox.md. Mobile webviews have no `prf`.
+	securityKeys: { chromium: true, firefox: true, android: false, ios: false, desktop: false },
 	// Touch ID / Windows Hello as an unlock slot. Browsers only: the desktop app keeps its own
 	// OS-gated unlock (docs/desktop-biometric-unlock.md). Tap to unlock shows wherever this or
 	// securityKeys is on (useWebauthnUnlock); Firefox needs an explicit rpID, see docs/security-keys.md.
