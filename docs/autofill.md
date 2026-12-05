@@ -372,14 +372,23 @@ the fill without a second thing to explain.
 
 ### The menu's look
 
-The menu draws Bramble's own look on every site: the theme's popover colours, light or dark with
-the OS (`prefers-color-scheme`), 16px corners, the system font, and a coloured avatar per entry with
-white initials. Its shadow is small and mostly under the card, since the iframe renderer clips
+The menu draws Bramble's own look on every site, in the colours the popup draws with: Settings >
+Appearance's **Mode** (light, dark, or System, which follows the OS) and the open vault's
+**Colors** palette. The popup's root hands both to `shell.shareColors`, which keeps them in
+extension storage as `display.colors`, as `shareTextSize` keeps `display.textSize`. Each renderer
+reads the key itself and follows changes, including an OS scheme change under System
+(`content/menu-colors.ts` for the shadow renderer, its twin in `autofill-ui.ts`). `paintColors`
+sets the stylesheet's `.tp-dark` class and lays the palette's colours for that scheme over
+Bramble's: card and card text for the surface and ink, then muted text, border, primary and
+destructive. Only hex values reach a declaration, as palettes are hex only. With nothing stored,
+the menu is Bramble's colours under the OS scheme. The rest is fixed: 16px corners, the system
+font, and a coloured avatar per entry with white initials. Its shadow is small and mostly under the card, since the iframe renderer clips
 anything past its own box. The avatar takes one of nine colours, picked from the entry's name by `hueFor`, so
 an entry keeps its colour from site to site. The colours are classes (`.tp-hue-0` to `.tp-hue-8`),
 not a `style` attribute: a page's CSP `style-src` can block an inline style in the shadow renderer.
 Both renderers carry the same stylesheet (`autofill-ui.ts` and `content/html/dropdown-styles.ts`),
-and `template-parity.test.ts` holds `hueFor` and the colour classes equal in both.
+and `template-parity.test.ts` holds `hueFor`, the colour classes and the colour painting equal in
+both.
 
 For a while (#252) the menu sampled the anchor field instead: its corner radius, background, text
 and border colours, and font, so it would look part of each form. It was taken out. A field's

@@ -654,6 +654,20 @@ describe("picker: the shadow fallback", () => {
 		return { field, picks };
 	}
 
+	it("draws in the Theme setting's scheme, which with nothing stored follows the OS", () => {
+		vi.stubGlobal("matchMedia", (query: string) => ({
+			matches: query === "(prefers-color-scheme: dark)",
+			addEventListener: () => {},
+		}));
+		try {
+			const { field } = setup();
+			const { row } = fallBack(field);
+			expect(row.closest(".tp-dropdown")?.classList.contains("tp-dark")).toBe(true);
+		} finally {
+			vi.unstubAllGlobals();
+		}
+	});
+
 	it("takes a real click on a visible row", () => {
 		const { field, picks } = setup();
 		freezeClock();

@@ -17,6 +17,7 @@ import { t } from "./i18n";
 import { EARLY_CLICK_MS, hostIsTrustworthy } from "./legibility";
 import { onTeardown } from "./lifecycle";
 import { type MenuCollapse, startMenuCollapse } from "./menu-collapse";
+import { applyColors } from "./menu-colors";
 import { flipsAbove, maxMenuHeight, pickerWidth } from "./placement";
 import { styleShadow } from "./shadow-style";
 import { applyTextScale, currentTextScale, textScaleIn, watchTextScale } from "./text-scale";
@@ -470,6 +471,7 @@ function mountDropdown(
 	watchTextScale();
 	applyTextScale(shadow, shadow.querySelector(".tp-dropdown") as HTMLElement);
 	const listEl = shadow.querySelector<HTMLElement>(".tp-dropdown");
+	if (listEl) applyColors(listEl);
 	// The notes under the rows describe the list: the capped-list note, and what an identity sends.
 	const notes = [".tp-more", ".tp-fills"]
 		.map((sel) => listEl?.querySelector(sel)?.id)

@@ -239,6 +239,16 @@ export const extensionShell: ShellAdapter = {
 				: api.storage.local.set({ [TEXT_SIZE_KEY]: step });
 		void done.catch(() => {});
 	},
+	// For the autofill menu on pages, which draws in them. The key is content/menu-colors.ts's
+	// COLORS_KEY, spelled out for the same reason as TEXT_SIZE_KEY above.
+	shareColors(colors) {
+		const COLORS_KEY = "display.colors";
+		const plain = colors.mode === "system" && !colors.light && !colors.dark;
+		const done = plain
+			? api.storage.local.remove(COLORS_KEY)
+			: api.storage.local.set({ [COLORS_KEY]: colors });
+		void done.catch(() => {});
+	},
 	async setAutofillEnabled(enabled: boolean) {
 		await api.runtime.sendMessage({ type: "AUTOFILL_SET_ENABLED", payload: { enabled } });
 	},

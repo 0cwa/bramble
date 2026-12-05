@@ -9,7 +9,14 @@ import {
 } from "react";
 import { usePlatform } from "../../context/PlatformContext";
 import { reducedMotion } from "../display";
-import { applyPalette, lastPalette, type PaletteId, rememberPalette } from "../palettes";
+import {
+	applyPalette,
+	lastPalette,
+	PALETTES,
+	type Palette,
+	type PaletteId,
+	rememberPalette,
+} from "../palettes";
 
 const STORAGE_KEY = "vault-theme";
 
@@ -80,6 +87,13 @@ export function ThemeProvider({
 	useEffect(() => {
 		if (remember) rememberPalette(palette);
 	}, [remember, palette]);
+
+	// The app's root hands what it draws with to the extension's autofill menu.
+	useEffect(() => {
+		if (!remember) return;
+		const { light, dark }: Palette = PALETTES[palette];
+		shell.shareColors?.({ mode: themeMode, light, dark });
+	}, [remember, palette, themeMode, shell]);
 
 	const setThemeMode = (mode: ThemeMode) => {
 		setThemeModeState(mode);

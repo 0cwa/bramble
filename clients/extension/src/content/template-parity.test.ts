@@ -17,6 +17,7 @@ import itemSource from "./html/dropdown-item.ts?raw";
 import moreSource from "./html/dropdown-more.ts?raw";
 import newLoginSource from "./html/dropdown-new-login.ts?raw";
 import stylesSource from "./html/dropdown-styles.ts?raw";
+import colorsSource from "./menu-colors.ts?raw";
 import { html as contentHtml } from "./template";
 
 const HOSTILE = [
@@ -173,6 +174,45 @@ describe("the avatar colour is identical in both renderers", () => {
 			expect(src).not.toContain(".tp-hue-9 {");
 		}
 		expect(hueSource(itemSource)).toContain("% 9;");
+	});
+});
+
+// The colours from Settings > Appearance are painted by both renderers. Drifted, a menu would wear
+// the palette on a page where it is an iframe and not where it falls back to the shadow renderer.
+describe("the shared colours are painted the same way in both renderers", () => {
+	/** From `marker` to the end of that declaration: a function's closing brace, or a const's. */
+	function source(src: string, marker: string, end: string): string {
+		const start = src.indexOf(marker);
+		expect(start).toBeGreaterThan(-1);
+		const stop = src.indexOf(end, start);
+		expect(stop).toBeGreaterThan(start);
+		return src.slice(start, stop + end.length);
+	}
+
+	it("maps the same palette colours to the same properties", () => {
+		const tokens = (src: string) => source(src, "const COLOR_TOKENS = [", "] as const;");
+		expect(tokens(uiSource)).toBe(tokens(colorsSource));
+	});
+
+	it("paints and reads the stored value identically", () => {
+		for (const fn of ["function paintColors(", "function sharedColors("]) {
+			expect(source(uiSource, fn, "\n}\n")).toBe(source(colorsSource, fn, "\n}\n"));
+		}
+	});
+
+	it("reads the key the popup writes", () => {
+		for (const src of [uiSource, colorsSource])
+			expect(src).toContain('COLORS_KEY = "display.colors"');
+	});
+
+	it("draws dark by the class it sets, not by the OS alone", () => {
+		const dark = (src: string, box: string) => source(src, `${box}.tp-dark {`, "}");
+		expect(dark(uiSource, ".tp-list")).toBe(
+			dark(stylesSource, ".tp-dropdown").replace(".tp-dropdown", ".tp-list"),
+		);
+		for (const src of [uiSource, stylesSource]) {
+			expect(src).not.toContain("@media (prefers-color-scheme: dark)");
+		}
 	});
 });
 

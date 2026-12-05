@@ -47,6 +47,16 @@ export const paletteSchema = z.strictObject({
 });
 
 export type Palette = z.infer<typeof paletteSchema>;
+export type PaletteColors = NonNullable<Palette["light"]>;
+
+/** The colours the app draws with, handed to what it draws outside its own window (the extension's
+ *  autofill menu): the Theme setting, and the palette's colours for each scheme. A scheme the
+ *  palette leaves to Bramble has none. */
+export interface SharedColors {
+	mode: "light" | "dark" | "system";
+	light?: PaletteColors;
+	dark?: PaletteColors;
+}
 
 export const PALETTES = {
 	bramble: { name: "Bramble" },

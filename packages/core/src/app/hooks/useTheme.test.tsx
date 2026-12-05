@@ -8,7 +8,8 @@ import { ThemeProvider, useTheme } from "./useTheme";
 // light/dark choice in Settings can disagree with the OS scheme (github issue #173).
 
 const setSystemBarsDark = vi.fn();
-const platform = { shell: { setSystemBarsDark } } as unknown as Platform;
+const shareColors = vi.fn();
+const platform = { shell: { setSystemBarsDark, shareColors } } as unknown as Platform;
 
 let setMode: ReturnType<typeof useTheme>["setThemeMode"] = () => {};
 let showPalette: ReturnType<typeof useTheme>["showPalette"] = () => {};
@@ -32,6 +33,7 @@ afterEach(() => {
 	cleanup();
 	localStorage.clear();
 	setSystemBarsDark.mockClear();
+	shareColors.mockClear();
 	const root = document.documentElement;
 	root.removeAttribute("style");
 	root.removeAttribute("data-reduce-motion");
@@ -84,5 +86,33 @@ describe("the palette", () => {
 		act(() => showPalette("bramble"));
 		expect(fade).toHaveBeenCalledTimes(1);
 		expect(background()).toBe("");
+	});
+});
+
+// The extension's autofill menu draws in the colours the app draws with (content/menu-colors.ts).
+describe("the shared colours", () => {
+	it("hands the Theme setting and the palette's colours to the shell from the app's root", () => {
+		localStorage.setItem("vault-theme", "dark");
+		mount(true);
+		expect(shareColors).toHaveBeenLastCalledWith({
+			mode: "dark",
+			light: undefined,
+			dark: undefined,
+		});
+
+		act(() => showPalette("catppuccin-mocha"));
+		const shared = shareColors.mock.lastCall?.[0];
+		expect(shared?.mode).toBe("dark");
+		expect(shared?.dark?.card).toBe("#313244");
+		expect(shared?.light?.card).toBe("#eff1f5");
+
+		act(() => setMode("system"));
+		expect(shareColors.mock.lastCall?.[0]?.mode).toBe("system");
+	});
+
+	it("shares nothing from the setup view, which draws no vault's colours", () => {
+		mount();
+		act(() => showPalette("catppuccin-frappe"));
+		expect(shareColors).not.toHaveBeenCalled();
 	});
 });

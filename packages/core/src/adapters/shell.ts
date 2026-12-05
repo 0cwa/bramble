@@ -1,3 +1,4 @@
+import type { SharedColors } from "../app/palettes";
 import type { PasskeyCredential } from "../hooks/useVault";
 import type { EntriesPayload, RosterEntry, RosterPayload, WireRecoverySlot } from "../sync";
 import type { AdmissionRecord } from "../sync/admission";
@@ -172,6 +173,11 @@ export interface ShellAdapter {
 	 * where they follow the OS or the browser themselves.
 	 */
 	shareTextSize?(step: number | null): void;
+	/**
+	 * Hand the colours the app draws with (Theme and the vault's palette) to the extension's
+	 * autofill menu, which draws in them. Called by the app's root whenever they change.
+	 */
+	shareColors?(colors: SharedColors): void;
 	/**
 	 * Subscribe to foreground-active transitions, reporting the current state immediately.
 	 * "Active" is the OS's own notion (iOS didBecomeActive, Android onResume), which is later

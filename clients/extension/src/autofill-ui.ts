@@ -1,6 +1,7 @@
 // Autofill match list for the extension-origin iframe. Holds no secrets; see
 // docs/autofill.md ("UI isolation"). Self-contained so the bundle stays flat.
 
+import type { SharedColors } from "@core/app/palettes";
 import { html } from "./autofill-ui-template";
 
 // A click this soon after the rows appear or move may have been aimed at whatever was there
@@ -151,9 +152,10 @@ function initials(name: string): string {
 }
 
 // Colours reference the local --tp-* tokens below, never literals. The tokens mirror the
-// @vault/theme scale (packages/theme/theme.css); this iframe has no Bramble app shell to read a
-// `.dark` class, so light/dark follows the OS via prefers-color-scheme. Byte-identical to the
-// shadow renderer's copy (content/html/dropdown-styles.ts); keep both in sync with theme.css.
+// @vault/theme scale (packages/theme/theme.css); keep the values in sync with it. Light or dark and
+// the vault's palette follow the popup's Settings > Appearance: followColors sets the .tp-dark class
+// and paints a palette's colours over these. Byte-identical to the shadow renderer's copy
+// (content/html/dropdown-styles.ts).
 const STYLE = `
 		html, body { margin: 0; padding: 0; background: transparent; }
 			:root {
@@ -165,18 +167,19 @@ const STYLE = `
 				--tp-primary: oklch(20.5% 0 0); /* --primary */
 				--tp-on-primary: #ffffff; /* --primary-foreground */
 			}
-			@media (prefers-color-scheme: dark) {
-				:root {
-					--tp-surface: oklch(26.9% 0 0);
-					--tp-foreground: oklch(97% 0 0);
-					--tp-muted: oklch(70.8% 0 0);
-					--tp-border: oklch(37.1% 0 0);
-					--tp-primary: oklch(97% 0 0);
-					--tp-on-primary: oklch(20.5% 0 0);
-				}
+			/* Dark by the Theme setting, System following the OS: paintColors sets the class. */
+			.tp-list.tp-dark {
+				color-scheme: dark;
+				--tp-surface: oklch(26.9% 0 0);
+				--tp-foreground: oklch(97% 0 0);
+				--tp-muted: oklch(70.8% 0 0);
+				--tp-border: oklch(37.1% 0 0);
+				--tp-primary: oklch(97% 0 0);
+				--tp-on-primary: oklch(20.5% 0 0);
 			}
 			.tp-list {
 				container-type: inline-size;
+				color-scheme: light;
 				background: var(--tp-surface);
 				border: 1px solid var(--tp-border);
 				border-radius: 16px;
@@ -777,6 +780,7 @@ function render(bodyHtml: string, animate = false, above = false, maxHeight?: nu
 	if (notes.length > 0) list.setAttribute("aria-describedby", notes.join(" "));
 	else list.removeAttribute("aria-describedby");
 	list.style.transformOrigin = above ? "bottom center" : "top center";
+	paintColors(list, colors);
 	// A webfont, a browser zoom or a scrollbar can change the list's height after the first paint.
 	// Without this the parent keeps the pre-font height and the last row (or the bottom border) is
 	// cut off on exactly the sites whose form fonts arrive late.
@@ -802,7 +806,7 @@ function render(bodyHtml: string, animate = false, above = false, maxHeight?: nu
 
 // Settings' Text size (docs/display-accessibility.md): the step chosen in the popup, else the
 // browser's font size. Twin of content/text-scale.ts, kept inline so this bundle stays flat.
-type TextSizeStorage = {
+type ExtensionStorage = {
 	local: { get(key: string): Promise<Record<string, unknown>> };
 	onChanged: {
 		addListener(cb: (changes: Record<string, { newValue?: unknown }>, area: string) => void): void;
@@ -829,8 +833,8 @@ function applyTextScale(chosen: unknown): void {
 
 function followTextSize(): void {
 	const g = globalThis as {
-		browser?: { storage?: TextSizeStorage };
-		chrome?: { storage?: TextSizeStorage };
+		browser?: { storage?: ExtensionStorage };
+		chrome?: { storage?: ExtensionStorage };
 	};
 	const storage = (g.browser ?? g.chrome)?.storage;
 	applyTextScale(null);
@@ -849,6 +853,75 @@ function followTextSize(): void {
 }
 
 followTextSize();
+
+// Settings > Appearance: Theme and the vault's palette, which the popup leaves in storage. Twin of
+// content/menu-colors.ts, kept inline so this bundle stays flat.
+const COLORS_KEY = "display.colors";
+
+/** The menu's colour properties and the palette token each one is drawn from. */
+const COLOR_TOKENS = [
+	["--tp-surface", "card"],
+	["--tp-foreground", "card-foreground"],
+	["--tp-muted", "muted-foreground"],
+	["--tp-border", "border"],
+	["--tp-primary", "primary"],
+	["--tp-on-primary", "primary-foreground"],
+	["--tp-danger", "destructive"],
+] as const;
+
+/** Paint `box` in the shared colours: dark or light by the Theme setting (System follows the OS),
+ *  with the palette's colours for that scheme over Bramble's. Twin of content/menu-colors.ts's. */
+function paintColors(box: HTMLElement, colors: SharedColors | null): void {
+	const dark =
+		colors?.mode === "dark" ||
+		(colors?.mode !== "light" &&
+			window.matchMedia?.("(prefers-color-scheme: dark)").matches === true);
+	box.classList.toggle("tp-dark", dark);
+	const set: Record<string, unknown> = (dark ? colors?.dark : colors?.light) ?? {};
+	for (const [prop, token] of COLOR_TOKENS) {
+		const value = set[token];
+		// Hex only, as palettes are: nothing else reaches a declaration.
+		if (typeof value === "string" && /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(value)) {
+			box.style.setProperty(prop, value);
+		} else box.style.removeProperty(prop);
+	}
+}
+
+/** A stored value, or null for Bramble's own colours under the OS scheme. */
+function sharedColors(raw: unknown): SharedColors | null {
+	const mode = (raw as { mode?: unknown } | null)?.mode;
+	return mode === "light" || mode === "dark" || mode === "system" ? (raw as SharedColors) : null;
+}
+
+let colors: SharedColors | null = null;
+
+function repaintList(): void {
+	const list = document.body.querySelector<HTMLElement>(".tp-list");
+	if (list) paintColors(list, colors);
+}
+
+function followColors(): void {
+	const g = globalThis as {
+		browser?: { storage?: ExtensionStorage };
+		chrome?: { storage?: ExtensionStorage };
+	};
+	const storage = (g.browser ?? g.chrome)?.storage;
+	window.matchMedia?.("(prefers-color-scheme: dark)").addEventListener("change", repaintList);
+	storage?.local.get(COLORS_KEY).then(
+		(stored) => {
+			colors = sharedColors(stored[COLORS_KEY]);
+			repaintList();
+		},
+		() => {},
+	);
+	storage?.onChanged.addListener((changes, area) => {
+		if (area !== "local" || !(COLORS_KEY in changes)) return;
+		colors = sharedColors(changes[COLORS_KEY]?.newValue);
+		repaintList();
+	});
+}
+
+followColors();
 
 /** Report the list's height plus a small inset. The inset is the iframe's bottom margin for the
  *  list's own border: a viewport sized exactly to the border-box clips that last pixel at some

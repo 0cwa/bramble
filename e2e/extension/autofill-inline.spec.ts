@@ -415,6 +415,55 @@ test("a rounded, tinted field leaves the menu's look alone", async ({ context, e
 	expect(await menuLook(frame)).toEqual(BRAMBLE_LOOK);
 });
 
+test("the menu draws in the vault's palette and the Theme setting, and follows a change", async ({
+	context,
+	extensionId,
+}) => {
+	const popup = await context.newPage();
+	await createVault(popup, extensionId);
+	await openPopup(popup, extensionId);
+	await seedExampleLogin(popup);
+	await setTrigger(popup, "icon");
+	await popup.getByRole("button", { name: "Settings", exact: true }).click();
+	await popup.getByLabel("Mode", { exact: true }).selectOption("dark");
+	await popup.getByLabel("Colors", { exact: true }).selectOption("catppuccin-mocha");
+
+	const page = await context.newPage();
+	await serve(page, SQUARE_LOGIN);
+	await page.goto("https://example.com/");
+	await page.locator("#user").click();
+	await clickMark(page);
+	await expect.poll(() => pickerFrame(page), { timeout: 20_000 }).toBeDefined();
+	const frame = pickerFrame(page)!;
+	await expect(frame.locator(".tp-item")).toHaveCount(1, { timeout: 10_000 });
+	const colors = () =>
+		frame.evaluate(() => {
+			const list = document.querySelector(".tp-list")!;
+			const cs = getComputedStyle(list);
+			return {
+				dark: list.classList.contains("tp-dark"),
+				surface: cs.backgroundColor,
+				ink: getComputedStyle(list.querySelector(".tp-name")!).color,
+			};
+		});
+	// Mocha's card and text, dark, though the browser is light.
+	expect(await colors()).toEqual({
+		dark: true,
+		surface: "rgb(49, 50, 68)",
+		ink: "rgb(205, 214, 244)",
+	});
+
+	// Light mode in Settings repaints the open menu in Mocha's light flavour (Latte).
+	await popup.getByLabel("Mode", { exact: true }).selectOption("light");
+	await expect
+		.poll(colors)
+		.toEqual({ dark: false, surface: "rgb(239, 241, 245)", ink: "rgb(76, 79, 105)" });
+
+	// Bramble's own colours again.
+	await popup.getByLabel("Colors", { exact: true }).selectOption("bramble");
+	await expect.poll(async () => (await colors()).surface).toBe("rgb(255, 255, 255)");
+});
+
 test("focus mode still opens the panel on focus; shortcut mode draws nothing", async ({
 	context,
 	extensionId,
