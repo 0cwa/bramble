@@ -4,7 +4,22 @@ import { I18nProvider } from "@lingui/react";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { type Platform, PlatformProvider } from "../../../../context/PlatformContext";
+import type { CapabilityKey } from "../../../../flags";
 import { TapToUnlockSection } from "./TapToUnlockSection";
+
+// Capability overrides for one test. No target has platform keys off and security keys on until
+// the desktop's native path ships, so that combination is set here rather than borrowed.
+const caps = vi.hoisted(() => ({ over: {} as Partial<Record<string, boolean>> }));
+vi.mock("../../../../context/PlatformContext", async (importOriginal) => {
+	const actual = await importOriginal<typeof import("../../../../context/PlatformContext")>();
+	return {
+		...actual,
+		useCan: (cap: CapabilityKey) => {
+			const real = actual.useCan(cap);
+			return caps.over[cap] ?? real;
+		},
+	};
+});
 
 const registerWebauthnKey = vi.fn(async () => {});
 let keys: {
@@ -36,6 +51,7 @@ vi.mock("../../../hooks/useWebauthnHandoff", () => ({
 afterEach(() => {
 	cleanup();
 	keys = [];
+	caps.over = {};
 	registerWebauthnKey.mockClear();
 });
 
@@ -104,5 +120,21 @@ describe("TapToUnlockSection, naming a new key", () => {
 			fireEvent.click(screen.getByRole("button", { name: "This device" }));
 		});
 		expect(registerWebauthnKey).toHaveBeenCalledWith("Firefox · Personal", "platform");
+	});
+});
+
+describe("TapToUnlockSection, where only security keys can be added", () => {
+	it("offers only Security key where platform keys are off", async () => {
+		caps.over = { platformKeys: false, securityKeys: true };
+		await mount();
+		await act(async () => {
+			fireEvent.click(screen.getByRole("button", { name: "Add" }));
+		});
+		expect(screen.queryByRole("button", { name: "This device" })).toBeNull();
+		expect(screen.getByRole("button", { name: "Security key" })).toBeTruthy();
+		expect(
+			screen.getByText("Use a security key like a YubiKey instead of typing your master password."),
+		).toBeTruthy();
+		expect(screen.queryByText(/Registering with this device/)).toBeNull();
 	});
 });

@@ -3,6 +3,8 @@ import { i18n } from "@lingui/core";
 import { I18nProvider } from "@lingui/react";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { type Platform, PlatformProvider } from "../../../../context/PlatformContext";
+import type { Target } from "../../../../flags";
 import { MasterPasswordSection } from "./MasterPasswordSection";
 
 // Someone who unlocked with the recovery code has usually forgotten the master password, so the
@@ -22,11 +24,12 @@ const h = vi.hoisted(() => ({
 	othersOnOldPassword: false,
 	webauthnKeys: [] as object[],
 	inSyncGroup: false,
+	hasPasswordSlot: true,
 }));
 
 vi.mock("../../../../hooks/useVault", () => ({
 	useVault: () => ({
-		hasPasswordSlot: true,
+		hasPasswordSlot: h.hasPasswordSlot,
 		hasRecoveryCode: true,
 		unlockedWithRecoveryCode: h.unlockedWithRecoveryCode,
 		webauthnKeys: h.webauthnKeys,
@@ -56,10 +59,12 @@ vi.mock("../settings-search", () => ({
 
 const NEW_PASSWORD = "plover-quintet-marmalade-71";
 
-function mount() {
+function mount(target: Target = "chromium") {
 	return render(
 		<I18nProvider i18n={i18n}>
-			<MasterPasswordSection />
+			<PlatformProvider platform={{ target } as unknown as Platform}>
+				<MasterPasswordSection />
+			</PlatformProvider>
 		</I18nProvider>,
 	);
 }
@@ -91,6 +96,7 @@ beforeEach(() => {
 	h.othersOnOldPassword = false;
 	h.webauthnKeys = [];
 	h.inSyncGroup = false;
+	h.hasPasswordSlot = true;
 });
 
 afterEach(cleanup);
@@ -223,5 +229,33 @@ describe("turning the master password off when Bramble Desktop holds the only ke
 		];
 		mount();
 		expect(toggle().disabled).toBe(false);
+	});
+});
+
+// The desktop's AutoFill extension unlocks a vault on its own with the password slot, so a key
+// there is an extra way in, never the only one. Mobile has no Tap to unlock at all. A switch that
+// can only ever be on is noise, and the old hint pointed at a section those apps do not have.
+describe("where key-only unlock is off", () => {
+	const toggle = () => screen.queryByRole("button", { name: "Require master password to unlock" });
+
+	it("keeps the master password on where key-only unlock is off", () => {
+		h.webauthnKeys = [{ slotIdB64: "AA==", label: "YubiKey", addedAt: 1, kind: "securityKey" }];
+		mount("desktop");
+		expect(toggle()).toBeNull();
+		expect(screen.getByText("Required to unlock your vault.")).toBeTruthy();
+		expect(screen.queryByText(/before you can turn off the master password/)).toBeNull();
+	});
+
+	it("does not point at Tap to unlock on a phone", () => {
+		mount("android");
+		expect(toggle()).toBeNull();
+		expect(screen.queryByText(/Add a key under Tap to unlock/)).toBeNull();
+	});
+
+	it("still lets a vault without a master password get one back", () => {
+		h.hasPasswordSlot = false;
+		h.webauthnKeys = [{ slotIdB64: "AA==", label: "YubiKey", addedAt: 1, kind: "securityKey" }];
+		mount("desktop");
+		expect(toggle()).toBeTruthy();
 	});
 });

@@ -20,11 +20,12 @@ import { Row } from "./primitives";
  * registration ceremony differs, and incompatibly (see webauthn-ceremony.ts), which is why Add
  * asks which one rather than letting the OS dialog decide.
  *
- * Firefox shows the section but not the security-key option: it supports PRF for platform
- * authenticators only. See docs/security-keys.md.
+ * Each option shows where its kind of key can be added: Touch ID / Windows Hello in the browsers,
+ * security keys wherever `securityKeys` is on. See docs/security-keys-desktop-firefox.md.
  */
 export function TapToUnlockSection() {
 	const { webauthnKeys, registerWebauthnKey, revokeWebauthnKey } = useVault();
+	const canPlatformKeys = useCan("platformKeys");
 	const canSecurityKeys = useCan("securityKeys");
 	const { prefs, update } = usePrefs();
 	const { vaults, activeId } = useVaultRegistry();
@@ -97,9 +98,11 @@ export function TapToUnlockSection() {
 				icon={<Fingerprint className="w-4 h-4 text-primary" />}
 				title={t`Tap to unlock`}
 				subtitle={
-					canSecurityKeys
-						? t`Use Touch ID, Windows Hello or a security key like a YubiKey instead of typing your master password.`
-						: t`Use Touch ID or Windows Hello instead of typing your master password.`
+					!canPlatformKeys
+						? t`Use a security key like a YubiKey instead of typing your master password.`
+						: canSecurityKeys
+							? t`Use Touch ID, Windows Hello or a security key like a YubiKey instead of typing your master password.`
+							: t`Use Touch ID or Windows Hello instead of typing your master password.`
 				}
 			>
 				{!adding ? (
@@ -197,17 +200,19 @@ export function TapToUnlockSection() {
 						disabled={busy !== null}
 					/>
 					<div className="flex flex-wrap gap-2">
-						<Button
-							variant="primary"
-							size="sm"
-							onClick={() => handleAdd("platform")}
-							disabled={busy !== null}
-						>
-							{busy === "platform" ? t`Confirm on your device…` : t`This device`}
-						</Button>
+						{canPlatformKeys && (
+							<Button
+								variant="primary"
+								size="sm"
+								onClick={() => handleAdd("platform")}
+								disabled={busy !== null}
+							>
+								{busy === "platform" ? t`Confirm on your device…` : t`This device`}
+							</Button>
+						)}
 						{canSecurityKeys && (
 							<Button
-								variant="secondary"
+								variant={canPlatformKeys ? "secondary" : "primary"}
 								size="sm"
 								onClick={() => handleAdd("securityKey")}
 								disabled={busy !== null}
@@ -229,10 +234,19 @@ export function TapToUnlockSection() {
 						</Button>
 					</div>
 					<p className="text-[0.6875rem] text-muted-foreground">
-						<Trans>
-							Registering with this device takes one tap. A security key takes two: one to create
-							the key, then one to unlock its secret.
-						</Trans>
+						{!canPlatformKeys ? (
+							<Trans>
+								Adding a security key takes two taps: one to create the key, then one to unlock its
+								secret.
+							</Trans>
+						) : canSecurityKeys ? (
+							<Trans>
+								Registering with this device takes one tap. A security key takes two: one to create
+								the key, then one to unlock its secret.
+							</Trans>
+						) : (
+							<Trans>Registering with this device takes one tap.</Trans>
+						)}
 					</p>
 				</div>
 			)}

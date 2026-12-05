@@ -2,8 +2,8 @@ import { useCan } from "../../context/PlatformContext";
 import { webauthnUnlockPossible } from "../../vault/webauthn-ceremony";
 
 /**
- * Whether to offer webauthn unlock at all: the target supports it AND this browser can actually
- * claim an rpID to register against.
+ * Whether to offer webauthn unlock at all: the target supports either kind of key AND this browser
+ * can actually claim an rpID to register against.
  *
  * The capability alone is not enough. It is static per target, while the second half is a runtime
  * property of the browser build: Firefox only gained the ability to claim an rpID from
@@ -14,5 +14,7 @@ import { webauthnUnlockPossible } from "../../vault/webauthn-ceremony";
  * mounts, and it cannot change while the page lives.
  */
 export function useWebauthnUnlock(): boolean {
-	return useCan("webauthnUnlock") && webauthnUnlockPossible();
+	const platformKeys = useCan("platformKeys");
+	const securityKeys = useCan("securityKeys");
+	return (platformKeys || securityKeys) && webauthnUnlockPossible();
 }

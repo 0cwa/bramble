@@ -79,16 +79,16 @@ export const CAPABILITIES = {
 	// see @core/adapters/http. The one-click OAuth tile stays hidden off the extension until the
 	// shell adapter grows `connectBackupOAuth`.
 	cloudBackup: { extension: true, mobile: true, desktop: true },
-	// EXTERNAL security keys (YubiKey). Firefox supports `prf` for platform authenticators only,
-	// not for external keys, so this stays off there even though webauthnUnlock is on. Mobile has
-	// no `prf`; desktop webviews have no usable WebAuthn at all and wait on a native CTAP path.
+	// EXTERNAL security keys (YubiKey) as an unlock slot. Not yet on Firefox or desktop; see
+	// docs/security-keys-desktop-firefox.md. Mobile webviews have no `prf`.
 	securityKeys: { chromium: true, firefox: false, android: false, ios: false, desktop: false },
-	// Unlocking via a webauthn slot at all, by either a platform authenticator (Touch ID /
-	// Windows Hello) or an external key. Measured working on both browsers, on macOS and Windows;
-	// Firefox needs an explicit rpID to get there, see `webauthnRpId` below and
-	// docs/security-keys.md. Superset of securityKeys: it gates the Tap to unlock section, while
-	// securityKeys decides whether that section offers to add an external key.
-	webauthnUnlock: { chromium: true, firefox: true, android: false, ios: false, desktop: false },
+	// Touch ID / Windows Hello as an unlock slot. Browsers only: the desktop app keeps its own
+	// OS-gated unlock (docs/desktop-biometric-unlock.md). Tap to unlock shows wherever this or
+	// securityKeys is on (useWebauthnUnlock); Firefox needs an explicit rpID, see docs/security-keys.md.
+	platformKeys: { chromium: true, firefox: true, android: false, ios: false, desktop: false },
+	// Turning the master password off, leaving keys as the only way in. Off on desktop because its
+	// AutoFill extension unlocks with the password slot; see docs/security-keys-desktop-firefox.md.
+	keyOnlyUnlock: { chromium: true, firefox: true, android: false, ios: false, desktop: false },
 	// Corner-prompt / Android autofill save; no iOS save surface. Desktop has no page of
 	// its own to capture from; the extension keeps doing this even once the two are paired.
 	saveCapture: { chromium: true, firefox: true, android: true, ios: false, desktop: false },

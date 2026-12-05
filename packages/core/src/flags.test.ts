@@ -16,14 +16,21 @@ describe("can()", () => {
 		expect(can("cloudBackup", "ios")).toBe(true);
 	});
 
-	it("keeps webauthnUnlock a superset of securityKeys, which is the whole point of two flags", () => {
-		// Firefox does `prf` for platform authenticators (Touch ID / Windows Hello) but not for
-		// external keys, so it can unlock via a webauthn slot while still refusing a YubiKey.
-		// Everywhere else the two agree. See docs/security-keys.md.
-		expect(can("webauthnUnlock", "firefox")).toBe(true);
-		expect(can("securityKeys", "firefox")).toBe(false);
-		for (const target of TARGETS) {
-			if (can("securityKeys", target)) expect(can("webauthnUnlock", target)).toBe(true);
+	it("offers Tap to unlock wherever either kind of key works", () => {
+		// Touch ID / Windows Hello as a slot is the browsers' only: the desktop app keeps its own
+		// OS-gated unlock, and mobile webviews have no PRF. Key-only unlock follows the same split,
+		// for a different reason on desktop: its AutoFill extension unlocks with the password slot.
+		// See docs/security-keys-desktop-firefox.md.
+		const browsersOnly: Record<Target, boolean> = {
+			chromium: true,
+			firefox: true,
+			android: false,
+			ios: false,
+			desktop: false,
+		};
+		for (const [target, expected] of Object.entries(browsersOnly) as [Target, boolean][]) {
+			expect(can("platformKeys", target)).toBe(expected);
+			expect(can("keyOnlyUnlock", target)).toBe(expected);
 		}
 	});
 

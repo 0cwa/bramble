@@ -2,6 +2,7 @@ import { Trans, useLingui } from "@lingui/react/macro";
 import { AlertTriangle, Asterisk } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
+import { useCan } from "../../../../context/PlatformContext";
 import { useCryptoErrorMessage } from "../../../../hooks/useCryptoErrorMessage";
 import { useMasterPasswordWarning } from "../../../../hooks/usePasswordStrength";
 import { useVault } from "../../../../hooks/useVault";
@@ -43,7 +44,12 @@ export function MasterPasswordSection() {
 	const onlyHeldByBramble = hasWebauthnKey && webauthnKeys.every((k) => k.heldByBramble);
 	// Pairing needs the password, and a synced vault can pair again at any time.
 	const inSyncGroup = useInSyncGroup();
-	const canTurnOff = hasWebauthnKey && !onlyHeldByBramble && !inSyncGroup;
+	// Where keys can never be the only way in (desktop, phones), a switch that is always on is
+	// noise. It still shows on a vault with no password yet, so one can be set.
+	const keyOnlyUnlock = useCan("keyOnlyUnlock");
+	const offersSwitch = keyOnlyUnlock || !hasPasswordSlot;
+	const explainsOff = keyOnlyUnlock && hasPasswordSlot;
+	const canTurnOff = keyOnlyUnlock && hasWebauthnKey && !onlyHeldByBramble && !inSyncGroup;
 	// "change" reveals current+new+confirm; "set" reveals new+confirm (re-enable
 	// or first-time on a key-only vault); null = form closed.
 	const [formMode, setFormMode] = useState<null | "change" | "set">(null);
@@ -193,12 +199,14 @@ export function MasterPasswordSection() {
 					hasPasswordSlot ? t`Required to unlock your vault.` : t`Off. You unlock by tapping a key.`
 				}
 			>
-				<Toggle
-					checked={hasPasswordSlot}
-					onChange={onToggle}
-					disabled={hasPasswordSlot && !canTurnOff}
-					label={t`Require master password to unlock`}
-				/>
+				{offersSwitch && (
+					<Toggle
+						checked={hasPasswordSlot}
+						onChange={onToggle}
+						disabled={hasPasswordSlot && !canTurnOff}
+						label={t`Require master password to unlock`}
+					/>
+				)}
 			</Row>
 
 			{hasPasswordSlot && formMode !== "change" && (
@@ -223,19 +231,19 @@ export function MasterPasswordSection() {
 				</div>
 			)}
 
-			{hasPasswordSlot && !hasWebauthnKey && (
+			{explainsOff && !hasWebauthnKey && (
 				<p className="text-xs text-muted-foreground pl-12">
 					<Trans>Add a key under Tap to unlock before you can turn off the master password.</Trans>
 				</p>
 			)}
-			{hasPasswordSlot && onlyHeldByBramble && (
+			{explainsOff && onlyHeldByBramble && (
 				<p className="text-xs text-muted-foreground pl-12">
 					<Trans>
 						Add a key outside Bramble Desktop before you can turn off the master password.
 					</Trans>
 				</p>
 			)}
-			{hasPasswordSlot && hasWebauthnKey && !onlyHeldByBramble && inSyncGroup && (
+			{explainsOff && hasWebauthnKey && !onlyHeldByBramble && inSyncGroup && (
 				<p className="text-xs text-muted-foreground pl-12">
 					<Trans>Pairing devices needs a master password</Trans>
 				</p>
