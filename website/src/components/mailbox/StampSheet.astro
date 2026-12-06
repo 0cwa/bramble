@@ -1,0 +1,188 @@
+---
+/**
+ * The price, as a sheet of $2 stamps: one a month, and a slider that tears off as many as the
+ * months it's set to. Without scripting it shows a year. The default slot is the copy above the
+ * total, and `after` what follows the slider.
+ */
+import { MAX_MONTHS, MIN_MONTHS, totalFor } from "@/scripts/account/pricing";
+import StampPicture from "./StampPicture.astro";
+
+const START = 12;
+const COLS = 6;
+const CELL = { w: 58, h: 70 };
+const W = COLS * CELL.w;
+const H = (MAX_MONTHS / COLS) * CELL.h;
+const BLEED = 4;
+
+const cells = Array.from({ length: MAX_MONTHS }, (_, i) => ({
+	months: i + 1,
+	x: (i % COLS) * CELL.w,
+	y: Math.floor(i / COLS) * CELL.h,
+}));
+// A dash of no length with a round cap is a dot: each line of them is a row of perforations.
+const cuts = [
+	...Array.from({ length: COLS + 1 }, (_, i) => ({ x1: i * CELL.w, y1: 0, x2: i * CELL.w, y2: H })),
+	...Array.from({ length: H / CELL.h + 1 }, (_, i) => ({ x1: 0, y1: i * CELL.h, x2: W, y2: i * CELL.h })),
+];
+---
+
+<div class="sheet" data-stamp-sheet>
+	<div class="sheet-side">
+		<slot />
+		<p class="sheet-total" data-sheet-total>{totalFor(START)}</p>
+		<div class="sheet-picker" data-sheet-picker hidden>
+			<label for="sheet-months" class="sr-only">Months</label>
+			<input id="sheet-months" type="range" min={MIN_MONTHS} max={MAX_MONTHS} step="1" value={START} />
+			<div class="sheet-scale" aria-hidden="true">
+				<span>{MIN_MONTHS} months</span>
+				<span>{MAX_MONTHS} months</span>
+			</div>
+		</div>
+		<div class="sheet-after"><slot name="after" /></div>
+	</div>
+
+	<svg class="sheet-stamps" viewBox={`${-BLEED} ${-BLEED} ${W + BLEED * 2} ${H + BLEED * 2}`} aria-hidden="true">
+		<defs>
+			<g id="sheet-picture"><StampPicture /></g>
+			<mask id="sheet-perforations" maskUnits="userSpaceOnUse" x={-BLEED} y={-BLEED} width={W + BLEED * 2} height={H + BLEED * 2}>
+				<rect x={-BLEED} y={-BLEED} width={W + BLEED * 2} height={H + BLEED * 2} fill="white" />
+				{cuts.map((cut) => (
+					<line {...cut} stroke="black" stroke-width="3.4" stroke-linecap="round" stroke-dasharray="0 5.8" />
+				))}
+			</mask>
+		</defs>
+		<g mask="url(#sheet-perforations)">
+			{cells.map((cell) => (
+				<g class:list={["sheet-cell", { "is-off": cell.months > START }]} data-months={cell.months}>
+					<rect x={cell.x} y={cell.y} width={CELL.w} height={CELL.h} fill="#fdfaf2" stroke="#d9d2c3" stroke-width="0.6" />
+					<use href="#sheet-picture" transform={`translate(${cell.x - 23} ${cell.y - 2})`} />
+				</g>
+			))}
+		</g>
+	</svg>
+</div>
+
+<script>
+	import { MIN_MONTHS, totalFor } from "@/scripts/account/pricing";
+
+	for (const sheet of document.querySelectorAll<HTMLElement>("[data-stamp-sheet]")) {
+		const range = sheet.querySelector<HTMLInputElement>("input[type=range]");
+		const total = sheet.querySelector<HTMLElement>("[data-sheet-total]");
+		const picker = sheet.querySelector<HTMLElement>("[data-sheet-picker]");
+		if (!range || !total || !picker) continue;
+		const cells = [...sheet.querySelectorAll<SVGGElement>(".sheet-cell")];
+
+		const show = (months: number) => {
+			range.value = String(months);
+			range.setAttribute("aria-valuetext", totalFor(months));
+			total.textContent = totalFor(months);
+			for (const cell of cells) cell.classList.toggle("is-off", Number(cell.dataset.months) > months);
+		};
+		range.addEventListener("input", () => show(Number(range.value)));
+		for (const cell of cells) {
+			cell.addEventListener("click", () => show(Math.max(MIN_MONTHS, Number(cell.dataset.months))));
+		}
+		show(Number(range.value));
+		picker.hidden = false;
+		sheet.toggleAttribute("data-live", true);
+	}
+</script>
+
+<style>
+	/* On a phone the stamps sit between the copy and the slider that tears them off. */
+	.sheet {
+		display: flex;
+		flex-direction: column;
+	}
+	.sheet-side {
+		display: contents;
+	}
+	.sheet-stamps {
+		order: 1;
+	}
+	.sheet-total {
+		order: 2;
+	}
+	.sheet-picker {
+		order: 3;
+	}
+	.sheet-after {
+		order: 4;
+	}
+
+	@media (min-width: 1024px) {
+		.sheet {
+			display: grid;
+			grid-template-columns: minmax(0, 1fr) minmax(0, 24rem);
+			align-items: center;
+			gap: 4rem;
+		}
+		.sheet-side {
+			display: block;
+		}
+	}
+
+	.sheet-total {
+		margin-top: 2rem;
+		font-size: 1.5rem;
+		font-weight: 600;
+		letter-spacing: -0.01em;
+		font-variant-numeric: tabular-nums;
+	}
+
+	.sheet-picker {
+		max-width: 26rem;
+		margin-top: 0.75rem;
+	}
+
+	.sheet-picker input {
+		display: block;
+		width: 100%;
+		accent-color: var(--page-blue);
+	}
+
+	.sheet-scale {
+		display: flex;
+		justify-content: space-between;
+		margin-top: 0.25rem;
+		font-size: 0.75rem;
+		color: var(--muted-foreground);
+	}
+
+	.sheet-stamps {
+		display: block;
+		width: 100%;
+		max-width: 24rem;
+		margin: 2.5rem auto 0.5rem;
+		rotate: 1.5deg;
+	}
+	@media (min-width: 1024px) {
+		.sheet-stamps {
+			margin-block: 0;
+		}
+	}
+
+	.sheet-cell {
+		transition: opacity 0.18s ease;
+	}
+
+	.sheet-cell.is-off {
+		opacity: 0.16;
+	}
+
+	.sheet[data-live] .sheet-cell {
+		cursor: pointer;
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.sheet-cell {
+			transition: none;
+		}
+	}
+
+	@media (forced-colors: active) {
+		.sheet-stamps {
+			forced-color-adjust: none;
+		}
+	}
+</style>

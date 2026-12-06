@@ -1,0 +1,868 @@
+---
+/**
+ * The page's hero drawing, a large postage stamp: a phone posts a sealed letter, the mailbox's
+ * flag goes up, and a laptop that was asleep collects it later. One 12-second loop, with the three
+ * steps under it lit in turn. Without motion it rests on the middle step.
+ */
+import MotionToggle from "./MotionToggle.astro";
+
+const W = 600;
+const H = 460;
+const PAPER = { x: 8, y: 8, w: W - 16, h: H - 16 };
+
+const along = (from: number, length: number, count: number) =>
+	Array.from({ length: count + 1 }, (_, i) => from + (i * length) / count);
+const holes = [
+	...along(PAPER.x, PAPER.w, 36).flatMap((x) => [
+		[x, PAPER.y],
+		[x, PAPER.y + PAPER.h],
+	]),
+	...along(PAPER.y, PAPER.h, 27)
+		.slice(1, -1)
+		.flatMap((y) => [
+			[PAPER.x, y],
+			[PAPER.x + PAPER.w, y],
+		]),
+];
+
+// The sun is Bramble's mark: a scalloped ring with a thorn at each dip.
+const SUN = { cx: 108, cy: 106, lobes: 12 };
+const scalloped = (r: number, depth: number) =>
+	`M${Array.from({ length: 96 }, (_, i) => {
+		const a = (i / 96) * Math.PI * 2;
+		const rr = r + depth * Math.cos(SUN.lobes * a);
+		return `${(SUN.cx + rr * Math.cos(a)).toFixed(1)} ${(SUN.cy + rr * Math.sin(a)).toFixed(1)}`;
+	}).join("L")}Z`;
+const thorns = Array.from({ length: SUN.lobes }, (_, i) => ((i + 0.5) / SUN.lobes) * 360);
+
+const berry = (cx: number, cy: number) =>
+	[
+		[0, 0],
+		[4.4, 0.6],
+		[-4.2, 0.9],
+		[0.3, 4.2],
+		[0.6, -3.9],
+		[3.8, 3.9],
+		[-3.5, 3.9],
+	].map(([dx, dy]) => [cx + (dx ?? 0), cy + (dy ?? 0)]);
+
+const leaves = [
+	[282, 356, -32],
+	[318, 344, 28],
+	[284, 318, -48],
+	[320, 300, 36],
+	[286, 284, -28],
+	[262, 270, 12],
+];
+
+const tufts = [
+	[72, 312],
+	[160, 296],
+	[236, 366],
+	[352, 368],
+	[402, 318],
+	[548, 300],
+	[500, 362],
+	[96, 372],
+];
+
+// Each letter flies a parabola, sampled into keyframes so it follows its dotted route exactly.
+const ROUTES = {
+	a: { from: [122, 176], via: [180, 40], to: [238, 188], start: 10, end: 23.3 },
+	b: { from: [238, 188], via: [356, 0], to: [474, 266], start: 60, end: 73.3 },
+};
+type Route = (typeof ROUTES)[keyof typeof ROUTES];
+const routePath = ({ from, via, to }: Route) => `M${from.join(" ")} Q${via.join(" ")} ${to.join(" ")}`;
+const routePoint = ({ from, via, to }: Route, t: number) =>
+	[0, 1].map((i) => (1 - t) ** 2 * from[i]! + 2 * (1 - t) * t * via[i]! + t ** 2 * to[i]!);
+const px = (point: number[]) => point.map((n) => `${n.toFixed(1)}px`).join(" ");
+const flightCss = Object.entries(ROUTES)
+	.map(([name, route]) => {
+		const frames = Array.from({ length: 9 }, (_, i) => {
+			const at = (route.start + (i / 8) * (route.end - route.start)).toFixed(2);
+			return `${at}%{translate:${px(routePoint(route, i / 8))}}`;
+		});
+		return `@keyframes scene-fly-${name}{0%{translate:${px(route.from)}}${frames.join("")}100%{translate:${px(route.to)}}}`;
+	})
+	.join("");
+
+const steps = [
+	"Your phone seals the change and posts it.",
+	"The mailbox holds it, and can't open it.",
+	"Your laptop collects it. The mailbox deletes its copy.",
+];
+---
+
+<style is:inline set:html={flightCss}></style>
+
+<figure class="scene" data-motion>
+	<svg
+		class="scene-svg"
+		viewBox={`0 0 ${W} ${H}`}
+		role="img"
+		aria-label="A postage stamp. A phone posts a sealed letter into a mailbox and the mailbox's flag goes up. Later a laptop wakes, collects the letter, and the flag goes down."
+	>
+		<defs>
+			<mask id="scene-perforations">
+				<rect x={PAPER.x - 8} y={PAPER.y - 8} width={PAPER.w + 16} height={PAPER.h + 16} fill="white" />
+				{holes.map(([cx, cy]) => <circle cx={cx} cy={cy} r="5.4" fill="black" />)}
+			</mask>
+			<filter id="scene-shadow" x="-10%" y="-10%" width="120%" height="124%">
+				<feDropShadow dx="1" dy="6" stdDeviation="7" flood-color="#1d1d1b" flood-opacity="0.26" />
+			</filter>
+			<clipPath id="scene-picture">
+				<rect x="34" y="34" width="532" height="392" />
+			</clipPath>
+			<g id="scene-letter">
+				<rect x="-19" y="-12.5" width="38" height="25" rx="1.5" class="paper-fill ink-stroke" stroke-width="2.4" />
+				<path d="M-19 -12 L0 3.5 L19 -12" fill="none" class="ink-stroke" stroke-width="2.4" stroke-linejoin="round" />
+				<circle cx="0" cy="4" r="4.8" class="red-fill" />
+			</g>
+			<g id="scene-field">
+				<rect x="-19" y="-8" width="38" height="16" rx="3.5" fill="none" class="ink-stroke" stroke-width="1.8" />
+			</g>
+		</defs>
+
+		<g filter="url(#scene-shadow)">
+			<rect
+				x={PAPER.x}
+				y={PAPER.y}
+				width={PAPER.w}
+				height={PAPER.h}
+				fill="#fdfaf2"
+				mask="url(#scene-perforations)"
+			/>
+		</g>
+
+		<g clip-path="url(#scene-picture)">
+			<rect x="34" y="34" width="532" height="392" class="sky-fill" />
+
+			<g class="cloud cloud-a">
+				<path d="M196 92 a11 11 0 0 1 20 -7 a14 14 0 0 1 26 2 a10 10 0 0 1 7 17 H199 a8 8 0 0 1 -3 -12 Z" />
+			</g>
+			<g class="cloud cloud-b">
+				<path d="M318 82 a9 9 0 0 1 16 -6 a12 12 0 0 1 22 2 a8 8 0 0 1 6 14 H320 a7 7 0 0 1 -2 -10 Z" />
+			</g>
+
+			<circle cx={SUN.cx} cy={SUN.cy} r="36" class="ink-fill" />
+			<g class="sun-ring">
+				<path d={scalloped(19.5, 1.5)} fill="none" class="sky-stroke" stroke-width="3" />
+				<path d={scalloped(15, 1.1)} fill="none" class="sky-stroke" stroke-width="1.2" />
+				{thorns.map((angle) => (
+					<path
+						d={`M${SUN.cx + 23.2} ${SUN.cy - 2.1} l4.6 2.1 l-4.6 2.1 Z`}
+						class="sky-fill"
+						transform={`rotate(${angle} ${SUN.cx} ${SUN.cy})`}
+					/>
+				))}
+			</g>
+
+			<text x="546" y="104" text-anchor="end" class="ink-fill price">$2</text>
+			<text x="544" y="126" text-anchor="end" class="ink-fill price-unit">A MONTH</text>
+
+			<path d="M34 322 Q150 270 300 304 T566 290 V426 H34 Z" class="ground-fill" />
+
+			{/* The routes, dotted like the ones on an airmail map. */}
+			<path d={routePath(ROUTES.a)} class="route" />
+			<path d={routePath(ROUTES.b)} class="route" />
+
+			{/* Phone, awake first. */}
+			<g transform="rotate(-7 118 244)">
+				<rect x="88" y="186" width="60" height="116" rx="11" class="paper-fill ink-stroke" stroke-width="4" />
+				<rect x="95" y="198" width="46" height="88" rx="4" class="screen phone-screen" />
+				<g class="phone-ui">
+					<rect x="100" y="214" width="20" height="4.5" rx="2" class="ink-fill" opacity="0.45" />
+					<use href="#scene-field" x="118" y="236" />
+					{[106, 112, 118, 124, 130].map((x, i) => (
+						<circle cx={x} cy="236" r="2.2" class={`ink-fill dot dot-${i}`} />
+					))}
+					<g class="tick phone-tick">
+						<circle cx="118" cy="264" r="9" class="ink-fill" />
+						<path d="M113.5 264.2 l3.2 3.3 l6 -6.6" fill="none" class="paper-stroke" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />
+					</g>
+				</g>
+				<g class="zz zz-phone">
+					<text x="150" y="190" class="ink-fill z z-1">z</text>
+					<text x="161" y="176" class="ink-fill z z-2">z</text>
+					<text x="170" y="165" class="ink-fill z z-3">z</text>
+				</g>
+			</g>
+
+			{/* Laptop, asleep first. */}
+			<g transform="rotate(4 474 276)">
+				<rect x="424" y="232" width="100" height="70" rx="6" class="paper-fill ink-stroke" stroke-width="4" />
+				<rect x="431" y="239" width="86" height="56" rx="2.5" class="screen laptop-screen" />
+				<path d="M406 304 H542 a5 5 0 0 1 0 10 H406 a5 5 0 0 1 0 -10 Z" class="ink-fill" />
+				<g class="laptop-ui">
+					<rect x="440" y="248" width="24" height="4.5" rx="2" class="ink-fill" opacity="0.45" />
+					<use href="#scene-field" x="459" y="270" />
+					{[447, 453, 459, 465, 471].map((x) => <circle cx={x} cy="270" r="2.2" class="ink-fill" />)}
+					<g class="tick laptop-tick">
+						<circle cx="497" cy="270" r="9" class="ink-fill" />
+						<path d="M492.5 270.2 l3.2 3.3 l6 -6.6" fill="none" class="paper-stroke" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />
+					</g>
+				</g>
+				<g class="zz zz-laptop">
+					<text x="514" y="226" class="ink-fill z z-1">z</text>
+					<text x="525" y="212" class="ink-fill z z-2">z</text>
+					<text x="534" y="201" class="ink-fill z z-3">z</text>
+				</g>
+			</g>
+
+			<path d="M34 372 Q180 338 330 366 T566 352 V426 H34 Z" class="far-fill" />
+			{tufts.map(([x, y]) => (
+				<path d={`M${x} ${y} l-3.5 -9 M${x + 1} ${y} l1 -11.5 M${x + 2} ${y} l4.5 -8`} class="grass" />
+			))}
+
+			{/* Post, with the bramble climbing it. */}
+			<rect x="292" y="258" width="16" height="116" class="ink-fill" />
+			<path
+				d="M298 376 C280 362 320 352 302 334 S282 312 304 296 S318 274 296 266 S272 276 258 268"
+				fill="none"
+				class="vine"
+			/>
+			{leaves.map(([x, y, a]) => (
+				<ellipse cx={x} cy={y} rx="8.4" ry="4.2" class="leaf" transform={`rotate(${a} ${x} ${y})`} />
+			))}
+			{[...berry(276, 338), ...berry(326, 322)].map(([cx, cy]) => <circle cx={cx} cy={cy} r="2.7" class="berry" />)}
+
+			<g class="held">
+				<use href="#scene-letter" transform="translate(238 188) rotate(-16) scale(1.15)" />
+			</g>
+
+			<g class="box">
+				<path d="M214 262 V222 Q214 186 250 186 H350 Q386 186 386 222 V262 Z" class="ink-fill" />
+				<path d="M238 190 V262" class="sky-stroke" stroke-width="2.6" />
+				<circle cx="226" cy="226" r="3.2" class="sky-fill" />
+				<g class="flag">
+					<rect x="343" y="174" width="6" height="62" class="red-fill" />
+					<path d="M349 174 h31 v21 h-31 Z" class="red-fill" />
+				</g>
+				<circle cx="346" cy="236" r="5" class="paper-fill" />
+			</g>
+
+			{/* Emptied: a puff at the door. */}
+			<g class="puff">
+				<path d="M222 172 l-7 -12 M238 166 l0 -14 M254 172 l7 -12" class="ink-stroke" stroke-width="2.6" stroke-linecap="round" />
+			</g>
+
+			<g class="flight-a">
+				<g class="flight-spin flight-a-show"><use href="#scene-letter" /></g>
+			</g>
+			<g class="flight-b">
+				<g class="flight-spin flight-b-show"><use href="#scene-letter" /></g>
+			</g>
+
+			<text x="300" y="414" text-anchor="middle" class="ink-fill caption">BRAMBLE MAILBOX</text>
+		</g>
+	</svg>
+
+	<figcaption class="scene-caption">
+		<ol class="scene-steps" role="list">
+			{steps.map((step, i) => (
+				<li class={`scene-step scene-step-${i + 1}`}>
+					<span class="scene-step-mark" aria-hidden="true">{i + 1}</span>
+					<span>{step}</span>
+				</li>
+			))}
+		</ol>
+		<MotionToggle />
+	</figcaption>
+</figure>
+
+<style>
+	.scene {
+		--loop: 12s;
+		margin: 0;
+	}
+
+	.scene-svg {
+		display: block;
+		width: 100%;
+		height: auto;
+		overflow: visible;
+		rotate: 1.2deg;
+		font-family: inherit;
+	}
+
+	.sky-fill {
+		fill: var(--stamp-sky);
+	}
+	.sky-stroke {
+		stroke: var(--stamp-sky);
+	}
+	.ground-fill {
+		fill: var(--stamp-ground);
+	}
+	.far-fill {
+		fill: var(--stamp-far);
+	}
+	.ink-fill {
+		fill: var(--airmail-blue);
+	}
+	.ink-stroke {
+		stroke: var(--airmail-blue);
+	}
+	.paper-fill {
+		fill: #fffdf8;
+	}
+	.paper-stroke {
+		stroke: #fffdf8;
+	}
+	.red-fill {
+		fill: var(--airmail-red);
+	}
+	.vine {
+		stroke: var(--vine);
+		stroke-width: 3.4;
+		stroke-linecap: round;
+	}
+	.leaf {
+		fill: var(--leaf);
+	}
+	.berry {
+		fill: var(--berry);
+	}
+	.grass {
+		fill: none;
+		stroke: var(--leaf);
+		stroke-width: 1.8;
+		stroke-linecap: round;
+	}
+	.route {
+		fill: none;
+		stroke: var(--airmail-blue);
+		stroke-width: 1.8;
+		stroke-linecap: round;
+		stroke-dasharray: 0.1 8;
+		opacity: 0.55;
+	}
+	.cloud path {
+		fill: #fffdf8;
+		opacity: 0.9;
+	}
+	.price {
+		font-size: 58px;
+		font-weight: 800;
+		letter-spacing: -1px;
+	}
+	.price-unit {
+		font-size: 13px;
+		font-weight: 700;
+		letter-spacing: 3px;
+	}
+	.caption {
+		font-size: 15px;
+		font-weight: 700;
+		letter-spacing: 5px;
+	}
+	.z {
+		font-size: 17px;
+		font-style: italic;
+		font-weight: 800;
+	}
+	.z-2 {
+		font-size: 14px;
+	}
+	.z-3 {
+		font-size: 11px;
+	}
+
+	/* Resting state, which is also what reduced motion shows: posted, held, not yet collected. */
+	.screen {
+		fill: #fffdf8;
+	}
+	.laptop-screen {
+		fill: var(--airmail-blue);
+	}
+	.laptop-ui,
+	.zz-phone,
+	.puff,
+	.flight-spin {
+		opacity: 0;
+	}
+	.flag {
+		transform-origin: 346px 236px;
+	}
+	.box {
+		transform-origin: 300px 262px;
+	}
+	.puff {
+		transform-origin: 238px 176px;
+	}
+	.tick,
+	.flight-spin {
+		transform-box: fill-box;
+		transform-origin: center;
+	}
+	.sun-ring {
+		transform-origin: 108px 106px;
+	}
+
+	.cloud-a {
+		animation: scene-drift 38s ease-in-out infinite alternate;
+	}
+	.cloud-b {
+		animation: scene-drift 52s ease-in-out infinite alternate-reverse;
+	}
+	.sun-ring {
+		animation: scene-turn 90s linear infinite;
+	}
+	.z {
+		animation: scene-z 3.2s ease-in-out infinite;
+	}
+	.z-2 {
+		animation-delay: 0.5s;
+	}
+	.z-3 {
+		animation-delay: 1s;
+	}
+
+	.phone-screen {
+		animation: scene-phone-screen var(--loop) linear infinite;
+	}
+	.phone-ui {
+		animation: scene-phone-ui var(--loop) linear infinite;
+	}
+	.dot {
+		animation: scene-dot var(--loop) linear infinite;
+	}
+	.dot-1 {
+		animation-delay: 0.16s;
+	}
+	.dot-2 {
+		animation-delay: 0.32s;
+	}
+	.dot-3 {
+		animation-delay: 0.48s;
+	}
+	.dot-4 {
+		animation-delay: 0.64s;
+	}
+	.phone-tick {
+		animation: scene-phone-tick var(--loop) linear infinite;
+	}
+	.zz-phone {
+		animation: scene-phone-zz var(--loop) linear infinite;
+	}
+	.laptop-screen {
+		animation: scene-laptop-screen var(--loop) linear infinite;
+	}
+	.laptop-ui {
+		animation: scene-laptop-ui var(--loop) linear infinite;
+	}
+	.laptop-tick {
+		animation: scene-laptop-tick var(--loop) linear infinite;
+	}
+	.zz-laptop {
+		animation: scene-laptop-zz var(--loop) linear infinite;
+	}
+	.held {
+		animation: scene-held var(--loop) linear infinite;
+	}
+	.box {
+		animation: scene-thud var(--loop) linear infinite;
+	}
+	.flag {
+		animation: scene-flag var(--loop) ease-in-out infinite;
+	}
+	.puff {
+		animation: scene-puff var(--loop) linear infinite;
+	}
+	.flight-a {
+		animation: scene-fly-a var(--loop) linear infinite;
+	}
+	.flight-a-show {
+		animation: scene-a-show var(--loop) linear infinite;
+	}
+	.flight-b {
+		animation: scene-fly-b var(--loop) linear infinite;
+	}
+	.flight-b-show {
+		animation: scene-b-show var(--loop) linear infinite;
+	}
+
+	@keyframes scene-drift {
+		to {
+			translate: 46px 0;
+		}
+	}
+	@keyframes scene-turn {
+		to {
+			rotate: 360deg;
+		}
+	}
+	@keyframes scene-z {
+		0% {
+			opacity: 0;
+			translate: -3px 6px;
+		}
+		35%,
+		60% {
+			opacity: 1;
+		}
+		100% {
+			opacity: 0;
+			translate: 4px -9px;
+		}
+	}
+
+	/* 12 s: the phone posts at 1.2 s, sleeps at 4.6 s; the laptop wakes at 6.4 s, collects at 7.2 s. */
+	@keyframes scene-phone-screen {
+		0%,
+		38% {
+			fill: #fffdf8;
+		}
+		41.5%,
+		95.5% {
+			fill: var(--airmail-blue);
+		}
+		99%,
+		100% {
+			fill: #fffdf8;
+		}
+	}
+	@keyframes scene-phone-ui {
+		0%,
+		38% {
+			opacity: 1;
+		}
+		41%,
+		96% {
+			opacity: 0;
+		}
+		99%,
+		100% {
+			opacity: 1;
+		}
+	}
+	@keyframes scene-dot {
+		0%,
+		1.6% {
+			opacity: 0;
+		}
+		2.4%,
+		100% {
+			opacity: 1;
+		}
+	}
+	@keyframes scene-phone-tick {
+		0%,
+		8.6% {
+			opacity: 0;
+			scale: 0.3;
+		}
+		9.8% {
+			opacity: 1;
+			scale: 1.18;
+		}
+		10.8%,
+		100% {
+			opacity: 1;
+			scale: 1;
+		}
+	}
+	@keyframes scene-phone-zz {
+		0%,
+		42% {
+			opacity: 0;
+		}
+		44%,
+		94% {
+			opacity: 1;
+		}
+		96%,
+		100% {
+			opacity: 0;
+		}
+	}
+	@keyframes scene-laptop-screen {
+		0%,
+		53.5% {
+			fill: var(--airmail-blue);
+		}
+		56.5%,
+		94.5% {
+			fill: #fffdf8;
+		}
+		97.5%,
+		100% {
+			fill: var(--airmail-blue);
+		}
+	}
+	@keyframes scene-laptop-ui {
+		0%,
+		54% {
+			opacity: 0;
+		}
+		57%,
+		94% {
+			opacity: 1;
+		}
+		96.5%,
+		100% {
+			opacity: 0;
+		}
+	}
+	@keyframes scene-laptop-tick {
+		0%,
+		73% {
+			opacity: 0;
+			scale: 0.3;
+		}
+		74.4% {
+			opacity: 1;
+			scale: 1.2;
+		}
+		75.4%,
+		100% {
+			opacity: 1;
+			scale: 1;
+		}
+	}
+	@keyframes scene-laptop-zz {
+		0%,
+		52% {
+			opacity: 1;
+		}
+		54%,
+		96.5% {
+			opacity: 0;
+		}
+		98.5%,
+		100% {
+			opacity: 1;
+		}
+	}
+	@keyframes scene-held {
+		0%,
+		22.8% {
+			opacity: 0;
+			translate: 0 16px;
+		}
+		24.4%,
+		59.4% {
+			opacity: 1;
+			translate: 0 0;
+		}
+		60.6%,
+		100% {
+			opacity: 0;
+			translate: 0 0;
+		}
+	}
+	@keyframes scene-thud {
+		0%,
+		23.2% {
+			scale: 1 1;
+		}
+		24.2% {
+			scale: 1.03 0.955;
+		}
+		25.8%,
+		100% {
+			scale: 1 1;
+		}
+	}
+	@keyframes scene-flag {
+		0%,
+		24% {
+			rotate: 90deg;
+		}
+		26.6% {
+			rotate: -10deg;
+		}
+		27.8% {
+			rotate: 4deg;
+		}
+		28.8%,
+		73.8% {
+			rotate: 0deg;
+		}
+		76.2% {
+			rotate: 98deg;
+		}
+		77.4% {
+			rotate: 86deg;
+		}
+		78.4%,
+		100% {
+			rotate: 90deg;
+		}
+	}
+	@keyframes scene-puff {
+		0%,
+		73.6% {
+			opacity: 0;
+			scale: 0.5;
+		}
+		75.2% {
+			opacity: 0.9;
+			scale: 1;
+		}
+		78.5%,
+		100% {
+			opacity: 0;
+			scale: 1.35;
+		}
+	}
+	@keyframes scene-a-show {
+		0%,
+		9.4% {
+			opacity: 0;
+			scale: 0.4;
+			rotate: -20deg;
+		}
+		11% {
+			opacity: 1;
+			scale: 1;
+		}
+		21.6% {
+			opacity: 1;
+			scale: 1.05;
+		}
+		23.3%,
+		100% {
+			opacity: 0;
+			scale: 0.8;
+			rotate: 14deg;
+		}
+	}
+	@keyframes scene-b-show {
+		0%,
+		59.6% {
+			opacity: 0;
+			scale: 0.7;
+			rotate: -14deg;
+		}
+		61% {
+			opacity: 1;
+			scale: 1.05;
+		}
+		71.6% {
+			opacity: 1;
+			scale: 1;
+		}
+		73.3%,
+		100% {
+			opacity: 0;
+			scale: 0.45;
+			rotate: 16deg;
+		}
+	}
+
+	.scene-caption {
+		display: flex;
+		flex-direction: column;
+		align-items: flex-start;
+		gap: 0.5rem;
+		margin-top: 1.5rem;
+	}
+
+	.scene-steps {
+		display: flex;
+		flex-direction: column;
+		gap: 0.625rem;
+		margin: 0;
+		padding: 0;
+		list-style: none;
+	}
+
+	.scene-step {
+		display: flex;
+		align-items: baseline;
+		gap: 0.625rem;
+		font-size: 0.9375rem;
+		line-height: 1.4;
+		text-wrap: pretty;
+	}
+
+	.scene-step-mark {
+		display: inline-flex;
+		width: 1.5rem;
+		height: 1.5rem;
+		flex-shrink: 0;
+		align-items: center;
+		justify-content: center;
+		border: 1.5px solid var(--page-blue);
+		border-radius: 9999px;
+		color: var(--page-blue);
+		font-size: 0.8125rem;
+		font-weight: 700;
+		translate: 0 -0.0625rem;
+	}
+
+	.scene-step-1 .scene-step-mark {
+		animation: scene-step-1 var(--loop) linear infinite;
+	}
+	.scene-step-2 .scene-step-mark {
+		animation: scene-step-2 var(--loop) linear infinite;
+	}
+	.scene-step-3 .scene-step-mark {
+		animation: scene-step-3 var(--loop) linear infinite;
+	}
+
+	@keyframes scene-step-1 {
+		0%,
+		22% {
+			background: var(--page-blue);
+			color: var(--background);
+		}
+		24.5%,
+		97.5% {
+			background: transparent;
+			color: var(--page-blue);
+		}
+		100% {
+			background: var(--page-blue);
+			color: var(--background);
+		}
+	}
+	@keyframes scene-step-2 {
+		0%,
+		22% {
+			background: transparent;
+			color: var(--page-blue);
+		}
+		24.5%,
+		58.5% {
+			background: var(--page-blue);
+			color: var(--background);
+		}
+		61%,
+		100% {
+			background: transparent;
+			color: var(--page-blue);
+		}
+	}
+	@keyframes scene-step-3 {
+		0%,
+		58.5% {
+			background: transparent;
+			color: var(--page-blue);
+		}
+		61%,
+		95% {
+			background: var(--page-blue);
+			color: var(--background);
+		}
+		97.5%,
+		100% {
+			background: transparent;
+			color: var(--page-blue);
+		}
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.scene *,
+		.scene-step-mark {
+			animation: none !important;
+		}
+	}
+
+	@media (forced-colors: active) {
+		.scene-svg {
+			forced-color-adjust: none;
+		}
+	}
+</style>

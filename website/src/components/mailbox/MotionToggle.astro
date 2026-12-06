@@ -1,0 +1,19 @@
+---
+/** Stops and restarts the looping drawing in the nearest `data-motion` ancestor. */
+import PlayerPause from "@tabler/icons/outline/player-pause.svg";
+import PlayerPlay from "@tabler/icons/outline/player-play.svg";
+---
+
+<button type="button" class="motion-toggle" data-motion-toggle>
+	<span data-when="playing"><PlayerPause aria-hidden="true" />Pause</span>
+	<span data-when="paused"><PlayerPlay aria-hidden="true" />Play</span>
+	<span class="sr-only">the animation</span>
+</button>
+
+<script>
+	for (const button of document.querySelectorAll("[data-motion-toggle]")) {
+		button.addEventListener("click", () => {
+			button.closest("[data-motion]")?.toggleAttribute("data-paused");
+		});
+	}
+</script>

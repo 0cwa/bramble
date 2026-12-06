@@ -1,0 +1,309 @@
+---
+/**
+ * One night on a timeline: a laptop at home and a computer at work that are never on together,
+ * and the mailbox holding a change between them. Without motion it shows the morning.
+ */
+import MotionToggle from "./MotionToggle.astro";
+
+// 7 pm to 11 am, as a share of the chart's width.
+const at = (hour: number) => `${(((hour < 19 ? hour + 24 : hour) - 19) / 16) * 100}%`;
+const span = (from: number, to: number) =>
+	`left:${at(from)};width:calc(${at(to)} - ${at(from)})`;
+
+const ticks = [
+	{ hour: 21, label: "9 pm" },
+	{ hour: 0, label: "midnight" },
+	{ hour: 3, label: "3 am", wide: true },
+	{ hour: 6, label: "6 am", wide: true },
+	{ hour: 9, label: "9 am" },
+];
+---
+
+<figure class="night" data-motion style={`--posted:${at(21.5)};--collected:${at(9)}`}>
+	<p class="night-note">
+		<strong>9:30 pm.</strong> You change a password on your laptop at home.
+	</p>
+
+	<div
+		class="night-chart"
+		role="img"
+		aria-label="A timeline from 7 pm to 11 am. The home laptop is on until 11 pm, and the work computer from 9 am, so they are never on together. The mailbox holds the change from 9:30 pm until the work computer collects it at 9 am, then deletes it."
+	>
+		<span class="night-name">Home laptop</span>
+		<span class="night-track">
+			<span class="night-on" style={span(19.5, 23)}></span>
+			<span class="night-dot night-dot-posted"></span>
+		</span>
+
+		<span class="night-name">Mailbox</span>
+		<span class="night-track">
+			<span class="night-held" style={span(21.5, 9)}></span>
+			<span class="night-letter">
+				<svg viewBox="0 0 26 18">
+					<rect x="1.2" y="1.2" width="23.6" height="15.6" rx="1.2" />
+					<path d="M1.2 1.6 L13 10.4 L24.8 1.6" />
+				</svg>
+			</span>
+		</span>
+
+		<span class="night-name">Work computer</span>
+		<span class="night-track">
+			<span class="night-on" style={span(9, 11)}></span>
+			<span class="night-dot night-dot-collected"></span>
+		</span>
+
+		<span></span>
+		<span class="night-axis">
+			{ticks.map((tick) => (
+				<span class:list={["night-tick", { "night-tick-wide": tick.wide }]} style={`left:${at(tick.hour)}`}>
+					{tick.label}
+				</span>
+			))}
+		</span>
+	</div>
+
+	<p class="night-note night-note-end">
+		<strong>9:00 am.</strong> Your work computer already has it.
+	</p>
+	<MotionToggle />
+</figure>
+
+<style>
+	.night {
+		--loop: 9s;
+		--lane: 2.25rem;
+		margin: 0;
+	}
+
+	.night-note {
+		max-width: 22rem;
+		font-size: 0.9375rem;
+		line-height: 1.45;
+		text-wrap: pretty;
+	}
+
+	.night-note-end {
+		margin-left: auto;
+		text-align: right;
+	}
+
+	.night-chart {
+		display: grid;
+		grid-template-columns: auto minmax(0, 1fr);
+		align-items: center;
+		gap: 0.5rem 0.875rem;
+		margin: 1rem 0;
+	}
+
+	.night-name {
+		font-size: 0.8125rem;
+		font-weight: 600;
+		white-space: nowrap;
+	}
+
+	.night-track {
+		position: relative;
+		height: var(--lane);
+		border-bottom: 1.5px dotted color-mix(in oklab, var(--foreground) 35%, transparent);
+		/* Night falls across the middle of the chart. */
+		background: linear-gradient(
+			90deg,
+			transparent 18%,
+			color-mix(in oklab, var(--foreground) 7%, transparent) 34% 72%,
+			transparent 86%
+		);
+	}
+
+	.night-on {
+		position: absolute;
+		top: 50%;
+		height: 0.875rem;
+		border-radius: 3px;
+		background: var(--page-blue);
+		translate: 0 -50%;
+	}
+
+	.night-held {
+		position: absolute;
+		top: 50%;
+		height: 0.625rem;
+		border-radius: 2px;
+		background: repeating-linear-gradient(
+			-45deg,
+			var(--airmail-red) 0 6px,
+			var(--paper) 6px 9px,
+			var(--airmail-blue) 9px 15px,
+			var(--paper) 15px 18px
+		);
+		translate: 0 -50%;
+	}
+
+	.night-dot {
+		position: absolute;
+		top: 50%;
+		width: 0.875rem;
+		height: 0.875rem;
+		border: 2.5px solid var(--background);
+		border-radius: 9999px;
+		background: var(--page-red);
+		translate: -50% -50%;
+	}
+	.night-dot-posted {
+		left: var(--posted);
+	}
+	.night-dot-collected {
+		left: var(--collected);
+	}
+
+	.night-letter {
+		position: absolute;
+		top: 50%;
+		left: var(--collected);
+		width: 1.75rem;
+		translate: -50% -50%;
+	}
+	.night-letter svg {
+		display: block;
+		overflow: visible;
+		fill: #fffdf8;
+		stroke: var(--airmail-blue);
+		stroke-width: 2;
+		stroke-linejoin: round;
+	}
+
+	.night-axis {
+		position: relative;
+		height: 1.25rem;
+	}
+	.night-tick {
+		position: absolute;
+		top: 0;
+		font-size: 0.75rem;
+		color: var(--muted-foreground);
+		white-space: nowrap;
+		translate: -50% 0;
+	}
+	.night-tick-wide {
+		display: none;
+	}
+	@media (min-width: 640px) {
+		.night-tick-wide {
+			display: block;
+		}
+	}
+
+	/* The letter is posted at 10%, rides the night to 62%, and is gone from the mailbox by 72%. */
+	.night-dot-posted {
+		animation: night-posted var(--loop) linear infinite;
+	}
+	.night-held {
+		animation: night-held var(--loop) linear infinite;
+	}
+	.night-letter {
+		animation: night-letter var(--loop) linear infinite;
+	}
+	.night-dot-collected {
+		animation: night-collected var(--loop) linear infinite;
+	}
+
+	@keyframes night-posted {
+		0%,
+		6% {
+			opacity: 0;
+			scale: 0.3;
+		}
+		9% {
+			opacity: 1;
+			scale: 1.35;
+		}
+		12%,
+		94% {
+			opacity: 1;
+			scale: 1;
+		}
+		100% {
+			opacity: 0;
+			scale: 1;
+		}
+	}
+	@keyframes night-held {
+		0%,
+		10% {
+			clip-path: inset(0 100% 0 0);
+			opacity: 1;
+		}
+		62% {
+			clip-path: inset(0 0 0 0);
+			opacity: 1;
+		}
+		66% {
+			clip-path: inset(0 0 0 0);
+			opacity: 1;
+		}
+		72%,
+		100% {
+			clip-path: inset(0 0 0 0);
+			opacity: 0;
+		}
+	}
+	@keyframes night-letter {
+		0%,
+		8% {
+			left: var(--posted);
+			opacity: 0;
+			translate: -50% -160%;
+		}
+		11% {
+			left: var(--posted);
+			opacity: 1;
+			translate: -50% -50%;
+		}
+		62% {
+			left: var(--collected);
+			opacity: 1;
+			translate: -50% -50%;
+		}
+		67%,
+		100% {
+			left: var(--collected);
+			opacity: 0;
+			translate: -50% 60%;
+		}
+	}
+	@keyframes night-collected {
+		0%,
+		63% {
+			opacity: 0;
+			scale: 0.3;
+		}
+		66% {
+			opacity: 1;
+			scale: 1.35;
+		}
+		69%,
+		94% {
+			opacity: 1;
+			scale: 1;
+		}
+		100% {
+			opacity: 0;
+			scale: 1;
+		}
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.night * {
+			animation: none !important;
+		}
+	}
+
+	@media (forced-colors: active) {
+		.night-on,
+		.night-dot {
+			background: CanvasText;
+		}
+		.night-held {
+			forced-color-adjust: none;
+		}
+	}
+</style>

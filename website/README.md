@@ -30,6 +30,9 @@ Nothing secret goes behind a flag.
 - `/`: landing page (`src/pages/index.astro`)
 - `/privacy`: privacy policy (`src/pages/privacy.astro`)
 - `/support`: support / FAQ (`src/pages/support.astro`)
+- `/mailbox`: the mailbox's pitch and price (`src/pages/mailbox.astro`, its drawings in
+  `src/components/mailbox/`); the months and price come from `src/scripts/account/pricing.ts`,
+  which the account page uses too
 - `/docs`: help articles and search (`src/pages/docs/`, articles in `src/content/docs/`)
 - `/transparency`: the latest result of each public check (`src/pages/transparency.astro`), read
   from `/api/checks` (`functions/api/checks.ts`): the daily rebuilds and Sigsum monitor

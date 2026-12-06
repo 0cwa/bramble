@@ -1,0 +1,70 @@
+---
+/**
+ * The picture on Bramble's mailbox stamp: a mailbox with its flag up and a bramble round its post.
+ * An SVG group drawn at (28.5, 7.5), 47 by 59, for a parent <svg> to place.
+ */
+
+// Blackberries: a few drupelets each.
+const berry = (cx: number, cy: number) =>
+	[
+		[0, 0],
+		[1.3, 0.2],
+		[-1.2, 0.3],
+		[0.1, 1.2],
+		[0.2, -1.1],
+		[1.1, 1.1],
+		[-1, 1.1],
+	].map(([dx, dy]) => [cx + (dx ?? 0), cy + (dy ?? 0)]);
+---
+
+<g>
+	<rect x="28.5" y="7.5" width="47" height="59" fill="#e4ebf6" />
+	<path d="M28.5 57.5 Q40 53.5 52 56.5 T75.5 55 V66.5 H28.5 Z" fill="#c3d1ea" />
+
+	{/* The sun is Bramble's ring. */}
+	<circle cx="37" cy="16" r="4.2" fill="#22468f" />
+	<circle cx="37" cy="16" r="2.5" fill="none" stroke="#e4ebf6" stroke-width="0.9" />
+	<text x="72" y="17.5" text-anchor="end" font-size="8" font-weight="700" fill="#22468f">$2</text>
+
+	{/* Post, then the bramble climbing it. */}
+	<rect x="50.5" y="37" width="3" height="21" fill="#22468f" />
+	<path
+		d="M51 58.5 C46 56 57 53 52 50 S47 44.5 52.5 41.5 S56.5 38 54 36.5"
+		fill="none"
+		stroke="#3f6b3a"
+		stroke-width="0.9"
+		stroke-linecap="round"
+	/>
+	{[
+		[48.2, 54.6, -35],
+		[55.6, 52.4, 30],
+		[48.4, 45.6, -50],
+		[56, 40.6, 40],
+	].map(([x, y, a]) => (
+		<ellipse cx={x} cy={y} rx="2.1" ry="1.05" fill="#4f7d3f" transform={`rotate(${a} ${x} ${y})`} />
+	))}
+	{[...berry(46.2, 51.2), ...berry(57.4, 46)].map(([cx, cy]) => (
+		<circle cx={cx} cy={cy} r="0.75" fill="#3a1d45" />
+	))}
+
+	{/* Mailbox, flag up: there's mail. */}
+	<path d="M36 37.5 V30 Q36 24.5 41.5 24.5 H62 Q67.5 24.5 67.5 30 V37.5 Z" fill="#22468f" />
+	<path d="M39.2 26 V37.5" stroke="#e4ebf6" stroke-width="0.6" />
+	<g class="stamp-flag">
+		<rect x="63.6" y="18" width="1.4" height="14" fill="#d33a2c" />
+		<path d="M65 18 h6.4 v4.6 h-6.4 Z" fill="#d33a2c" />
+	</g>
+	<g transform="rotate(-14 34 31)">
+		<rect x="30.5" y="28.4" width="8.6" height="5.6" fill="#fffdf8" stroke="#22468f" stroke-width="0.5" />
+		<path d="M30.5 28.4 l4.3 3 l4.3 -3" fill="none" stroke="#22468f" stroke-width="0.5" />
+	</g>
+	<text
+		x="52"
+		y="64.2"
+		text-anchor="middle"
+		font-size="4.4"
+		font-weight="700"
+		letter-spacing="0.9"
+		fill="#22468f">BRAMBLE</text
+	>
+</g>

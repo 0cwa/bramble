@@ -19,6 +19,7 @@ import {
 } from "./api";
 import { countries, PROVINCES } from "./countries";
 import { BILLING_URL, MAILBOX_URL } from "./endpoints";
+import { MAX_MONTHS, MIN_MONTHS, PRICE_PER_MONTH, totalFor } from "./pricing";
 import { forget, PAID_THROUGH_KEY, remember, rememberedNumber, takeNumberFromUrl } from "./session";
 
 const MESSAGES: Record<AccountErrorCode, string> = {
@@ -37,10 +38,6 @@ const MESSAGES: Record<AccountErrorCode, string> = {
 
 export const messageFor = (err: unknown): string =>
 	MESSAGES[err instanceof AccountError ? err.code : "unexpected"];
-
-const MIN_MONTHS = 6;
-const MAX_MONTHS = 36;
-const PRICE_PER_MONTH = 2;
 
 /** The whole number of months a field names, or null when it can't be bought. Billing checks too. */
 export function chosenMonths(value: string): number | null {
@@ -398,7 +395,7 @@ export function start(
 		part("months-error").hidden = chosen !== null;
 		const total = part("total");
 		total.hidden = chosen === null;
-		if (chosen !== null) total.textContent = `${chosen} months, $${chosen * PRICE_PER_MONTH}`;
+		if (chosen !== null) total.textContent = totalFor(chosen);
 	}
 	months.addEventListener("input", paintMonths);
 	for (const shortcut of document.querySelectorAll<HTMLButtonElement>("[data-months]")) {

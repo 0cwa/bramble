@@ -1,0 +1,120 @@
+/* The mailbox page's postal look: the paper, inks and stripes of the home page's airmail letter.
+   Paper things stay paper in dark mode, so only the inks used on the page itself change. */
+.airmail {
+	--paper: #fffdf8;
+	--paper-ink: #1d1d1b;
+	--paper-muted: #57534e;
+	--paper-rule: #d9d2c3;
+	--stamp-sky: #e4ebf6;
+	--stamp-ground: #c3d1ea;
+	--stamp-far: #a9bce2;
+	--airmail-blue: #22468f;
+	--airmail-red: #d33a2c;
+	--postmark: #1f2a44;
+	--vine: #3f6b3a;
+	--leaf: #4f7d3f;
+	--berry: #3a1d45;
+	--page-blue: #22468f;
+	--page-red: #c2331f;
+}
+
+.dark .airmail {
+	--paper: #f3eee3;
+	--page-blue: #a9c0ee;
+	--page-red: #f08a7c;
+}
+
+.airmail-paper {
+	background-color: var(--paper);
+	color: var(--paper-ink);
+	box-shadow:
+		0 1px 2px rgb(0 0 0 / 0.08),
+		0 12px 32px -14px rgb(0 0 0 / 0.35);
+}
+
+.dark .airmail-paper {
+	box-shadow:
+		0 1px 2px rgb(0 0 0 / 0.4),
+		0 14px 36px -10px rgb(0 0 0 / 0.75);
+}
+
+/* A square tile of 45-degree bands repeats seamlessly, as on the letter. */
+.airmail-stripes {
+	border: 6px solid transparent;
+	background:
+		linear-gradient(var(--paper), var(--paper)) padding-box,
+		linear-gradient(
+				45deg,
+				var(--airmail-red) 0 17%,
+				var(--paper) 17% 25%,
+				var(--airmail-blue) 25% 42%,
+				var(--paper) 42% 50%,
+				var(--airmail-red) 50% 67%,
+				var(--paper) 67% 75%,
+				var(--airmail-blue) 75% 92%,
+				var(--paper) 92%
+			)
+			0 0 / 28px 28px border-box;
+}
+
+/* A looping drawing can be stopped (WCAG 2.2.2): its button sets data-paused on the figure. */
+[data-motion][data-paused] *,
+[data-motion][data-paused] *::before,
+[data-motion][data-paused] *::after {
+	animation-play-state: paused !important;
+}
+
+.motion-toggle {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.375rem;
+	border-radius: 6px;
+	padding: 0.25rem 0.5rem;
+	font-size: 0.8125rem;
+	color: var(--muted-foreground);
+}
+
+.motion-toggle:hover {
+	background: var(--muted);
+	color: var(--foreground);
+}
+
+.motion-toggle svg {
+	width: 0.875rem;
+	height: 0.875rem;
+}
+
+.motion-toggle [data-when="paused"],
+[data-motion][data-paused] .motion-toggle [data-when="playing"] {
+	display: none;
+}
+
+[data-motion][data-paused] .motion-toggle [data-when="paused"] {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.375rem;
+}
+
+.motion-toggle [data-when="playing"] {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.375rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.motion-toggle {
+		display: none;
+	}
+}
+
+@media (forced-colors: active) {
+	.airmail-stripes {
+		border-color: CanvasText;
+		background: Canvas;
+	}
+	.airmail-paper {
+		border: 1px solid CanvasText;
+		background: Canvas;
+		color: CanvasText;
+	}
+}

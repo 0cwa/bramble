@@ -1,0 +1,616 @@
+---
+import "@/styles/airmail.css";
+import ArrowDown from "@tabler/icons/outline/arrow-down.svg";
+import ArrowRight from "@tabler/icons/outline/arrow-right.svg";
+import BrandGithub from "@tabler/icons/outline/brand-github.svg";
+import Footer from "@/components/Footer.astro";
+import Header from "@/components/Header.astro";
+import MailboxScene from "@/components/mailbox/MailboxScene.astro";
+import Overnight from "@/components/mailbox/Overnight.astro";
+import ProjectLetter from "@/components/mailbox/ProjectLetter.astro";
+import SealedEnvelope from "@/components/mailbox/SealedEnvelope.astro";
+import StampSheet from "@/components/mailbox/StampSheet.astro";
+import {
+	Accordion,
+	AccordionContent,
+	AccordionItem,
+	AccordionTrigger,
+} from "@/components/starwind/accordion";
+import { Button } from "@/components/starwind/button";
+import { LINKS } from "@/consts";
+import Layout from "@/layouts/Layout.astro";
+import { MAX_MONTHS, MIN_MONTHS, PRICE_PER_MONTH } from "@/scripts/account/pricing";
+
+const GUIDE = "/docs/sync-through-the-mailbox";
+const price = `$${PRICE_PER_MONTH}`;
+
+const uses = [
+	"A work computer and a home computer that never meet.",
+	"The password you changed on your phone at midnight.",
+	"The tablet that comes out once a month. The mailbox waits up to a year.",
+	"Files you attach. They travel the same way.",
+];
+
+const compare = [
+	{
+		what: "Devices sync without being on together",
+		cloud: "Yes",
+		mailbox: "Yes",
+	},
+	{
+		what: "Where your vault is kept",
+		cloud: "On their servers, and on your devices",
+		mailbox: "On your devices only",
+	},
+	{
+		what: "What the server holds",
+		cloud: "Your whole vault",
+		mailbox: "Changes still on their way to a device",
+	},
+	{
+		what: "For how long",
+		cloud: "As long as you have an account",
+		mailbox: "Until every device has collected them, and a year at most",
+	},
+	{
+		what: "What you sign up with",
+		cloud: "An email address and a password",
+		mailbox: "A 25-digit number, with no email or name",
+	},
+	{
+		what: "Who can run the server",
+		cloud: "They do",
+		mailbox: "We do, or you do: it's open source",
+	},
+];
+
+const sees = [
+	"The keys your devices sign with, not their names.",
+	"When each device checks in.",
+	"How much is waiting, and which key posted it.",
+];
+const neverSees = [
+	"Your logins, cards, notes or files.",
+	"Your master password, or your vault key.",
+	"Which vault a change belongs to.",
+	"Your name or email. The account is just a number.",
+];
+
+const facts = [
+	{
+		figure: "1 GB",
+		text: "held at once per account. Far more than sync needs, since everything is deleted on delivery.",
+	},
+	{
+		figure: "14 days",
+		text: "to change your mind. A refund is the price less the days since you bought it.",
+	},
+	{
+		figure: "0",
+		text: "personal details on the account. No email, name or password: it's a 25-digit number.",
+	},
+];
+
+// `id` names the question in links to it (/mailbox#faq-<id>), so keep it when the wording changes.
+const faqs = [
+	{
+		id: "need-it",
+		q: "Do I need the mailbox?",
+		a: "No. Sync between your devices is free and always will be. If two of your devices are often unlocked at the same time, say a desktop app left running at home, direct sync already keeps them in step. The mailbox is for devices that rarely meet.",
+	},
+	{
+		id: "vault-on-servers",
+		q: "Is my vault stored on your servers?",
+		a: "No. The mailbox holds changes on their way to your other devices, sealed so it can't read them. Each one is deleted as soon as every device has collected it, and after a year at the most. Your vault stays on your devices.",
+	},
+	{
+		id: "time-runs-out",
+		q: "What happens when my time runs out?",
+		a: "Nothing is lost. From 14 days before the end, Bramble tells you on the vault list. Once the time ends, your devices still collect whatever is waiting for them. They just stop leaving new changes there, and go back to syncing when they're online together.",
+	},
+	{
+		id: "refund",
+		q: "Can I get a refund?",
+		a: "Yes, for 14 days after a card purchase, less the days since you bought it. You do it yourself on the account page, with no email to send.",
+	},
+	{
+		id: "iphone",
+		q: "Does it work on iPhone and iPad?",
+		a: "Yes. The iPhone and iPad app doesn't sell time, so buy it here on the website, then enter your account number in the app.",
+	},
+	{
+		id: "set-up",
+		q: "How do I set it up?",
+		a: "Your vault needs to sync between two or more devices first. Then create an account, add time, and enter the number in Bramble under Settings, Sync, Mailbox. Your other devices pick it up on their own.",
+		link: { href: GUIDE, label: "The setup guide has every step." },
+	},
+];
+---
+
+<Layout
+	title="Bramble Mailbox"
+	description={`The Bramble Mailbox holds your encrypted changes until your other devices collect them, then deletes them. Sync as seamless as a cloud service's, without a cloud keeping your vault. ${price} a month.`}
+	path="/mailbox"
+>
+	<Header />
+
+	<main id="main" tabindex="-1" class="airmail">
+		<section class="overflow-hidden">
+			<div class="mx-auto grid max-w-6xl items-center gap-12 px-4 py-14 sm:px-6 sm:py-20 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)] lg:gap-16">
+				<div>
+					<p class="mbx-label">Bramble Mailbox</p>
+					<h1 class="mt-6 text-4xl font-semibold tracking-tight text-balance sm:text-5xl">
+						Sync like the cloud. Without a cloud keeping your vault.
+					</h1>
+					<p class="mt-5 max-w-xl text-muted-foreground text-pretty sm:text-lg">
+						The mailbox holds your encrypted changes until your other devices collect them, then
+						deletes them. Your phone and your laptop stay in step, even if they're never on at the
+						same time.
+					</p>
+					<div class="mt-8 flex flex-wrap items-center gap-3">
+						<Button href="/account" size="lg">Get a mailbox</Button>
+						<Button href="#how" variant="ghost" size="lg">
+							How it helps
+							<ArrowDown />
+						</Button>
+					</div>
+					<p class="mt-5 text-sm text-muted-foreground">
+						{price} a month. The account is just a number: no email, no name, no password.
+					</p>
+				</div>
+				<MailboxScene />
+			</div>
+		</section>
+
+		<section id="how" class="mbx-section">
+			<div class="mx-auto grid max-w-6xl gap-12 px-4 sm:px-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-16">
+				<div>
+					<h2 class="mbx-h2">Direct sync needs two devices awake together.</h2>
+					<p class="mt-5 text-muted-foreground text-pretty">
+						Bramble's devices sync straight to each other, with nothing in between keeping a copy.
+						That's the point of it. It also means a change can only travel while two of your devices
+						are unlocked and online at the same moment.
+					</p>
+					<p class="mt-4 text-muted-foreground text-pretty">
+						The mailbox removes the wait. Each device leaves its sealed changes there, and the others
+						collect them the next time they're unlocked.
+					</p>
+				</div>
+				<div>
+					<Overnight />
+				</div>
+			</div>
+
+			<div class="mx-auto mt-14 max-w-6xl px-4 sm:px-6">
+				<h3 class="text-sm font-semibold">It's for</h3>
+				<ul class="mbx-uses">
+					{uses.map((use) => <li>{use}</li>)}
+				</ul>
+				<p class="mt-6 max-w-2xl text-muted-foreground text-pretty">
+					Devices that are on together still sync directly, straight away. The mailbox is for when
+					they aren't.
+				</p>
+			</div>
+		</section>
+
+		<section class="mbx-section">
+			<div class="mx-auto max-w-6xl px-4 sm:px-6">
+				<div class="max-w-2xl">
+					<h2 class="mbx-h2">A mailbox, not a cloud.</h2>
+					<p class="mt-5 text-muted-foreground text-pretty">
+						A cloud password manager keeps your whole vault on its servers for as long as you use
+						it, where a breach or a court order can reach it. The mailbox syncs just as smoothly and
+						keeps nothing: it only holds changes on their way to your other devices.
+					</p>
+				</div>
+
+				<table class="mbx-compare">
+					<thead>
+						<tr>
+							<td></td>
+							<th scope="col">A cloud password manager</th>
+							<th scope="col">Bramble with the mailbox</th>
+						</tr>
+					</thead>
+					<tbody>
+						{compare.map((row) => (
+							<tr>
+								<th scope="row">{row.what}</th>
+								<td data-label="A cloud password manager">{row.cloud}</td>
+								<td data-label="Bramble with the mailbox">{row.mailbox}</td>
+							</tr>
+						))}
+					</tbody>
+				</table>
+			</div>
+		</section>
+
+		<section class="mbx-section">
+			<div class="mx-auto grid max-w-6xl items-center gap-12 px-4 sm:px-6 lg:grid-cols-2 lg:gap-16">
+				<div class="mx-auto w-full max-w-md lg:order-last">
+					<SealedEnvelope />
+				</div>
+				<div>
+					<h2 class="mbx-h2">It can read the outside of the envelope. Nothing else.</h2>
+					<p class="mt-5 text-muted-foreground text-pretty">
+						Every change is sealed on your device, under a key only your devices hold, before it
+						leaves. What's left on the outside is all the mailbox has to go on.
+					</p>
+					<div class="mt-8 grid gap-8 sm:grid-cols-2">
+						<div>
+							<h3 class="mbx-list-title">What it sees</h3>
+							<ul class="mbx-list">
+								{sees.map((item) => <li>{item}</li>)}
+							</ul>
+						</div>
+						<div>
+							<h3 class="mbx-list-title">What it never sees</h3>
+							<ul class="mbx-list">
+								{neverSees.map((item) => <li>{item}</li>)}
+							</ul>
+						</div>
+					</div>
+					<p class="mt-8 text-sm text-muted-foreground text-pretty">
+						Card payments go through Stripe, which is never given your account number. After 120
+						days nothing on our side links a payment to an account. The mailbox runs on Cloudflare,
+						with its data stored in the EU, and it's deployed only from the public source: a
+						<a href="/transparency" class="mbx-link">public check</a> compares the two every hour.
+						The <a href="/privacy#the-mailbox-optional" class="mbx-link">privacy policy</a> has the
+						rest.
+					</p>
+				</div>
+			</div>
+		</section>
+
+		<section id="price" class="mbx-section">
+			<div class="mx-auto max-w-6xl px-4 sm:px-6">
+				<StampSheet>
+					<h2 class="mbx-price">
+						{price}<span class="mbx-price-unit"> a month</span>
+					</h2>
+					<p class="mt-5 max-w-xl text-muted-foreground text-pretty">
+						One stamp a month, bought {MIN_MONTHS} to {MAX_MONTHS} months at a time. You pay up
+						front, and when the time runs out nothing is lost: your devices collect what's waiting,
+						then go back to syncing when they're on together.
+					</p>
+					<Fragment slot="after">
+						<div class="mt-8">
+							<Button href="/account" size="lg">Get a mailbox</Button>
+						</div>
+						<p class="mt-4 max-w-xl text-sm text-muted-foreground text-pretty">
+							In US dollars, plus tax where it applies.
+						</p>
+					</Fragment>
+				</StampSheet>
+
+				<dl class="mbx-facts">
+					{facts.map((fact) => (
+						<div>
+							<dt>{fact.figure}</dt>
+							<dd>{fact.text}</dd>
+						</div>
+					))}
+				</dl>
+			</div>
+		</section>
+
+		<section class="mbx-section">
+			<div class="mx-auto grid max-w-6xl gap-12 px-4 sm:px-6 lg:grid-cols-[minmax(0,4fr)_minmax(0,7fr)] lg:gap-16">
+				<div>
+					<h2 class="mbx-h2">Where the {price} goes.</h2>
+					<p class="mt-5 text-muted-foreground text-pretty">
+						Bramble is paid for by donations, grants and the mailbox. Where the money comes from is
+						published.
+					</p>
+					<ul class="mt-6 flex flex-col gap-2 text-sm">
+						<li><a href="/ethos" class="mbx-link">Our ethos</a></li>
+						<li><a href="/funding.json" class="mbx-link">Where the money comes from</a></li>
+						<li><a href="/donate" class="mbx-link">Donate instead</a></li>
+					</ul>
+				</div>
+				<ProjectLetter>
+					<p>
+						Bramble has no investors and shows no ads. Every app is free, and so is sync between
+						your devices. That stays true whether or not you ever pay us.
+					</p>
+					<p>
+						The mailbox is the one thing we sell. It fixes the one thing direct sync can't, and it
+						gives the project an income that doesn't depend on anyone's data.
+					</p>
+					<p>
+						What it earns pays for three things: running the mailbox, the work of building Bramble,
+						and security audits by outside experts, whose reports we'll publish in full. Charging
+						for it also keeps the cost of storing other people's data off everyone who never uses
+						it.
+					</p>
+					<p>
+						If you'd rather not pay, you lose nothing. Run a mailbox of your own, or keep syncing
+						device to device.
+					</p>
+					<p>Thank you for keeping this going.</p>
+				</ProjectLetter>
+			</div>
+		</section>
+
+		<section class="mbx-section">
+			<div class="mx-auto max-w-6xl px-4 sm:px-6">
+				<div class="mbx-own">
+					<div>
+						<h2 class="text-2xl font-semibold tracking-tight">Or run your own, for free.</h2>
+						<p class="mt-3 max-w-2xl text-muted-foreground text-pretty">
+							The mailbox server is open source, under the AGPL. It runs on Node and keeps
+							everything it stores in one folder. Point Bramble at it under Settings, Sync, Mailbox,
+							Advanced. No account, no time limit, nothing to pay.
+						</p>
+					</div>
+					<div class="flex flex-wrap gap-3">
+						<Button
+							href={`${LINKS.github}/tree/main/services/mailbox`}
+							target="_blank"
+							rel="noopener"
+							variant="outline"
+						>
+							<BrandGithub />
+							The server on GitHub
+						</Button>
+						<Button href={`${GUIDE}#use-your-own-server`} variant="ghost">
+							How to connect it
+							<ArrowRight />
+						</Button>
+					</div>
+				</div>
+			</div>
+		</section>
+
+		<section id="faq" class="mbx-section">
+			<div class="mx-auto max-w-3xl px-4 sm:px-6">
+				<h2 class="mbx-h2">Questions, answered.</h2>
+				<Accordion type="single" class="mt-8">
+					{faqs.map((faq) => (
+						<AccordionItem value={faq.id} id={`faq-${faq.id}`}>
+							<AccordionTrigger>{faq.q}</AccordionTrigger>
+							<AccordionContent class="text-pretty">
+								{faq.a}
+								{faq.link && (
+									<>
+										{" "}
+										<a href={faq.link.href} class="mbx-link">
+											{faq.link.label}
+										</a>
+									</>
+								)}
+							</AccordionContent>
+						</AccordionItem>
+					))}
+				</Accordion>
+			</div>
+		</section>
+
+		<section class="mbx-section">
+			<div class="mx-auto max-w-3xl px-4 text-center sm:px-6">
+				<h2 class="mbx-h2">Put a mailbox between your devices.</h2>
+				<p class="mx-auto mt-4 max-w-xl text-muted-foreground text-pretty">
+					Create an account, add time, and enter the number in Bramble. Your other devices pick it
+					up on their own.
+				</p>
+				<div class="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
+					<Button href="/account" size="lg">Get a mailbox</Button>
+					<Button href={GUIDE} variant="ghost" size="lg">
+						Read the setup guide
+						<ArrowRight />
+					</Button>
+				</div>
+			</div>
+		</section>
+	</main>
+
+	<Footer />
+</Layout>
+
+<style>
+	/* The blue label airmail carries, with our name on it. */
+	.mbx-label {
+		display: inline-block;
+		border: 2px solid var(--airmail-blue);
+		padding: 0.1875rem;
+		background: var(--airmail-blue);
+		box-shadow: inset 0 0 0 1.5px #fffdf8;
+		color: #fffdf8;
+		font-size: 0.75rem;
+		font-weight: 700;
+		letter-spacing: 0.16em;
+		line-height: 1;
+		text-transform: uppercase;
+		rotate: -2deg;
+	}
+
+	.mbx-section {
+		border-top: 1px solid color-mix(in oklab, var(--border) 60%, transparent);
+		padding-block: 5rem;
+	}
+	@media (min-width: 640px) {
+		.mbx-section {
+			padding-block: 6rem;
+		}
+	}
+
+	.mbx-h2 {
+		font-size: 1.875rem;
+		font-weight: 600;
+		line-height: 1.15;
+		letter-spacing: -0.025em;
+		text-wrap: balance;
+	}
+	@media (min-width: 640px) {
+		.mbx-h2 {
+			font-size: 2.25rem;
+		}
+	}
+
+	.mbx-link {
+		text-decoration: underline;
+		text-decoration-color: var(--border);
+		text-underline-offset: 2px;
+	}
+	.mbx-link:hover {
+		text-decoration-color: var(--foreground);
+	}
+
+	/* Each use is a line in a ruled list, marked like a posted item. */
+	.mbx-uses {
+		display: grid;
+		margin-top: 0.75rem;
+		border-top: 1px solid var(--border);
+	}
+	.mbx-uses li {
+		border-bottom: 1px solid var(--border);
+		padding: 0.875rem 0 0.875rem 1.75rem;
+		background: radial-gradient(circle at 0.375rem 1.5rem, var(--page-red) 0 0.25rem, transparent 0.3rem);
+		text-wrap: pretty;
+	}
+	@media (min-width: 768px) {
+		.mbx-uses {
+			grid-template-columns: repeat(2, minmax(0, 1fr));
+			column-gap: 3rem;
+		}
+	}
+
+	.mbx-compare {
+		width: 100%;
+		margin-top: 3rem;
+		border-collapse: collapse;
+		text-align: left;
+	}
+	.mbx-compare th,
+	.mbx-compare td {
+		border-bottom: 1px solid var(--border);
+		padding: 0.875rem 1rem 0.875rem 0;
+		vertical-align: top;
+		text-wrap: pretty;
+	}
+	.mbx-compare thead th {
+		border-bottom: 2px solid var(--foreground);
+		font-size: 0.875rem;
+		font-weight: 600;
+	}
+	.mbx-compare thead td {
+		border-bottom: 2px solid var(--foreground);
+	}
+	.mbx-compare tbody th {
+		width: 30%;
+		font-weight: 500;
+	}
+	.mbx-compare tbody td {
+		width: 35%;
+		color: var(--muted-foreground);
+	}
+	.mbx-compare tbody td:last-child {
+		color: var(--foreground);
+		font-weight: 500;
+	}
+	.mbx-compare :is(th, td):last-child {
+		padding-right: 0;
+	}
+	@media (max-width: 40rem) {
+		.mbx-compare thead {
+			position: absolute;
+			width: 1px;
+			height: 1px;
+			overflow: hidden;
+			clip-path: inset(50%);
+			white-space: nowrap;
+		}
+		.mbx-compare :is(tbody, tr, th, td) {
+			display: block;
+		}
+		.mbx-compare tr {
+			border-bottom: 1px solid var(--border);
+			padding: 1rem 0;
+		}
+		.mbx-compare tbody :is(th, td) {
+			width: auto;
+			border-bottom: 0;
+			padding: 0;
+		}
+		.mbx-compare td[data-label]::before {
+			content: attr(data-label);
+			content: attr(data-label) / "";
+			display: block;
+			margin-top: 0.625rem;
+			font-size: 0.8125rem;
+			font-weight: 400;
+			color: var(--muted-foreground);
+		}
+	}
+
+	.mbx-list-title {
+		border-bottom: 2px solid var(--foreground);
+		padding-bottom: 0.5rem;
+		font-size: 0.875rem;
+		font-weight: 600;
+	}
+	.mbx-list li {
+		border-bottom: 1px solid var(--border);
+		padding: 0.625rem 0;
+		font-size: 0.9375rem;
+		text-wrap: pretty;
+	}
+
+	.mbx-price {
+		font-size: 4.5rem;
+		font-weight: 700;
+		line-height: 1;
+		letter-spacing: -0.04em;
+		color: var(--page-blue);
+	}
+	.mbx-price-unit {
+		font-size: 1.5rem;
+		font-weight: 600;
+		letter-spacing: -0.01em;
+		color: var(--foreground);
+	}
+	@media (min-width: 640px) {
+		.mbx-price {
+			font-size: 6rem;
+		}
+	}
+
+	.mbx-facts {
+		display: grid;
+		gap: 1.5rem 3rem;
+		margin-top: 4rem;
+		border-top: 1px solid var(--border);
+		padding-top: 2rem;
+	}
+	.mbx-facts dt {
+		font-size: 1.5rem;
+		font-weight: 600;
+		letter-spacing: -0.02em;
+	}
+	.mbx-facts dd {
+		margin-top: 0.25rem;
+		font-size: 0.9375rem;
+		color: var(--muted-foreground);
+		text-wrap: pretty;
+	}
+	@media (min-width: 768px) {
+		.mbx-facts {
+			grid-template-columns: repeat(3, minmax(0, 1fr));
+		}
+	}
+
+	.mbx-own {
+		display: grid;
+		align-items: center;
+		gap: 1.5rem 3rem;
+		border: 1px dashed var(--input-border);
+		border-radius: 8px;
+		padding: 1.75rem;
+	}
+	@media (min-width: 1024px) {
+		.mbx-own {
+			grid-template-columns: minmax(0, 1fr) auto;
+			padding: 2.25rem 2.5rem;
+		}
+	}
+</style>

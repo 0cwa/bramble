@@ -1,0 +1,42 @@
+---
+/** An inked postmark: Bramble's ring of text round two short lines, with the wavy cancellation. */
+interface Props {
+	/** Unique on the page: the ring's text follows a path with this id. */
+	id: string;
+	top: string;
+	bottom: string;
+	class?: string;
+}
+
+const { id, top, bottom, class: className } = Astro.props;
+---
+
+<svg class:list={["postmark", className]} viewBox="0 0 84 36" aria-hidden="true">
+	<defs>
+		<path id={id} d="M18 30.4 a12.4 12.4 0 1 1 0.01 0" />
+	</defs>
+	<circle cx="18" cy="18" r="16" stroke-width="1.1" />
+	<circle cx="18" cy="18" r="9.6" stroke-width="0.7" />
+	<text font-size="4.1" font-weight="700" letter-spacing="0.3">
+		<textPath href={`#${id}`} textLength="74" lengthAdjust="spacing">BRAMBLE · MAILBOX · BRAMBLE.SH ·</textPath>
+	</text>
+	<text x="18" y="17.6" text-anchor="middle" font-size="5" font-weight="800">{top}</text>
+	<text x="18" y="22.8" text-anchor="middle" font-size="3.4" font-weight="700">{bottom}</text>
+	{[9, 15, 21, 27].map((y) => (
+		<path d={`M38 ${y} q2.75 -2.6 5.5 0 t5.5 0 t5.5 0 t5.5 0 t5.5 0 t5.5 0 t5.5 0 t5.5 0`} stroke-width="1.1" />
+	))}
+</svg>
+
+<style>
+	.postmark {
+		overflow: visible;
+		fill: none;
+		stroke: var(--postmark);
+		opacity: 0.82;
+	}
+	.postmark text {
+		fill: var(--postmark);
+		stroke: none;
+		font-family: ui-sans-serif, system-ui, sans-serif;
+	}
+</style>

@@ -57,6 +57,7 @@ export const NAV = [
 	{ label: "Screenshots", href: "/#screenshots" },
 	{ label: "Features", href: "/#features" },
 	{ label: "Security", href: "/#security" },
+	{ label: "Mailbox", href: "/mailbox" },
 	{ label: "Docs", href: "/docs" },
 	{ label: "Blog", href: "/blog" },
 	{ label: "FAQ", href: "/#faq" },

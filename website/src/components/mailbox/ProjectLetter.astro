@@ -1,0 +1,79 @@
+---
+/** A note on letter paper, postmarked and signed by the project. Its paragraphs are the slot. */
+import Postmark from "./Postmark.astro";
+---
+
+<div class="letter airmail-paper">
+	<div class="letter-head">
+		<img src="/icon-512.png" alt="" width="40" height="40" class="letter-mark" />
+		<span class="letter-name">Bramble</span>
+		<Postmark id="letter-postmark-ring" top="$2" bottom="A MONTH" class="letter-postmark" />
+	</div>
+	<div class="letter-body">
+		<slot />
+	</div>
+	<p class="letter-sign">The Bramble project</p>
+</div>
+
+<style>
+	.letter {
+		position: relative;
+		border-radius: 3px;
+		padding: 1.75rem 1.5rem 2rem;
+		rotate: -0.6deg;
+	}
+
+	@media (min-width: 640px) {
+		.letter {
+			padding: 2.5rem 3rem 2.75rem;
+		}
+	}
+
+	.letter-head {
+		display: flex;
+		align-items: center;
+		gap: 0.75rem;
+		border-bottom: 1px solid var(--paper-rule);
+		padding-bottom: 1.25rem;
+	}
+
+	.letter-mark {
+		border-radius: 9999px;
+	}
+
+	.letter-name {
+		font-size: 1.125rem;
+		font-weight: 650;
+		letter-spacing: -0.01em;
+	}
+
+	.letter :global(.letter-postmark) {
+		width: min(9.5rem, 42%);
+		margin-left: auto;
+		rotate: 7deg;
+	}
+
+	.letter-body {
+		margin-top: 1.5rem;
+		font-family: ui-serif, "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+		font-size: 1.0625rem;
+		line-height: 1.65;
+	}
+
+	.letter-body :global(p + p) {
+		margin-top: 1rem;
+	}
+
+	.letter-body :global(a) {
+		color: var(--airmail-blue);
+		text-decoration: underline;
+		text-underline-offset: 2px;
+	}
+
+	.letter-sign {
+		margin-top: 1.75rem;
+		font-family: ui-serif, "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+		font-size: 1.0625rem;
+		font-style: italic;
+	}
+</style>

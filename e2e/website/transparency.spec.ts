@@ -6,7 +6,9 @@ import { expect, type Page, test } from "@playwright/test";
 const hoursAgo = (hours: number) => new Date(Date.now() - hours * 3_600_000).toISOString();
 const JOB = "https://github.com/bramble-sh/bramble/actions/runs/1/job/1";
 
-const row = (page: Page, name: string) => page.getByRole("listitem").filter({ hasText: name });
+// Within the page's own content: the footer has a link named Mailbox too.
+const row = (page: Page, name: string) =>
+	page.getByRole("main").getByRole("listitem").filter({ hasText: name });
 
 test("shows each check's result, and an old pass as not checked recently", async ({ page }) => {
 	await page.route("**/api/checks", (route) =>
