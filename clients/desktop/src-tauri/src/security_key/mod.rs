@@ -1,9 +1,10 @@
 //! Security-key unlock for the desktop app, whose webview has no usable WebAuthn. macOS and Linux
 //! talk to a USB key directly through authenticator-rs (Firefox's own CTAP stack; hid.rs); Windows
-//! goes through its WebAuthn API. Core's WebAuthn backend (src/adapters/security-key.ts) calls these
-//! commands. The PIN is typed into Bramble's own field and arrives with the request, so nothing
-//! waits on a prompt mid-ceremony; `security-key-status` events only say what the key needs (a
-//! touch, which key). See docs/security-keys-desktop-firefox.md.
+//! goes through its WebAuthn API (windows.rs). Core's WebAuthn backend
+//! (src/adapters/security-key.ts) calls these commands. On macOS and Linux the PIN is typed into
+//! Bramble's own field and arrives with the request, so nothing waits on a prompt mid-ceremony;
+//! `security-key-status` events only say what the key needs (a touch, which key). Windows draws its
+//! own PIN and touch prompts. See docs/security-keys-desktop-firefox.md.
 
 use base64::{engine::general_purpose::STANDARD as B64, Engine as _};
 use serde::{Deserialize, Serialize};
@@ -13,6 +14,8 @@ use zeroize::{Zeroize, Zeroizing};
 
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 mod hid;
+#[cfg(windows)]
+mod windows;
 
 const STATUS_EVENT: &str = "security-key-status";
 
@@ -188,6 +191,38 @@ fn emitter(app: AppHandle) -> Emit {
     })
 }
 
+/// What a ceremony needs from the app: where its status goes (macOS, Linux), and which window
+/// Windows' own dialog belongs to.
+struct Context {
+    #[cfg_attr(windows, allow(dead_code))]
+    emit: Emit,
+    #[cfg_attr(not(windows), allow(dead_code))]
+    window: isize,
+}
+
+impl Context {
+    fn of(app: AppHandle) -> Self {
+        Self {
+            window: owner_window(&app),
+            emit: emitter(app),
+        }
+    }
+}
+
+/// The main window's handle; 0 lets Windows place its dialog itself.
+#[cfg(windows)]
+fn owner_window(app: &AppHandle) -> isize {
+    use tauri::Manager;
+    app.get_webview_window("main")
+        .and_then(|window| window.hwnd().ok())
+        .map_or(0, |hwnd| hwnd.0 as isize)
+}
+
+#[cfg(not(windows))]
+fn owner_window(_app: &AppHandle) -> isize {
+    0
+}
+
 async fn run_blocking<T: Send + 'static>(
     work: impl FnOnce() -> Result<T, KeyError> + Send + 'static,
 ) -> Result<T, KeyError> {
@@ -197,14 +232,26 @@ async fn run_blocking<T: Send + 'static>(
 }
 
 /// How this build reaches a security key: "inline" when Bramble asks for the PIN itself (macOS,
-/// Linux), "none" when it cannot reach one, which hides the feature.
+/// Linux), "system" when Windows asks in its own dialog (webauthn.dll API version 4 or later),
+/// "none" when it cannot reach one, which hides the feature.
 #[tauri::command]
 pub fn security_key_support() -> &'static str {
-    if cfg!(any(target_os = "macos", target_os = "linux")) {
-        "inline"
-    } else {
-        "none"
-    }
+    support()
+}
+
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+fn support() -> &'static str {
+    "inline"
+}
+
+#[cfg(windows)]
+fn support() -> &'static str {
+    self::windows::support()
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "linux", windows)))]
+fn support() -> &'static str {
+    "none"
 }
 
 /// Whether a FIDO key is plugged in right now, for the unlock screen to offer the PIN first.
@@ -244,8 +291,8 @@ pub async fn security_key_create(
             .map(|id| decode(id))
             .collect::<Result<_, _>>()?,
     };
-    let emit = emitter(app);
-    run_blocking(move || create_here(emit, req)).await
+    let cx = Context::of(app);
+    run_blocking(move || create_here(cx, req)).await
 }
 
 #[tauri::command]
@@ -269,8 +316,8 @@ pub async fn security_key_get(
         user_verification,
         pin,
     };
-    let emit = emitter(app);
-    run_blocking(move || get_here(emit, req)).await
+    let cx = Context::of(app);
+    run_blocking(move || get_here(cx, req)).await
 }
 
 #[tauri::command]
@@ -285,22 +332,32 @@ pub fn cancel_waiting() {
 }
 
 #[cfg(any(target_os = "macos", target_os = "linux"))]
-fn create_here(emit: Emit, req: CreateReq) -> Result<CreateOut, KeyError> {
-    hid::create(keys(), hid::HidToken::open()?, emit, req)
+fn create_here(cx: Context, req: CreateReq) -> Result<CreateOut, KeyError> {
+    hid::create(keys(), hid::HidToken::open()?, cx.emit, req)
 }
 
 #[cfg(any(target_os = "macos", target_os = "linux"))]
-fn get_here(emit: Emit, req: GetReq) -> Result<GetOut, KeyError> {
-    hid::get(keys(), hid::HidToken::open()?, emit, req)
+fn get_here(cx: Context, req: GetReq) -> Result<GetOut, KeyError> {
+    hid::get(keys(), hid::HidToken::open()?, cx.emit, req)
 }
 
-#[cfg(not(any(target_os = "macos", target_os = "linux")))]
-fn create_here(_emit: Emit, _req: CreateReq) -> Result<CreateOut, KeyError> {
+#[cfg(windows)]
+fn create_here(cx: Context, req: CreateReq) -> Result<CreateOut, KeyError> {
+    self::windows::create(keys(), cx.window, req)
+}
+
+#[cfg(windows)]
+fn get_here(cx: Context, req: GetReq) -> Result<GetOut, KeyError> {
+    self::windows::get(keys(), cx.window, req)
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "linux", windows)))]
+fn create_here(_cx: Context, _req: CreateReq) -> Result<CreateOut, KeyError> {
     Err(unsupported())
 }
 
-#[cfg(not(any(target_os = "macos", target_os = "linux")))]
-fn get_here(_emit: Emit, _req: GetReq) -> Result<GetOut, KeyError> {
+#[cfg(not(any(target_os = "macos", target_os = "linux", windows)))]
+fn get_here(_cx: Context, _req: GetReq) -> Result<GetOut, KeyError> {
     Err(unsupported())
 }
 

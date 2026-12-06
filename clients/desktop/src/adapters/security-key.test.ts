@@ -137,6 +137,7 @@ describe("desktopWebauthnBackend", () => {
 			["NoAccess", "no-access"],
 			["Busy", "busy"],
 			["AlreadyAdded", "already-added"],
+			["NotSecurityKey", "not-security-key"],
 		] as const) {
 			h.rejects.security_key_get = { code, message: code };
 			await expect(readKey("1234")).rejects.toMatchObject({ trouble });

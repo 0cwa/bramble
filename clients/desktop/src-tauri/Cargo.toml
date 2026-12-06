@@ -161,7 +161,9 @@ winreg = "0.55"
 # Windows Hello unlock: KeyCredentialManager signs the challenge whose signature wraps the VEK.
 # Already in the tree via tauri. See src/biometric_windows.rs.
 # UI_ViewManagement: the system text size, for Settings' Text size (src/display.rs).
-windows = { version = "0.62.2", features = ["Foundation", "Security_Credentials", "Security_Cryptography", "Storage_Streams", "UI_ViewManagement", "Win32_Foundation", "Win32_UI_WindowsAndMessaging"] }
+# Networking_WindowsWebServices + System_LibraryLoader: security keys through webauthn.dll, loaded
+# at run time (src/security_key/windows.rs).
+windows = { version = "0.62.2", features = ["Foundation", "Security_Credentials", "Security_Cryptography", "Storage_Streams", "UI_ViewManagement", "Win32_Foundation", "Win32_Networking_WindowsWebServices", "Win32_System_LibraryLoader", "Win32_UI_WindowsAndMessaging"] }
 # Building the pipe's DACL. `SecurityDescriptor::deserialize` takes the SDDL string form, and
 # widestring is how interprocess spells the UTF-16 it wants; the version tracks its own.
 widestring = "1"

@@ -176,4 +176,10 @@ describe("securityKeyErrorText in the desktop's own words", () => {
 			"This key is already added.",
 		);
 	});
+
+	it("asks for a security key when Windows saved the key to a phone or this PC", () => {
+		expect(securityKeyErrorText(new SecurityKeyError("not-security-key", "x"), "add")).toBe(
+			"Bramble Desktop only adds security keys. Try again and choose Security key.",
+		);
+	});
 });

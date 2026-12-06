@@ -329,6 +329,18 @@ describe("TapToUnlockSection on desktop", () => {
 		expect(registerWebauthnKey).toHaveBeenCalledWith("Security key", "securityKey", {});
 	});
 
+	it("says Windows asks twice, so its second prompt is no surprise", async () => {
+		await mountDesktop(undefined);
+		fireEvent.click(screen.getByRole("button", { name: "Add" }));
+		expect(screen.getByText("Windows asks for your key's PIN and a touch, twice.")).toBeTruthy();
+	});
+
+	it("says nothing about Windows where Bramble asks for the PIN", async () => {
+		await mountDesktop(fakeKeyPin().adapter);
+		fireEvent.click(screen.getByRole("button", { name: "Add" }));
+		expect(screen.queryByText(/Windows asks/)).toBeNull();
+	});
+
 	it("can be cancelled while the key waits", async () => {
 		const key = fakeKeyPin();
 		const cancel = vi.spyOn(key.adapter, "cancel");

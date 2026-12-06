@@ -1116,6 +1116,10 @@ msgstr "Bramble n'a pas pu écrire ses fichiers dans ~/.ssh/bramble."
 #~ msgid "Bramble Desktop holds your Touch ID key, so the master password stays on."
 #~ msgstr "Bramble Desktop conserve votre clé Touch ID, le mot de passe principal reste donc activé."
 
+#: packages/core/src/app/hooks/useSecurityKeyPin.tsx
+msgid "Bramble Desktop only adds security keys. Try again and choose Security key."
+msgstr "Bramble Desktop ajoute uniquement des clés de sécurité. Réessayez et choisissez Clé de sécurité."
+
 #: packages/core/src/app/screens/Settings/components/SshAgentSection.tsx
 msgid "Bramble doesn't support its size or settings"
 msgstr "Bramble ne prend pas en charge sa taille ou ses paramètres"
@@ -6519,6 +6523,10 @@ msgstr "Nouveautés de la version {version}"
 #: packages/core/src/app/screens/Settings/components/GeneralSection.tsx
 msgid "When you click a login field"
 msgstr "Lorsque vous cliquez sur un champ de connexion"
+
+#: packages/core/src/app/screens/Settings/components/SecurityKeyAddForm.tsx
+msgid "Windows asks for your key's PIN and a touch, twice."
+msgstr "Windows vous demande le code PIN de votre clé de sécurité et de la toucher, deux fois."
 
 #: packages/core/src/app/screens/Settings/components/BiometricSection.tsx
 msgid "Windows Hello"

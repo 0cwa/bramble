@@ -32,7 +32,9 @@ export type SecurityKeyTrouble =
 	/** An earlier request still holds the key. */
 	| "busy"
 	/** The key already unlocks this vault: the same key would only be added twice. */
-	| "already-added";
+	| "already-added"
+	/** Windows saved the new key to a phone or to this PC instead of a security key. */
+	| "not-security-key";
 
 export class SecurityKeyError extends Error {
 	constructor(

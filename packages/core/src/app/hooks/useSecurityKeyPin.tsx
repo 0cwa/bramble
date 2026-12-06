@@ -105,5 +105,9 @@ export function securityKeyErrorText(e: unknown, during: "add" | "unlock"): stri
 			return i18n._(msg`Your key is still busy. Try again in a moment.`);
 		case "already-added":
 			return i18n._(msg`This key is already added.`);
+		case "not-security-key":
+			return i18n._(
+				msg`Bramble Desktop only adds security keys. Try again and choose Security key.`,
+			);
 	}
 }

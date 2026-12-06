@@ -1020,6 +1020,10 @@ msgstr "Bramble이 ~/.ssh/bramble에 파일을 쓰지 못했습니다."
 #~ msgid "Bramble Desktop holds your Touch ID key, so the master password stays on."
 #~ msgstr "Bramble Desktop이 Touch ID 키를 보관하므로 마스터 비밀번호가 계속 활성화되어 있습니다."
 
+#: packages/core/src/app/hooks/useSecurityKeyPin.tsx
+msgid "Bramble Desktop only adds security keys. Try again and choose Security key."
+msgstr "Bramble Desktop에서는 보안 키만 추가할 수 있습니다. 다시 시도한 후 보안 키를 선택하세요."
+
 #: packages/core/src/app/screens/Settings/components/SshAgentSection.tsx
 msgid "Bramble doesn't support its size or settings"
 msgstr "Bramble이 해당 크기나 설정을 지원하지 않습니다."
@@ -6093,6 +6097,10 @@ msgstr "{version}의 새로운 기능"
 #: packages/core/src/app/screens/Settings/components/GeneralSection.tsx
 msgid "When you click a login field"
 msgstr "When you click a login field"
+
+#: packages/core/src/app/screens/Settings/components/SecurityKeyAddForm.tsx
+msgid "Windows asks for your key's PIN and a touch, twice."
+msgstr "Windows에서 키의 PIN과 터치를 두 번 요청합니다."
 
 #: packages/core/src/app/screens/Settings/components/BiometricSection.tsx
 msgid "Windows Hello"

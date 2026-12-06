@@ -37,6 +37,7 @@ const PIN_TROUBLE: Record<string, SecurityKeyTrouble> = {
 	NoAccess: "no-access",
 	Busy: "busy",
 	AlreadyAdded: "already-added",
+	NotSecurityKey: "not-security-key",
 };
 
 /** A Rust rejection, as core and the screens read errors: WebAuthn's NotAllowedError for a cancel

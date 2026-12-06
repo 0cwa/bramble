@@ -1108,6 +1108,10 @@ msgstr "Bramble এই ডিভাইসের কি স্টোরেজ ন
 msgid "Bramble couldn't write its files in ~/.ssh/bramble."
 msgstr "Bramble ~/.ssh/bramble-এ নিজের ফাইলগুলো লিখতে পারেনি।"
 
+#: packages/core/src/app/hooks/useSecurityKeyPin.tsx
+msgid "Bramble Desktop only adds security keys. Try again and choose Security key."
+msgstr "Bramble Desktop শুধুমাত্র সিকিউরিটি কি যোগ করে। আবার চেষ্টা করুন এবং সিকিউরিটি কি নির্বাচন করুন।"
+
 #: packages/core/src/app/screens/Settings/components/SshAgentSection.tsx
 msgid "Bramble doesn't support its size or settings"
 msgstr "Bramble এটির আকার বা সেটিংস সমর্থন করে না"
@@ -6507,6 +6511,10 @@ msgstr "{version} সংস্করণে নতুন কী আছে"
 #: packages/core/src/app/screens/Settings/components/GeneralSection.tsx
 msgid "When you click a login field"
 msgstr "আপনি লগইন ফিল্ডে ক্লিক করলে"
+
+#: packages/core/src/app/screens/Settings/components/SecurityKeyAddForm.tsx
+msgid "Windows asks for your key's PIN and a touch, twice."
+msgstr "Windows আপনার সিকিউরিটি কি-এর PIN এবং একটি স্পর্শ, দুবার চায়।"
 
 #: packages/core/src/app/screens/Settings/components/BiometricSection.tsx
 msgid "Windows Hello"

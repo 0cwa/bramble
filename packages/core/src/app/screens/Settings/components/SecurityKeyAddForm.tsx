@@ -96,6 +96,12 @@ export function SecurityKeyAddForm({
 				onChange={(e) => setLabel(e.target.value)}
 				disabled={busy}
 			/>
+			{!keyPin && (
+				// Windows can't read the secret while it adds the key, so it asks again for the read.
+				<p className="text-xs text-muted-foreground">
+					<Trans>Windows asks for your key's PIN and a touch, twice.</Trans>
+				</p>
+			)}
 			{notice && <p className="text-xs">{notice}</p>}
 			{keyPin && !choosing && (
 				<div className="space-y-1.5">
