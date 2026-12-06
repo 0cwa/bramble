@@ -1,7 +1,7 @@
 ---
 /**
  * A change as the mailbox sees it, drawn as an envelope: what's written on the outside is all it
- * can read. Decorative; the lists beside it say the same in words.
+ * can read. The IDs stand for the keys devices sign with. Decorative; the lists beside it say the same in words.
  */
 import Postmark from "./Postmark.astro";
 import StampPicture from "./StampPicture.astro";
@@ -26,7 +26,7 @@ const holes = [
 <div class="envelope airmail-stripes airmail-paper" aria-hidden="true">
 	<div class="envelope-from">
 		<span class="envelope-field">From</span>
-		<span>device key</span>
+		<span>device ID</span>
 		<span>9f2c 71ab</span>
 		<span>03de 58c4</span>
 	</div>
@@ -54,7 +54,7 @@ const holes = [
 
 	<div class="envelope-to">
 		<span class="envelope-field">To</span>
-		<span>device keys</span>
+		<span>device IDs</span>
 		<span>41d8 c07e 9a13 b6f0</span>
 		<span>e25c 0d47 7b9e 13aa</span>
 	</div>

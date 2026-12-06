@@ -1,7 +1,8 @@
 ---
 /**
  * One night on a timeline: a laptop at home and a computer at work that are never on together,
- * and the mailbox holding a change between them. Without motion it shows the morning.
+ * and the mailbox holding a change between them, then deleting it. Without motion it shows the
+ * change held, with the deletion as a label.
  */
 import MotionToggle from "./MotionToggle.astro";
 
@@ -27,7 +28,7 @@ const ticks = [
 	<div
 		class="night-chart"
 		role="img"
-		aria-label="A timeline from 7 pm to 11 am. The home laptop is on until 11 pm, and the work computer from 9 am, so they are never on together. The mailbox holds the change from 9:30 pm until the work computer collects it at 9 am, then deletes it."
+		aria-label="A timeline from 7 pm to 11 am. The home laptop is on until 11 pm, and the work computer from 9 am, so they are never on together. The mailbox holds the change from 9:30 pm until the work computer collects it at 9 am, then deletes its copy, leaving an empty slot."
 	>
 		<span class="night-name">Home laptop</span>
 		<span class="night-track">
@@ -36,8 +37,10 @@ const ticks = [
 		</span>
 
 		<span class="night-name">Mailbox</span>
-		<span class="night-track">
+		<span class="night-track night-track-mailbox">
+			<span class="night-emptied" style={span(21.5, 9)}></span>
 			<span class="night-held" style={span(21.5, 9)}></span>
+			<span class="night-deleted">Deleted on delivery</span>
 			<span class="night-letter">
 				<svg viewBox="0 0 26 18">
 					<rect x="1.2" y="1.2" width="23.6" height="15.6" rx="1.2" />
@@ -63,7 +66,7 @@ const ticks = [
 	</div>
 
 	<p class="night-note night-note-end">
-		<strong>9:00 am.</strong> Your work computer already has it.
+		<strong>9:00 am.</strong> Your work computer collects it, and the mailbox deletes its copy.
 	</p>
 	<MotionToggle />
 </figure>
@@ -138,6 +141,31 @@ const ticks = [
 		translate: 0 -50%;
 	}
 
+	.night-track-mailbox {
+		height: calc(var(--lane) + 0.625rem);
+	}
+
+	/* The slot the change sat in, once it's gone. */
+	.night-emptied {
+		position: absolute;
+		top: 50%;
+		height: 0.625rem;
+		border: 1.5px dashed color-mix(in oklab, var(--foreground) 45%, transparent);
+		border-radius: 2px;
+		opacity: 0;
+		translate: 0 -50%;
+	}
+
+	.night-deleted {
+		position: absolute;
+		top: calc(50% + 0.5625rem);
+		right: calc(100% - var(--collected));
+		font-size: 0.6875rem;
+		font-weight: 600;
+		line-height: 1;
+		white-space: nowrap;
+	}
+
 	.night-dot {
 		position: absolute;
 		top: 50%;
@@ -160,6 +188,7 @@ const ticks = [
 		top: 50%;
 		left: var(--collected);
 		width: 1.75rem;
+		opacity: 0;
 		translate: -50% -50%;
 	}
 	.night-letter svg {
@@ -192,12 +221,19 @@ const ticks = [
 		}
 	}
 
-	/* The letter is posted at 10%, rides the night to 62%, and is gone from the mailbox by 72%. */
+	/* The letter is posted at 10% and rides the night to 62%. Then the mailbox's copy is wiped, tail
+	   first, and by 76% only its empty slot is left. */
 	.night-dot-posted {
 		animation: night-posted var(--loop) linear infinite;
 	}
 	.night-held {
 		animation: night-held var(--loop) linear infinite;
+	}
+	.night-emptied {
+		animation: night-emptied var(--loop) linear infinite;
+	}
+	.night-deleted {
+		animation: night-deleted var(--loop) linear infinite;
 	}
 	.night-letter {
 		animation: night-letter var(--loop) linear infinite;
@@ -230,20 +266,43 @@ const ticks = [
 		0%,
 		10% {
 			clip-path: inset(0 100% 0 0);
-			opacity: 1;
 		}
-		62% {
+		62%,
+		67% {
 			clip-path: inset(0 0 0 0);
-			opacity: 1;
 		}
-		66% {
-			clip-path: inset(0 0 0 0);
-			opacity: 1;
-		}
-		72%,
+		76%,
 		100% {
-			clip-path: inset(0 0 0 0);
+			clip-path: inset(0 0 0 100%);
+		}
+	}
+	@keyframes night-emptied {
+		0%,
+		67% {
 			opacity: 0;
+		}
+		76%,
+		94% {
+			opacity: 1;
+		}
+		100% {
+			opacity: 0;
+		}
+	}
+	@keyframes night-deleted {
+		0%,
+		72% {
+			opacity: 0;
+			translate: 0 -0.25rem;
+		}
+		77%,
+		94% {
+			opacity: 1;
+			translate: 0 0;
+		}
+		100% {
+			opacity: 0;
+			translate: 0 0;
 		}
 	}
 	@keyframes night-letter {
@@ -304,6 +363,9 @@ const ticks = [
 		}
 		.night-held {
 			forced-color-adjust: none;
+		}
+		.night-emptied {
+			border-color: CanvasText;
 		}
 	}
 </style>

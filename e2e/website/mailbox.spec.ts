@@ -74,6 +74,24 @@ test("nothing moves for a reader who asked for less motion", async ({ page }) =>
 	}
 });
 
+test("the still timeline says the mailbox's copy is deleted", async ({ page }) => {
+	await page.emulateMedia({ reducedMotion: "reduce" });
+	await page.goto("/mailbox");
+	await expect(page.locator("figure.night").getByText("Deleted on delivery")).toBeVisible();
+});
+
+test("auto-renew is mentioned only once its flag is on", async ({ page }) => {
+	await page.goto("/mailbox");
+	const line = page.getByText("Auto-renew is there if you want it");
+	const question = page.getByRole("button", { name: "Does it renew on its own?", exact: true });
+	await expect(line).toBeHidden();
+	await expect(question).toBeHidden();
+
+	await page.goto("/mailbox?ff=autorenew");
+	await expect(line).toBeVisible();
+	await expect(question).toBeVisible();
+});
+
 test("a link to a question opens its answer", async ({ page }) => {
 	await page.goto("/mailbox#faq-refund");
 	await expect(

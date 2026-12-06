@@ -18,6 +18,7 @@ import {
 } from "@/components/starwind/accordion";
 import { Button } from "@/components/starwind/button";
 import { LINKS } from "@/consts";
+import type { WebsiteFlag } from "@/flags";
 import Layout from "@/layouts/Layout.astro";
 import { MAX_MONTHS, MIN_MONTHS, PRICE_PER_MONTH } from "@/scripts/account/pricing";
 
@@ -50,7 +51,7 @@ const compare = [
 	{
 		what: "For how long",
 		cloud: "As long as you have an account",
-		mailbox: "Until every device has collected them, and a year at most",
+		mailbox: "Until every device has collected them, or a year at most if a device never does",
 	},
 	{
 		what: "What you sign up with",
@@ -65,14 +66,14 @@ const compare = [
 ];
 
 const sees = [
-	"The keys your devices sign with, not their names.",
-	"When each device checks in.",
-	"How much is waiting, and which key posted it.",
+	"How many devices you have. Each one is a random ID to it, with no name.",
+	"The day each device last connected.",
+	"How big each waiting change is, when it was sent, and which device sent it.",
 ];
 const neverSees = [
 	"Your logins, cards, notes or files.",
-	"Your master password, or your vault key.",
-	"Which vault a change belongs to.",
+	"Your master password, or anything else that unlocks your vault.",
+	"Which of your vaults a change is for.",
 	"Your name or email. The account is just a number.",
 ];
 
@@ -92,7 +93,14 @@ const facts = [
 ];
 
 // `id` names the question in links to it (/mailbox#faq-<id>), so keep it when the wording changes.
-const faqs = [
+// `flag` hides a question until that website flag launches.
+const faqs: {
+	id: string;
+	q: string;
+	a: string;
+	flag?: WebsiteFlag;
+	link?: { href: string; label: string };
+}[] = [
 	{
 		id: "need-it",
 		q: "Do I need the mailbox?",
@@ -107,6 +115,12 @@ const faqs = [
 		id: "time-runs-out",
 		q: "What happens when my time runs out?",
 		a: "Nothing is lost. From 14 days before the end, Bramble tells you on the vault list. Once the time ends, your devices still collect whatever is waiting for them. They just stop leaving new changes there, and go back to syncing when they're online together.",
+	},
+	{
+		id: "auto-renew",
+		flag: "autorenew",
+		q: "Does it renew on its own?",
+		a: "Only if you turn auto-renew on. It's a switch on the account page, off by default, and for cards only. With it on, Stripe keeps your card and we keep a link between it and your account until you turn it off. Each renewal buys the months you chose, 7 days before your time ends, and can be refunded like any purchase.",
 	},
 	{
 		id: "refund",
@@ -279,6 +293,7 @@ const faqs = [
 						</div>
 						<p class="mt-4 max-w-xl text-sm text-muted-foreground text-pretty">
 							In US dollars, plus tax where it applies.
+							<span data-ff="autorenew">Auto-renew is there if you want it, and off until you turn it on.</span>
 						</p>
 					</Fragment>
 				</StampSheet>
@@ -367,7 +382,7 @@ const faqs = [
 				<h2 class="mbx-h2">Questions, answered.</h2>
 				<Accordion type="single" class="mt-8">
 					{faqs.map((faq) => (
-						<AccordionItem value={faq.id} id={`faq-${faq.id}`}>
+						<AccordionItem value={faq.id} id={`faq-${faq.id}`} data-ff={faq.flag}>
 							<AccordionTrigger>{faq.q}</AccordionTrigger>
 							<AccordionContent class="text-pretty">
 								{faq.a}
