@@ -276,7 +276,7 @@ export const browserBackend: WebauthnBackend = {
 		};
 		const first = ext.prf?.results?.first;
 		const flags = authFlags(
-			(credential.response as AuthenticatorAssertionResponse).authenticatorData,
+			(credential.response as AuthenticatorAssertionResponse | undefined)?.authenticatorData,
 		);
 		return {
 			rawId: new Uint8Array(credential.rawId),

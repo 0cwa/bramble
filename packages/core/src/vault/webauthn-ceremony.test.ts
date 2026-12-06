@@ -540,6 +540,30 @@ describe("new security keys use their PIN", () => {
 		expect((await createPrfCredential("YubiKey", { kind: "securityKey" })).uv).toBe(true);
 	});
 
+	/** A read that carries the secret but no response to take flags from. */
+	const bareRead = () =>
+		vi.fn(async () => ({
+			rawId: RAW_ID,
+			getClientExtensionResults: () => ({ prf: { results: { first: SECRET } } }),
+		}));
+
+	it("takes the secret from a read with no authenticator data, as not verified", async () => {
+		stubCredentials({ get: bareRead() });
+		const got = await getPrfSecret([{ credentialId: new Uint8Array([1]) }], new Uint8Array(32));
+		expect(got.hmacSecret).toEqual(new Uint8Array(SECRET));
+		expect(got.uv).toBe(false);
+	});
+
+	it("refuses a security key whose read has no authenticator data to show its PIN", async () => {
+		stubCredentials({
+			create: vi.fn(async () => credential({ prf: { enabled: true } })),
+			get: bareRead(),
+		});
+		await expect(createPrfCredential("YubiKey", { kind: "securityKey" })).rejects.toThrow(
+			"This key didn't ask for its PIN, so it can't unlock your vault. Try again and enter its PIN.",
+		);
+	});
+
 	it("registers a security key under the shared rpID where the implicit one is unusable", async () => {
 		setWebauthnRpId("bramble.sh", { implicitUsable: false });
 		const firefox = twoTaps();
