@@ -16,12 +16,12 @@ import { LINKS, NAV, SITE } from "@/consts";
 			<span class="text-lg">{SITE.name}</span>
 		</a>
 
-		<nav class="ml-4 hidden items-center gap-1 md:flex" aria-label="Primary">
+		<nav class="ml-2 hidden items-center gap-0.5 lg:flex" aria-label="Primary">
 			{
 				NAV.map((item) => (
 					<a
 						href={item.href}
-						class="rounded-md px-3 py-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+						class="rounded-md px-2 py-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
 					>
 						{item.label}
 					</a>
