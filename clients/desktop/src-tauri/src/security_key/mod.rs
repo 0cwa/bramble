@@ -21,6 +21,7 @@ const STATUS_EVENT: &str = "security-key-status";
 const TIMEOUT_MS: u64 = 120_000;
 
 /// What the key needs from the user right now. Serialized as `{ state }`.
+#[cfg_attr(not(any(target_os = "macos", target_os = "linux")), allow(dead_code))]
 #[derive(Debug, Clone, Serialize, PartialEq)]
 #[serde(tag = "state", rename_all = "kebab-case")]
 pub enum Status {
@@ -53,6 +54,7 @@ impl KeyError {
         }
     }
 
+    #[cfg_attr(not(any(target_os = "macos", target_os = "linux")), allow(dead_code))]
     pub fn wrong_pin(attempts_left: Option<u8>) -> Self {
         Self {
             code: "PinWrong",
@@ -62,6 +64,7 @@ impl KeyError {
     }
 }
 
+#[cfg_attr(not(any(target_os = "macos", target_os = "linux")), allow(dead_code))]
 fn not_allowed() -> KeyError {
     KeyError::new(
         "NotAllowedError",
@@ -122,6 +125,7 @@ pub struct SecurityKeys {
 }
 
 /// Ends the ceremony's turn when dropped, however it ended.
+#[cfg_attr(not(any(target_os = "macos", target_os = "linux")), allow(dead_code))]
 pub struct Guard<'a> {
     keys: &'a SecurityKeys,
 }
@@ -138,6 +142,7 @@ impl SecurityKeys {
     }
 
     /// Take the key for one ceremony; `cancel` stops it.
+    #[cfg_attr(not(any(target_os = "macos", target_os = "linux")), allow(dead_code))]
     pub fn begin(&self, cancel: Box<dyn Fn() + Send + Sync>) -> Result<Guard<'_>, KeyError> {
         let mut active = self.lock();
         if active.is_some() {
