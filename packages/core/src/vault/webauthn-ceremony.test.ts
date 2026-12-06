@@ -604,3 +604,56 @@ describe("new security keys use their PIN", () => {
 		expect(made.hmacSecret).toEqual(new Uint8Array(32).fill(3));
 	});
 });
+
+// The desktop app takes a key's PIN in its own field and sends it with the request; browsers ask
+// for it themselves and never see one. See docs/security-keys-desktop-firefox.md, section 5.
+describe("a PIN typed into Bramble", () => {
+	function fakeBackend() {
+		const fake = {
+			create: vi.fn(async () => ({
+				rawId: new Uint8Array([9]),
+				prfFirst: new Uint8Array(32).fill(3),
+				uv: true,
+				synced: false,
+			})),
+			get: vi.fn(async () => ({
+				rawId: new Uint8Array([9]),
+				prfFirst: new Uint8Array(32).fill(3),
+				uv: true,
+			})),
+		} satisfies WebauthnBackend;
+		setWebauthnBackend(fake);
+		return fake;
+	}
+
+	it("goes to the backend with the key it adds", async () => {
+		const fake = fakeBackend();
+		await createPrfCredential("YubiKey", { kind: "securityKey", pin: "1234" });
+		expect(fake.create).toHaveBeenCalledWith(expect.objectContaining({ pin: "1234" }));
+
+		await createPrfCredential("YubiKey", { kind: "securityKey", newPin: "4321" });
+		expect(fake.create).toHaveBeenLastCalledWith(expect.objectContaining({ newPin: "4321" }));
+	});
+
+	it("goes to the backend with an unlock", async () => {
+		const fake = fakeBackend();
+		await getPrfSecretAcrossRpIds(
+			[{ credentialId: new Uint8Array([9]) }],
+			new Uint8Array(32),
+			["bramble.sh"],
+			"required",
+			"1234",
+		);
+		expect(fake.get).toHaveBeenCalledWith(
+			expect.objectContaining({ pin: "1234", userVerification: "required" }),
+		);
+	});
+
+	it("is never sent when nobody typed one", async () => {
+		const fake = fakeBackend();
+		await getPrfSecret([{ credentialId: new Uint8Array([9]) }], new Uint8Array(32));
+		expect(fake.get.mock.calls[0]).toEqual([
+			expect.not.objectContaining({ pin: expect.anything() }),
+		]);
+	});
+});

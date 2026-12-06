@@ -3,6 +3,11 @@ import { i18n } from "@lingui/core";
 import { I18nProvider } from "@lingui/react";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import {
+	type SecurityKeyPinAdapter,
+	SecurityKeyPinError,
+	type SecurityKeyStatus,
+} from "../../../../adapters/security-key";
 import { type Platform, PlatformProvider } from "../../../../context/PlatformContext";
 import type { CapabilityKey } from "../../../../flags";
 import { TapToUnlockSection } from "./TapToUnlockSection";
@@ -21,7 +26,9 @@ vi.mock("../../../../context/PlatformContext", async (importOriginal) => {
 	};
 });
 
-const registerWebauthnKey = vi.fn(async () => {});
+const registerWebauthnKey = vi.fn(
+	async (_label: string, _kind?: string, _opts?: { pin?: string; newPin?: string }) => {},
+);
 let keys: {
 	slotIdB64: string;
 	label: string;
@@ -132,7 +139,8 @@ describe("TapToUnlockSection, where only security keys can be added", () => {
 			fireEvent.click(screen.getByRole("button", { name: "Add" }));
 		});
 		expect(screen.queryByRole("button", { name: "This device" })).toBeNull();
-		expect(screen.getByRole("button", { name: "Security key" })).toBeTruthy();
+		// The security-key-only form adds a key directly; there is no kind to choose.
+		expect(screen.getByRole("button", { name: "Add key" })).toBeTruthy();
 		expect(
 			screen.getByText("Use a security key like a YubiKey instead of typing your master password."),
 		).toBeTruthy();
@@ -169,5 +177,114 @@ describe("TapToUnlockSection, a key that skips its PIN", () => {
 		];
 		await mount();
 		expect(screen.queryByText(/PIN not used/)).toBeNull();
+	});
+});
+
+// The desktop app: security keys only, under their own name, with the key's PIN typed in place and
+// one touch. See docs/security-keys-desktop-firefox.md, section 6.
+describe("TapToUnlockSection on desktop", () => {
+	function fakeKeyPin() {
+		let listener: ((s: SecurityKeyStatus) => void) | null = null;
+		const adapter = {
+			onStatus: (cb: (s: SecurityKeyStatus) => void) => {
+				listener = cb;
+				return () => {
+					listener = null;
+				};
+			},
+			keyPresent: async () => true,
+			cancel: async () => {},
+		} satisfies SecurityKeyPinAdapter;
+		return { adapter, send: (st: SecurityKeyStatus) => act(() => listener?.(st)) };
+	}
+
+	async function mountDesktop(keyPin?: SecurityKeyPinAdapter) {
+		const platform = { target: "desktop", securityKeyPin: keyPin } as unknown as Platform;
+		await act(async () => {
+			render(
+				<I18nProvider i18n={i18n}>
+					<PlatformProvider platform={platform}>
+						<TapToUnlockSection />
+					</PlatformProvider>
+				</I18nProvider>,
+			);
+		});
+	}
+
+	const type = (label: string, value: string) =>
+		fireEvent.change(screen.getByLabelText(label), { target: { value } });
+	const addKey = () =>
+		act(async () => {
+			fireEvent.click(screen.getByRole("button", { name: "Add key" }));
+		});
+
+	it("is called Security keys, beside the app's own Touch ID", async () => {
+		await mountDesktop(fakeKeyPin().adapter);
+		expect(screen.getByText("Security keys")).toBeTruthy();
+		expect(screen.queryByText("Tap to unlock")).toBeNull();
+	});
+
+	it("adds a key with the PIN typed in place", async () => {
+		await mountDesktop(fakeKeyPin().adapter);
+		fireEvent.click(screen.getByRole("button", { name: "Add" }));
+		type("Name this key (optional)", "Work key");
+		type("Security key PIN", "1234");
+		await addKey();
+		expect(registerWebauthnKey).toHaveBeenCalledWith("Work key", "securityKey", { pin: "1234" });
+	});
+
+	it("says a wrong PIN in place and clears the field", async () => {
+		registerWebauthnKey.mockRejectedValueOnce(new SecurityKeyPinError("wrong", "Wrong PIN.", 7));
+		await mountDesktop(fakeKeyPin().adapter);
+		fireEvent.click(screen.getByRole("button", { name: "Add" }));
+		type("Security key PIN", "0000");
+		await addKey();
+		expect(screen.getByText("Wrong PIN. 7 tries left.")).toBeTruthy();
+		expect((screen.getByLabelText("Security key PIN") as HTMLInputElement).value).toBe("");
+	});
+
+	it("asks a key without a PIN for a new one, confirmed", async () => {
+		registerWebauthnKey.mockRejectedValueOnce(new SecurityKeyPinError("not-set", "No PIN."));
+		await mountDesktop(fakeKeyPin().adapter);
+		fireEvent.click(screen.getByRole("button", { name: "Add" }));
+		type("Security key PIN", "1234");
+		await addKey();
+
+		expect(screen.getByText("This key has no PIN yet. Choose one.")).toBeTruthy();
+		type("New PIN", "4321");
+		type("Confirm PIN", "4322");
+		await addKey();
+		expect(screen.getByText("The PINs don't match.")).toBeTruthy();
+		type("Confirm PIN", "4321");
+		await addKey();
+		expect(registerWebauthnKey).toHaveBeenLastCalledWith("Security key", "securityKey", {
+			newPin: "4321",
+		});
+	});
+
+	it("says what the key needs while it is added", async () => {
+		const key = fakeKeyPin();
+		let finish = () => {};
+		registerWebauthnKey.mockImplementationOnce(
+			() =>
+				new Promise<void>((resolve) => {
+					finish = resolve;
+				}),
+		);
+		await mountDesktop(key.adapter);
+		fireEvent.click(screen.getByRole("button", { name: "Add" }));
+		type("Security key PIN", "1234");
+		await addKey();
+		await key.send({ state: "touch" });
+		expect(screen.getByText("Touch your security key")).toBeTruthy();
+		await act(async () => finish());
+	});
+
+	it("leaves the PIN to Windows' own dialog where Bramble does not ask for it", async () => {
+		await mountDesktop(undefined);
+		fireEvent.click(screen.getByRole("button", { name: "Add" }));
+		expect(screen.queryByLabelText("Security key PIN")).toBeNull();
+		await addKey();
+		expect(registerWebauthnKey).toHaveBeenCalledWith("Security key", "securityKey", {});
 	});
 });

@@ -1,15 +1,15 @@
 //! Security-key unlock for the desktop app, whose webview has no usable WebAuthn. macOS and Linux
 //! talk to a USB key directly through authenticator-rs (Firefox's own CTAP stack; hid.rs); Windows
 //! goes through its WebAuthn API. Core's WebAuthn backend (src/adapters/security-key.ts) calls these
-//! commands, and Bramble's own prompt follows the `security-key-status` events, PIN entry included.
-//! See docs/security-keys-desktop-firefox.md.
+//! commands. The PIN is typed into Bramble's own field and arrives with the request, so nothing
+//! waits on a prompt mid-ceremony; `security-key-status` events only say what the key needs (a
+//! touch, which key). See docs/security-keys-desktop-firefox.md.
 
 use base64::{engine::general_purpose::STANDARD as B64, Engine as _};
 use serde::{Deserialize, Serialize};
-use std::sync::mpsc::{channel, Sender};
 use std::sync::{Arc, Mutex, OnceLock};
 use tauri::{AppHandle, Emitter};
-use zeroize::Zeroize;
+use zeroize::{Zeroize, Zeroizing};
 
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 mod hid;
@@ -20,7 +20,7 @@ const STATUS_EVENT: &str = "security-key-status";
 #[cfg_attr(not(any(target_os = "macos", target_os = "linux")), allow(dead_code))]
 const TIMEOUT_MS: u64 = 120_000;
 
-/// What the prompt shows. Serialized as `{ state, attemptsLeft? }`, the shape the UI reads.
+/// What the key needs from the user right now. Serialized as `{ state }`.
 #[derive(Debug, Clone, Serialize, PartialEq)]
 #[serde(tag = "state", rename_all = "kebab-case")]
 pub enum Status {
@@ -29,34 +29,19 @@ pub enum Status {
     Touch,
     /// Several keys are plugged in: touch the one to use.
     Choose,
-    Pin {
-        #[serde(rename = "attemptsLeft", skip_serializing_if = "Option::is_none")]
-        attempts_left: Option<u8>,
-    },
-    PinWrong {
-        #[serde(rename = "attemptsLeft", skip_serializing_if = "Option::is_none")]
-        attempts_left: Option<u8>,
-    },
-    /// Too many wrong PINs: only a reset of the key brings it back.
-    PinBlocked,
-    /// Three wrong PINs in a row: unplug the key and plug it back in.
-    PinAuthBlocked,
-    /// The key has no PIN yet, and a new key must use one.
-    PinCreate,
-    /// A key is there but this user may not open it (Linux without the FIDO udev rules).
-    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
-    NoAccess,
     Done,
 }
 
 pub type Emit = Arc<dyn Fn(Status) + Send + Sync>;
 
 /// A command's rejection. `code` "NotAllowedError" is WebAuthn's cancel-or-timeout, which core's
-/// copy already explains; the rest carry their own message.
+/// copy already explains; PIN trouble gets its own code for the screen to show in place.
 #[derive(Debug, Clone, Serialize, PartialEq)]
 pub struct KeyError {
     pub code: &'static str,
     pub message: String,
+    #[serde(rename = "attemptsLeft", skip_serializing_if = "Option::is_none")]
+    pub attempts_left: Option<u8>,
 }
 
 impl KeyError {
@@ -64,6 +49,15 @@ impl KeyError {
         Self {
             code,
             message: message.into(),
+            attempts_left: None,
+        }
+    }
+
+    pub fn wrong_pin(attempts_left: Option<u8>) -> Self {
+        Self {
+            code: "PinWrong",
+            message: "Wrong PIN.".into(),
+            attempts_left,
         }
     }
 }
@@ -105,6 +99,10 @@ pub struct CreateReq {
     pub user_name: String,
     pub user_id: Vec<u8>,
     pub salt: Vec<u8>,
+    /// The key's PIN, as typed in Bramble.
+    pub pin: Option<Zeroizing<String>>,
+    /// A first PIN for a key that has none; set before the key is added with it.
+    pub new_pin: Option<Zeroizing<String>>,
 }
 
 #[cfg_attr(not(any(target_os = "macos", target_os = "linux")), allow(dead_code))]
@@ -114,19 +112,13 @@ pub struct GetReq {
     pub allow: Vec<(Vec<u8>, Vec<u8>)>,
     pub salt: Vec<u8>,
     pub user_verification: String,
+    pub pin: Option<Zeroizing<String>>,
 }
 
 /// The ceremony in flight, if any. One at a time: a second would fight the first for the key.
 #[derive(Default)]
 pub struct SecurityKeys {
-    active: Mutex<Option<Active>>,
-}
-
-struct Active {
-    cancel: Arc<dyn Fn() + Send + Sync>,
-    /// Hands the PIN to the key that asked for it. Dropping it unanswered ends that wait.
-    pin: Option<Box<dyn FnOnce(String) + Send>>,
-    new_pin: Option<Sender<String>>,
+    active: Mutex<Option<Arc<dyn Fn() + Send + Sync>>>,
 }
 
 /// Ends the ceremony's turn when dropped, however it ended.
@@ -136,79 +128,33 @@ pub struct Guard<'a> {
 
 impl Drop for Guard<'_> {
     fn drop(&mut self) {
-        *self.keys.active.lock().unwrap_or_else(|e| e.into_inner()) = None;
+        *self.keys.lock() = None;
     }
 }
 
 impl SecurityKeys {
-    fn lock(&self) -> std::sync::MutexGuard<'_, Option<Active>> {
+    fn lock(&self) -> std::sync::MutexGuard<'_, Option<Arc<dyn Fn() + Send + Sync>>> {
         self.active.lock().unwrap_or_else(|e| e.into_inner())
     }
 
+    /// Take the key for one ceremony; `cancel` stops it.
     pub fn begin(&self, cancel: Box<dyn Fn() + Send + Sync>) -> Result<Guard<'_>, KeyError> {
         let mut active = self.lock();
         if active.is_some() {
             return Err(KeyError::new(
                 "Busy",
-                "Another security key prompt is already open.",
+                "Another security key request is already running.",
             ));
         }
-        *active = Some(Active {
-            cancel: Arc::from(cancel),
-            pin: None,
-            new_pin: None,
-        });
+        *active = Some(Arc::from(cancel));
         Ok(Guard { keys: self })
     }
 
-    /// The key asked for its PIN; `reply` hands it over.
-    pub fn await_pin(&self, reply: Box<dyn FnOnce(String) + Send>) {
-        if let Some(active) = self.lock().as_mut() {
-            active.pin = Some(reply);
-        }
-    }
-
-    /// Give the waiting key its PIN. False when nothing is waiting, so a late answer cannot reach
-    /// a later prompt.
-    pub fn answer_pin(&self, pin: String) -> bool {
-        let reply = self.lock().as_mut().and_then(|a| a.pin.take());
-        match reply {
-            Some(reply) => {
-                reply(pin);
-                true
-            }
-            None => false,
-        }
-    }
-
-    /// Block until the user chooses a PIN for a key that has none, or the ceremony is cancelled.
-    #[cfg_attr(not(any(target_os = "macos", target_os = "linux")), allow(dead_code))]
-    pub fn wait_new_pin(&self) -> Result<String, KeyError> {
-        let (tx, rx) = channel();
-        match self.lock().as_mut() {
-            Some(active) => active.new_pin = Some(tx),
-            None => return Err(not_allowed()),
-        }
-        rx.recv().map_err(|_| not_allowed())
-    }
-
-    pub fn answer_new_pin(&self, pin: String) -> bool {
-        let tx = self.lock().as_mut().and_then(|a| a.new_pin.take());
-        tx.is_some_and(|tx| tx.send(pin).is_ok())
-    }
-
-    /// Stop the ceremony: drop any unanswered PIN request, then tell the key.
     pub fn cancel(&self) {
-        let canceller = {
-            let mut active = self.lock();
-            let Some(active) = active.as_mut() else {
-                return;
-            };
-            active.pin = None;
-            active.new_pin = None;
-            active.cancel.clone()
-        };
-        canceller();
+        let canceller = self.lock().clone();
+        if let Some(cancel) = canceller {
+            cancel();
+        }
     }
 }
 
@@ -221,6 +167,10 @@ fn keys() -> &'static Arc<SecurityKeys> {
 fn decode(b64: &str) -> Result<Vec<u8>, KeyError> {
     B64.decode(b64)
         .map_err(|_| KeyError::new("Internal", "Malformed security key request."))
+}
+
+fn secret_pin(pin: Option<String>) -> Option<Zeroizing<String>> {
+    pin.map(Zeroizing::new)
 }
 
 fn emitter(app: AppHandle) -> Emit {
@@ -237,25 +187,44 @@ async fn run_blocking<T: Send + 'static>(
         .map_err(|e| KeyError::new("Internal", e.to_string()))?
 }
 
-/// Whether this build can reach a security key at all; false hides the feature.
+/// How this build reaches a security key: "inline" when Bramble asks for the PIN itself (macOS,
+/// Linux), "none" when it cannot reach one, which hides the feature.
 #[tauri::command]
-pub fn security_key_available() -> bool {
-    cfg!(any(target_os = "macos", target_os = "linux"))
+pub fn security_key_support() -> &'static str {
+    if cfg!(any(target_os = "macos", target_os = "linux")) {
+        "inline"
+    } else {
+        "none"
+    }
+}
+
+/// Whether a FIDO key is plugged in right now, for the unlock screen to offer the PIN first.
+#[tauri::command]
+pub fn security_key_present() -> bool {
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    return hid::key_present();
+    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
+    false
 }
 
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub async fn security_key_create(
     app: AppHandle,
     rp_id: String,
     user_name: String,
     user_id_b64: String,
     salt_b64: String,
+    pin: Option<String>,
+    new_pin: Option<String>,
 ) -> Result<CreateOut, KeyError> {
     let req = CreateReq {
         rp_id,
         user_name,
         user_id: decode(&user_id_b64)?,
         salt: decode(&salt_b64)?,
+        pin: secret_pin(pin),
+        new_pin: secret_pin(new_pin),
     };
     let emit = emitter(app);
     run_blocking(move || create_here(emit, req)).await
@@ -268,7 +237,9 @@ pub async fn security_key_get(
     allow: Vec<AllowIn>,
     salt_b64: String,
     user_verification: String,
+    pin: Option<String>,
 ) -> Result<GetOut, KeyError> {
+    let pin = secret_pin(pin);
     let allow = allow
         .iter()
         .map(|a| Ok((decode(&a.credential_id_b64)?, decode(&a.salt_b64)?)))
@@ -278,6 +249,7 @@ pub async fn security_key_get(
         allow,
         salt: decode(&salt_b64)?,
         user_verification,
+        pin,
     };
     let emit = emitter(app);
     run_blocking(move || get_here(emit, req)).await
@@ -286,16 +258,6 @@ pub async fn security_key_get(
 #[tauri::command]
 pub fn security_key_cancel() {
     keys().cancel();
-}
-
-#[tauri::command]
-pub fn security_key_pin(pin: String) {
-    keys().answer_pin(pin);
-}
-
-#[tauri::command]
-pub fn security_key_set_pin(pin: String) {
-    keys().answer_new_pin(pin);
 }
 
 #[cfg(any(target_os = "macos", target_os = "linux"))]
@@ -356,7 +318,7 @@ mod tests {
     }
 
     #[test]
-    fn cancel_runs_the_ceremonys_canceller_and_drops_its_pin_reply() {
+    fn cancel_runs_the_ceremonys_canceller() {
         let keys = SecurityKeys::default();
         let cancelled = Arc::new(std::sync::atomic::AtomicBool::new(false));
         let flag = cancelled.clone();
@@ -365,53 +327,32 @@ mod tests {
                 flag.store(true, std::sync::atomic::Ordering::SeqCst)
             }))
             .unwrap();
-        let (tx, rx) = std::sync::mpsc::channel::<String>();
-        keys.await_pin(Box::new(move |pin| {
-            let _ = tx.send(pin);
-        }));
         keys.cancel();
         assert!(cancelled.load(std::sync::atomic::Ordering::SeqCst));
-        // The reply was dropped unanswered, which is what ends the library's wait.
-        assert!(rx.recv().is_err());
-    }
-
-    #[test]
-    fn a_pin_goes_to_the_waiting_ceremony_once() {
-        let keys = SecurityKeys::default();
-        let _guard = keys.begin(Box::new(|| {})).unwrap();
-        let (tx, rx) = std::sync::mpsc::channel::<String>();
-        keys.await_pin(Box::new(move |pin| {
-            let _ = tx.send(pin);
-        }));
-        assert!(keys.answer_pin("1234".into()));
-        assert_eq!(rx.recv().unwrap(), "1234");
-        // Nothing is waiting any more: a second answer goes nowhere rather than to a later prompt.
-        assert!(!keys.answer_pin("5678".into()));
     }
 
     #[test]
     fn statuses_reach_the_ui_in_the_shape_it_reads() {
         let json = |s: Status| serde_json::to_value(s).unwrap();
+        assert_eq!(
+            json(Status::Insert),
+            serde_json::json!({ "state": "insert" })
+        );
         assert_eq!(json(Status::Touch), serde_json::json!({ "state": "touch" }));
         assert_eq!(
-            json(Status::PinWrong {
-                attempts_left: Some(3)
-            }),
-            serde_json::json!({ "state": "pin-wrong", "attemptsLeft": 3 })
+            json(Status::Choose),
+            serde_json::json!({ "state": "choose" })
         );
+        assert_eq!(json(Status::Done), serde_json::json!({ "state": "done" }));
+    }
+
+    #[test]
+    fn a_wrong_pin_says_how_many_tries_are_left() {
+        let json = |e: KeyError| serde_json::to_value(e).unwrap();
         assert_eq!(
-            json(Status::Pin {
-                attempts_left: None
-            }),
-            serde_json::json!({ "state": "pin" })
+            json(KeyError::wrong_pin(Some(7))),
+            serde_json::json!({ "code": "PinWrong", "message": "Wrong PIN.", "attemptsLeft": 7 })
         );
-        assert_eq!(
-            json(Status::PinAuthBlocked),
-            serde_json::json!({ "state": "pin-auth-blocked" })
-        );
-        assert_eq!(
-            json(Status::NoAccess),
-            serde_json::json!({ "state": "no-access" })
-        );
+        assert!(json(not_allowed()).get("attemptsLeft").is_none());
     }
 }

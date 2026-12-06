@@ -3,7 +3,7 @@ import { Asterisk, ExternalLink, KeyRound, Plus } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import type { BiometryType } from "../../../adapters/biometric";
-import { usePlatform } from "../../../context/PlatformContext";
+import { useCan, usePlatform } from "../../../context/PlatformContext";
 import { usePrefs } from "../../../hooks/usePrefs";
 import { useSshAgentRequests } from "../../../hooks/useSshAgentRequests";
 import { useVault } from "../../../hooks/useVault";
@@ -14,10 +14,12 @@ import { displayLabel } from "../../../vault/vault-registry";
 import { BiometryIcon } from "../../components/BiometryIcon";
 import { BrambleGlyph } from "../../components/BrambleGlyph";
 import { CryptoErrorText } from "../../components/CryptoErrorText";
+import { KeyStatusLine } from "../../components/KeyStatusLine";
 import { SshAgentRequestLine } from "../../components/SshAgentRequests";
 import { Button } from "../../components/ui/button";
 import { PasswordField } from "../../components/ui/password-field";
 import { usePopOut } from "../../hooks/usePopOut";
+import { securityKeyErrorText, useKeyPinMode, useKeyStatus } from "../../hooks/useSecurityKeyPin";
 import { useVaultTransfer } from "../../hooks/useVaultTransfer";
 import { useWebauthnHandoff, type WebauthnHandoff } from "../../hooks/useWebauthnHandoff";
 import { useWebauthnUnlock } from "../../hooks/useWebauthnUnlock";
@@ -61,7 +63,9 @@ export function Auth() {
 		refreshBiometric,
 		vaultError,
 	} = useVault();
-	const { shell } = usePlatform();
+	const { shell, securityKeyPin } = usePlatform();
+	// The desktop: "Tap to unlock" would read as its own Touch ID row, so a key is named a key.
+	const canPlatformKeys = useCan("platformKeys");
 	const { prefs } = usePrefs();
 	// Clearing the selection returns to the picker (the auth guard redirects to /select).
 	const { vaults, activeId, clearSelection } = useVaultRegistry();
@@ -105,6 +109,10 @@ export function Auth() {
 		handleSubmit,
 		formState: { errors },
 		setError,
+		getValues,
+		setValue,
+		clearErrors,
+		setFocus,
 	} = useForm<FormValues>({ defaultValues: { masterPassword: "" } });
 
 	// The cached VEK's OS gate is fixed when it is written, so bring it back in line with the
@@ -121,6 +129,7 @@ export function Auth() {
 	}, [rearmBiometric, allowPasscode]);
 
 	const onSubmit = async ({ masterPassword }: FormValues) => {
+		if (keyMode) return unlockWithPin(masterPassword);
 		setBusy(true);
 		try {
 			await unlock(masterPassword);
@@ -163,6 +172,12 @@ export function Auth() {
 	);
 
 	const couldNotRead = hasVault && vaultError !== null && !hasPasswordSlot && !hasWebauthnSlot;
+	// A vault exists but its blob couldn't be read yet (commonly an FSA file whose
+	// read permission needs a user gesture). Rather than a scary error + extra step,
+	// show the unlock controls optimistically: the unlock click is itself a gesture,
+	// so it grants file access, reads, and unlocks in one go. We can't know which
+	// methods the vault has until it's read, so offer both password and security key.
+	const showPasswordForm = hasVault && (hasPasswordSlot || couldNotRead);
 	// Hidden where it can't work (mobile): no PRF, so offering it would be a dead end even for
 	// a vault synced from a browser with a registered key. Declared up here because it doubles as
 	// the handoff's readiness gate: a resume before this is true would unlock against no active
@@ -177,6 +192,46 @@ export function Auth() {
 		[runWebauthnUnlock],
 	);
 	const { mustHandOff, handOff } = useWebauthnHandoff(onResume, webauthnKeyAvailable);
+
+	// The desktop on macOS and Linux takes the key's PIN in the same field as the master password:
+	// "Unlock with security key" turns one into the other, and a plugged-in key turns it on its own.
+	// See docs/security-keys-desktop-firefox.md, section 6.
+	const inlineKey = Boolean(securityKeyPin) && webauthnKeyAvailable && showPasswordForm;
+	const { keyMode, setKeyMode, keyPresent } = useKeyPinMode(securityKeyPin, {
+		enabled: inlineKey,
+		passwordEmpty: () => !getValues("masterPassword"),
+	});
+	const keyStatus = useKeyStatus(securityKeyPin);
+	const switchToKey = (on: boolean) => {
+		setKeyMode(on);
+		setValue("masterPassword", "");
+		clearErrors("masterPassword");
+		setTimeout(() => setFocus("masterPassword"), 0);
+	};
+
+	const unlockWithPin = async (pin: string) => {
+		setBusy(true);
+		try {
+			await unlockWithWebauthnKey({ pin });
+			rearm();
+		} catch (e) {
+			// A wrong PIN leaves the field empty for the next go, with the tries left under it.
+			setValue("masterPassword", "");
+			setError("masterPassword", { message: securityKeyErrorText(e) }, { shouldFocus: true });
+		} finally {
+			setBusy(false);
+		}
+	};
+
+	// Escape while the key waits for its touch gives up on it, like a dialog's Cancel would.
+	useEffect(() => {
+		if (!keyMode || !busy || !securityKeyPin) return;
+		const onKey = (e: KeyboardEvent) => {
+			if (e.key === "Escape") void securityKeyPin.cancel();
+		};
+		window.addEventListener("keydown", onKey);
+		return () => window.removeEventListener("keydown", onKey);
+	}, [keyMode, busy, securityKeyPin]);
 
 	const handleWebauthnKey = () => {
 		if (mustHandOff) {
@@ -230,12 +285,6 @@ export function Auth() {
 
 	const firstRun = !hasVault;
 	const showDifferentVault = !firstRun && multipleVaults;
-	// A vault exists but its blob couldn't be read yet (commonly an FSA file whose
-	// read permission needs a user gesture). Rather than a scary error + extra step,
-	// show the unlock controls optimistically: the unlock click is itself a gesture,
-	// so it grants file access, reads, and unlocks in one go. We can't know which
-	// methods the vault has until it's read, so offer both password and security key.
-	const showPasswordForm = hasVault && (hasPasswordSlot || couldNotRead);
 	const recoveryAvailable = hasVault && hasRecoveryCode;
 	// Device-local biometric is the fast path when set up; the password/security-key/
 	// recovery methods stay as the fallback below it.
@@ -431,33 +480,46 @@ export function Auth() {
 							)}
 							{showPasswordForm && (
 								<form onSubmit={handleSubmit(onSubmit)} className="p-6 space-y-5">
-									<PasswordField
-										label={t`Master password`}
-										autoFocus
-										error={
-											errors.masterPassword?.message ? (
-												<CryptoErrorText message={errors.masterPassword.message} />
-											) : undefined
-										}
-										{...register("masterPassword", {
-											required: t`Please enter your master password`,
-										})}
-									/>
+									<div className="space-y-2">
+										<PasswordField
+											label={keyMode ? t`Security key PIN` : t`Master password`}
+											autoFocus
+											{...(keyMode ? { autoComplete: "off" } : {})}
+											error={
+												errors.masterPassword?.message ? (
+													<CryptoErrorText message={errors.masterPassword.message} />
+												) : undefined
+											}
+											{...register("masterPassword", {
+												required: keyMode
+													? t`Enter your security key's PIN.`
+													: t`Please enter your master password`,
+											})}
+										/>
+										{/* While the key works: what it needs. Before: plug it in, if it isn't. */}
+										{keyMode && (
+											<KeyStatusLine state={busy ? keyStatus : keyPresent ? null : "insert"} />
+										)}
+									</div>
 
 									<Button
 										type="submit"
-										variant={showBiometric ? "secondary" : "primary"}
+										variant={showBiometric && !keyMode ? "secondary" : "primary"}
 										size="lg"
 										fullWidth
 										disabled={busy}
 										className="text-sm"
 									>
-										<Asterisk className="w-4 h-4" />
-										{busy
-											? t`Unlocking…`
-											: webauthnKeyAvailable || showBiometric
-												? t`Unlock with master password`
-												: t`Unlock Vault`}
+										{keyMode ? <KeyRound className="w-4 h-4" /> : <Asterisk className="w-4 h-4" />}
+										{keyMode
+											? busy
+												? t`Waiting for your key…`
+												: t`Unlock with security key`
+											: busy
+												? t`Unlocking…`
+												: webauthnKeyAvailable || showBiometric
+													? t`Unlock with master password`
+													: t`Unlock Vault`}
 									</Button>
 								</form>
 							)}
@@ -468,12 +530,25 @@ export function Auth() {
 										variant={showPasswordForm ? "secondary" : "primary"}
 										size="lg"
 										fullWidth
-										onClick={handleWebauthnKey}
+										// Where the PIN is typed in Bramble, this only turns the field around.
+										onClick={inlineKey ? () => switchToKey(!keyMode) : handleWebauthnKey}
 										disabled={busy}
 										className="text-sm"
 									>
-										<KeyRound className="w-4 h-4" />
-										{busy ? t`Waiting for your key…` : t`Tap to unlock`}
+										{inlineKey && keyMode ? (
+											<Asterisk className="w-4 h-4" />
+										) : (
+											<KeyRound className="w-4 h-4" />
+										)}
+										{inlineKey
+											? keyMode
+												? t`Use master password`
+												: t`Unlock with security key`
+											: busy
+												? t`Waiting for your key…`
+												: canPlatformKeys
+													? t`Tap to unlock`
+													: t`Unlock with security key`}
 									</Button>
 								</div>
 							)}

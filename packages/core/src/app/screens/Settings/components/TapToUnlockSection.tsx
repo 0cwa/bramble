@@ -13,6 +13,7 @@ import { InlineConfirm } from "../../../components/ui/inline-confirm";
 import { Toggle } from "../../../components/ui/toggle";
 import { useWebauthnHandoff, type WebauthnHandoff } from "../../../hooks/useWebauthnHandoff";
 import { Row } from "./primitives";
+import { SecurityKeyAddForm } from "./SecurityKeyAddForm";
 
 /**
  * Touch ID / Windows Hello and security keys in one list, because they are one mechanism: both
@@ -96,7 +97,9 @@ export function TapToUnlockSection() {
 		<>
 			<Row
 				icon={<Fingerprint className="w-4 h-4 text-primary" />}
-				title={t`Tap to unlock`}
+				// The desktop app: its own Touch ID / Windows Hello row sits right below, so "Tap to
+				// unlock" would read as that. Security keys are all this section holds there.
+				title={canPlatformKeys ? t`Tap to unlock` : t`Security keys`}
 				subtitle={
 					!canPlatformKeys
 						? t`Use a security key like a YubiKey instead of typing your master password.`
@@ -195,7 +198,11 @@ export function TapToUnlockSection() {
 				</div>
 			)}
 
-			{adding && (
+			{adding && !canPlatformKeys && (
+				<SecurityKeyAddForm onDone={() => setAdding(false)} onCancel={() => setAdding(false)} />
+			)}
+
+			{adding && canPlatformKeys && (
 				<div className="ml-12 mt-3 space-y-2">
 					<input
 						type="text"

@@ -1,4 +1,9 @@
-import type { SecurityKeyPromptAdapter, SecurityKeyStatus } from "@core/adapters/security-key";
+import {
+	type SecurityKeyPinAdapter,
+	SecurityKeyPinError,
+	type SecurityKeyPinTrouble,
+	type SecurityKeyStatus,
+} from "@core/adapters/security-key";
 import { base64ToBytes, bytesToBase64 } from "@core/util/bytes";
 import { UNLOCK_RP_ID } from "@core/vault/reserved-rp";
 import {
@@ -11,22 +16,35 @@ import { listen } from "@tauri-apps/api/event";
 import { onVaultStateChange } from "./vault-session";
 
 // The desktop app's webview has no usable WebAuthn, so core's key ceremonies run through Rust,
-// which reaches the key itself (src-tauri/src/security_key). On macOS and Linux Bramble's own
-// prompt asks for the touch and the PIN; Windows draws its own dialog. Security keys only: the
-// desktop's Touch ID / Windows Hello is its own OS-gated unlock, not a slot.
+// which reaches the key itself (src-tauri/src/security_key). On macOS and Linux the PIN is typed
+// into Bramble's own field and goes with the request; Windows asks in its own dialog. Security
+// keys only: the desktop's Touch ID / Windows Hello is its own OS-gated unlock, not a slot.
 // See docs/security-keys-desktop-firefox.md.
 
 interface KeyError {
 	code: string;
 	message: string;
+	attemptsLeft?: number;
 }
 
-/** A Rust rejection, as core reads errors: WebAuthn's NotAllowedError for a cancel or timeout,
- * so its copy applies unchanged, and the command's own message otherwise. */
+const PIN_TROUBLE: Record<string, SecurityKeyPinTrouble> = {
+	PinWrong: "wrong",
+	PinBlocked: "blocked",
+	PinAuthBlocked: "auth-blocked",
+	PinNotSet: "not-set",
+	PinRequired: "required",
+	PinPolicy: "policy",
+};
+
+/** A Rust rejection, as core and the screens read errors: WebAuthn's NotAllowedError for a cancel
+ * or timeout, so core's copy applies unchanged; PIN trouble as itself, for the screen to say in
+ * place; the command's own message otherwise. */
 function asError(rejection: unknown): Error {
-	const { code, message } = (rejection ?? {}) as Partial<KeyError>;
+	const { code, message, attemptsLeft } = (rejection ?? {}) as Partial<KeyError>;
 	const text = message ?? String(rejection);
-	return code === "NotAllowedError" ? new DOMException(text, "NotAllowedError") : new Error(text);
+	if (code === "NotAllowedError") return new DOMException(text, "NotAllowedError");
+	const trouble = code ? PIN_TROUBLE[code] : undefined;
+	return trouble ? new SecurityKeyPinError(trouble, text, attemptsLeft) : new Error(text);
 }
 
 async function call<T>(cmd: string, args: Record<string, unknown>): Promise<T> {
@@ -51,7 +69,7 @@ interface GetOut {
 }
 
 export const desktopWebauthnBackend: WebauthnBackend = {
-	async create({ rpId, userName, userId, salt, selection }) {
+	async create({ rpId, userName, userId, salt, selection, pin, newPin }) {
 		// Platform keys are browser-only; the native side always asks a new key for its PIN.
 		if (
 			selection.authenticatorAttachment === "platform" ||
@@ -64,6 +82,8 @@ export const desktopWebauthnBackend: WebauthnBackend = {
 			userName,
 			userIdB64: bytesToBase64(userId),
 			saltB64: bytesToBase64(salt),
+			...(pin ? { pin } : {}),
+			...(newPin ? { newPin } : {}),
 		});
 		return {
 			rawId: base64ToBytes(out.rawIdB64),
@@ -75,7 +95,7 @@ export const desktopWebauthnBackend: WebauthnBackend = {
 		};
 	},
 
-	async get({ rpId, allow, salt, userVerification }) {
+	async get({ rpId, allow, salt, userVerification, pin }) {
 		const out = await call<GetOut>("security_key_get", {
 			rpId: requireRpId(rpId),
 			allow: allow.map((a) => ({
@@ -84,6 +104,7 @@ export const desktopWebauthnBackend: WebauthnBackend = {
 			})),
 			saltB64: bytesToBase64(salt),
 			userVerification,
+			...(pin ? { pin } : {}),
 		});
 		return {
 			rawId: base64ToBytes(out.rawIdB64),
@@ -99,29 +120,30 @@ function requireRpId(rpId: string | undefined): string {
 	return rpId;
 }
 
-export const desktopSecurityKeyPrompt: SecurityKeyPromptAdapter = {
+const desktopSecurityKeyPin: SecurityKeyPinAdapter = {
 	onStatus(cb) {
 		const stop = listen<SecurityKeyStatus>("security-key-status", (event) => cb(event.payload));
 		return () => {
 			void stop.then((unlisten) => unlisten()).catch(() => {});
 		};
 	},
-	submitPin: (pin) => invoke("security_key_pin", { pin }),
-	createPin: (pin) => invoke("security_key_set_pin", { pin }),
+	keyPresent: () => invoke<boolean>("security_key_present").catch(() => false),
 	cancel: () => invoke("security_key_cancel"),
 };
 
 /**
  * Point core's key ceremonies at Rust, before the first render (useWebauthnUnlock reads this
- * once). A build that cannot reach a key installs nothing, so the feature stays hidden. A lock
- * mid-ceremony (auto-lock while adding a key) ends the ceremony with it.
+ * once). Returns the PIN field's adapter where Bramble asks for the PIN itself (macOS, Linux),
+ * nothing where Windows asks, and installs nothing where no key can be reached, so the feature
+ * stays hidden. A lock mid-request (auto-lock while adding a key) ends the request with it.
  */
-export async function installSecurityKeys(): Promise<void> {
-	const available = await invoke<boolean>("security_key_available").catch(() => false);
-	if (!available) return;
+export async function installSecurityKeys(): Promise<SecurityKeyPinAdapter | undefined> {
+	const support = await invoke<string>("security_key_support").catch(() => "none");
+	if (support !== "inline" && support !== "system") return undefined;
 	setWebauthnRpId(UNLOCK_RP_ID, { implicitUsable: false });
 	setWebauthnBackend(desktopWebauthnBackend);
 	onVaultStateChange((locked) => {
 		if (locked) void invoke("security_key_cancel").catch(() => {});
 	});
+	return support === "inline" ? desktopSecurityKeyPin : undefined;
 }

@@ -222,38 +222,52 @@ is Chromium's:
 
 ### 5. Desktop native module
 
-A new `src-tauri/src/security_key.rs` with three commands and one event:
+`src-tauri/src/security_key/` (shared commands in `mod.rs`, macOS and Linux in `hid.rs`, Windows in
+`windows.rs`). The PIN travels with the request, typed into Bramble's own field, so nothing waits
+on a prompt mid-ceremony:
 
-- `security_key_create { rpId, userName, saltB64, timeoutMs }` and
-  `security_key_get { rpId, allow: [{ credentialIdB64, saltB64 }], saltB64, userVerification }`,
-  returning the shapes in section 3 (base64).
-- `security_key_cancel`, for the prompt's Cancel button and for a window that closes mid-ceremony.
-- Event `security-key-status`: `insert` (no key found yet), `touch`, `pin { attemptsLeft }`,
-  `pin-wrong { attemptsLeft }`, `pin-blocked`, `pin-auth-blocked` (unplug and plug back in),
-  `choose` (several keys: touch the one to use), `pin-create` (the key has no PIN yet), `done`.
-  A PIN goes back through `security_key_pin { pin }`; a new one through `security_key_set_pin { pin }`.
+- `security_key_support` → `"inline"` (macOS, Linux: Bramble asks for the PIN), `"system"`
+  (Windows with `webauthn.dll` API 4+: Windows asks), or `"none"`, which hides the feature.
+- `security_key_present` → whether a FIDO key is plugged in (IOKit on macOS, the hidraw report
+  descriptors on Linux), polled by the unlock screen.
+- `security_key_create { rpId, userName, userIdB64, saltB64, pin?, newPin? }` registers with the
+  PIN and then, if the key gave no secret at create (most lack `hmac-secret-mc`), reads it straight
+  away with the same PIN and user presence off. So adding a key is one PIN and **one touch**. A key
+  that refuses a read without presence gets one more touch, never a second PIN. `newPin` first
+  gives a key that has none its PIN.
+- `security_key_get { rpId, allow: [{ credentialIdB64, saltB64 }], saltB64, userVerification, pin? }`.
+- `security_key_cancel`, for a lock or a window that closes mid-ceremony.
+- Event `security-key-status`: `insert` (no key answered yet), `touch`, `choose` (several keys:
+  touch the one to use), `done`.
+- PIN trouble comes back as the command's error, for the screen to show inline: `PinWrong` (with
+  `attemptsLeft`), `PinAuthBlocked` (unplug and plug back in), `PinBlocked` (reset the key),
+  `PinNotSet` (ask for a new PIN and retry with `newPin`), `PinRequired`, and on Linux `NoAccess`.
 
 macOS and Linux run authenticator-rs on a background thread with USB HID transports only. PRF
 inputs go in as PRF values (`AuthenticationExtensionsPRFInputs`), and `evalByCredential` carries
 each slot's own salt, so several keys still cost one prompt. Windows calls
 `WebAuthNAuthenticatorMakeCredential` and `WebAuthNAuthenticatorGetAssertion` with the main
 window's HWND, `bEnablePrf`, and `pHmacSecretSaltValues` (per-credential salts in
-`pCredWithHmacSecretSaltList`); Windows draws its own PIN and touch prompts, so no
-`security-key-status` events fire there. The module refuses to start a second ceremony while one
-runs.
+`pCredWithHmacSecretSaltList`); Windows draws its own PIN and touch prompts. The module refuses to
+start a second ceremony while one runs.
 
-The PIN is held only as long as authenticator-rs needs it, never logged, never stored.
+The PIN is held only as long as authenticator-rs needs it, wiped after, never logged or stored.
 
 ### 6. Desktop UI
 
-- **Settings → Security → Tap to unlock** shows on desktop with only **Security key** under Add
-  (the `platformKeys` flag is off). Its subtitle names security keys only. The desktop's own Touch ID
-  / Windows Hello switch stays where it is.
-- **A security-key prompt** (macOS and Linux) covers the window while a ceremony runs, driven by
-  `security-key-status`: "Insert your security key", "Touch your security key", a PIN field with
-  attempts left, "Wrong PIN", the two blocked states, "Create a PIN for this key" (new PIN and
-  confirm), and Cancel. Windows shows its own dialog instead.
-- **The unlock screen** gets the same **Use security key** button the extension has.
+No popup: everything happens in the screen the user is already on (user, 2026-12-05).
+
+- **Settings → Security → Security keys.** On desktop the section is called **Security keys**,
+  not Tap to unlock, because the desktop's own Touch ID / Windows Hello row sits right below it,
+  and it offers security keys only. **Add** takes a name and the key's PIN in place, then one
+  touch. A key with no PIN yet turns the form into "Choose a PIN for this key" (new PIN and
+  confirm).
+- **The unlock screen.** **Unlock with security key** turns the master password field into a
+  **Security key PIN** field, and **Use master password** turns it back. When a key is plugged in
+  the screen opens in PIN mode, and it switches there by itself when a key is plugged in while the
+  password field is still empty. After the PIN, "Touch your security key" shows under the field;
+  a wrong PIN shows there too, with the tries left, and the field clears for another go. On
+  Windows the button opens Windows' own dialog instead.
 - **Require master password to unlock** stays on and cannot be turned off on desktop (a
   `keyOnlyUnlock` capability, true for chromium and firefox only), for the AutoFill reason under
   Non-goals. Invariant B in [auth-and-unlock.md](auth-and-unlock.md) is unchanged.
@@ -304,6 +318,5 @@ New UI strings go through Lingui extract, translate and compile.
 
 ## Left to the builder
 
-- Exact copy for the prompt states, short like the rest of the app's.
-- Whether the desktop prompt is a modal or replaces the unlock card while it runs.
+- Exact copy for the inline states, short like the rest of the app's.
 - How long a ceremony waits for a key before giving up (browsers use about two minutes).

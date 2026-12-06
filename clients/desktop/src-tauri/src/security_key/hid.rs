@@ -1,7 +1,9 @@
 //! macOS and Linux: CTAP2 over USB HID through authenticator-rs, the stack Firefox itself runs
 //! there. PRF goes in as PRF values, so the library applies WebAuthn's PRF-to-hmac-secret hash, the
 //! same bytes a browser gets for the same credential (measured in the 2026-12-05 spike). Each
-//! slot's own salt rides `eval_by_credential`, so several keys still cost one prompt.
+//! slot's own salt rides `eval_by_credential`, so several keys still cost one prompt. The PIN comes
+//! with the request, typed in Bramble; when the library asks for it again it was wrong, and the
+//! screen asks the user rather than anything here.
 
 use super::{
     encode_secret, not_allowed, CreateOut, CreateReq, Emit, GetOut, GetReq, KeyError, SecurityKeys,
@@ -22,11 +24,10 @@ use authenticator::statecallback::StateCallback;
 use authenticator::{Pin, RegisterResult, SignResult, StatusPinUv, StatusUpdate};
 use base64::Engine as _;
 use std::collections::HashMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{channel, Sender};
 use std::sync::{Arc, Mutex};
-use zeroize::Zeroize;
 
 /// The key, as a ceremony sees it: blocking calls, so a test can stand in for the hardware.
 pub trait Token: Send + Sync {
@@ -113,8 +114,35 @@ impl Token for HidToken {
     }
 }
 
-/// Add a key: a new credential, PIN required. A key with no PIN yet gets one first, chosen in
-/// Bramble's prompt, and the create runs again with it.
+/// PIN trouble the library can only report by asking for the PIN again. Nothing here answers, so
+/// the request ends, and this says why.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum PinTrouble {
+    Wrong(Option<u8>),
+    Required,
+}
+
+type Trouble = Arc<Mutex<Option<PinTrouble>>>;
+
+fn pin_required() -> KeyError {
+    KeyError::new("PinRequired", "Enter your security key's PIN.")
+}
+
+/// A failed request, named for the screen: PIN trouble first, then WebAuthn's names.
+fn explain(error: AuthenticatorError, trouble: &Trouble) -> KeyError {
+    if matches!(error, AuthenticatorError::CancelledByUser) {
+        match *trouble.lock().unwrap_or_else(|e| e.into_inner()) {
+            Some(PinTrouble::Wrong(left)) => return KeyError::wrong_pin(left),
+            Some(PinTrouble::Required) => return pin_required(),
+            None => {}
+        }
+    }
+    map_error(error)
+}
+
+/// Add a key with its PIN: one touch. Most keys give the secret only on a read, so the read
+/// follows at once with the same PIN and user presence off: the touch that created the key a
+/// moment ago is the user's. A key with no PIN gets `new_pin` first.
 pub fn create(
     keys: &Arc<SecurityKeys>,
     token: Arc<dyn Token>,
@@ -124,39 +152,59 @@ pub fn create(
     let canceller = token.clone();
     let _turn = keys.begin(Box::new(move || canceller.cancel()))?;
     let finished = Arc::new(AtomicBool::new(false));
+    let trouble: Trouble = Arc::default();
+    let watch = || listen(&emit, &finished, &trouble);
     let result = start(&emit).and_then(|()| {
-        let mut pin: Option<String> = None;
-        let outcome = loop {
-            let args = build_register_args(
-                &req.rp_id,
-                &req.user_name,
-                &req.user_id,
-                &req.salt,
-                pin.as_deref(),
-            );
-            match token.register(TIMEOUT_MS, args, listen(keys, &emit, &finished)) {
-                Err(AuthenticatorError::PinError(PinError::PinNotSet)) if pin.is_none() => {
-                    let new_pin = match keys.wait_new_pin() {
-                        Ok(new_pin) => new_pin,
-                        Err(e) => break Err(e),
-                    };
-                    let set = token.set_pin(
-                        TIMEOUT_MS,
-                        Pin::new(&new_pin),
-                        listen(keys, &emit, &finished),
-                    );
-                    pin = Some(new_pin);
-                    if let Err(e) = set {
-                        break Err(map_error(e));
-                    }
-                }
-                other => break other.map_err(map_error).and_then(created),
+        let pin: &str = match (&req.new_pin, &req.pin) {
+            (Some(new_pin), _) => {
+                token
+                    .set_pin(TIMEOUT_MS, Pin::new(new_pin), watch())
+                    .map_err(|e| explain(e, &trouble))?;
+                new_pin
             }
+            (None, Some(pin)) => pin,
+            (None, None) => return Err(pin_required()),
         };
-        if let Some(pin) = pin.as_mut() {
-            pin.zeroize();
+        let args = build_register_args(
+            &req.rp_id,
+            &req.user_name,
+            &req.user_id,
+            &req.salt,
+            Some(pin),
+        );
+        let made = token
+            .register(TIMEOUT_MS, args, watch())
+            .map_err(|e| explain(e, &trouble))?;
+        let credential_id = made
+            .att_obj
+            .auth_data
+            .credential_data
+            .as_ref()
+            .map(|c| c.credential_id.clone())
+            .ok_or_else(|| KeyError::new("Internal", "The key returned no credential."))?;
+        let mut out = created(made)?;
+        if out.prf_first_b64.is_some() || out.prf_enabled == Some(false) {
+            return Ok(out);
         }
-        outcome
+        let allow = [(credential_id, req.salt.clone())];
+        let silent = build_sign_args(&req.rp_id, &allow, &req.salt, "required", Some(pin), false)?;
+        let touched = build_sign_args(&req.rp_id, &allow, &req.salt, "required", Some(pin), true)?;
+        let answer = match token.sign(TIMEOUT_MS, silent, watch()) {
+            Ok(answer) => answer,
+            // A cancel or PIN trouble: not something another touch would fix.
+            Err(e @ (AuthenticatorError::CancelledByUser | AuthenticatorError::PinError(_))) => {
+                return Err(explain(e, &trouble))
+            }
+            // A key that will not read without a touch gets one; the PIN still goes with it.
+            Err(_) => token
+                .sign(TIMEOUT_MS, touched, watch())
+                .map_err(|e| explain(e, &trouble))?,
+        };
+        let read = asserted(answer, &allow)?;
+        out.prf_first_b64 = read.prf_first_b64;
+        // What unlock must reproduce is how this read was made.
+        out.uv = read.uv;
+        Ok(out)
     });
     finished.store(true, Ordering::SeqCst);
     emit(Status::Done);
@@ -173,11 +221,20 @@ pub fn get(
     let canceller = token.clone();
     let _turn = keys.begin(Box::new(move || canceller.cancel()))?;
     let finished = Arc::new(AtomicBool::new(false));
+    let trouble: Trouble = Arc::default();
     let result = start(&emit).and_then(|()| {
-        let args = build_sign_args(&req.rp_id, &req.allow, &req.salt, &req.user_verification)?;
+        let pin = req.pin.as_deref().map(String::as_str);
+        let args = build_sign_args(
+            &req.rp_id,
+            &req.allow,
+            &req.salt,
+            &req.user_verification,
+            pin,
+            true,
+        )?;
         let answer = token
-            .sign(TIMEOUT_MS, args, listen(keys, &emit, &finished))
-            .map_err(map_error)?;
+            .sign(TIMEOUT_MS, args, listen(&emit, &finished, &trouble))
+            .map_err(|e| explain(e, &trouble))?;
         asserted(answer, &req.allow)
     });
     finished.store(true, Ordering::SeqCst);
@@ -185,11 +242,10 @@ pub fn get(
     result
 }
 
-/// The prompt's first word, unless this user cannot open the key at all.
+/// The first word to the screen, unless this user cannot open the key at all.
 fn start(emit: &Emit) -> Result<(), KeyError> {
     #[cfg(target_os = "linux")]
     if fido_hidraw_unreadable(Path::new("/sys/class/hidraw"), Path::new("/dev")) {
-        emit(Status::NoAccess);
         return Err(KeyError::new(
             "NoAccess",
             "Bramble can't open your security key. See \"Security keys on Linux\" in Bramble's help.",
@@ -199,50 +255,36 @@ fn start(emit: &Emit) -> Result<(), KeyError> {
     Ok(())
 }
 
-/// Forward the library's progress to the prompt, and keep a PIN request for its answer. Stops
-/// once the ceremony has finished, so a late update cannot reopen a closed prompt.
-fn listen(
-    keys: &Arc<SecurityKeys>,
-    emit: &Emit,
-    finished: &Arc<AtomicBool>,
-) -> Sender<StatusUpdate> {
+/// Forward what the key needs to the screen. Stops once the ceremony has finished, so a late
+/// update cannot bring back a hint that no longer applies.
+fn listen(emit: &Emit, finished: &Arc<AtomicBool>, trouble: &Trouble) -> Sender<StatusUpdate> {
     let (tx, rx) = channel::<StatusUpdate>();
-    let (keys, emit, finished) = (keys.clone(), emit.clone(), finished.clone());
+    let (emit, finished, trouble) = (emit.clone(), finished.clone(), trouble.clone());
     std::thread::spawn(move || {
         let show = |status| {
             if !finished.load(Ordering::SeqCst) {
                 emit(status);
             }
         };
+        let note = |what| *trouble.lock().unwrap_or_else(|e| e.into_inner()) = Some(what);
         for update in rx {
             match update {
                 StatusUpdate::PresenceRequired => show(Status::Touch),
                 StatusUpdate::SelectDeviceNotice => show(Status::Choose),
-                StatusUpdate::PinUvError(StatusPinUv::PinRequired(reply)) => {
-                    keys.await_pin(pin_reply(reply));
-                    show(Status::Pin {
-                        attempts_left: None,
-                    });
+                // The PIN came with the request, so being asked again means it was wrong (or
+                // missing). Dropping the reply ends the request; the screen asks the user.
+                StatusUpdate::PinUvError(StatusPinUv::InvalidPin(_reply, left)) => {
+                    note(PinTrouble::Wrong(left))
                 }
-                StatusUpdate::PinUvError(StatusPinUv::InvalidPin(reply, left)) => {
-                    keys.await_pin(pin_reply(reply));
-                    show(Status::PinWrong {
-                        attempts_left: left,
-                    });
+                StatusUpdate::PinUvError(StatusPinUv::PinRequired(_reply)) => {
+                    note(PinTrouble::Required)
                 }
-                StatusUpdate::PinUvError(StatusPinUv::PinAuthBlocked) => {
-                    show(Status::PinAuthBlocked)
-                }
-                StatusUpdate::PinUvError(StatusPinUv::PinBlocked) => show(Status::PinBlocked),
-                StatusUpdate::PinUvError(
-                    StatusPinUv::PinNotSet
-                    | StatusPinUv::PinIsTooShort
-                    | StatusPinUv::PinIsTooLong(_),
-                ) => show(Status::PinCreate),
                 // A key with a fingerprint reader that did not match asks for another touch.
                 StatusUpdate::PinUvError(StatusPinUv::InvalidUv(_) | StatusPinUv::UvBlocked) => {
                     show(Status::Touch)
                 }
+                // A blocked PIN or a key without one ends the request with its own error.
+                StatusUpdate::PinUvError(_) => {}
                 // Only for discoverable credentials and key management, which Bramble never asks
                 // for; dropping the request's reply ends it.
                 StatusUpdate::InteractiveManagement(_) | StatusUpdate::SelectResultNotice(..) => {}
@@ -250,13 +292,6 @@ fn listen(
         }
     });
     tx
-}
-
-fn pin_reply(reply: Sender<Pin>) -> Box<dyn FnOnce(String) + Send> {
-    Box::new(move |mut pin: String| {
-        let _ = reply.send(Pin::new(&pin));
-        pin.zeroize();
-    })
 }
 
 fn random_hash() -> [u8; 32] {
@@ -322,6 +357,8 @@ pub fn build_sign_args(
     allow: &[(Vec<u8>, Vec<u8>)],
     salt: &[u8],
     user_verification: &str,
+    pin: Option<&str>,
+    presence: bool,
 ) -> Result<SignArgs, KeyError> {
     let user_verification_req = match user_verification {
         "required" => UserVerificationRequirement::Required,
@@ -350,7 +387,7 @@ pub fn build_sign_args(
             })
             .collect(),
         user_verification_req,
-        user_presence_req: true,
+        user_presence_req: presence,
         extensions: AuthenticationExtensionsClientInputs {
             prf: Some(AuthenticationExtensionsPRFInputs {
                 eval: Some(prf(salt)),
@@ -358,7 +395,7 @@ pub fn build_sign_args(
             }),
             ..Default::default()
         },
-        pin: None,
+        pin: pin.map(Pin::new),
         use_ctap1_fallback: false,
     })
 }
@@ -433,43 +470,290 @@ pub fn map_error(error: AuthenticatorError) -> KeyError {
             "PinAuthBlocked",
             "Unplug your key, plug it back in, and try again.",
         ),
-        AuthenticatorError::PinError(PinError::PinNotSet) => {
-            KeyError::new("PinNotSet", "This key has no PIN. Set one, then try again.")
+        AuthenticatorError::PinError(PinError::PinNotSet) => KeyError::new(
+            "PinNotSet",
+            "This key has no PIN yet. Choose one to add it.",
+        ),
+        AuthenticatorError::PinError(PinError::PinIsTooShort | PinError::PinIsTooLong(_)) => {
+            KeyError::new(
+                "PinPolicy",
+                "Your key doesn't accept that PIN. Try a longer one.",
+            )
         }
         other => KeyError::new("Internal", other.to_string()),
     }
 }
 
+/// The hidraw nodes whose report descriptor names the FIDO usage page (0xF1D0). sysfs report
+/// descriptors are world-readable, so this needs no access to the keys themselves.
+fn fido_nodes(sys_class_hidraw: &Path) -> Vec<PathBuf> {
+    let Ok(nodes) = std::fs::read_dir(sys_class_hidraw) else {
+        return vec![];
+    };
+    nodes
+        .flatten()
+        .filter(|node| {
+            std::fs::read(node.path().join("device/report_descriptor"))
+                .is_ok_and(|d| d.windows(3).any(|w| w == [0x06, 0xD0, 0xF1]))
+        })
+        .map(|node| PathBuf::from(node.file_name()))
+        .collect()
+}
+
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+pub fn fido_present_in(sys_class_hidraw: &Path) -> bool {
+    !fido_nodes(sys_class_hidraw).is_empty()
+}
+
 /// True when a FIDO key is plugged in but this user may not open it, which is what a missing
-/// udev rule looks like. sysfs report descriptors are world-readable and name the FIDO usage
-/// page (0xF1D0), so a keyboard or a mouse nobody may open does not count.
+/// udev rule looks like. A keyboard or a mouse nobody may open does not count.
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 pub fn fido_hidraw_unreadable(sys_class_hidraw: &Path, dev: &Path) -> bool {
-    let Ok(nodes) = std::fs::read_dir(sys_class_hidraw) else {
-        return false;
-    };
-    nodes.flatten().any(|node| {
-        let Ok(descriptor) = std::fs::read(node.path().join("device/report_descriptor")) else {
-            return false;
-        };
-        let fido = descriptor.windows(3).any(|w| w == [0x06, 0xD0, 0xF1]);
-        fido && matches!(
-            std::fs::OpenOptions::new().read(true).write(true).open(dev.join(node.file_name())),
+    fido_nodes(sys_class_hidraw).iter().any(|node| {
+        matches!(
+            std::fs::OpenOptions::new().read(true).write(true).open(dev.join(node)),
             Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied
         )
     })
 }
 
+#[cfg(target_os = "linux")]
+pub fn key_present() -> bool {
+    fido_present_in(Path::new("/sys/class/hidraw"))
+}
+
+#[cfg(target_os = "macos")]
+pub fn key_present() -> bool {
+    macos::fido_present()
+}
+
+/// Enumerating HID devices by the FIDO usage page needs no permission: nothing is opened.
+#[cfg(target_os = "macos")]
+mod macos {
+    use core_foundation::base::{kCFAllocatorDefault, CFAllocatorRef, CFRelease, CFType, TCFType};
+    use core_foundation::dictionary::{CFDictionary, CFDictionaryRef};
+    use core_foundation::number::CFNumber;
+    use core_foundation::set::{CFSetGetCount, CFSetRef};
+    use core_foundation::string::CFString;
+    use std::ffi::c_void;
+
+    type IOHIDManagerRef = *mut c_void;
+
+    #[link(name = "IOKit", kind = "framework")]
+    extern "C" {
+        fn IOHIDManagerCreate(allocator: CFAllocatorRef, options: u32) -> IOHIDManagerRef;
+        fn IOHIDManagerSetDeviceMatching(manager: IOHIDManagerRef, matching: CFDictionaryRef);
+        fn IOHIDManagerCopyDevices(manager: IOHIDManagerRef) -> CFSetRef;
+    }
+
+    pub fn fido_present() -> bool {
+        let matching = CFDictionary::<CFType, CFType>::from_CFType_pairs(&[(
+            CFString::new("DeviceUsagePage").as_CFType(),
+            CFNumber::from(0xF1D0_i32).as_CFType(),
+        )]);
+        // SAFETY: each Create/Copy result is released once, and only when non-null.
+        unsafe {
+            let manager = IOHIDManagerCreate(kCFAllocatorDefault, 0);
+            if manager.is_null() {
+                return false;
+            }
+            IOHIDManagerSetDeviceMatching(manager, matching.as_concrete_TypeRef());
+            let devices = IOHIDManagerCopyDevices(manager);
+            let present = !devices.is_null() && CFSetGetCount(devices) > 0;
+            if !devices.is_null() {
+                CFRelease(devices.cast());
+            }
+            CFRelease(manager.cast_const());
+            present
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use authenticator::crypto::{COSEEC2Key, COSEKey, COSEKeyType, Curve};
+    use authenticator::ctap2::attestation::{
+        AAGuid, AttestationObject, AttestationStatement, AttestedCredentialData, AuthenticatorData,
+        Extension,
+    };
+    use authenticator::ctap2::server::{
+        AuthenticationExtensionsClientOutputs, AuthenticationExtensionsPRFOutputs,
+        AuthenticatorAttachment, RpIdHash,
+    };
+    use authenticator::{Assertion, GetAssertionResult, MakeCredentialsResult};
     use std::sync::Mutex as StdMutex;
+    use zeroize::Zeroizing;
 
     const SALT: [u8; 32] = [5; 32];
+    const CRED: [u8; 3] = [9, 9, 9];
+    const SECRET: [u8; 32] = [7; 32];
+
+    fn pin(p: &str) -> Option<Zeroizing<String>> {
+        Some(Zeroizing::new(p.to_string()))
+    }
+
+    fn flags(uv: bool) -> AuthenticatorDataFlags {
+        let mut f = AuthenticatorDataFlags::USER_PRESENT;
+        if uv {
+            f |= AuthenticatorDataFlags::USER_VERIFIED;
+        }
+        f
+    }
+
+    fn auth_data(uv: bool, credential: bool) -> AuthenticatorData {
+        AuthenticatorData {
+            rp_id_hash: RpIdHash([0; 32]),
+            flags: flags(uv),
+            counter: 1,
+            credential_data: credential.then(|| AttestedCredentialData {
+                aaguid: AAGuid([0; 16]),
+                credential_id: CRED.to_vec(),
+                credential_public_key: COSEKey {
+                    alg: COSEAlgorithm::ES256,
+                    key: COSEKeyType::EC2(COSEEC2Key {
+                        curve: Curve::SECP256R1,
+                        x: vec![0; 32],
+                        y: vec![0; 32],
+                    }),
+                },
+            }),
+            extensions: Extension::default(),
+        }
+    }
+
+    /// What a YubiKey 5.7 answers at create: PRF on, but no secret until a read.
+    fn made_without_secret() -> RegisterResult {
+        MakeCredentialsResult {
+            att_obj: AttestationObject {
+                auth_data: auth_data(true, true),
+                att_stmt: AttestationStatement::None,
+            },
+            attachment: AuthenticatorAttachment::CrossPlatform,
+            extensions: AuthenticationExtensionsClientOutputs {
+                prf: Some(AuthenticationExtensionsPRFOutputs {
+                    enabled: Some(true),
+                    results: None,
+                }),
+                ..Default::default()
+            },
+        }
+    }
+
+    fn read_with_secret() -> SignResult {
+        GetAssertionResult {
+            assertion: Assertion {
+                credentials: Some(PublicKeyCredentialDescriptor {
+                    id: CRED.to_vec(),
+                    transports: vec![],
+                }),
+                auth_data: auth_data(true, false),
+                signature: vec![],
+                user: None,
+            },
+            attachment: AuthenticatorAttachment::CrossPlatform,
+            extensions: AuthenticationExtensionsClientOutputs {
+                prf: Some(AuthenticationExtensionsPRFOutputs {
+                    enabled: None,
+                    results: Some(prf(&SECRET)),
+                }),
+                ..Default::default()
+            },
+        }
+    }
+
+    type SignAnswer =
+        fn(&SignArgs, &Sender<StatusUpdate>) -> Result<SignResult, AuthenticatorError>;
+    type RegisterAnswer =
+        fn(&RegisterArgs, &Sender<StatusUpdate>) -> Result<RegisterResult, AuthenticatorError>;
+
+    /// A key scripted per call, recording what it was asked.
+    struct Scripted {
+        register: StdMutex<Vec<RegisterAnswer>>,
+        sign: StdMutex<Vec<SignAnswer>>,
+        reads: StdMutex<Vec<(bool, bool)>>,
+        pins_set: StdMutex<usize>,
+        registered_with_pin: StdMutex<Vec<bool>>,
+    }
+
+    impl Scripted {
+        fn new(register: Vec<RegisterAnswer>, sign: Vec<SignAnswer>) -> Arc<Self> {
+            Arc::new(Self {
+                register: StdMutex::new(register),
+                sign: StdMutex::new(sign),
+                reads: StdMutex::new(vec![]),
+                pins_set: StdMutex::new(0),
+                registered_with_pin: StdMutex::new(vec![]),
+            })
+        }
+    }
+
+    impl Token for Scripted {
+        fn register(
+            &self,
+            _: u64,
+            args: RegisterArgs,
+            status: Sender<StatusUpdate>,
+        ) -> Result<RegisterResult, AuthenticatorError> {
+            self.registered_with_pin
+                .lock()
+                .unwrap()
+                .push(args.pin.is_some());
+            let next = self.register.lock().unwrap().remove(0);
+            next(&args, &status)
+        }
+        fn sign(
+            &self,
+            _: u64,
+            args: SignArgs,
+            status: Sender<StatusUpdate>,
+        ) -> Result<SignResult, AuthenticatorError> {
+            self.reads
+                .lock()
+                .unwrap()
+                .push((args.user_presence_req, args.pin.is_some()));
+            let next = self.sign.lock().unwrap().remove(0);
+            next(&args, &status)
+        }
+        fn set_pin(
+            &self,
+            _: u64,
+            _: Pin,
+            _: Sender<StatusUpdate>,
+        ) -> Result<(), AuthenticatorError> {
+            *self.pins_set.lock().unwrap() += 1;
+            Ok(())
+        }
+        fn cancel(&self) {}
+    }
+
+    fn quiet() -> Emit {
+        Arc::new(|_| {})
+    }
+
+    fn add(
+        token: Arc<Scripted>,
+        pin_: Option<Zeroizing<String>>,
+        new_pin: Option<Zeroizing<String>>,
+    ) -> Result<CreateOut, KeyError> {
+        create(
+            &Arc::new(SecurityKeys::default()),
+            token,
+            quiet(),
+            CreateReq {
+                rp_id: "bramble.sh".into(),
+                user_name: "YubiKey".into(),
+                user_id: vec![1],
+                salt: SALT.to_vec(),
+                pin: pin_,
+                new_pin,
+            },
+        )
+    }
 
     #[test]
     fn create_asks_for_pin_and_prf() {
-        let args = build_register_args("bramble.sh", "YubiKey", &[1, 2], &SALT, None);
+        let args = build_register_args("bramble.sh", "YubiKey", &[1, 2], &SALT, Some("1234"));
         assert_eq!(args.relying_party.id, "bramble.sh");
         assert_eq!(
             args.user_verification_req,
@@ -480,18 +764,24 @@ mod tests {
         assert_eq!(algs, vec![COSEAlgorithm::ES256, COSEAlgorithm::RS256]);
         let prf = args.extensions.prf.expect("prf is requested at create");
         assert_eq!(prf.eval.map(|v| v.first), Some(SALT.to_vec()));
-        assert!(args.pin.is_none());
+        assert!(
+            args.pin.is_some(),
+            "the PIN typed in Bramble goes with the request"
+        );
     }
 
     #[test]
     fn get_sends_each_slots_salt_by_credential() {
         let allow = vec![(vec![1u8], vec![11u8; 32]), (vec![2u8], vec![22u8; 32])];
-        let args = build_sign_args("bramble.sh", &allow, &SALT, "required").unwrap();
+        let args =
+            build_sign_args("bramble.sh", &allow, &SALT, "required", Some("1234"), true).unwrap();
         assert_eq!(args.relying_party_id, "bramble.sh");
         assert_eq!(
             args.user_verification_req,
             UserVerificationRequirement::Required
         );
+        assert!(args.user_presence_req);
+        assert!(args.pin.is_some());
         let ids: Vec<_> = args.allow_list.iter().map(|d| d.id.clone()).collect();
         assert_eq!(ids, vec![vec![1u8], vec![2u8]]);
         let prf = args.extensions.prf.expect("prf is requested");
@@ -515,10 +805,10 @@ mod tests {
             ("preferred", UserVerificationRequirement::Preferred),
             ("discouraged", UserVerificationRequirement::Discouraged),
         ] {
-            let args = build_sign_args("bramble.sh", &allow, &SALT, asked).unwrap();
+            let args = build_sign_args("bramble.sh", &allow, &SALT, asked, None, true).unwrap();
             assert_eq!(args.user_verification_req, expected);
         }
-        assert!(build_sign_args("bramble.sh", &allow, &SALT, "sometimes").is_err());
+        assert!(build_sign_args("bramble.sh", &allow, &SALT, "sometimes", None, true).is_err());
     }
 
     #[test]
@@ -541,25 +831,118 @@ mod tests {
             map_error(AuthenticatorError::PinError(PinError::PinBlocked)).code,
             "PinBlocked"
         );
+        assert_eq!(
+            map_error(AuthenticatorError::PinError(PinError::PinNotSet)).code,
+            "PinNotSet"
+        );
     }
 
-    /// A key that asks for its PIN and then waits, as a real one does until the PIN arrives.
-    struct WaitsForPin;
-    impl Token for WaitsForPin {
+    #[test]
+    fn adding_a_key_costs_one_touch() {
+        // The create needs the touch; the read that follows reuses the PIN and skips presence.
+        let key = Scripted::new(
+            vec![|_, _| Ok(made_without_secret())],
+            vec![|_, _| Ok(read_with_secret())],
+        );
+        let made = add(key.clone(), pin("1234"), None).unwrap();
+
+        assert_eq!(made.raw_id_b64, B64.encode(CRED));
+        assert_eq!(made.prf_first_b64, Some(B64.encode(SECRET)));
+        assert!(made.uv);
+        assert_eq!(*key.reads.lock().unwrap(), vec![(false, true)]);
+    }
+
+    #[test]
+    fn a_key_that_insists_on_a_touch_gets_one_more() {
+        let key = Scripted::new(
+            vec![|_, _| Ok(made_without_secret())],
+            vec![
+                |_, _| {
+                    Err(AuthenticatorError::HIDError(HIDError::Command(
+                        CommandError::StatusCode(StatusCode::InvalidOption, None),
+                    )))
+                },
+                |_, _| Ok(read_with_secret()),
+            ],
+        );
+        let made = add(key.clone(), pin("1234"), None).unwrap();
+
+        assert_eq!(made.prf_first_b64, Some(B64.encode(SECRET)));
+        // The second read needs a touch, never the PIN again from the user: it still carries it.
+        assert_eq!(
+            *key.reads.lock().unwrap(),
+            vec![(false, true), (true, true)]
+        );
+    }
+
+    #[test]
+    fn a_wrong_pin_says_how_many_tries_are_left() {
+        // The library asks again for a PIN it was given wrong; nobody is waiting to answer, so the
+        // ceremony ends and the screen asks.
+        let key = Scripted::new(
+            vec![|_, status| {
+                let (tx, rx) = channel();
+                status
+                    .send(StatusUpdate::PinUvError(StatusPinUv::InvalidPin(
+                        tx,
+                        Some(7),
+                    )))
+                    .unwrap();
+                match rx.recv() {
+                    Ok(_) => Err(AuthenticatorError::InternalError("a PIN came back".into())),
+                    Err(_) => Err(AuthenticatorError::CancelledByUser),
+                }
+            }],
+            vec![],
+        );
+        let error = add(key, pin("0000"), None).unwrap_err();
+        assert_eq!(error, KeyError::wrong_pin(Some(7)));
+    }
+
+    #[test]
+    fn a_key_without_a_pin_asks_for_one() {
+        let key = Scripted::new(
+            vec![|_, _| Err(AuthenticatorError::PinError(PinError::PinNotSet))],
+            vec![],
+        );
+        assert_eq!(add(key, pin("1234"), None).unwrap_err().code, "PinNotSet");
+    }
+
+    #[test]
+    fn a_new_pin_is_set_before_the_key_is_added_with_it() {
+        let key = Scripted::new(
+            vec![|_, _| Ok(made_without_secret())],
+            vec![|_, _| Ok(read_with_secret())],
+        );
+        add(key.clone(), None, pin("4321")).unwrap();
+        assert_eq!(*key.pins_set.lock().unwrap(), 1);
+        assert_eq!(*key.registered_with_pin.lock().unwrap(), vec![true]);
+    }
+
+    #[test]
+    fn no_pin_at_all_is_refused_before_the_key_is_asked() {
+        let key = Scripted::new(vec![], vec![]);
+        assert_eq!(
+            add(key.clone(), None, None).unwrap_err().code,
+            "PinRequired"
+        );
+        assert!(key.registered_with_pin.lock().unwrap().is_empty());
+    }
+
+    /// A key waiting for its touch until the ceremony is cancelled.
+    struct WaitsForTouch(StdMutex<Option<Sender<()>>>);
+    impl Token for WaitsForTouch {
         fn register(
             &self,
-            _timeout_ms: u64,
-            _args: RegisterArgs,
+            _: u64,
+            _: RegisterArgs,
             status: Sender<StatusUpdate>,
         ) -> Result<RegisterResult, AuthenticatorError> {
-            let (tx, rx) = channel();
-            status
-                .send(StatusUpdate::PinUvError(StatusPinUv::PinRequired(tx)))
-                .unwrap();
-            match rx.recv() {
-                Ok(_) => Err(AuthenticatorError::InternalError("unexpected PIN".into())),
-                Err(_) => Err(AuthenticatorError::CancelledByUser),
-            }
+            let (tx, rx) = channel::<()>();
+            *self.0.lock().unwrap() = Some(tx);
+            status.send(StatusUpdate::PresenceRequired).unwrap();
+            let _ = rx.recv();
+            Err(AuthenticatorError::CancelledByUser)
         }
         fn sign(
             &self,
@@ -577,7 +960,9 @@ mod tests {
         ) -> Result<(), AuthenticatorError> {
             unreachable!()
         }
-        fn cancel(&self) {}
+        fn cancel(&self) {
+            self.0.lock().unwrap().take();
+        }
     }
 
     #[test]
@@ -590,23 +975,23 @@ mod tests {
         let ceremony = std::thread::spawn(move || {
             create(
                 &ceremony_keys,
-                Arc::new(WaitsForPin),
+                Arc::new(WaitsForTouch(StdMutex::new(None))),
                 emit,
                 CreateReq {
                     rp_id: "bramble.sh".into(),
                     user_name: "YubiKey".into(),
                     user_id: vec![1],
                     salt: SALT.to_vec(),
+                    pin: pin("1234"),
+                    new_pin: None,
                 },
             )
         });
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
-        while !seen.lock().unwrap().contains(&Status::Pin {
-            attempts_left: None,
-        }) {
+        while !seen.lock().unwrap().contains(&Status::Touch) {
             assert!(
                 std::time::Instant::now() < deadline,
-                "the key never asked for its PIN"
+                "the key never asked for a touch"
             );
             std::thread::sleep(std::time::Duration::from_millis(10));
         }
@@ -616,8 +1001,35 @@ mod tests {
         let result = ceremony.join().unwrap();
         assert_eq!(result.err().map(|e| e.code), Some("NotAllowedError"));
         assert_eq!(seen.lock().unwrap().last(), Some(&Status::Done));
-        // And the next ceremony can start.
         assert!(keys.begin(Box::new(|| {})).is_ok());
+    }
+
+    fn fake_sysfs(root: &Path, nodes: &[(&str, &[u8])]) -> std::path::PathBuf {
+        let sys = root.join("sys");
+        for (node, descriptor) in nodes {
+            std::fs::create_dir_all(sys.join(node).join("device")).unwrap();
+            std::fs::write(sys.join(node).join("device/report_descriptor"), descriptor).unwrap();
+        }
+        sys
+    }
+
+    const FIDO_DESCRIPTOR: [u8; 7] = [0x06, 0xD0, 0xF1, 0x09, 0x01, 0xA1, 0x01];
+    const KEYBOARD_DESCRIPTOR: [u8; 6] = [0x05, 0x01, 0x09, 0x06, 0xA1, 0x01];
+
+    #[test]
+    fn a_plugged_in_key_is_seen_by_its_usage_page() {
+        let root = tempfile::tempdir().unwrap();
+        let keyboard_only =
+            fake_sysfs(&root.path().join("a"), &[("hidraw0", &KEYBOARD_DESCRIPTOR)]);
+        assert!(!fido_present_in(&keyboard_only));
+        let with_key = fake_sysfs(
+            &root.path().join("b"),
+            &[
+                ("hidraw0", &KEYBOARD_DESCRIPTOR),
+                ("hidraw1", &FIDO_DESCRIPTOR),
+            ],
+        );
+        assert!(fido_present_in(&with_key));
     }
 
     #[test]
@@ -625,17 +1037,14 @@ mod tests {
         // sysfs says which hidraw node is a FIDO key (usage page 0xF1D0); the node itself is what
         // a missing udev rule leaves unreadable.
         let root = tempfile::tempdir().unwrap();
-        let sys = root.path().join("sys");
+        let sys = fake_sysfs(
+            root.path(),
+            &[
+                ("hidraw0", &KEYBOARD_DESCRIPTOR),
+                ("hidraw1", &FIDO_DESCRIPTOR),
+            ],
+        );
         let dev = root.path().join("dev");
-        let fido_descriptor = [0x06, 0xD0, 0xF1, 0x09, 0x01, 0xA1, 0x01];
-        let keyboard_descriptor = [0x05, 0x01, 0x09, 0x06, 0xA1, 0x01];
-        for (node, descriptor) in [
-            ("hidraw0", &keyboard_descriptor[..]),
-            ("hidraw1", &fido_descriptor[..]),
-        ] {
-            std::fs::create_dir_all(sys.join(node).join("device")).unwrap();
-            std::fs::write(sys.join(node).join("device/report_descriptor"), descriptor).unwrap();
-        }
         std::fs::create_dir_all(&dev).unwrap();
         for node in ["hidraw0", "hidraw1"] {
             std::fs::write(dev.join(node), b"").unwrap();

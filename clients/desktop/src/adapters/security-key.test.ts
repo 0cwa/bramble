@@ -1,8 +1,11 @@
+import { SecurityKeyPinError } from "@core/adapters/security-key";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // The desktop app reaches a security key through Rust (src-tauri/src/security_key), so core's
 // WebAuthn ceremony runs through this backend instead of navigator.credentials. Bytes cross as
-// base64, and a cancel or timeout must come back as WebAuthn's NotAllowedError for core's copy.
+// base64; the PIN typed into Bramble goes with the request; a cancel or timeout must come back
+// as WebAuthn's NotAllowedError for core's copy, and PIN trouble as a SecurityKeyPinError for the
+// screen to say in place.
 
 const h = vi.hoisted(() => ({
 	calls: [] as { cmd: string; args: unknown }[],
@@ -30,6 +33,23 @@ const { desktopWebauthnBackend, installSecurityKeys } = await import("./security
 
 const b64 = (bytes: number[]) => btoa(String.fromCharCode(...bytes));
 const KEY_SELECTION = { residentKey: "discouraged", userVerification: "required" } as const;
+const addKey = (extra: { pin?: string; newPin?: string } = {}) =>
+	desktopWebauthnBackend.create({
+		rpId: "bramble.sh",
+		userName: "YubiKey",
+		userId: new Uint8Array([1, 2]),
+		salt: new Uint8Array([3, 4]),
+		selection: KEY_SELECTION,
+		...extra,
+	});
+const readKey = (pin?: string) =>
+	desktopWebauthnBackend.get({
+		rpId: "bramble.sh",
+		allow: [{ credentialId: new Uint8Array([1]) }],
+		salt: new Uint8Array([2]),
+		userVerification: "required",
+		...(pin ? { pin } : {}),
+	});
 
 beforeEach(() => {
 	h.calls = [];
@@ -39,20 +59,14 @@ beforeEach(() => {
 });
 
 describe("desktopWebauthnBackend", () => {
-	it("asks the key for a credential with base64 bytes, and returns bytes", async () => {
+	it("adds a key with its PIN, in base64, and returns bytes", async () => {
 		h.replies.security_key_create = {
 			rawIdB64: b64([9, 9]),
 			prfEnabled: true,
-			prfFirstB64: null,
+			prfFirstB64: b64([5]),
 			uv: true,
 		};
-		const made = await desktopWebauthnBackend.create({
-			rpId: "bramble.sh",
-			userName: "YubiKey",
-			userId: new Uint8Array([1, 2]),
-			salt: new Uint8Array([3, 4]),
-			selection: KEY_SELECTION,
-		});
+		const made = await addKey({ pin: "1234" });
 
 		expect(h.calls).toEqual([
 			{
@@ -62,43 +76,67 @@ describe("desktopWebauthnBackend", () => {
 					userName: "YubiKey",
 					userIdB64: b64([1, 2]),
 					saltB64: b64([3, 4]),
+					pin: "1234",
 				},
 			},
 		]);
 		expect(made).toEqual({
 			rawId: new Uint8Array([9, 9]),
 			prfEnabled: true,
+			prfFirst: new Uint8Array([5]),
 			uv: true,
 			synced: false,
 		});
 	});
 
+	it("sends a first PIN for a key that has none", async () => {
+		h.replies.security_key_create = {
+			rawIdB64: b64([9]),
+			prfEnabled: true,
+			prfFirstB64: null,
+			uv: true,
+		};
+		await addKey({ newPin: "4321" });
+		expect(h.calls[0]?.args).toMatchObject({ newPin: "4321" });
+		expect(h.calls[0]?.args).not.toHaveProperty("pin");
+	});
+
 	it("turns a cancel or timeout into WebAuthn's NotAllowedError", async () => {
 		h.rejects.security_key_create = { code: "NotAllowedError", message: "cancelled" };
-		const made = desktopWebauthnBackend.create({
-			rpId: "bramble.sh",
-			userName: "YubiKey",
-			userId: new Uint8Array([1]),
-			salt: new Uint8Array([2]),
-			selection: KEY_SELECTION,
-		});
+		const made = addKey({ pin: "1234" });
 		await expect(made).rejects.toMatchObject({ name: "NotAllowedError" });
 		expect(await made.catch((e) => e instanceof DOMException)).toBe(true);
 	});
 
-	it("keeps any other refusal's own message", async () => {
-		h.rejects.security_key_get = { code: "PinBlocked", message: "This key's PIN is blocked." };
-		await expect(
-			desktopWebauthnBackend.get({
-				rpId: "bramble.sh",
-				allow: [{ credentialId: new Uint8Array([1]) }],
-				salt: new Uint8Array([2]),
-				userVerification: "required",
-			}),
-		).rejects.toThrow("This key's PIN is blocked.");
+	it("says a wrong PIN with the tries left, for the screen to show in place", async () => {
+		h.rejects.security_key_get = { code: "PinWrong", message: "Wrong PIN.", attemptsLeft: 7 };
+		const error = await readKey("0000").catch((e) => e);
+		expect(error).toBeInstanceOf(SecurityKeyPinError);
+		expect(error).toMatchObject({ trouble: "wrong", attemptsLeft: 7 });
 	});
 
-	it("sends each key with its own salt, and the way to ask", async () => {
+	it("names the other PIN troubles the same way", async () => {
+		for (const [code, trouble] of [
+			["PinBlocked", "blocked"],
+			["PinAuthBlocked", "auth-blocked"],
+			["PinNotSet", "not-set"],
+			["PinRequired", "required"],
+			["PinPolicy", "policy"],
+		] as const) {
+			h.rejects.security_key_get = { code, message: code };
+			await expect(readKey("1234")).rejects.toMatchObject({ trouble });
+		}
+	});
+
+	it("keeps any other refusal's own message", async () => {
+		h.rejects.security_key_get = {
+			code: "NoAccess",
+			message: "Bramble can't open your security key.",
+		};
+		await expect(readKey("1234")).rejects.toThrow("Bramble can't open your security key.");
+	});
+
+	it("sends each key with its own salt, the way to ask, and the PIN", async () => {
 		h.replies.security_key_get = { rawIdB64: b64([7]), prfFirstB64: b64([5, 5]), uv: true };
 		const got = await desktopWebauthnBackend.get({
 			rpId: "bramble.sh",
@@ -107,7 +145,8 @@ describe("desktopWebauthnBackend", () => {
 				{ credentialId: new Uint8Array([6]) },
 			],
 			salt: new Uint8Array([2]),
-			userVerification: "discouraged",
+			userVerification: "required",
+			pin: "1234",
 		});
 
 		expect(h.calls[0]).toEqual({
@@ -119,7 +158,8 @@ describe("desktopWebauthnBackend", () => {
 					{ credentialIdB64: b64([6]), saltB64: b64([2]) },
 				],
 				saltB64: b64([2]),
-				userVerification: "discouraged",
+				userVerification: "required",
+				pin: "1234",
 			},
 		});
 		expect(got).toEqual({ rawId: new Uint8Array([7]), prfFirst: new Uint8Array([5, 5]), uv: true });
@@ -144,16 +184,25 @@ describe("desktopWebauthnBackend", () => {
 });
 
 describe("installSecurityKeys", () => {
-	it("cancels a ceremony when the vault locks", async () => {
-		h.replies.security_key_available = true;
+	it("gives the screens a PIN field where Bramble asks for the PIN itself", async () => {
+		h.replies.security_key_support = "inline";
+		h.replies.security_key_present = true;
+		const pin = await installSecurityKeys();
+		expect(pin).toBeDefined();
+		expect(await pin?.keyPresent()).toBe(true);
+		expect(h.calls.map((c) => c.cmd)).toContain("security_key_present");
+	});
+
+	it("cancels a request when the vault locks", async () => {
+		h.replies.security_key_support = "inline";
 		await installSecurityKeys();
 		h.onState?.(true);
 		expect(h.calls.map((c) => c.cmd)).toContain("security_key_cancel");
 	});
 
 	it("installs nothing where this build cannot reach a key", async () => {
-		h.replies.security_key_available = false;
-		await installSecurityKeys();
+		h.replies.security_key_support = "none";
+		expect(await installSecurityKeys()).toBeUndefined();
 		expect(h.onState).toBeNull();
 	});
 });

@@ -107,6 +107,11 @@ export interface CeremonyOptions {
 	 * instead. See docs/firefox-port.md.
 	 */
 	rpId?: string;
+	/** The key's PIN, typed into Bramble where the platform has no dialog of its own (desktop).
+	 * Browsers ask for it themselves and never see it. */
+	pin?: string;
+	/** A first PIN for a key that has none, set before the key is added with it. */
+	newPin?: string;
 }
 
 /** A registered credential: its id, the PRF salt, and the derived hmac-secret (KEK material). */
@@ -177,12 +182,16 @@ export interface WebauthnBackend {
 		userId: Uint8Array;
 		salt: Uint8Array;
 		selection: AuthenticatorSelectionCriteria;
+		/** Only where the platform takes the PIN in Bramble (desktop); see CeremonyOptions. */
+		pin?: string;
+		newPin?: string;
 	}): Promise<BackendCreateResult>;
 	get(o: {
 		rpId?: string;
 		allow: PrfAllow[];
 		salt: Uint8Array;
 		userVerification: UserVerificationRequirement;
+		pin?: string;
 	}): Promise<BackendGetResult>;
 }
 
@@ -350,7 +359,12 @@ function unlockFailed(allow: PrfAllow[]): string {
 export async function getPrfSecret(
 	allow: PrfAllow[],
 	salt: Uint8Array,
-	opts: { rpId?: string; forUnlock?: boolean; userVerification?: UserVerificationRequirement } = {},
+	opts: {
+		rpId?: string;
+		forUnlock?: boolean;
+		userVerification?: UserVerificationRequirement;
+		pin?: string;
+	} = {},
 ): Promise<{ rawId: Uint8Array; hmacSecret: Uint8Array; uv: boolean }> {
 	let got: BackendGetResult;
 	try {
@@ -359,6 +373,7 @@ export async function getPrfSecret(
 			allow,
 			salt,
 			userVerification: opts.userVerification ?? "preferred",
+			...(opts.pin ? { pin: opts.pin } : {}),
 		});
 	} catch (e) {
 		// Only on the unlock path: during registration the credential was just created, so a
@@ -387,13 +402,19 @@ export async function getPrfSecretAcrossRpIds(
 	salt: Uint8Array,
 	candidates: (string | undefined)[],
 	userVerification: UserVerificationRequirement = "preferred",
+	pin?: string,
 ): Promise<{ rawId: Uint8Array; hmacSecret: Uint8Array; uv: boolean; rpId: string | undefined }> {
 	let lastError: unknown;
 	for (let i = 0; i < candidates.length; i++) {
 		const rpId = candidates[i];
 		const isLast = i === candidates.length - 1;
 		try {
-			const got = await getPrfSecret(allow, salt, { rpId, forUnlock: isLast, userVerification });
+			const got = await getPrfSecret(allow, salt, {
+				rpId,
+				forUnlock: isLast,
+				userVerification,
+				pin,
+			});
 			return { ...got, rpId };
 		} catch (e) {
 			if (isLast) throw e;
@@ -428,6 +449,8 @@ export async function createPrfCredential(
 			userId: randomBytes(16),
 			salt,
 			selection,
+			...(opts.pin ? { pin: opts.pin } : {}),
+			...(opts.newPin ? { newPin: opts.newPin } : {}),
 		});
 		// `enabled: false` is the provider saying it has no PRF for this credential, so a
 		// second tap would only fail. Bail now rather than asking for one.
@@ -437,6 +460,7 @@ export async function createPrfCredential(
 			: await getPrfSecret([{ credentialId: created.rawId }], salt, {
 					rpId,
 					userVerification: selection.userVerification,
+					pin: opts.newPin ?? opts.pin,
 				});
 		if (opts.kind === "securityKey" && !read.uv) throw new Error(NO_PIN);
 		return {

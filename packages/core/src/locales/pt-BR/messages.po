@@ -83,6 +83,11 @@ msgstr "{0, plural, one {Não incluído no backup: # anexo ainda não está nest
 msgid "{0, plural, one {This backup has # attachment, which Bramble can't store on this device yet. Keep the backup file, which still has it.} other {This backup has # attachments, which Bramble can't store on this device yet. Keep the backup file, which still has them.}}"
 msgstr "{0, plural, one {Este backup tem # anexo, que o Bramble ainda não pode armazenar neste dispositivo. Mantenha o arquivo de backup, que ainda o contém.} other {Este backup tem # anexos, que o Bramble ainda não pode armazenar neste dispositivo. Mantenha o arquivo de backup, que ainda os contém.}}"
 
+#. placeholder {0}: e.attemptsLeft
+#: packages/core/src/app/hooks/useSecurityKeyPin.tsx
+msgid "{0, plural, one {Wrong PIN. # try left.} other {Wrong PIN. # tries left.}}"
+msgstr "{0, plural, one {PIN incorreto. # tentativa restante.} other {PIN incorreto. # tentativas restantes.}}"
+
 #. placeholder {0}: fingerprint(publicKey)
 #. placeholder {1}: formatDate(addedAt)
 #: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
@@ -576,6 +581,10 @@ msgstr "Adicionar host"
 msgid "Add it for me"
 msgstr "Adicionar para mim"
 
+#: packages/core/src/app/screens/Settings/components/SecurityKeyAddForm.tsx
+msgid "Add key"
+msgstr "Adicionar chave"
+
 #: packages/core/src/app/components/AddDropdown.tsx
 msgid "Add New"
 msgstr "Adicionar Novo"
@@ -650,6 +659,15 @@ msgstr "Adicionada ao criar uma chave de acesso em um site com Bramble. Remova p
 msgid "Adding a device needs a master password"
 msgstr "Adicionar um dispositivo requer uma senha mestra"
 
+#: packages/core/src/app/screens/Settings/components/SecurityKeyAddForm.tsx
+msgid "Adding a key asks for its PIN and one touch."
+msgstr "Adicionar uma chave solicita o PIN e um toque."
+
+#: packages/core/src/app/screens/Settings/components/TapToUnlockSection.tsx
+msgid "Adding a security key takes two taps: one to create the key, then one to unlock its secret."
+msgstr "Adicionar uma chave de segurança requer dois toques: um para criar a chave e outro para desbloquear seu segredo."
+
+#: packages/core/src/app/screens/Settings/components/SecurityKeyAddForm.tsx
 #: packages/core/src/app/screens/TotpSetup/TotpSetup.tsx
 msgid "Adding…"
 msgstr "Adicionando…"
@@ -1240,6 +1258,7 @@ msgstr "Não é possível usar {0}: {1}"
 #: packages/core/src/app/screens/Settings/components/MasterPasswordSection.tsx
 #: packages/core/src/app/screens/Settings/components/RecoveryCodeSection.tsx
 #: packages/core/src/app/screens/Settings/components/RotateSecretSection.tsx
+#: packages/core/src/app/screens/Settings/components/SecurityKeyAddForm.tsx
 #: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
 #: packages/core/src/app/screens/Settings/components/TapToUnlockSection.tsx
 #: packages/core/src/app/screens/VaultPicker/VaultPicker.tsx
@@ -1555,6 +1574,10 @@ msgstr "Confirmar passkeys uma vez por desbloqueio"
 #: packages/core/src/app/components/ui/file-password-dialog.tsx
 msgid "Confirm password"
 msgstr "Confirmar senha"
+
+#: packages/core/src/app/screens/Settings/components/SecurityKeyAddForm.tsx
+msgid "Confirm PIN"
+msgstr "Confirmar PIN"
 
 #: packages/core/src/app/screens/Settings/components/DeleteVaultSection.tsx
 #~ msgid "Confirm with security key"
@@ -2353,6 +2376,12 @@ msgstr "Digite seu endereço WebDAV do Nextcloud, não o site onde você faz log
 #~ msgid "Enter your recovery code to unlock. After signing in, generate a new one in Settings."
 #~ msgstr "Insira seu código de recuperação para desbloquear. Após o login, gere um novo nas Configurações."
 
+#: packages/core/src/app/hooks/useSecurityKeyPin.tsx
+#: packages/core/src/app/screens/Auth/Auth.tsx
+#: packages/core/src/app/screens/Settings/components/SecurityKeyAddForm.tsx
+msgid "Enter your security key's PIN."
+msgstr "Digite o PIN da sua chave de segurança."
+
 #: packages/core/src/app/screens/Settings/components/BackupSection.tsx
 msgid "Enter your WebDAV address and an app password for your account."
 msgstr "Insira seu endereço WebDAV e uma senha de aplicativo para sua conta."
@@ -2839,6 +2868,10 @@ msgstr "Senha mestra incorreta para este backup."
 #: packages/core/src/app/screens/Settings/components/AppearanceSection.tsx
 msgid "Increase contrast"
 msgstr "Aumentar contraste"
+
+#: packages/core/src/app/components/KeyStatusLine.tsx
+msgid "Insert your security key"
+msgstr "Inserir chave de segurança"
 
 #: packages/core/src/app/screens/Settings/components/BackupSection.tsx
 msgid "Interrupted: Bramble was closed before this backup was confirmed. It will run again next time you open Bramble."
@@ -3398,6 +3431,7 @@ msgstr "Nome A-Z"
 #~ msgid "Name this key (e.g. YubiKey office)"
 #~ msgstr "Nomeie esta chave (ex: YubiKey escritório)"
 
+#: packages/core/src/app/screens/Settings/components/SecurityKeyAddForm.tsx
 #: packages/core/src/app/screens/Settings/components/TapToUnlockSection.tsx
 msgid "Name this key (optional)"
 msgstr "Nomear esta chave (opcional)"
@@ -3425,6 +3459,10 @@ msgstr "Novo login"
 #: packages/core/src/app/screens/Settings/components/MasterPasswordSection.tsx
 msgid "New password"
 msgstr "Nova senha"
+
+#: packages/core/src/app/screens/Settings/components/SecurityKeyAddForm.tsx
+msgid "New PIN"
+msgstr "Novo PIN"
 
 #. placeholder {0}: formatIn(retryIn)
 #: packages/core/src/app/screens/Settings/components/BackupSection.tsx
@@ -4036,6 +4074,10 @@ msgstr "Alfinete"
 msgid "PIN"
 msgstr "PIN"
 
+#: packages/core/src/app/screens/Settings/components/TapToUnlockSection.tsx
+msgid "PIN not used. Add this key again to use its PIN."
+msgstr "PIN não utilizado. Adicione esta chave novamente para usar o PIN."
+
 #: packages/core/src/app/components/SasDisplay.tsx
 msgid "Pizza"
 msgstr "Pizza"
@@ -4186,6 +4228,10 @@ msgstr "Região"
 #: packages/core/src/app/screens/Settings/components/MasterPasswordSection.tsx
 #~ msgid "Register a security key below before you can turn off the master password."
 #~ msgstr "Registre uma chave de segurança abaixo antes de desativar a senha mestra."
+
+#: packages/core/src/app/screens/Settings/components/TapToUnlockSection.tsx
+msgid "Registering with this device takes one tap."
+msgstr "Registrar com este dispositivo requer um toque."
 
 #: packages/core/src/app/screens/Settings/components/TapToUnlockSection.tsx
 msgid "Registering with this device takes one tap. A security key takes two: one to create the key, then one to unlock its secret."
@@ -4651,13 +4697,19 @@ msgstr "Nota segura"
 msgid "Security"
 msgstr "Segurança"
 
+#: packages/core/src/app/screens/Settings/components/SecurityKeyAddForm.tsx
 #: packages/core/src/app/screens/Settings/components/TapToUnlockSection.tsx
 msgid "Security key"
 msgstr "Chave de segurança"
 
+#: packages/core/src/app/screens/Auth/Auth.tsx
+#: packages/core/src/app/screens/Settings/components/SecurityKeyAddForm.tsx
+msgid "Security key PIN"
+msgstr "PIN da chave de segurança"
+
 #: packages/core/src/app/screens/Settings/components/TapToUnlockSection.tsx
-#~ msgid "Security keys"
-#~ msgstr "Chaves de segurança"
+msgid "Security keys"
+msgstr "Chaves de segurança"
 
 #: packages/core/src/app/screens/Settings/components/RotateSecretSection.tsx
 msgid "Security keys and biometric unlock are turned off. Your master password keeps working."
@@ -5352,6 +5404,10 @@ msgstr "As únicas novidades neste arquivo são anexos, que este navegador só p
 msgid "The other version"
 msgstr "A outra versão"
 
+#: packages/core/src/app/screens/Settings/components/SecurityKeyAddForm.tsx
+msgid "The PINs don't match."
+msgstr "Os PINs não coincidem."
+
 #: packages/core/src/app/screens/Settings/components/SshAgentSection.tsx
 msgid "the saved passphrase doesn't open it"
 msgstr "a frase secreta salva não a abre"
@@ -5647,6 +5703,18 @@ msgstr "Este arquivo continha {0} {noun}, mas nenhum correspondeu a um formato s
 msgid "This file is too large to import ({sizeMb} MB; max {MAX_IMPORT_FILE_MB} MB)."
 msgstr "Este arquivo é muito grande para importar ({sizeMb} MB; máximo {MAX_IMPORT_FILE_MB} MB)."
 
+#: packages/core/src/app/hooks/useSecurityKeyPin.tsx
+msgid "This key has no PIN yet."
+msgstr "Esta chave ainda não tem PIN."
+
+#: packages/core/src/app/screens/Settings/components/SecurityKeyAddForm.tsx
+msgid "This key has no PIN yet. Choose one."
+msgstr "Esta chave ainda não tem PIN. Escolha um."
+
+#: packages/core/src/app/hooks/useSecurityKeyPin.tsx
+msgid "This key's PIN is blocked. Reset the key to use it again."
+msgstr "O PIN desta chave está bloqueado. Redefina a chave para usá-la novamente."
+
 #: packages/core/src/app/entry-modes/login.tsx
 msgid "This login has a passkey"
 msgstr "Este login possui uma chave de acesso"
@@ -5838,6 +5906,14 @@ msgstr "Touch ID ou Apple Watch"
 #~ msgid "Touch ID was cancelled."
 #~ msgstr "O Touch ID foi cancelado."
 
+#: packages/core/src/app/components/KeyStatusLine.tsx
+msgid "Touch the key you want to use"
+msgstr "Tocar na chave que deseja usar"
+
+#: packages/core/src/app/components/KeyStatusLine.tsx
+msgid "Touch your security key"
+msgstr "Tocar na sua chave de segurança"
+
 #: packages/core/src/app/components/SasDisplay.tsx
 msgid "Train"
 msgstr "Trem"
@@ -6014,8 +6090,8 @@ msgstr "Desbloquear com o código"
 #~ msgstr "Desbloquear com código de recuperação"
 
 #: packages/core/src/app/screens/Auth/Auth.tsx
-#~ msgid "Unlock with security key"
-#~ msgstr "Desbloquear com chave de segurança"
+msgid "Unlock with security key"
+msgstr "Desbloquear com chave de segurança"
 
 #: packages/core/src/app/screens/Auth/Auth.tsx
 msgid "Unlock with Touch ID"
@@ -6086,6 +6162,10 @@ msgstr "Desbloqueia o Bramble, para que não seja usado para iniciar sessão."
 msgid "Unnamed device"
 msgstr "Dispositivo sem nome"
 
+#: packages/core/src/app/hooks/useSecurityKeyPin.tsx
+msgid "Unplug your key, plug it back in, and try again."
+msgstr "Desconecte sua chave, conecte-a novamente e tente novamente."
+
 #: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
 msgid "Unsigned"
 msgstr "Não assinado"
@@ -6152,6 +6232,14 @@ msgstr "Use um código de um dispositivo que tenha a nova chave deste cofre. O q
 msgid "Use a different language from your system"
 msgstr "Use um idioma diferente do sistema"
 
+#: packages/core/src/app/screens/Settings/components/TapToUnlockSection.tsx
+msgid "Use a security key like a YubiKey instead of typing your master password."
+msgstr "Use uma chave de segurança, como uma YubiKey, em vez de digitar sua senha mestra."
+
+#: packages/core/src/app/screens/Settings/components/SecurityKeyAddForm.tsx
+msgid "Use at least 4 characters."
+msgstr "Use pelo menos 4 caracteres."
+
 #: packages/core/src/app/screens/Settings/components/SshAgentSection.tsx
 msgid "Use Bramble for every server"
 msgstr "Usar Bramble para todos os servidores"
@@ -6171,6 +6259,10 @@ msgstr "Usar apenas dígitos."
 #: packages/core/src/app/screens/Settings/components/AppearanceSection.tsx
 #~ msgid "Use light, dark, or match your system"
 #~ msgstr "Usar claro, escuro ou combinar com o sistema"
+
+#: packages/core/src/app/screens/Auth/Auth.tsx
+msgid "Use master password"
+msgstr "Usar senha mestra"
 
 #: packages/core/src/app/entry-modes/card.tsx
 msgid "Use only digits, spaces or dashes."
@@ -6434,6 +6526,10 @@ msgstr "Em funcionamento..."
 msgid "Write the year as YY or YYYY."
 msgstr "Escrever o ano como AA ou AAAA."
 
+#: packages/core/src/app/hooks/useSecurityKeyPin.tsx
+msgid "Wrong PIN."
+msgstr "PIN incorreto."
+
 #: packages/core/src/app/entry-modes/card.tsx
 msgid "Year (YY)"
 msgstr "Ano (AA)"
@@ -6559,6 +6655,10 @@ msgstr "Seu código de emergência deixa de funcionar. Um novo é exibido uma ú
 #: packages/core/src/app/screens/Settings/components/SshAgentSection.tsx
 msgid "Your home folder's path is too long for the agent's socket."
 msgstr "O caminho da sua pasta pessoal é longo demais para o socket do agente."
+
+#: packages/core/src/app/hooks/useSecurityKeyPin.tsx
+msgid "Your key doesn't accept that PIN. Try a longer one."
+msgstr "Sua chave não aceita esse PIN. Tente um mais longo."
 
 #: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
 msgid "Your master password was changed on another device. Change it here too."

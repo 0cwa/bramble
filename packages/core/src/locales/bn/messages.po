@@ -83,6 +83,11 @@ msgstr "{0, plural, one {ব্যাকআপ হয়নি: #টি সং�
 msgid "{0, plural, one {This backup has # attachment, which Bramble can't store on this device yet. Keep the backup file, which still has it.} other {This backup has # attachments, which Bramble can't store on this device yet. Keep the backup file, which still has them.}}"
 msgstr "{0, plural, one {এই ব্যাকআপে #টি সংযুক্তি আছে, যা Bramble এখনো এই ডিভাইসে রাখতে পারে না। ব্যাকআপ ফাইলটি রেখে দিন, এতে সংযুক্তিটি এখনো আছে।} other {এই ব্যাকআপে #টি সংযুক্তি আছে, যা Bramble এখনো এই ডিভাইসে রাখতে পারে না। ব্যাকআপ ফাইলটি রেখে দিন, এতে সংযুক্তিগুলো এখনো আছে।}}"
 
+#. placeholder {0}: e.attemptsLeft
+#: packages/core/src/app/hooks/useSecurityKeyPin.tsx
+msgid "{0, plural, one {Wrong PIN. # try left.} other {Wrong PIN. # tries left.}}"
+msgstr "{0, plural, one {ভুল PIN। # বার চেষ্টা বাকি।} other {ভুল PIN। # বার চেষ্টা বাকি।}}"
+
 #. placeholder {0}: fingerprint(publicKey)
 #. placeholder {1}: formatDate(addedAt)
 #: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
@@ -576,6 +581,10 @@ msgstr "হোস্ট যোগ করুন"
 msgid "Add it for me"
 msgstr "আমার জন্য এটি যোগ করুন"
 
+#: packages/core/src/app/screens/Settings/components/SecurityKeyAddForm.tsx
+msgid "Add key"
+msgstr "কী যোগ করুন"
+
 #: packages/core/src/app/components/AddDropdown.tsx
 msgid "Add New"
 msgstr "নতুন যোগ করুন"
@@ -650,6 +659,15 @@ msgstr "Bramble দিয়ে কোনো সাইটে পাসকি ত
 msgid "Adding a device needs a master password"
 msgstr "ডিভাইস যোগ করতে মাস্টার পাসওয়ার্ড লাগবে"
 
+#: packages/core/src/app/screens/Settings/components/SecurityKeyAddForm.tsx
+msgid "Adding a key asks for its PIN and one touch."
+msgstr "কী যোগ করতে এর PIN এবং একবার স্পর্শ প্রয়োজন।"
+
+#: packages/core/src/app/screens/Settings/components/TapToUnlockSection.tsx
+msgid "Adding a security key takes two taps: one to create the key, then one to unlock its secret."
+msgstr "একটি সিকিউরিটি কি যোগ করতে দুটি ট্যাপ লাগে: একটি কি তৈরি করতে, তারপর সেটির গোপন তথ্য আনলক করতে।"
+
+#: packages/core/src/app/screens/Settings/components/SecurityKeyAddForm.tsx
 #: packages/core/src/app/screens/TotpSetup/TotpSetup.tsx
 msgid "Adding…"
 msgstr "যোগ করা হচ্ছে…"
@@ -1236,6 +1254,7 @@ msgstr "{0} ব্যবহার করা যাবে না: {1}"
 #: packages/core/src/app/screens/Settings/components/MasterPasswordSection.tsx
 #: packages/core/src/app/screens/Settings/components/RecoveryCodeSection.tsx
 #: packages/core/src/app/screens/Settings/components/RotateSecretSection.tsx
+#: packages/core/src/app/screens/Settings/components/SecurityKeyAddForm.tsx
 #: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
 #: packages/core/src/app/screens/Settings/components/TapToUnlockSection.tsx
 #: packages/core/src/app/screens/VaultPicker/VaultPicker.tsx
@@ -1551,6 +1570,10 @@ msgstr "প্রতিবার আনলকে একবার পাসকি
 #: packages/core/src/app/components/ui/file-password-dialog.tsx
 msgid "Confirm password"
 msgstr "পাসওয়ার্ড নিশ্চিত করুন"
+
+#: packages/core/src/app/screens/Settings/components/SecurityKeyAddForm.tsx
+msgid "Confirm PIN"
+msgstr "PIN নিশ্চিত করুন"
 
 #: packages/core/src/app/screens/Settings/components/DeleteVaultSection.tsx
 #~ msgid "Confirm with security key"
@@ -2353,6 +2376,12 @@ msgstr "আপনার Nextcloud WebDAV ঠিকানা দিন, যে �
 #~ msgid "Enter your recovery code to unlock. After signing in, generate a new one in Settings."
 #~ msgstr "আনলক করতে আপনার রিকভারি কোড দিন। সাইন ইন করার পর সেটিংস থেকে নতুন একটি তৈরি করে নিন।"
 
+#: packages/core/src/app/hooks/useSecurityKeyPin.tsx
+#: packages/core/src/app/screens/Auth/Auth.tsx
+#: packages/core/src/app/screens/Settings/components/SecurityKeyAddForm.tsx
+msgid "Enter your security key's PIN."
+msgstr "আপনার সিকিউরিটি কি-এর PIN লিখুন।"
+
 #: packages/core/src/app/screens/Settings/components/BackupSection.tsx
 msgid "Enter your WebDAV address and an app password for your account."
 msgstr "আপনার WebDAV ঠিকানা এবং অ্যাকাউন্টের একটি অ্যাপ পাসওয়ার্ড দিন।"
@@ -2839,6 +2868,10 @@ msgstr "এই ব্যাকআপের মাস্টার পাসওয
 #: packages/core/src/app/screens/Settings/components/AppearanceSection.tsx
 msgid "Increase contrast"
 msgstr "কনট্রাস্ট বাড়ান"
+
+#: packages/core/src/app/components/KeyStatusLine.tsx
+msgid "Insert your security key"
+msgstr "আপনার সিকিউরিটি কি ঢোকান"
 
 #: packages/core/src/app/screens/Settings/components/BackupSection.tsx
 msgid "Interrupted: Bramble was closed before this backup was confirmed. It will run again next time you open Bramble."
@@ -3394,6 +3427,7 @@ msgstr "নাম A-Z"
 #~ msgid "Name this key (e.g. YubiKey office)"
 #~ msgstr "Name this key (e.g. YubiKey office)"
 
+#: packages/core/src/app/screens/Settings/components/SecurityKeyAddForm.tsx
 #: packages/core/src/app/screens/Settings/components/TapToUnlockSection.tsx
 msgid "Name this key (optional)"
 msgstr "এই কি-এর নাম দিন (ঐচ্ছিক)"
@@ -3421,6 +3455,10 @@ msgstr "নতুন লগইন"
 #: packages/core/src/app/screens/Settings/components/MasterPasswordSection.tsx
 msgid "New password"
 msgstr "নতুন পাসওয়ার্ড"
+
+#: packages/core/src/app/screens/Settings/components/SecurityKeyAddForm.tsx
+msgid "New PIN"
+msgstr "নতুন PIN"
 
 #. placeholder {0}: formatIn(retryIn)
 #: packages/core/src/app/screens/Settings/components/BackupSection.tsx
@@ -4036,6 +4074,10 @@ msgstr "পিন"
 msgid "PIN"
 msgstr "PIN"
 
+#: packages/core/src/app/screens/Settings/components/TapToUnlockSection.tsx
+msgid "PIN not used. Add this key again to use its PIN."
+msgstr "PIN ব্যবহার করা হয়নি। এর PIN ব্যবহার করতে এই কী আবার যোগ করুন।"
+
 #: packages/core/src/app/components/SasDisplay.tsx
 msgid "Pizza"
 msgstr "পিৎজা"
@@ -4186,6 +4228,10 @@ msgstr "অঞ্চল"
 #: packages/core/src/app/screens/Settings/components/MasterPasswordSection.tsx
 #~ msgid "Register a security key below before you can turn off the master password."
 #~ msgstr "Register a security key below before you can turn off the master password."
+
+#: packages/core/src/app/screens/Settings/components/TapToUnlockSection.tsx
+msgid "Registering with this device takes one tap."
+msgstr "এই ডিভাইসে নিবন্ধন করতে একটি ট্যাপ লাগে।"
 
 #: packages/core/src/app/screens/Settings/components/TapToUnlockSection.tsx
 msgid "Registering with this device takes one tap. A security key takes two: one to create the key, then one to unlock its secret."
@@ -4643,13 +4689,19 @@ msgstr "সুরক্ষিত নোট"
 msgid "Security"
 msgstr "নিরাপত্তা"
 
+#: packages/core/src/app/screens/Settings/components/SecurityKeyAddForm.tsx
 #: packages/core/src/app/screens/Settings/components/TapToUnlockSection.tsx
 msgid "Security key"
 msgstr "সিকিউরিটি কি"
 
+#: packages/core/src/app/screens/Auth/Auth.tsx
+#: packages/core/src/app/screens/Settings/components/SecurityKeyAddForm.tsx
+msgid "Security key PIN"
+msgstr "সিকিউরিটি কি PIN"
+
 #: packages/core/src/app/screens/Settings/components/TapToUnlockSection.tsx
-#~ msgid "Security keys"
-#~ msgstr "Security keys"
+msgid "Security keys"
+msgstr "সিকিউরিটি কি"
 
 #: packages/core/src/app/screens/Settings/components/RotateSecretSection.tsx
 msgid "Security keys and biometric unlock are turned off. Your master password keeps working."
@@ -5348,6 +5400,10 @@ msgstr "এই ফাইলে নতুন বলতে শুধু সংয�
 msgid "The other version"
 msgstr "অন্য ভার্সনটি"
 
+#: packages/core/src/app/screens/Settings/components/SecurityKeyAddForm.tsx
+msgid "The PINs don't match."
+msgstr "PIN মিলছে না।"
+
 #: packages/core/src/app/screens/Settings/components/SshAgentSection.tsx
 msgid "the saved passphrase doesn't open it"
 msgstr "সংরক্ষিত পাসফ্রেজ দিয়ে এটি খোলে না"
@@ -5643,6 +5699,18 @@ msgstr "এই ফাইলে {0}টি {noun} ছিল, কিন্তু �
 msgid "This file is too large to import ({sizeMb} MB; max {MAX_IMPORT_FILE_MB} MB)."
 msgstr "ইমপোর্ট করার জন্য এই ফাইলটি খুব বড় ({sizeMb} MB; সর্বোচ্চ {MAX_IMPORT_FILE_MB} MB)।"
 
+#: packages/core/src/app/hooks/useSecurityKeyPin.tsx
+msgid "This key has no PIN yet."
+msgstr "এই কী-এর এখনও কোনো PIN নেই।"
+
+#: packages/core/src/app/screens/Settings/components/SecurityKeyAddForm.tsx
+msgid "This key has no PIN yet. Choose one."
+msgstr "এই কী-এর এখনও কোনো PIN নেই। একটি বেছে নিন।"
+
+#: packages/core/src/app/hooks/useSecurityKeyPin.tsx
+msgid "This key's PIN is blocked. Reset the key to use it again."
+msgstr "এই কী-এর PIN ব্লক করা হয়েছে। আবার ব্যবহার করতে কীটি রিসেট করুন।"
+
 #: packages/core/src/app/entry-modes/login.tsx
 msgid "This login has a passkey"
 msgstr "এই লগইনে একটি পাসকি আছে"
@@ -5826,6 +5894,14 @@ msgstr "Touch ID বা Apple Watch"
 #~ msgid "Touch ID or Windows Hello"
 #~ msgstr "Touch ID or Windows Hello"
 
+#: packages/core/src/app/components/KeyStatusLine.tsx
+msgid "Touch the key you want to use"
+msgstr "যে কী ব্যবহার করতে চান সেটি স্পর্শ করুন"
+
+#: packages/core/src/app/components/KeyStatusLine.tsx
+msgid "Touch your security key"
+msgstr "আপনার সিকিউরিটি কি স্পর্শ করুন"
+
 #: packages/core/src/app/components/SasDisplay.tsx
 msgid "Train"
 msgstr "ট্রেন"
@@ -6002,8 +6078,8 @@ msgstr "পাসকোড দিয়ে আনলক করুন"
 #~ msgstr "রিকভারি কোড দিয়ে আনলক করুন"
 
 #: packages/core/src/app/screens/Auth/Auth.tsx
-#~ msgid "Unlock with security key"
-#~ msgstr "Unlock with security key"
+msgid "Unlock with security key"
+msgstr "সিকিউরিটি কি দিয়ে আনলক করুন"
 
 #: packages/core/src/app/screens/Auth/Auth.tsx
 msgid "Unlock with Touch ID"
@@ -6074,6 +6150,10 @@ msgstr "Bramble আনলক করে, তাই এটি সাইন ইন 
 msgid "Unnamed device"
 msgstr "নামহীন ডিভাইস"
 
+#: packages/core/src/app/hooks/useSecurityKeyPin.tsx
+msgid "Unplug your key, plug it back in, and try again."
+msgstr "আপনার কী আনপ্লাগ করুন, পুনরায় প্লাগ ইন করুন এবং আবার চেষ্টা করুন।"
+
 #: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
 msgid "Unsigned"
 msgstr "সাইন করা হয়নি"
@@ -6140,6 +6220,14 @@ msgstr "এই ভল্টের নতুন কী আছে এমন এক
 msgid "Use a different language from your system"
 msgstr "সিস্টেমের ভাষার বদলে অন্য ভাষা ব্যবহার করুন"
 
+#: packages/core/src/app/screens/Settings/components/TapToUnlockSection.tsx
+msgid "Use a security key like a YubiKey instead of typing your master password."
+msgstr "আপনার মাস্টার পাসওয়ার্ড টাইপ করার পরিবর্তে YubiKey-এর মতো একটি সিকিউরিটি কি ব্যবহার করুন।"
+
+#: packages/core/src/app/screens/Settings/components/SecurityKeyAddForm.tsx
+msgid "Use at least 4 characters."
+msgstr "অন্তত ৪টি অক্ষর ব্যবহার করুন।"
+
 #: packages/core/src/app/screens/Settings/components/SshAgentSection.tsx
 msgid "Use Bramble for every server"
 msgstr "প্রতিটি সার্ভারে Bramble ব্যবহার করুন"
@@ -6159,6 +6247,10 @@ msgstr "শুধু সংখ্যা ব্যবহার করুন।"
 #: packages/core/src/app/screens/Settings/components/AppearanceSection.tsx
 #~ msgid "Use light, dark, or match your system"
 #~ msgstr "লাইট বা ডার্ক থিম ব্যবহার করুন, অথবা সিস্টেমের সাথে মিলিয়ে নিন"
+
+#: packages/core/src/app/screens/Auth/Auth.tsx
+msgid "Use master password"
+msgstr "মাস্টার পাসওয়ার্ড ব্যবহার করুন"
 
 #: packages/core/src/app/entry-modes/card.tsx
 msgid "Use only digits, spaces or dashes."
@@ -6422,6 +6514,10 @@ msgstr "কাজ চলছে…"
 msgid "Write the year as YY or YYYY."
 msgstr "বছর YY বা YYYY আকারে লিখুন।"
 
+#: packages/core/src/app/hooks/useSecurityKeyPin.tsx
+msgid "Wrong PIN."
+msgstr "ভুল PIN।"
+
 #: packages/core/src/app/entry-modes/card.tsx
 msgid "Year (YY)"
 msgstr "বছর (YY)"
@@ -6547,6 +6643,10 @@ msgstr "আপনার জরুরি কোড কাজ করা বন্�
 #: packages/core/src/app/screens/Settings/components/SshAgentSection.tsx
 msgid "Your home folder's path is too long for the agent's socket."
 msgstr "আপনার হোম ফোল্ডারের পাথ এজেন্টের সকেটের জন্য খুব দীর্ঘ।"
+
+#: packages/core/src/app/hooks/useSecurityKeyPin.tsx
+msgid "Your key doesn't accept that PIN. Try a longer one."
+msgstr "আপনার কী এই PIN গ্রহণ করে না। একটি দীর্ঘতর PIN চেষ্টা করুন।"
 
 #: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
 msgid "Your master password was changed on another device. Change it here too."

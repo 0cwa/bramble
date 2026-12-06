@@ -73,6 +73,11 @@ msgstr "{0, plural, one {백업되지 않음: 첨부 파일 #개가 아직 이 �
 msgid "{0, plural, one {This backup has # attachment, which Bramble can't store on this device yet. Keep the backup file, which still has it.} other {This backup has # attachments, which Bramble can't store on this device yet. Keep the backup file, which still has them.}}"
 msgstr "{0, plural, one {이 백업에는 Bramble이 아직 이 기기에 저장할 수 없는 첨부 파일 #개가 있습니다. 해당 파일이 계속 들어 있는 백업 파일을 보관하세요.} other {이 백업에는 Bramble이 아직 이 기기에 저장할 수 없는 첨부 파일 #개가 있습니다. 해당 파일이 계속 들어 있는 백업 파일을 보관하세요.}}"
 
+#. placeholder {0}: e.attemptsLeft
+#: packages/core/src/app/hooks/useSecurityKeyPin.tsx
+msgid "{0, plural, one {Wrong PIN. # try left.} other {Wrong PIN. # tries left.}}"
+msgstr "{0, plural, one {잘못된 PIN입니다. #회 남음.} other {잘못된 PIN입니다. #회 남음.}}"
+
 #. placeholder {0}: fingerprint(publicKey)
 #. placeholder {1}: formatDate(addedAt)
 #: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
@@ -497,6 +502,10 @@ msgstr "호스트 추가"
 msgid "Add it for me"
 msgstr "대신 추가"
 
+#: packages/core/src/app/screens/Settings/components/SecurityKeyAddForm.tsx
+msgid "Add key"
+msgstr "키 추가"
+
 #: packages/core/src/app/components/AddDropdown.tsx
 msgid "Add New"
 msgstr "새로 추가"
@@ -571,6 +580,15 @@ msgstr "Bramble을 사용해 사이트에서 패스키를 생성하면 추가됩
 msgid "Adding a device needs a master password"
 msgstr "기기를 추가하려면 마스터 비밀번호가 필요합니다."
 
+#: packages/core/src/app/screens/Settings/components/SecurityKeyAddForm.tsx
+msgid "Adding a key asks for its PIN and one touch."
+msgstr "키를 추가하면 PIN과 한 번의 터치가 필요합니다."
+
+#: packages/core/src/app/screens/Settings/components/TapToUnlockSection.tsx
+msgid "Adding a security key takes two taps: one to create the key, then one to unlock its secret."
+msgstr "보안 키를 추가하려면 두 번 탭해야 합니다. 한 번은 키를 만들 때, 한 번은 비밀을 잠금 해제할 때입니다."
+
+#: packages/core/src/app/screens/Settings/components/SecurityKeyAddForm.tsx
 #: packages/core/src/app/screens/TotpSetup/TotpSetup.tsx
 msgid "Adding…"
 msgstr "추가하는 중…"
@@ -1140,6 +1158,7 @@ msgstr "{0} 사용할 수 없습니다: {1}"
 #: packages/core/src/app/screens/Settings/components/MasterPasswordSection.tsx
 #: packages/core/src/app/screens/Settings/components/RecoveryCodeSection.tsx
 #: packages/core/src/app/screens/Settings/components/RotateSecretSection.tsx
+#: packages/core/src/app/screens/Settings/components/SecurityKeyAddForm.tsx
 #: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
 #: packages/core/src/app/screens/Settings/components/TapToUnlockSection.tsx
 #: packages/core/src/app/screens/VaultPicker/VaultPicker.tsx
@@ -1447,6 +1466,10 @@ msgstr "잠금 해제 시 패스키 한 번 확인"
 #: packages/core/src/app/components/ui/file-password-dialog.tsx
 msgid "Confirm password"
 msgstr "비밀번호 확인"
+
+#: packages/core/src/app/screens/Settings/components/SecurityKeyAddForm.tsx
+msgid "Confirm PIN"
+msgstr "PIN 확인"
 
 #: packages/core/src/app/screens/Settings/components/DeleteVaultSection.tsx
 msgid "Confirm with your key"
@@ -2205,6 +2228,12 @@ msgstr "로그인하는 사이트가 아닌 Nextcloud WebDAV 주소를 입력하
 #~ msgid "Enter your recovery code to unlock. After signing in, generate a new one in Settings."
 #~ msgstr "복구 코드를 입력하여 잠금 해제하세요. 로그인한 후 설정에서 새 복구 코드를 생성하세요."
 
+#: packages/core/src/app/hooks/useSecurityKeyPin.tsx
+#: packages/core/src/app/screens/Auth/Auth.tsx
+#: packages/core/src/app/screens/Settings/components/SecurityKeyAddForm.tsx
+msgid "Enter your security key's PIN."
+msgstr "보안 키 PIN을 입력하십시오."
+
 #: packages/core/src/app/screens/Settings/components/BackupSection.tsx
 msgid "Enter your WebDAV address and an app password for your account."
 msgstr "계정의 WebDAV 주소와 앱 비밀번호를 입력하십시오."
@@ -2659,6 +2688,10 @@ msgstr "이 백업의 마스터 비밀번호가 올바르지 않습니다."
 #: packages/core/src/app/screens/Settings/components/AppearanceSection.tsx
 msgid "Increase contrast"
 msgstr "대비 증가"
+
+#: packages/core/src/app/components/KeyStatusLine.tsx
+msgid "Insert your security key"
+msgstr "보안 키를 삽입하십시오."
 
 #: packages/core/src/app/screens/Settings/components/BackupSection.tsx
 msgid "Interrupted: Bramble was closed before this backup was confirmed. It will run again next time you open Bramble."
@@ -3165,6 +3198,7 @@ msgstr "이름"
 msgid "Name A-Z"
 msgstr "이름 A-Z"
 
+#: packages/core/src/app/screens/Settings/components/SecurityKeyAddForm.tsx
 #: packages/core/src/app/screens/Settings/components/TapToUnlockSection.tsx
 msgid "Name this key (optional)"
 msgstr "키 이름(선택 사항)"
@@ -3188,6 +3222,10 @@ msgstr "새 로그인"
 #: packages/core/src/app/screens/Settings/components/MasterPasswordSection.tsx
 msgid "New password"
 msgstr "새 비밀번호"
+
+#: packages/core/src/app/screens/Settings/components/SecurityKeyAddForm.tsx
+msgid "New PIN"
+msgstr "새 PIN"
 
 #. placeholder {0}: formatIn(retryIn)
 #: packages/core/src/app/screens/Settings/components/BackupSection.tsx
@@ -3751,6 +3789,10 @@ msgstr "핀"
 msgid "PIN"
 msgstr "PIN"
 
+#: packages/core/src/app/screens/Settings/components/TapToUnlockSection.tsx
+msgid "PIN not used. Add this key again to use its PIN."
+msgstr "PIN이 사용되지 않았습니다. 이 키를 다시 추가하여 PIN을 사용하십시오."
+
 #: packages/core/src/app/components/SasDisplay.tsx
 msgid "Pizza"
 msgstr "피자"
@@ -3893,6 +3935,10 @@ msgstr "다시 연결"
 #: packages/core/src/app/screens/Settings/components/BackupSection.tsx
 msgid "Region"
 msgstr "지역"
+
+#: packages/core/src/app/screens/Settings/components/TapToUnlockSection.tsx
+msgid "Registering with this device takes one tap."
+msgstr "이 기기로 등록하는 데는 한 번의 탭이 필요합니다."
 
 #: packages/core/src/app/screens/Settings/components/TapToUnlockSection.tsx
 msgid "Registering with this device takes one tap. A security key takes two: one to create the key, then one to unlock its secret."
@@ -4346,8 +4392,18 @@ msgstr "보안 메모"
 msgid "Security"
 msgstr "보안"
 
+#: packages/core/src/app/screens/Settings/components/SecurityKeyAddForm.tsx
 #: packages/core/src/app/screens/Settings/components/TapToUnlockSection.tsx
 msgid "Security key"
+msgstr "보안 키"
+
+#: packages/core/src/app/screens/Auth/Auth.tsx
+#: packages/core/src/app/screens/Settings/components/SecurityKeyAddForm.tsx
+msgid "Security key PIN"
+msgstr "보안 키 PIN"
+
+#: packages/core/src/app/screens/Settings/components/TapToUnlockSection.tsx
+msgid "Security keys"
 msgstr "보안 키"
 
 #: packages/core/src/app/screens/Settings/components/RotateSecretSection.tsx
@@ -4999,6 +5055,10 @@ msgstr "이 파일에 새로 추가된 항목은 첨부 파일뿐이며, 이 브
 msgid "The other version"
 msgstr "다른 버전"
 
+#: packages/core/src/app/screens/Settings/components/SecurityKeyAddForm.tsx
+msgid "The PINs don't match."
+msgstr "PIN이 일치하지 않습니다."
+
 #: packages/core/src/app/screens/Settings/components/SshAgentSection.tsx
 msgid "the saved passphrase doesn't open it"
 msgstr "저장된 암호로 열 수 없습니다."
@@ -5258,6 +5318,18 @@ msgstr "이 파일에는 {0} {noun}이(가) 들어 있었지만 지원되는 형
 msgid "This file is too large to import ({sizeMb} MB; max {MAX_IMPORT_FILE_MB} MB)."
 msgstr "이 파일은 너무 커서 가져올 수 없습니다({sizeMb}MB, 최대 {MAX_IMPORT_FILE_MB}MB)."
 
+#: packages/core/src/app/hooks/useSecurityKeyPin.tsx
+msgid "This key has no PIN yet."
+msgstr "이 키에는 아직 PIN이 없습니다."
+
+#: packages/core/src/app/screens/Settings/components/SecurityKeyAddForm.tsx
+msgid "This key has no PIN yet. Choose one."
+msgstr "이 키에는 아직 PIN이 없습니다. 하나를 선택하십시오."
+
+#: packages/core/src/app/hooks/useSecurityKeyPin.tsx
+msgid "This key's PIN is blocked. Reset the key to use it again."
+msgstr "이 키의 PIN이 차단되었습니다. 다시 사용하려면 키를 재설정하십시오."
+
 #: packages/core/src/app/entry-modes/login.tsx
 msgid "This login has a passkey"
 msgstr "이 로그인에는 패스키가 있습니다."
@@ -5432,6 +5504,14 @@ msgstr "Touch ID 또는 Apple Watch"
 #~ msgid "Touch ID was cancelled."
 #~ msgstr "Touch ID가 취소되었습니다."
 
+#: packages/core/src/app/components/KeyStatusLine.tsx
+msgid "Touch the key you want to use"
+msgstr "사용하려는 키를 터치하십시오."
+
+#: packages/core/src/app/components/KeyStatusLine.tsx
+msgid "Touch your security key"
+msgstr "보안 키를 터치하십시오."
+
 #: packages/core/src/app/components/SasDisplay.tsx
 msgid "Train"
 msgstr "기차"
@@ -5604,6 +5684,10 @@ msgstr "암호로 잠금 해제"
 #~ msgstr "복구 코드로 잠금 해제"
 
 #: packages/core/src/app/screens/Auth/Auth.tsx
+msgid "Unlock with security key"
+msgstr "보안 키로 잠금 해제"
+
+#: packages/core/src/app/screens/Auth/Auth.tsx
 msgid "Unlock with Touch ID"
 msgstr "Touch ID로 잠금 해제"
 
@@ -5659,6 +5743,10 @@ msgstr "Bramble의 잠금을 해제하며 로그인에는 사용되지 않습니
 #: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
 msgid "Unnamed device"
 msgstr "이름 없는 기기"
+
+#: packages/core/src/app/hooks/useSecurityKeyPin.tsx
+msgid "Unplug your key, plug it back in, and try again."
+msgstr "보안 키를 분리했다가 다시 연결한 후 다시 시도하십시오."
 
 #: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
 msgid "Unsigned"
@@ -5726,6 +5814,14 @@ msgstr "이 보관함의 새 키가 있는 기기의 코드를 사용하세요. 
 msgid "Use a different language from your system"
 msgstr "시스템 언어와 다른 언어 사용"
 
+#: packages/core/src/app/screens/Settings/components/TapToUnlockSection.tsx
+msgid "Use a security key like a YubiKey instead of typing your master password."
+msgstr "마스터 비밀번호를 입력하는 대신 YubiKey와 같은 보안 키를 사용하십시오."
+
+#: packages/core/src/app/screens/Settings/components/SecurityKeyAddForm.tsx
+msgid "Use at least 4 characters."
+msgstr "4자 이상 사용하십시오."
+
 #: packages/core/src/app/screens/Settings/components/SshAgentSection.tsx
 msgid "Use Bramble for every server"
 msgstr "모든 서버에 Bramble 사용"
@@ -5745,6 +5841,10 @@ msgstr "숫자만 사용하십시오."
 #: packages/core/src/app/screens/Settings/components/AppearanceSection.tsx
 #~ msgid "Use light, dark, or match your system"
 #~ msgstr "라이트, 다크 또는 시스템 설정에 맞춤"
+
+#: packages/core/src/app/screens/Auth/Auth.tsx
+msgid "Use master password"
+msgstr "마스터 비밀번호 사용"
 
 #: packages/core/src/app/entry-modes/card.tsx
 msgid "Use only digits, spaces or dashes."
@@ -6000,6 +6100,10 @@ msgstr "작업 중…"
 msgid "Write the year as YY or YYYY."
 msgstr "연도를 YY 또는 YYYY로 입력하세요."
 
+#: packages/core/src/app/hooks/useSecurityKeyPin.tsx
+msgid "Wrong PIN."
+msgstr "잘못된 PIN입니다."
+
 #: packages/core/src/app/entry-modes/card.tsx
 msgid "Year (YY)"
 msgstr "연도(YY)"
@@ -6117,6 +6221,10 @@ msgstr "비상 코드가 더 이상 작동하지 않게 됩니다. 새 코드는
 #: packages/core/src/app/screens/Settings/components/SshAgentSection.tsx
 msgid "Your home folder's path is too long for the agent's socket."
 msgstr "에이전트 소켓에 사용하기에는 홈 폴더 경로가 너무 깁니다."
+
+#: packages/core/src/app/hooks/useSecurityKeyPin.tsx
+msgid "Your key doesn't accept that PIN. Try a longer one."
+msgstr "이 키는 해당 PIN을 허용하지 않습니다. 더 긴 PIN을 시도하십시오."
 
 #: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
 msgid "Your master password was changed on another device. Change it here too."

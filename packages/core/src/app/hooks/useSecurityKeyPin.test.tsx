@@ -1,0 +1,144 @@
+/** @vitest-environment happy-dom */
+import { i18n } from "@lingui/core";
+import { act, cleanup, renderHook } from "@testing-library/react";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+	type SecurityKeyPinAdapter,
+	SecurityKeyPinError,
+	type SecurityKeyStatus,
+} from "../../adapters/security-key";
+import { securityKeyErrorText, useKeyPinMode, useKeyStatus } from "./useSecurityKeyPin";
+
+// The desktop asks for a security key's PIN in its own field: the unlock screen opens on it when a
+// key is plugged in, switches to it when one is plugged in later, and says what the key needs and
+// what went wrong in place. See docs/security-keys-desktop-firefox.md, section 6.
+
+beforeAll(() => {
+	i18n.load("en", {});
+	i18n.activate("en");
+});
+beforeEach(() => vi.useFakeTimers());
+afterEach(() => {
+	cleanup();
+	vi.useRealTimers();
+});
+
+function fakeKey(present: boolean) {
+	const state = { present };
+	let listener: ((s: SecurityKeyStatus) => void) | null = null;
+	const adapter = {
+		onStatus: vi.fn((cb: (s: SecurityKeyStatus) => void) => {
+			listener = cb;
+			return () => {
+				listener = null;
+			};
+		}),
+		keyPresent: vi.fn(async () => state.present),
+		cancel: vi.fn(async () => {}),
+	} satisfies SecurityKeyPinAdapter;
+	const send = (s: SecurityKeyStatus) => act(() => listener?.(s));
+	return { state, adapter, send };
+}
+
+const settle = () => act(async () => {});
+const tick = () => act(async () => vi.advanceTimersByTime(1000));
+
+describe("useKeyPinMode", () => {
+	it("opens in PIN mode when a key is plugged in", async () => {
+		const key = fakeKey(true);
+		const { result } = renderHook(() =>
+			useKeyPinMode(key.adapter, { enabled: true, passwordEmpty: () => true }),
+		);
+		await settle();
+		expect(result.current.keyMode).toBe(true);
+	});
+
+	it("stays on the master password when no key is plugged in", async () => {
+		const key = fakeKey(false);
+		const { result } = renderHook(() =>
+			useKeyPinMode(key.adapter, { enabled: true, passwordEmpty: () => true }),
+		);
+		await settle();
+		expect(result.current.keyMode).toBe(false);
+	});
+
+	it("switches to the PIN when a key is plugged in while the password field is empty", async () => {
+		const key = fakeKey(false);
+		const { result } = renderHook(() =>
+			useKeyPinMode(key.adapter, { enabled: true, passwordEmpty: () => true }),
+		);
+		await settle();
+		key.state.present = true;
+		await tick();
+		expect(result.current.keyMode).toBe(true);
+	});
+
+	it("does not pull the field away from someone typing their password", async () => {
+		const key = fakeKey(false);
+		const { result } = renderHook(() =>
+			useKeyPinMode(key.adapter, { enabled: true, passwordEmpty: () => false }),
+		);
+		await settle();
+		key.state.present = true;
+		await tick();
+		expect(result.current.keyMode).toBe(false);
+	});
+
+	it("leaves a chosen master password alone while the same key stays plugged in", async () => {
+		const key = fakeKey(true);
+		const { result } = renderHook(() =>
+			useKeyPinMode(key.adapter, { enabled: true, passwordEmpty: () => true }),
+		);
+		await settle();
+		act(() => result.current.setKeyMode(false));
+		await tick();
+		await tick();
+		expect(result.current.keyMode).toBe(false);
+	});
+
+	it("does nothing where the PIN is not Bramble's to ask for", async () => {
+		const { result } = renderHook(() =>
+			useKeyPinMode(undefined, { enabled: true, passwordEmpty: () => true }),
+		);
+		await settle();
+		expect(result.current.keyMode).toBe(false);
+	});
+});
+
+describe("useKeyStatus", () => {
+	it("says what the key needs, until it is done", async () => {
+		const key = fakeKey(true);
+		const { result } = renderHook(() => useKeyStatus(key.adapter));
+		await key.send({ state: "insert" });
+		expect(result.current).toBe("insert");
+		await key.send({ state: "touch" });
+		expect(result.current).toBe("touch");
+		await key.send({ state: "done" });
+		expect(result.current).toBeNull();
+	});
+});
+
+describe("securityKeyErrorText", () => {
+	const text = securityKeyErrorText;
+
+	it("says how many tries a wrong PIN leaves", () => {
+		expect(text(new SecurityKeyPinError("wrong", "Wrong PIN.", 7))).toBe(
+			"Wrong PIN. 7 tries left.",
+		);
+		expect(text(new SecurityKeyPinError("wrong", "Wrong PIN.", 1))).toBe("Wrong PIN. 1 try left.");
+		expect(text(new SecurityKeyPinError("wrong", "Wrong PIN."))).toBe("Wrong PIN.");
+	});
+
+	it("says what to do about a blocked PIN", () => {
+		expect(text(new SecurityKeyPinError("blocked", "x"))).toBe(
+			"This key's PIN is blocked. Reset the key to use it again.",
+		);
+		expect(text(new SecurityKeyPinError("auth-blocked", "x"))).toBe(
+			"Unplug your key, plug it back in, and try again.",
+		);
+	});
+
+	it("keeps any other error's own message", () => {
+		expect(text(new Error("No key was used to unlock."))).toBe("No key was used to unlock.");
+	});
+});

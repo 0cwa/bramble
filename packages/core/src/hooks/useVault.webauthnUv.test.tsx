@@ -220,3 +220,24 @@ describe("unlocking", () => {
 		);
 	});
 });
+
+describe("a PIN typed into Bramble", () => {
+	it("goes with the unlock", async () => {
+		const key = installKey([{ uv: true, secret: WITH_PIN }]);
+		const { actions, state } = await mountReady({ label: securityKey(true) });
+
+		await act(() => actions().unlockWithWebauthnKey({ pin: "1234" }));
+
+		expect(key.get).toHaveBeenCalledWith(expect.objectContaining({ pin: "1234" }));
+		expect(state().isLocked).toBe(false);
+	});
+
+	it("goes with the key being added, or a new PIN for a key without one", async () => {
+		const key = installKey([{ uv: true, secret: WITH_PIN }]);
+		const { actions } = await mountReady({ unlocked: true });
+
+		await act(() => actions().registerWebauthnKey("Key", "securityKey", { newPin: "4321" }));
+
+		expect(key.create).toHaveBeenCalledWith(expect.objectContaining({ newPin: "4321" }));
+	});
+});

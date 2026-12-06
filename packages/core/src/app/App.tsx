@@ -10,7 +10,6 @@ import { setAppBackHandler } from "./android-back";
 import { CornerSavedToast } from "./components/CornerSavedToast";
 import { DevFlagsModal, useHydrateDevFlags } from "./components/DevFlagsModal";
 import { ScreenshotBlockedToast } from "./components/ScreenshotBlockedToast";
-import { SecurityKeyPrompt } from "./components/SecurityKeyPrompt";
 import { SshAgentRequests } from "./components/SshAgentRequests";
 import { ToastProvider } from "./components/ui/toast";
 import { ErrorBoundary } from "./ErrorBoundary";
@@ -207,8 +206,6 @@ export default function App({
 														pendingTotp={pendingTotp}
 													/>
 													<SshAgentRequests />
-													{/* The desktop's own touch and PIN prompt; nothing elsewhere. */}
-													<SecurityKeyPrompt />
 												</SshAgentRequestsProvider>
 											</PopOutProvider>
 										</VaultTransferProvider>

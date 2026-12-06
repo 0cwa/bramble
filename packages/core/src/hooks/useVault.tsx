@@ -623,8 +623,14 @@ export interface VaultActions {
 	setMasterPassword(password: string): Promise<void>;
 	/** Remove the master-password slot. Requires a security key (invariant B). */
 	disableMasterPassword(): Promise<void>;
-	unlockWithWebauthnKey(): Promise<void>;
-	registerWebauthnKey(label: string, kind?: WebauthnKeyKind): Promise<void>;
+	/** `pin`: the key's PIN typed into Bramble, where the platform takes it there (desktop). */
+	unlockWithWebauthnKey(opts?: { pin?: string }): Promise<void>;
+	/** `pin` / `newPin` as for unlock; `newPin` gives a key that has no PIN its first one. */
+	registerWebauthnKey(
+		label: string,
+		kind?: WebauthnKeyKind,
+		opts?: { pin?: string; newPin?: string },
+	): Promise<void>;
 	revokeWebauthnKey(slotIdB64: string): Promise<void>;
 	/** Generate (or reset) the recovery code; returns the plaintext to show once. */
 	generateRecoveryCode(): Promise<string>;
@@ -1441,6 +1447,7 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 			slots: WebauthnSlot[],
 			storedLabels: Record<string, StoredKeyLabel>,
 			userVerification: UserVerificationRequirement,
+			pin?: string,
 		) => {
 			// Platform keys and security keys live under different rpIDs and the vault file does not
 			// record which is which, so a mixed vault may need both tried. Order by what THIS vault
@@ -1456,6 +1463,7 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 				slots[0]!.salt,
 				unlockRpIdOrder(hasPlatformKey),
 				userVerification,
+				pin,
 			);
 		},
 		[],
@@ -1487,53 +1495,62 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 	);
 
 	/** Unlock via a registered security key: one tap, whichever key it is. */
-	const unlockWithWebauthnKey = useCallback(async () => {
-		setError(null);
-		let slots: WebauthnSlot[];
-		try {
-			const { blob } = await readDecodedBlob();
-			slots = findWebauthnSlots(blob);
-		} catch (e) {
-			console.error("[vault] failed to read vault blob:", e);
-			throw new Error(t`Couldn't open this vault. The file may be missing or unreadable.`);
-		}
-		if (slots.length === 0) {
-			throw new Error(t`No security key registered on this vault.`);
-		}
+	const unlockWithWebauthnKey = useCallback(
+		async (opts: { pin?: string } = {}) => {
+			setError(null);
+			let slots: WebauthnSlot[];
+			try {
+				const { blob } = await readDecodedBlob();
+				slots = findWebauthnSlots(blob);
+			} catch (e) {
+				console.error("[vault] failed to read vault blob:", e);
+				throw new Error(t`Couldn't open this vault. The file may be missing or unreadable.`);
+			}
+			if (slots.length === 0) {
+				throw new Error(t`No security key registered on this vault.`);
+			}
 
-		// Ask the way the keys were added: a key's secret differs with and without its PIN.
-		const storedLabels = await readKeyLabels();
-		const userVerification = unlockUserVerification(
-			slots.map((s) => bytesToBase64(s.slotId)),
-			storedLabels,
-		);
-		const attempt = await tapAnyWebauthnKey(slots, storedLabels, userVerification);
-		const used = matchSlotByCredentialId(slots, attempt.rawId);
-		if (!used) {
-			throw new Error(t`Authenticator returned an unknown credential.`);
-		}
-		const usedId = bytesToBase64(used.slotId);
+			// Ask the way the keys were added: a key's secret differs with and without its PIN.
+			const storedLabels = await readKeyLabels();
+			const userVerification = unlockUserVerification(
+				slots.map((s) => bytesToBase64(s.slotId)),
+				storedLabels,
+			);
+			const attempt = await tapAnyWebauthnKey(slots, storedLabels, userVerification, opts.pin);
+			const used = matchSlotByCredentialId(slots, attempt.rawId);
+			if (!used) {
+				throw new Error(t`Authenticator returned an unknown credential.`);
+			}
+			const usedId = bytesToBase64(used.slotId);
 
-		try {
-			await finishWebauthnUnlock(used, attempt.hmacSecret);
-			await backfillKeyUv(usedId, attempt.uv);
-		} catch (e) {
-			// An older security key read with its PIN, whose slot holds the no-PIN secret: its owner
-			// set a PIN after adding it. One more touch, without the PIN, on that key alone.
-			const label = storedLabels[usedId];
-			const repairable =
-				REPAIR_WITHOUT_UV &&
-				e instanceof VerifierMismatchError &&
-				attempt.uv &&
-				label !== undefined &&
-				label.uv === undefined &&
-				(label.kind ?? "securityKey") === "securityKey";
-			if (!repairable) throw e;
-			const retry = await getPrfSecretAcrossRpIds([used], used.salt, [attempt.rpId], "discouraged");
-			await finishWebauthnUnlock(used, retry.hmacSecret);
-			await backfillKeyUv(usedId, retry.uv);
-		}
-	}, [readDecodedBlob, readKeyLabels, finishWebauthnUnlock, tapAnyWebauthnKey, backfillKeyUv, t]);
+			try {
+				await finishWebauthnUnlock(used, attempt.hmacSecret);
+				await backfillKeyUv(usedId, attempt.uv);
+			} catch (e) {
+				// An older security key read with its PIN, whose slot holds the no-PIN secret: its owner
+				// set a PIN after adding it. One more touch, without the PIN, on that key alone.
+				const label = storedLabels[usedId];
+				const repairable =
+					REPAIR_WITHOUT_UV &&
+					e instanceof VerifierMismatchError &&
+					attempt.uv &&
+					label !== undefined &&
+					label.uv === undefined &&
+					(label.kind ?? "securityKey") === "securityKey";
+				if (!repairable) throw e;
+				const retry = await getPrfSecretAcrossRpIds(
+					[used],
+					used.salt,
+					[attempt.rpId],
+					"discouraged",
+					opts.pin,
+				);
+				await finishWebauthnUnlock(used, retry.hmacSecret);
+				await backfillKeyUv(usedId, retry.uv);
+			}
+		},
+		[readDecodedBlob, readKeyLabels, finishWebauthnUnlock, tapAnyWebauthnKey, backfillKeyUv, t],
+	);
 
 	/**
 	 * Prove possession of a registered key (a tap) without touching lock state.
@@ -1559,7 +1576,11 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 	 * get() to read the PRF secret, unless the key supports one-tap hmac-secret-mc.
 	 */
 	const registerWebauthnKey = useCallback(
-		async (label: string, kind: WebauthnKeyKind = "securityKey") => {
+		async (
+			label: string,
+			kind: WebauthnKeyKind = "securityKey",
+			opts: { pin?: string; newPin?: string } = {},
+		) => {
 			setError(null);
 			if (await crypto.isLocked()) {
 				throw new Error(t`Unlock the vault before adding a key.`);
@@ -1567,6 +1588,7 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 
 			const { credentialId, salt, hmacSecret, synced, uv } = await createPrfCredential(label, {
 				kind,
+				...opts,
 			});
 
 			const slotIdB64 = await crypto.generateSlotId();
