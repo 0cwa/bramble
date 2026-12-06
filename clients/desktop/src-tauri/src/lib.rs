@@ -64,7 +64,13 @@ use tauri_plugin_log::{Target, TargetKind};
 /// it. AppImage runs set `APPIMAGE` in the environment and nothing else does, which is the only
 /// signal available at runtime; macOS and Windows always own their own bundle.
 /// See docs/release-signing.md, "The updater has to stand down".
+///
+/// A debug build never does: it is a bare binary in `target/debug`, which the updater would take
+/// for the app bundle and install the release over, deleting the build.
 pub(crate) fn can_self_update() -> bool {
+    if cfg!(debug_assertions) {
+        return false;
+    }
     !cfg!(target_os = "linux") || std::env::var_os("APPIMAGE").is_some()
 }
 
@@ -515,4 +521,14 @@ pub fn run() {
                 let _ = app;
             }
         });
+}
+
+#[cfg(test)]
+mod self_update_tests {
+    /// A debug build is a bare binary in `target/debug`, not an app bundle. The updater took that
+    /// folder for one and installed the release over it, deleting the build (2026-12-05).
+    #[test]
+    fn a_debug_build_never_replaces_itself() {
+        assert!(!super::can_self_update());
+    }
 }
