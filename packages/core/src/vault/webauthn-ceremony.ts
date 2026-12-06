@@ -379,7 +379,8 @@ export async function getPrfSecret(
 		// Only on the unlock path: during registration the credential was just created, so a
 		// refusal there means something else and should surface as itself.
 		if (opts.forUnlock && (e as { name?: string })?.name === "NotAllowedError") {
-			throw new Error(unlockFailed(allow));
+			// The WebAuthn error stays behind the message: the desktop words its own.
+			throw new Error(unlockFailed(allow), { cause: e });
 		}
 		throw e;
 	}
@@ -478,13 +479,17 @@ export async function createPrfCredential(
 		if (rpId && (e as { name?: string })?.name === "SecurityError") {
 			throw new Error(
 				"This browser is too old to register a key for Bramble. Chrome 122 or Firefox 150 and newer are supported.",
+				{ cause: e },
 			);
 		}
 		if ((e as { name?: string })?.name === "NotAllowedError") {
+			// A key with no PIN yet is refused by a browser that cannot set one (Firefox on Linux),
+			// and that refusal looks just like a cancel, so the copy names the PIN.
 			throw new Error(
 				opts.kind === "platform"
 					? "Registration was cancelled or timed out. Please try again."
-					: "Registration was cancelled or timed out. Adding a security key takes two taps: one to create the key, then a second to unlock its secret. Please try again and complete both prompts.",
+					: "Registration was cancelled or timed out. Adding a security key takes two taps: one to create the key, then a second to unlock its secret. A key also needs a PIN: if yours has none, set one first. Please try again and complete both prompts.",
+				{ cause: e },
 			);
 		}
 		throw e;

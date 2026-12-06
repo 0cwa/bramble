@@ -199,10 +199,13 @@ pub fn security_key_support() -> &'static str {
 }
 
 /// Whether a FIDO key is plugged in right now, for the unlock screen to offer the PIN first.
+/// Async, so the once-a-second look never runs on the main thread.
 #[tauri::command]
-pub fn security_key_present() -> bool {
+pub async fn security_key_present() -> bool {
     #[cfg(any(target_os = "macos", target_os = "linux"))]
-    return hid::key_present();
+    return tauri::async_runtime::spawn_blocking(hid::key_present)
+        .await
+        .unwrap_or(false);
     #[cfg(not(any(target_os = "macos", target_os = "linux")))]
     false
 }
@@ -257,6 +260,12 @@ pub async fn security_key_get(
 
 #[tauri::command]
 pub fn security_key_cancel() {
+    cancel_waiting();
+}
+
+/// End a request still waiting on the key, as closing or hiding the window does: a window rebuilt
+/// on Wayland would otherwise find the key busy until the request timed out.
+pub fn cancel_waiting() {
     keys().cancel();
 }
 

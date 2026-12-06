@@ -18,23 +18,27 @@ export interface SecurityKeyPinAdapter {
 	cancel(): Promise<void>;
 }
 
-/** Why a request carrying a PIN came back, for the screen to say in place. */
-export type SecurityKeyPinTrouble =
+/** Why a key request came back, for the screen to say in place. */
+export type SecurityKeyTrouble =
 	| "wrong"
 	| "blocked"
 	| "auth-blocked"
 	| "not-set"
 	| "required"
-	| "policy";
+	| "policy"
+	/** Linux without the FIDO udev rules: the key is there, but this user may not open it. */
+	| "no-access"
+	/** An earlier request still holds the key. */
+	| "busy";
 
-export class SecurityKeyPinError extends Error {
+export class SecurityKeyError extends Error {
 	constructor(
-		readonly trouble: SecurityKeyPinTrouble,
+		readonly trouble: SecurityKeyTrouble,
 		message: string,
 		/** PIN tries left before the key blocks it, when the key says. */
 		readonly attemptsLeft?: number,
 	) {
 		super(message);
-		this.name = "SecurityKeyPinError";
+		this.name = "SecurityKeyError";
 	}
 }

@@ -3,8 +3,8 @@ import { i18n } from "@lingui/core";
 import { act, cleanup, renderHook } from "@testing-library/react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+	SecurityKeyError,
 	type SecurityKeyPinAdapter,
-	SecurityKeyPinError,
 	type SecurityKeyStatus,
 } from "../../adapters/security-key";
 import { securityKeyErrorText, useKeyPinMode, useKeyStatus } from "./useSecurityKeyPin";
@@ -119,26 +119,55 @@ describe("useKeyStatus", () => {
 });
 
 describe("securityKeyErrorText", () => {
-	const text = securityKeyErrorText;
+	const text = (e: unknown) => securityKeyErrorText(e, "unlock");
 
 	it("says how many tries a wrong PIN leaves", () => {
-		expect(text(new SecurityKeyPinError("wrong", "Wrong PIN.", 7))).toBe(
-			"Wrong PIN. 7 tries left.",
-		);
-		expect(text(new SecurityKeyPinError("wrong", "Wrong PIN.", 1))).toBe("Wrong PIN. 1 try left.");
-		expect(text(new SecurityKeyPinError("wrong", "Wrong PIN."))).toBe("Wrong PIN.");
+		expect(text(new SecurityKeyError("wrong", "Wrong PIN.", 7))).toBe("Wrong PIN. 7 tries left.");
+		expect(text(new SecurityKeyError("wrong", "Wrong PIN.", 1))).toBe("Wrong PIN. 1 try left.");
+		expect(text(new SecurityKeyError("wrong", "Wrong PIN."))).toBe("Wrong PIN.");
 	});
 
 	it("says what to do about a blocked PIN", () => {
-		expect(text(new SecurityKeyPinError("blocked", "x"))).toBe(
+		expect(text(new SecurityKeyError("blocked", "x"))).toBe(
 			"This key's PIN is blocked. Reset the key to use it again.",
 		);
-		expect(text(new SecurityKeyPinError("auth-blocked", "x"))).toBe(
+		expect(text(new SecurityKeyError("auth-blocked", "x"))).toBe(
 			"Unplug your key, plug it back in, and try again.",
 		);
 	});
 
 	it("keeps any other error's own message", () => {
 		expect(text(new Error("No key was used to unlock."))).toBe("No key was used to unlock.");
+	});
+});
+
+describe("securityKeyErrorText in the desktop's own words", () => {
+	const cancelled = () =>
+		new Error("Registration was cancelled or timed out.", {
+			cause: new DOMException("x", "NotAllowedError"),
+		});
+
+	it("says a key never answered an add, rather than a browser's two taps", () => {
+		expect(securityKeyErrorText(cancelled(), "add")).toBe(
+			"Your key didn't answer in time. Try again.",
+		);
+	});
+
+	it("says no added key answered an unlock, rather than naming browsers", () => {
+		expect(securityKeyErrorText(cancelled(), "unlock")).toBe(
+			"None of your keys answered. Try again, or use your master password.",
+		);
+	});
+
+	it("says what to do when Linux won't let Bramble open the key", () => {
+		expect(securityKeyErrorText(new SecurityKeyError("no-access", "x"), "add")).toBe(
+			"Bramble can't open your security key. See Security keys on Linux in the help.",
+		);
+	});
+
+	it("says the key is still busy with an earlier request", () => {
+		expect(securityKeyErrorText(new SecurityKeyError("busy", "x"), "unlock")).toBe(
+			"Your key is still busy. Try again in a moment.",
+		);
 	});
 });

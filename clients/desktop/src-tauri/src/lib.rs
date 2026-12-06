@@ -101,6 +101,7 @@ fn quit_app(app: tauri::AppHandle) {
 #[tauri::command]
 fn hide_to_tray(app: tauri::AppHandle) {
     ssh_agent::cancel_waiting();
+    security_key::cancel_waiting();
     lifetime::hide_main(&app);
 }
 
@@ -182,6 +183,8 @@ pub fn run() {
                     } else {
                         log::LevelFilter::Info
                     })
+                    // authenticator-rs logs PIN-token bytes at Debug; never let them reach a log.
+                    .level_for("authenticator", log::LevelFilter::Info)
                     .targets([
                         Target::new(TargetKind::Stdout),
                         Target::new(TargetKind::LogDir {
@@ -269,6 +272,7 @@ pub fn run() {
             WindowEvent::CloseRequested { api, .. } if window.label() == lifetime::MAIN => {
                 let app = window.app_handle().clone();
                 ssh_agent::cancel_waiting();
+                security_key::cancel_waiting();
                 // Logged because "the close button does nothing" is otherwise unfalsifiable from
                 // the outside: these lines distinguish an event that never arrived from a close
                 // that did not take.
@@ -528,6 +532,7 @@ mod self_update_tests {
     /// A debug build is a bare binary in `target/debug`, not an app bundle. The updater took that
     /// folder for one and installed the release over it, deleting the build (2026-12-05).
     #[test]
+    #[cfg(debug_assertions)]
     fn a_debug_build_never_replaces_itself() {
         assert!(!super::can_self_update());
     }

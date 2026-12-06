@@ -2,8 +2,8 @@ import { i18n } from "@lingui/core";
 import { msg, plural } from "@lingui/core/macro";
 import { useEffect, useRef, useState } from "react";
 import {
+	SecurityKeyError,
 	type SecurityKeyPinAdapter,
-	SecurityKeyPinError,
 	type SecurityKeyStatus,
 } from "../../adapters/security-key";
 
@@ -68,10 +68,17 @@ export function useKeyStatus(
 	return state;
 }
 
-/** An error from a key request, in words for the field it came from. Plain i18n calls rather than
- * the React macro: this runs in catch blocks, where the macro's `t` is not reliably compiled. */
-export function securityKeyErrorText(e: unknown): string {
-	if (!(e instanceof SecurityKeyPinError)) return e instanceof Error ? e.message : String(e);
+/** An error from a key request, in words for the field it came from: the desktop's own, since
+ * core's browser copy talks about taps and browsers. Plain i18n calls rather than the React macro:
+ * this runs in catch blocks, where the macro's `t` is not reliably compiled. */
+export function securityKeyErrorText(e: unknown, during: "add" | "unlock"): string {
+	// A cancel, a timeout, a key pulled out, or (on unlock) a key that was never added here.
+	if ((e as { cause?: { name?: string } })?.cause?.name === "NotAllowedError") {
+		return during === "add"
+			? i18n._(msg`Your key didn't answer in time. Try again.`)
+			: i18n._(msg`None of your keys answered. Try again, or use your master password.`);
+	}
+	if (!(e instanceof SecurityKeyError)) return e instanceof Error ? e.message : String(e);
 	switch (e.trouble) {
 		case "wrong":
 			return e.attemptsLeft === undefined
@@ -90,5 +97,11 @@ export function securityKeyErrorText(e: unknown): string {
 			return i18n._(msg`Enter your security key's PIN.`);
 		case "policy":
 			return i18n._(msg`Your key doesn't accept that PIN. Try a longer one.`);
+		case "no-access":
+			return i18n._(
+				msg`Bramble can't open your security key. See Security keys on Linux in the help.`,
+			);
+		case "busy":
+			return i18n._(msg`Your key is still busy. Try again in a moment.`);
 	}
 }

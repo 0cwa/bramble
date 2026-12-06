@@ -4,8 +4,8 @@ import { I18nProvider } from "@lingui/react";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import {
+	SecurityKeyError,
 	type SecurityKeyPinAdapter,
-	SecurityKeyPinError,
 	type SecurityKeyStatus,
 } from "../../../../adapters/security-key";
 import { type Platform, PlatformProvider } from "../../../../context/PlatformContext";
@@ -242,7 +242,7 @@ describe("TapToUnlockSection on desktop", () => {
 	});
 
 	it("says a wrong PIN in place and clears the field", async () => {
-		registerWebauthnKey.mockRejectedValueOnce(new SecurityKeyPinError("wrong", "Wrong PIN.", 7));
+		registerWebauthnKey.mockRejectedValueOnce(new SecurityKeyError("wrong", "Wrong PIN.", 7));
 		await mountDesktop(fakeKeyPin().adapter);
 		fireEvent.click(screen.getByRole("button", { name: "Add" }));
 		type("Security key PIN", "0000");
@@ -252,7 +252,7 @@ describe("TapToUnlockSection on desktop", () => {
 	});
 
 	it("asks a key without a PIN for a new one, confirmed", async () => {
-		registerWebauthnKey.mockRejectedValueOnce(new SecurityKeyPinError("not-set", "No PIN."));
+		registerWebauthnKey.mockRejectedValueOnce(new SecurityKeyError("not-set", "No PIN."));
 		await mountDesktop(fakeKeyPin().adapter);
 		fireEvent.click(screen.getByRole("button", { name: "Add" }));
 		type("Security key PIN", "1234");
@@ -295,5 +295,52 @@ describe("TapToUnlockSection on desktop", () => {
 		expect(screen.queryByLabelText("Security key PIN")).toBeNull();
 		await addKey();
 		expect(registerWebauthnKey).toHaveBeenCalledWith("Security key", "securityKey", {});
+	});
+
+	it("can be cancelled while the key waits", async () => {
+		const key = fakeKeyPin();
+		const cancel = vi.spyOn(key.adapter, "cancel");
+		registerWebauthnKey.mockImplementationOnce(() => new Promise<void>(() => {}));
+		await mountDesktop(key.adapter);
+		fireEvent.click(screen.getByRole("button", { name: "Add" }));
+		type("Security key PIN", "1234");
+		await addKey();
+		await act(async () => {
+			fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+		});
+		expect(cancel).toHaveBeenCalledTimes(1);
+		expect(screen.queryByLabelText("Security key PIN")).toBeNull();
+	});
+
+	it("says a key that never answered in the desktop's own words", async () => {
+		registerWebauthnKey.mockRejectedValueOnce(
+			new Error("Registration was cancelled or timed out. Adding a security key takes two taps.", {
+				cause: new DOMException("x", "NotAllowedError"),
+			}),
+		);
+		await mountDesktop(fakeKeyPin().adapter);
+		fireEvent.click(screen.getByRole("button", { name: "Add" }));
+		type("Security key PIN", "1234");
+		await addKey();
+		expect(screen.getByText("Your key didn't answer in time. Try again.")).toBeTruthy();
+	});
+
+	it("asks for the PIN just chosen when adding failed after it was set", async () => {
+		registerWebauthnKey.mockRejectedValueOnce(new SecurityKeyError("not-set", "No PIN."));
+		registerWebauthnKey.mockRejectedValueOnce(new SecurityKeyError("required", "PIN required."));
+		await mountDesktop(fakeKeyPin().adapter);
+		fireEvent.click(screen.getByRole("button", { name: "Add" }));
+		type("Security key PIN", "1234");
+		await addKey();
+		type("New PIN", "4321");
+		type("Confirm PIN", "4321");
+		await addKey();
+
+		expect(screen.getByText("This key has a PIN now. Enter it to add the key.")).toBeTruthy();
+		type("Security key PIN", "4321");
+		await addKey();
+		expect(registerWebauthnKey).toHaveBeenLastCalledWith("Security key", "securityKey", {
+			pin: "4321",
+		});
 	});
 });

@@ -1,8 +1,8 @@
 import {
+	SecurityKeyError,
 	type SecurityKeyPinAdapter,
-	SecurityKeyPinError,
-	type SecurityKeyPinTrouble,
 	type SecurityKeyStatus,
+	type SecurityKeyTrouble,
 } from "@core/adapters/security-key";
 import { base64ToBytes, bytesToBase64 } from "@core/util/bytes";
 import { UNLOCK_RP_ID } from "@core/vault/reserved-rp";
@@ -27,13 +27,15 @@ interface KeyError {
 	attemptsLeft?: number;
 }
 
-const PIN_TROUBLE: Record<string, SecurityKeyPinTrouble> = {
+const PIN_TROUBLE: Record<string, SecurityKeyTrouble> = {
 	PinWrong: "wrong",
 	PinBlocked: "blocked",
 	PinAuthBlocked: "auth-blocked",
 	PinNotSet: "not-set",
 	PinRequired: "required",
 	PinPolicy: "policy",
+	NoAccess: "no-access",
+	Busy: "busy",
 };
 
 /** A Rust rejection, as core and the screens read errors: WebAuthn's NotAllowedError for a cancel
@@ -44,7 +46,7 @@ function asError(rejection: unknown): Error {
 	const text = message ?? String(rejection);
 	if (code === "NotAllowedError") return new DOMException(text, "NotAllowedError");
 	const trouble = code ? PIN_TROUBLE[code] : undefined;
-	return trouble ? new SecurityKeyPinError(trouble, text, attemptsLeft) : new Error(text);
+	return trouble ? new SecurityKeyError(trouble, text, attemptsLeft) : new Error(text);
 }
 
 async function call<T>(cmd: string, args: Record<string, unknown>): Promise<T> {
@@ -139,7 +141,13 @@ const desktopSecurityKeyPin: SecurityKeyPinAdapter = {
  */
 export async function installSecurityKeys(): Promise<SecurityKeyPinAdapter | undefined> {
 	const support = await invoke<string>("security_key_support").catch(() => "none");
-	if (support !== "inline" && support !== "system") return undefined;
+	if (support !== "inline" && support !== "system") {
+		// Nothing can reach a key here (Windows until its webauthn.dll path ships). Without this,
+		// core would fall back to the webview's own WebAuthn and register keys under an origin the
+		// real path would never find again.
+		setWebauthnRpId(undefined, { implicitUsable: false });
+		return undefined;
+	}
 	setWebauthnRpId(UNLOCK_RP_ID, { implicitUsable: false });
 	setWebauthnBackend(desktopWebauthnBackend);
 	onVaultStateChange((locked) => {

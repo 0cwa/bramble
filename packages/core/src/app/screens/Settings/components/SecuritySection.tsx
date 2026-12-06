@@ -15,8 +15,8 @@ export function SecuritySection() {
 	return (
 		<Section icon={<Lock className="w-4 h-4 text-primary" />} title={t`Security`}>
 			<MasterPasswordSection />
-			{/* Webauthn unlock is extension-only; mobile's biometric cache takes its place there.
-			    Firefox shows this but hides the security-key option inside it. */}
+			{/* Wherever a platform key or a security key can be added: the browsers, and the desktop
+			    app for security keys. Mobile's biometric cache takes its place on phones. */}
 			{canWebauthnUnlock && <TapToUnlockSection />}
 			<BiometricSection />
 			<BrowserUnlockKeysSection />

@@ -664,8 +664,8 @@ msgstr "ডিভাইস যোগ করতে মাস্টার পা�
 #~ msgstr "কী যোগ করতে এর PIN এবং একবার স্পর্শ প্রয়োজন।"
 
 #: packages/core/src/app/screens/Settings/components/TapToUnlockSection.tsx
-msgid "Adding a security key takes two taps: one to create the key, then one to unlock its secret."
-msgstr "একটি সিকিউরিটি কি যোগ করতে দুটি ট্যাপ লাগে: একটি কি তৈরি করতে, তারপর সেটির গোপন তথ্য আনলক করতে।"
+#~ msgid "Adding a security key takes two taps: one to create the key, then one to unlock its secret."
+#~ msgstr "একটি সিকিউরিটি কি যোগ করতে দুটি ট্যাপ লাগে: একটি কি তৈরি করতে, তারপর সেটির গোপন তথ্য আনলক করতে।"
 
 #: packages/core/src/app/screens/Settings/components/SecurityKeyAddForm.tsx
 #: packages/core/src/app/screens/TotpSetup/TotpSetup.tsx
@@ -1075,6 +1075,10 @@ msgstr "Bramble {version} এসেছে। আপডেট করলে এট
 #: packages/core/src/app/screens/Settings/components/SshAgentSection.tsx
 msgid "Bramble asks every time a key is used, even while unlocked."
 msgstr "Bramble প্রতিবার একটি কী ব্যবহারের সময় জিজ্ঞাসা করে, এমনকি আনলক অবস্থায়ও।"
+
+#: packages/core/src/app/hooks/useSecurityKeyPin.tsx
+msgid "Bramble can't open your security key. See Security keys on Linux in the help."
+msgstr "Bramble আপনার সিকিউরিটি কি খুলতে পারছে না। সাহায্যে \"Security keys on Linux\" দেখুন।"
 
 #: packages/core/src/app/screens/Settings/components/SshAgentSection.tsx
 msgid "Bramble can't read it"
@@ -3562,6 +3566,10 @@ msgstr "বাছাই করা এন্ট্রিগুলোর কোন
 msgid "None of your connected devices has it yet."
 msgstr "আপনার যুক্ত কোনো ডিভাইসে এখনো এটি নেই।"
 
+#: packages/core/src/app/hooks/useSecurityKeyPin.tsx
+msgid "None of your keys answered. Try again, or use your master password."
+msgstr "আপনার সিকিউরিটি কিগুলোর কোনোটিই সাড়া দেয়নি। আবার চেষ্টা করুন, অথবা আপনার মাস্টার পাসওয়ার্ড ব্যবহার করুন।"
+
 #: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
 msgid "Nostr relay URL"
 msgstr "Nostr রিলে URL"
@@ -5706,6 +5714,10 @@ msgstr "এই ফাইলে {0}টি {noun} ছিল, কিন্তু �
 msgid "This file is too large to import ({sizeMb} MB; max {MAX_IMPORT_FILE_MB} MB)."
 msgstr "ইমপোর্ট করার জন্য এই ফাইলটি খুব বড় ({sizeMb} MB; সর্বোচ্চ {MAX_IMPORT_FILE_MB} MB)।"
 
+#: packages/core/src/app/screens/Settings/components/SecurityKeyAddForm.tsx
+msgid "This key has a PIN now. Enter it to add the key."
+msgstr "এই সিকিউরিটি কি-তে এখন একটি PIN আছে। সিকিউরিটি কি যোগ করতে এটি প্রবেশ করান।"
+
 #: packages/core/src/app/hooks/useSecurityKeyPin.tsx
 msgid "This key has no PIN yet."
 msgstr "এই কী-এর এখনও কোনো PIN নেই।"
@@ -6652,8 +6664,16 @@ msgid "Your home folder's path is too long for the agent's socket."
 msgstr "আপনার হোম ফোল্ডারের পাথ এজেন্টের সকেটের জন্য খুব দীর্ঘ।"
 
 #: packages/core/src/app/hooks/useSecurityKeyPin.tsx
+msgid "Your key didn't answer in time. Try again."
+msgstr "আপনার সিকিউরিটি কি সময়মতো সাড়া দেয়নি। আবার চেষ্টা করুন।"
+
+#: packages/core/src/app/hooks/useSecurityKeyPin.tsx
 msgid "Your key doesn't accept that PIN. Try a longer one."
 msgstr "আপনার কী এই PIN গ্রহণ করে না। একটি দীর্ঘতর PIN চেষ্টা করুন।"
+
+#: packages/core/src/app/hooks/useSecurityKeyPin.tsx
+msgid "Your key is still busy. Try again in a moment."
+msgstr "আপনার সিকিউরিটি কি এখনও ব্যস্ত। কিছুক্ষণ পর আবার চেষ্টা করুন।"
 
 #: packages/core/src/app/screens/Settings/components/SecurityKeyAddForm.tsx
 msgid "Your key keeps this PIN. Bramble never stores it."

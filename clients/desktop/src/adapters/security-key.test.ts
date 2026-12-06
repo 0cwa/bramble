@@ -1,10 +1,11 @@
-import { SecurityKeyPinError } from "@core/adapters/security-key";
+import { SecurityKeyError } from "@core/adapters/security-key";
+import { webauthnUnlockPossible } from "@core/vault/webauthn-ceremony";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // The desktop app reaches a security key through Rust (src-tauri/src/security_key), so core's
 // WebAuthn ceremony runs through this backend instead of navigator.credentials. Bytes cross as
 // base64; the PIN typed into Bramble goes with the request; a cancel or timeout must come back
-// as WebAuthn's NotAllowedError for core's copy, and PIN trouble as a SecurityKeyPinError for the
+// as WebAuthn's NotAllowedError for core's copy, and PIN trouble as a SecurityKeyError for the
 // screen to say in place.
 
 const h = vi.hoisted(() => ({
@@ -111,7 +112,7 @@ describe("desktopWebauthnBackend", () => {
 	it("says a wrong PIN with the tries left, for the screen to show in place", async () => {
 		h.rejects.security_key_get = { code: "PinWrong", message: "Wrong PIN.", attemptsLeft: 7 };
 		const error = await readKey("0000").catch((e) => e);
-		expect(error).toBeInstanceOf(SecurityKeyPinError);
+		expect(error).toBeInstanceOf(SecurityKeyError);
 		expect(error).toMatchObject({ trouble: "wrong", attemptsLeft: 7 });
 	});
 
@@ -122,6 +123,8 @@ describe("desktopWebauthnBackend", () => {
 			["PinNotSet", "not-set"],
 			["PinRequired", "required"],
 			["PinPolicy", "policy"],
+			["NoAccess", "no-access"],
+			["Busy", "busy"],
 		] as const) {
 			h.rejects.security_key_get = { code, message: code };
 			await expect(readKey("1234")).rejects.toMatchObject({ trouble });
@@ -129,11 +132,8 @@ describe("desktopWebauthnBackend", () => {
 	});
 
 	it("keeps any other refusal's own message", async () => {
-		h.rejects.security_key_get = {
-			code: "NoAccess",
-			message: "Bramble can't open your security key.",
-		};
-		await expect(readKey("1234")).rejects.toThrow("Bramble can't open your security key.");
+		h.rejects.security_key_get = { code: "Internal", message: "The key returned no credential." };
+		await expect(readKey("1234")).rejects.toThrow("The key returned no credential.");
 	});
 
 	it("sends each key with its own salt, the way to ask, and the PIN", async () => {
@@ -204,5 +204,16 @@ describe("installSecurityKeys", () => {
 		h.replies.security_key_support = "none";
 		expect(await installSecurityKeys()).toBeUndefined();
 		expect(h.onState).toBeNull();
+	});
+
+	it("hides the feature where this build cannot reach a key", async () => {
+		// Windows until its webauthn.dll path ships: the webview's own WebAuthn would register keys
+		// under an origin the real path would never find again.
+		h.replies.security_key_support = "inline";
+		await installSecurityKeys();
+		expect(webauthnUnlockPossible()).toBe(true);
+		h.replies.security_key_support = "none";
+		await installSecurityKeys();
+		expect(webauthnUnlockPossible()).toBe(false);
 	});
 });

@@ -214,19 +214,17 @@ export function TapToUnlockSection() {
 						disabled={busy !== null}
 					/>
 					<div className="flex flex-wrap gap-2">
-						{canPlatformKeys && (
-							<Button
-								variant="primary"
-								size="sm"
-								onClick={() => handleAdd("platform")}
-								disabled={busy !== null}
-							>
-								{busy === "platform" ? t`Confirm on your device…` : t`This device`}
-							</Button>
-						)}
+						<Button
+							variant="primary"
+							size="sm"
+							onClick={() => handleAdd("platform")}
+							disabled={busy !== null}
+						>
+							{busy === "platform" ? t`Confirm on your device…` : t`This device`}
+						</Button>
 						{canSecurityKeys && (
 							<Button
-								variant={canPlatformKeys ? "secondary" : "primary"}
+								variant="secondary"
 								size="sm"
 								onClick={() => handleAdd("securityKey")}
 								disabled={busy !== null}
@@ -248,12 +246,7 @@ export function TapToUnlockSection() {
 						</Button>
 					</div>
 					<p className="text-[0.6875rem] text-muted-foreground">
-						{!canPlatformKeys ? (
-							<Trans>
-								Adding a security key takes two taps: one to create the key, then one to unlock its
-								secret.
-							</Trans>
-						) : canSecurityKeys ? (
+						{canSecurityKeys ? (
 							<Trans>
 								Registering with this device takes one tap. A security key takes two: one to create
 								the key, then one to unlock its secret.

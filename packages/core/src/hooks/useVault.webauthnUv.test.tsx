@@ -32,6 +32,11 @@ const WITHOUT_PIN = new Uint8Array(32).fill(2);
 
 const zeros = (n: number) => new Uint8Array(n);
 
+// A second key, for vaults holding more than one.
+const OTHER_SLOT_ID = new Uint8Array(LEN_SLOT_ID).fill(3);
+const OTHER = bytesToBase64(OTHER_SLOT_ID);
+const extra = vi.hoisted(() => ({ slots: [] as object[] }));
+
 vi.mock("../vault-format", async (importOriginal) => ({
 	...(await importOriginal<typeof import("../vault-format")>()),
 	decodeVaultBlob: () => ({
@@ -53,6 +58,7 @@ vi.mock("../vault-format", async (importOriginal) => ({
 				wrapIv: zeros(LEN_WRAP_IV),
 				wrappedVek: zeros(LEN_WRAPPED_VEK),
 			},
+			...extra.slots,
 		],
 		entriesIv: zeros(12),
 		entriesCiphertext: zeros(0),
@@ -62,6 +68,7 @@ vi.mock("../vault-format", async (importOriginal) => ({
 afterEach(() => {
 	cleanup();
 	setWebauthnBackend(browserBackend);
+	extra.slots = [];
 });
 
 /** The key's answers, one per read, in order. */
@@ -83,6 +90,7 @@ function installKey(answers: { uv: boolean; secret: Uint8Array }[]) {
 
 async function mountReady(opts: {
 	label?: StoredKeyLabel;
+	otherLabel?: StoredKeyLabel;
 	opens?: Uint8Array;
 	unlocked?: boolean;
 }) {
@@ -91,7 +99,12 @@ async function mountReady(opts: {
 	const meta = new Map<string, unknown>([
 		[VAULT_REGISTRY_KEY, { vaults: [{ id: "v1", label: "", createdAt: 1 }] }],
 	]);
-	if (opts.label) meta.set(LABELS, { [KEY]: opts.label });
+	if (opts.label) {
+		meta.set(LABELS, {
+			[KEY]: opts.label,
+			...(opts.otherLabel ? { [OTHER]: opts.otherLabel } : {}),
+		});
+	}
 	const platform = {
 		target: "chromium",
 		storage: {
@@ -239,5 +252,44 @@ describe("a PIN typed into Bramble", () => {
 		await act(() => actions().registerWebauthnKey("Key", "securityKey", { newPin: "4321" }));
 
 		expect(key.create).toHaveBeenCalledWith(expect.objectContaining({ newPin: "4321" }));
+	});
+});
+
+describe("a vault with more than one key", () => {
+	it("still unlocks with a key read without its PIN since, once another key is there", async () => {
+		// Key A was pinned to uv: false (added, or repaired, while it had no PIN) and has a PIN now;
+		// key B uses its PIN. One prompt asks "preferred", so A answers with its PIN and the other
+		// secret: it gets the retry without the PIN, as an unknown label would.
+		extra.slots = [
+			{
+				kind: SLOT_KIND_WEBAUTHN,
+				slotId: OTHER_SLOT_ID,
+				credentialId: new Uint8Array([8, 8, 8]),
+				salt: new Uint8Array(LEN_HMAC_SECRET_SALT).fill(6),
+				verifier: zeros(LEN_VERIFIER),
+				wrapIv: zeros(LEN_WRAP_IV),
+				wrappedVek: zeros(LEN_WRAPPED_VEK),
+			},
+		];
+		const key = installKey([
+			{ uv: true, secret: WITH_PIN },
+			{ uv: false, secret: WITHOUT_PIN },
+		]);
+		const { actions, state } = await mountReady({
+			label: securityKey(false),
+			otherLabel: securityKey(true),
+			opens: WITHOUT_PIN,
+		});
+
+		await act(() => actions().unlockWithWebauthnKey());
+
+		expect(key.get).toHaveBeenNthCalledWith(
+			1,
+			expect.objectContaining({ userVerification: "preferred" }),
+		);
+		expect(key.get).toHaveBeenLastCalledWith(
+			expect.objectContaining({ userVerification: "discouraged" }),
+		);
+		expect(state().isLocked).toBe(false);
 	});
 });

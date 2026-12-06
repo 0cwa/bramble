@@ -1530,12 +1530,14 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 				// An older security key read with its PIN, whose slot holds the no-PIN secret: its owner
 				// set a PIN after adding it. One more touch, without the PIN, on that key alone.
 				const label = storedLabels[usedId];
+				// Not only an unrecorded key: one pinned to uv: false is asked "preferred" as soon as the
+				// vault holds another key, and answers with its new PIN just the same.
 				const repairable =
 					REPAIR_WITHOUT_UV &&
 					e instanceof VerifierMismatchError &&
 					attempt.uv &&
 					label !== undefined &&
-					label.uv === undefined &&
+					label.uv !== true &&
 					(label.kind ?? "securityKey") === "securityKey";
 				if (!repairable) throw e;
 				const retry = await getPrfSecretAcrossRpIds(

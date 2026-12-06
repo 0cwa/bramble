@@ -19,7 +19,7 @@ use authenticator::ctap2::server::{
     PublicKeyCredentialParameters, PublicKeyCredentialUserEntity, RelyingParty,
     ResidentKeyRequirement, Transport, UserVerificationRequirement,
 };
-use authenticator::errors::{AuthenticatorError, CommandError, HIDError, PinError};
+use authenticator::errors::{AuthenticatorError, CommandError, HIDError, PinError, U2FTokenError};
 use authenticator::statecallback::StateCallback;
 use authenticator::{Pin, RegisterResult, SignResult, StatusPinUv, StatusUpdate};
 use base64::Engine as _;
@@ -50,6 +50,10 @@ pub trait Token: Send + Sync {
         status: Sender<StatusUpdate>,
     ) -> Result<(), AuthenticatorError>;
     fn cancel(&self);
+    /// Whether a key is plugged in, so the screen asks for one only when none is.
+    fn present(&self) -> bool {
+        true
+    }
 }
 
 /// Every USB key plugged in. The service lock is held only while a request starts, never while
@@ -112,6 +116,10 @@ impl Token for HidToken {
     fn cancel(&self) {
         let _ = self.service().cancel();
     }
+
+    fn present(&self) -> bool {
+        key_present()
+    }
 }
 
 /// PIN trouble the library can only report by asking for the PIN again. Nothing here answers, so
@@ -128,8 +136,12 @@ fn pin_required() -> KeyError {
     KeyError::new("PinRequired", "Enter your security key's PIN.")
 }
 
-/// A failed request, named for the screen: PIN trouble first, then WebAuthn's names.
-fn explain(error: AuthenticatorError, trouble: &Trouble) -> KeyError {
+/// A failed request, named for the screen. A cancel wins whatever the library reports on the way
+/// out (on macOS, an I/O error once the device is dropped); then PIN trouble; then WebAuthn's names.
+fn explain(error: AuthenticatorError, trouble: &Trouble, cancelled: &AtomicBool) -> KeyError {
+    if cancelled.load(Ordering::SeqCst) {
+        return not_allowed();
+    }
     if matches!(error, AuthenticatorError::CancelledByUser) {
         match *trouble.lock().unwrap_or_else(|e| e.into_inner()) {
             Some(PinTrouble::Wrong(left)) => return KeyError::wrong_pin(left),
@@ -138,6 +150,21 @@ fn explain(error: AuthenticatorError, trouble: &Trouble) -> KeyError {
         }
     }
     map_error(error)
+}
+
+/// Take the key for one ceremony. The cancel flag lets a cancel win over whatever error the
+/// library reports on the way out, and stops a ceremony from starting another request after it.
+fn begin_turn<'a>(
+    keys: &'a SecurityKeys,
+    token: &Arc<dyn Token>,
+) -> Result<(super::Guard<'a>, Arc<AtomicBool>), KeyError> {
+    let cancelled = Arc::new(AtomicBool::new(false));
+    let (canceller, flag) = (token.clone(), cancelled.clone());
+    let turn = keys.begin(Box::new(move || {
+        flag.store(true, Ordering::SeqCst);
+        canceller.cancel();
+    }))?;
+    Ok((turn, cancelled))
 }
 
 /// Add a key with its PIN: one touch. Most keys give the secret only on a read, so the read
@@ -149,17 +176,17 @@ pub fn create(
     emit: Emit,
     req: CreateReq,
 ) -> Result<CreateOut, KeyError> {
-    let canceller = token.clone();
-    let _turn = keys.begin(Box::new(move || canceller.cancel()))?;
+    let (_turn, cancelled) = begin_turn(keys, &token)?;
     let finished = Arc::new(AtomicBool::new(false));
     let trouble: Trouble = Arc::default();
     let watch = || listen(&emit, &finished, &trouble);
-    let result = start(&emit).and_then(|()| {
+    let fail = |e| explain(e, &trouble, &cancelled);
+    let result = start(&emit, token.as_ref()).and_then(|()| {
         let pin: &str = match (&req.new_pin, &req.pin) {
             (Some(new_pin), _) => {
                 token
                     .set_pin(TIMEOUT_MS, Pin::new(new_pin), watch())
-                    .map_err(|e| explain(e, &trouble))?;
+                    .map_err(fail)?;
                 new_pin
             }
             (None, Some(pin)) => pin,
@@ -172,9 +199,7 @@ pub fn create(
             &req.salt,
             Some(pin),
         );
-        let made = token
-            .register(TIMEOUT_MS, args, watch())
-            .map_err(|e| explain(e, &trouble))?;
+        let made = token.register(TIMEOUT_MS, args, watch()).map_err(fail)?;
         let credential_id = made
             .att_obj
             .auth_data
@@ -187,18 +212,26 @@ pub fn create(
             return Ok(out);
         }
         let allow = [(credential_id, req.salt.clone())];
-        let silent = build_sign_args(&req.rp_id, &allow, &req.salt, "required", Some(pin), false)?;
-        let touched = build_sign_args(&req.rp_id, &allow, &req.salt, "required", Some(pin), true)?;
-        let answer = match token.sign(TIMEOUT_MS, silent, watch()) {
-            Ok(answer) => answer,
-            // A cancel or PIN trouble: not something another touch would fix.
-            Err(e @ (AuthenticatorError::CancelledByUser | AuthenticatorError::PinError(_))) => {
-                return Err(explain(e, &trouble))
+        let read = |presence| -> Result<SignResult, KeyError> {
+            if cancelled.load(Ordering::SeqCst) {
+                return Err(not_allowed());
             }
-            // A key that will not read without a touch gets one; the PIN still goes with it.
-            Err(_) => token
-                .sign(TIMEOUT_MS, touched, watch())
-                .map_err(|e| explain(e, &trouble))?,
+            let args = build_sign_args(
+                &req.rp_id,
+                &allow,
+                &req.salt,
+                "required",
+                Some(pin),
+                presence,
+            )?;
+            token.sign(TIMEOUT_MS, args, watch()).map_err(fail)
+        };
+        let answer = match read(false) {
+            Ok(answer) => answer,
+            // A key that will not read without a touch gets one; the PIN still goes with it. Not
+            // after a cancel, a timeout or PIN trouble: another touch would not fix those.
+            Err(e) if e.code == "Internal" => read(true)?,
+            Err(e) => return Err(e),
         };
         let read = asserted(answer, &allow)?;
         out.prf_first_b64 = read.prf_first_b64;
@@ -218,11 +251,10 @@ pub fn get(
     emit: Emit,
     req: GetReq,
 ) -> Result<GetOut, KeyError> {
-    let canceller = token.clone();
-    let _turn = keys.begin(Box::new(move || canceller.cancel()))?;
+    let (_turn, cancelled) = begin_turn(keys, &token)?;
     let finished = Arc::new(AtomicBool::new(false));
     let trouble: Trouble = Arc::default();
-    let result = start(&emit).and_then(|()| {
+    let result = start(&emit, token.as_ref()).and_then(|()| {
         let pin = req.pin.as_deref().map(String::as_str);
         let args = build_sign_args(
             &req.rp_id,
@@ -234,7 +266,7 @@ pub fn get(
         )?;
         let answer = token
             .sign(TIMEOUT_MS, args, listen(&emit, &finished, &trouble))
-            .map_err(|e| explain(e, &trouble))?;
+            .map_err(|e| explain(e, &trouble, &cancelled))?;
         asserted(answer, &req.allow)
     });
     finished.store(true, Ordering::SeqCst);
@@ -242,8 +274,9 @@ pub fn get(
     result
 }
 
-/// The first word to the screen, unless this user cannot open the key at all.
-fn start(emit: &Emit) -> Result<(), KeyError> {
+/// The first word to the screen, unless this user cannot open the key at all: "insert" only when
+/// no key is plugged in, so the hint does not flash past someone whose key is already there.
+fn start(emit: &Emit, token: &dyn Token) -> Result<(), KeyError> {
     #[cfg(target_os = "linux")]
     if fido_hidraw_unreadable(Path::new("/sys/class/hidraw"), Path::new("/dev")) {
         return Err(KeyError::new(
@@ -251,7 +284,9 @@ fn start(emit: &Emit) -> Result<(), KeyError> {
             "Bramble can't open your security key. See \"Security keys on Linux\" in Bramble's help.",
         ));
     }
-    emit(Status::Insert);
+    if !token.present() {
+        emit(Status::Insert);
+    }
     Ok(())
 }
 
@@ -450,7 +485,11 @@ fn asserted(answer: SignResult, allow: &[(Vec<u8>, Vec<u8>)]) -> Result<GetOut, 
 /// WebAuthn's names for what went wrong, so core's copy applies to the desktop unchanged.
 pub fn map_error(error: AuthenticatorError) -> KeyError {
     match error {
-        AuthenticatorError::CancelledByUser => not_allowed(),
+        // A cancel, the request's timeout, or a key pulled out mid-request: authenticator-rs ends
+        // the first two with U2FToken(NotAllowed) and the last with an I/O error.
+        AuthenticatorError::CancelledByUser
+        | AuthenticatorError::U2FToken(U2FTokenError::NotAllowed)
+        | AuthenticatorError::HIDError(HIDError::IO(..)) => not_allowed(),
         // Nothing matched, the touch never came, or the key refused: WebAuthn says NotAllowed for
         // all of them, deliberately, and so does core's copy.
         AuthenticatorError::HIDError(HIDError::Command(CommandError::StatusCode(
@@ -505,16 +544,19 @@ pub fn fido_present_in(sys_class_hidraw: &Path) -> bool {
     !fido_nodes(sys_class_hidraw).is_empty()
 }
 
-/// True when a FIDO key is plugged in but this user may not open it, which is what a missing
-/// udev rule looks like. A keyboard or a mouse nobody may open does not count.
+/// True when FIDO keys are plugged in but this user may open none of them, which is what a missing
+/// udev rule looks like. A keyboard or a mouse nobody may open does not count, and one key this
+/// user may open is enough to go ahead with.
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 pub fn fido_hidraw_unreadable(sys_class_hidraw: &Path, dev: &Path) -> bool {
-    fido_nodes(sys_class_hidraw).iter().any(|node| {
-        matches!(
-            std::fs::OpenOptions::new().read(true).write(true).open(dev.join(node)),
-            Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied
-        )
-    })
+    let nodes = fido_nodes(sys_class_hidraw);
+    !nodes.is_empty()
+        && nodes.iter().all(|node| {
+            matches!(
+                std::fs::OpenOptions::new().read(true).write(true).open(dev.join(node)),
+                Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied
+            )
+        })
 }
 
 #[cfg(target_os = "linux")]
@@ -1067,8 +1109,187 @@ mod tests {
             return;
         }
         assert!(fido_hidraw_unreadable(&sys, &dev));
+        // A second key this user may open is enough to go ahead with.
+        std::fs::create_dir_all(sys.join("hidraw2").join("device")).unwrap();
+        std::fs::write(
+            sys.join("hidraw2/device/report_descriptor"),
+            FIDO_DESCRIPTOR,
+        )
+        .unwrap();
+        std::fs::write(dev.join("hidraw2"), b"").unwrap();
+        assert!(!fido_hidraw_unreadable(&sys, &dev));
         mode("hidraw1", 0o600);
         assert!(!fido_hidraw_unreadable(&sys, &dev));
         mode("hidraw0", 0o600);
+    }
+
+    #[test]
+    fn a_timeout_or_a_lost_key_reads_as_not_allowed() {
+        // authenticator-rs ends a timed-out or cancelled transaction with U2FToken(NotAllowed),
+        // and a key pulled out mid-request with an I/O error.
+        let timed_out =
+            AuthenticatorError::U2FToken(authenticator::errors::U2FTokenError::NotAllowed);
+        assert_eq!(map_error(timed_out).code, "NotAllowedError");
+        let unplugged = AuthenticatorError::HIDError(HIDError::IO(
+            None,
+            std::io::Error::other("channel is empty and sending half is closed"),
+        ));
+        assert_eq!(map_error(unplugged).code, "NotAllowedError");
+    }
+
+    /// A key waiting for its touch until the ceremony is cancelled, then failing the way the
+    /// library really does on macOS: an I/O error, not CancelledByUser.
+    struct WaitsThenBreaks {
+        waiting: StdMutex<Option<Sender<()>>>,
+        made: bool,
+        reads: StdMutex<usize>,
+    }
+    impl WaitsThenBreaks {
+        fn wait(&self) -> AuthenticatorError {
+            let (tx, rx) = channel::<()>();
+            *self.waiting.lock().unwrap() = Some(tx);
+            let _ = rx.recv();
+            AuthenticatorError::HIDError(HIDError::IO(None, std::io::Error::other("closed")))
+        }
+    }
+    impl Token for WaitsThenBreaks {
+        fn register(
+            &self,
+            _: u64,
+            _: RegisterArgs,
+            status: Sender<StatusUpdate>,
+        ) -> Result<RegisterResult, AuthenticatorError> {
+            if self.made {
+                return Ok(made_without_secret());
+            }
+            status.send(StatusUpdate::PresenceRequired).unwrap();
+            Err(self.wait())
+        }
+        fn sign(
+            &self,
+            _: u64,
+            _: SignArgs,
+            status: Sender<StatusUpdate>,
+        ) -> Result<SignResult, AuthenticatorError> {
+            *self.reads.lock().unwrap() += 1;
+            status.send(StatusUpdate::PresenceRequired).unwrap();
+            Err(self.wait())
+        }
+        fn set_pin(
+            &self,
+            _: u64,
+            _: Pin,
+            _: Sender<StatusUpdate>,
+        ) -> Result<(), AuthenticatorError> {
+            unreachable!()
+        }
+        fn cancel(&self) {
+            self.waiting.lock().unwrap().take();
+        }
+    }
+
+    fn add_then_cancel(token: Arc<WaitsThenBreaks>) -> Result<CreateOut, KeyError> {
+        let keys = Arc::new(SecurityKeys::default());
+        let seen = Arc::new(StdMutex::new(Vec::<Status>::new()));
+        let log = seen.clone();
+        let emit: Emit = Arc::new(move |s| log.lock().unwrap().push(s));
+        let (ceremony_keys, ceremony_token) = (keys.clone(), token.clone());
+        let ceremony = std::thread::spawn(move || {
+            create(
+                &ceremony_keys,
+                ceremony_token,
+                emit,
+                CreateReq {
+                    rp_id: "bramble.sh".into(),
+                    user_name: "YubiKey".into(),
+                    user_id: vec![1],
+                    salt: SALT.to_vec(),
+                    pin: pin("1234"),
+                    new_pin: None,
+                },
+            )
+        });
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        while !seen.lock().unwrap().contains(&Status::Touch) {
+            assert!(
+                std::time::Instant::now() < deadline,
+                "the key never asked for a touch"
+            );
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        keys.cancel();
+        ceremony.join().unwrap()
+    }
+
+    #[test]
+    fn a_cancelled_request_reads_as_not_allowed_whatever_the_key_says() {
+        let key = Arc::new(WaitsThenBreaks {
+            waiting: StdMutex::new(None),
+            made: false,
+            reads: StdMutex::new(0),
+        });
+        assert_eq!(
+            add_then_cancel(key).err().map(|e| e.code),
+            Some("NotAllowedError")
+        );
+    }
+
+    #[test]
+    fn a_cancel_during_the_read_after_create_starts_nothing_more() {
+        // The read with presence off must not take a cancel for "this key wants a touch".
+        let key = Arc::new(WaitsThenBreaks {
+            waiting: StdMutex::new(None),
+            made: true,
+            reads: StdMutex::new(0),
+        });
+        let result = add_then_cancel(key.clone());
+        assert_eq!(result.err().map(|e| e.code), Some("NotAllowedError"));
+        assert_eq!(*key.reads.lock().unwrap(), 1);
+    }
+
+    struct Absent;
+    impl Token for Absent {
+        fn register(
+            &self,
+            _: u64,
+            _: RegisterArgs,
+            _: Sender<StatusUpdate>,
+        ) -> Result<RegisterResult, AuthenticatorError> {
+            Err(AuthenticatorError::CancelledByUser)
+        }
+        fn sign(
+            &self,
+            _: u64,
+            _: SignArgs,
+            _: Sender<StatusUpdate>,
+        ) -> Result<SignResult, AuthenticatorError> {
+            unreachable!()
+        }
+        fn set_pin(
+            &self,
+            _: u64,
+            _: Pin,
+            _: Sender<StatusUpdate>,
+        ) -> Result<(), AuthenticatorError> {
+            unreachable!()
+        }
+        fn cancel(&self) {}
+        fn present(&self) -> bool {
+            false
+        }
+    }
+
+    #[test]
+    fn the_insert_hint_shows_only_without_a_key() {
+        let seen = Arc::new(StdMutex::new(Vec::<Status>::new()));
+        let log = seen.clone();
+        let emit: Emit = Arc::new(move |s| log.lock().unwrap().push(s));
+        start(&emit, &Absent).unwrap();
+        assert_eq!(*seen.lock().unwrap(), vec![Status::Insert]);
+
+        seen.lock().unwrap().clear();
+        let plugged_in = Scripted::new(vec![], vec![]);
+        start(&emit, plugged_in.as_ref()).unwrap();
+        assert!(seen.lock().unwrap().is_empty());
     }
 }

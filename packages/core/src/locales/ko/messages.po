@@ -585,8 +585,8 @@ msgstr "기기를 추가하려면 마스터 비밀번호가 필요합니다."
 #~ msgstr "키를 추가하면 PIN과 한 번의 터치가 필요합니다."
 
 #: packages/core/src/app/screens/Settings/components/TapToUnlockSection.tsx
-msgid "Adding a security key takes two taps: one to create the key, then one to unlock its secret."
-msgstr "보안 키를 추가하려면 두 번 탭해야 합니다. 한 번은 키를 만들 때, 한 번은 비밀을 잠금 해제할 때입니다."
+#~ msgid "Adding a security key takes two taps: one to create the key, then one to unlock its secret."
+#~ msgstr "보안 키를 추가하려면 두 번 탭해야 합니다. 한 번은 키를 만들 때, 한 번은 비밀을 잠금 해제할 때입니다."
 
 #: packages/core/src/app/screens/Settings/components/SecurityKeyAddForm.tsx
 #: packages/core/src/app/screens/TotpSetup/TotpSetup.tsx
@@ -983,6 +983,10 @@ msgstr "Bramble {version} 버전을 사용할 수 있습니다. 업데이트하�
 #: packages/core/src/app/screens/Settings/components/SshAgentSection.tsx
 msgid "Bramble asks every time a key is used, even while unlocked."
 msgstr "Bramble은 잠금 해제 상태에서도 키를 사용할 때마다 확인을 요청합니다."
+
+#: packages/core/src/app/hooks/useSecurityKeyPin.tsx
+msgid "Bramble can't open your security key. See Security keys on Linux in the help."
+msgstr "Bramble이 보안 키를 열 수 없습니다. 도움말에서 \"Security keys on Linux\"를 참조하세요."
 
 #: packages/core/src/app/screens/Settings/components/SshAgentSection.tsx
 msgid "Bramble can't read it"
@@ -3317,6 +3321,10 @@ msgstr "선택한 항목 중 이 태그가 있는 항목이 없습니다."
 msgid "None of your connected devices has it yet."
 msgstr "연결된 기기 중 어디에도 아직 이 항목이 없습니다."
 
+#: packages/core/src/app/hooks/useSecurityKeyPin.tsx
+msgid "None of your keys answered. Try again, or use your master password."
+msgstr "보안 키 중 어느 것도 응답하지 않았습니다. 다시 시도하거나 마스터 비밀번호를 사용하십시오."
+
 #: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
 msgid "Nostr relay URL"
 msgstr "Nostr 릴레이 URL"
@@ -5325,6 +5333,10 @@ msgstr "이 파일에는 {0} {noun}이(가) 들어 있었지만 지원되는 형
 msgid "This file is too large to import ({sizeMb} MB; max {MAX_IMPORT_FILE_MB} MB)."
 msgstr "이 파일은 너무 커서 가져올 수 없습니다({sizeMb}MB, 최대 {MAX_IMPORT_FILE_MB}MB)."
 
+#: packages/core/src/app/screens/Settings/components/SecurityKeyAddForm.tsx
+msgid "This key has a PIN now. Enter it to add the key."
+msgstr "이 키에는 이제 PIN이 있습니다. 키를 추가하려면 PIN을 입력하십시오."
+
 #: packages/core/src/app/hooks/useSecurityKeyPin.tsx
 msgid "This key has no PIN yet."
 msgstr "이 키에는 아직 PIN이 없습니다."
@@ -6230,8 +6242,16 @@ msgid "Your home folder's path is too long for the agent's socket."
 msgstr "에이전트 소켓에 사용하기에는 홈 폴더 경로가 너무 깁니다."
 
 #: packages/core/src/app/hooks/useSecurityKeyPin.tsx
+msgid "Your key didn't answer in time. Try again."
+msgstr "키가 제시간에 응답하지 않았습니다. 다시 시도하십시오."
+
+#: packages/core/src/app/hooks/useSecurityKeyPin.tsx
 msgid "Your key doesn't accept that PIN. Try a longer one."
 msgstr "이 키는 해당 PIN을 허용하지 않습니다. 더 긴 PIN을 시도하십시오."
+
+#: packages/core/src/app/hooks/useSecurityKeyPin.tsx
+msgid "Your key is still busy. Try again in a moment."
+msgstr "키가 아직 사용 중입니다. 잠시 후 다시 시도하십시오."
 
 #: packages/core/src/app/screens/Settings/components/SecurityKeyAddForm.tsx
 msgid "Your key keeps this PIN. Bramble never stores it."

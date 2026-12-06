@@ -1,8 +1,8 @@
 import { i18n } from "@lingui/core";
 import { msg } from "@lingui/core/macro";
 import { Trans, useLingui } from "@lingui/react/macro";
-import { type FormEvent, useState } from "react";
-import { SecurityKeyPinError } from "../../../../adapters/security-key";
+import { type FormEvent, useRef, useState } from "react";
+import { SecurityKeyError } from "../../../../adapters/security-key";
 import { usePlatform } from "../../../../context/PlatformContext";
 import { useVault } from "../../../../hooks/useVault";
 import { KeyStatusLine } from "../../../components/KeyStatusLine";
@@ -38,6 +38,10 @@ export function SecurityKeyAddForm({
 	const [choosing, setChoosing] = useState(false);
 	const [busy, setBusy] = useState(false);
 	const [error, setError] = useState<string | null>(null);
+	/** Said above the PIN field, as opposed to an error. */
+	const [notice, setNotice] = useState<string | null>(null);
+	/** Cancel pressed while the key waited: the request ends, and its failure is nobody's news. */
+	const cancelled = useRef(false);
 
 	const submit = async (e: FormEvent) => {
 		e.preventDefault();
@@ -52,17 +56,35 @@ export function SecurityKeyAddForm({
 			opts = { pin };
 		}
 		setError(null);
+		setNotice(null);
 		setBusy(true);
 		try {
 			await registerWebauthnKey(label.trim() || i18n._(msg`Security key`), "securityKey", opts);
 			onDone();
 		} catch (err) {
-			if (err instanceof SecurityKeyPinError && err.trouble === "not-set") setChoosing(true);
-			else setError(securityKeyErrorText(err));
+			if (cancelled.current) return;
+			const trouble = err instanceof SecurityKeyError ? err.trouble : null;
+			if (trouble === "not-set") {
+				setChoosing(true);
+			} else if (choosing && trouble === "required") {
+				// The new PIN took, but adding the key did not: the key has a PIN now, so ask for it.
+				setChoosing(false);
+				setNotice(i18n._(msg`This key has a PIN now. Enter it to add the key.`));
+			} else {
+				setError(securityKeyErrorText(err, "add"));
+			}
 			setPin("");
 		} finally {
-			setBusy(false);
+			if (!cancelled.current) setBusy(false);
 		}
+	};
+
+	const cancel = () => {
+		if (busy) {
+			cancelled.current = true;
+			void keyPin?.cancel();
+		}
+		onCancel();
 	};
 
 	return (
@@ -74,6 +96,7 @@ export function SecurityKeyAddForm({
 				onChange={(e) => setLabel(e.target.value)}
 				disabled={busy}
 			/>
+			{notice && <p className="text-xs">{notice}</p>}
 			{keyPin && !choosing && (
 				<div className="space-y-1.5">
 					<PasswordField
@@ -120,7 +143,8 @@ export function SecurityKeyAddForm({
 				<Button type="submit" variant="primary" size="sm" disabled={busy}>
 					{busy ? t`Adding…` : t`Add key`}
 				</Button>
-				<Button type="button" variant="secondary" size="sm" onClick={onCancel} disabled={busy}>
+				{/* Never disabled: someone without their key must not wait out the timeout. */}
+				<Button type="button" variant="secondary" size="sm" onClick={cancel}>
 					<Trans>Cancel</Trans>
 				</Button>
 			</div>

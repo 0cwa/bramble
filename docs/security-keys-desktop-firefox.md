@@ -10,7 +10,8 @@ the desktop app on Windows (the `webauthn.dll` path in section 5). Checked on a 
 YubiKey 5C NFC: Firefox 161 and the desktop app on macOS 26.6.2 (adding a key in one touch, unlock
 with the PIN typed in place, a plugged-in key switching the field). Linux: built and unit-tested
 in the build image, not yet run with a key. Not yet checked: Windows, the Chrome device check that
-gates the no-PIN repair (section 4).
+gates the no-PIN repair (section 4), Firefox with a key that has no PIN (its error now says a key
+needs one), and a rerun on macOS of cancel, timeout, unplug and a wrong PIN after the review fixes.
 
 ## Why
 
@@ -256,7 +257,10 @@ window's HWND, `bEnablePrf`, and `pHmacSecretSaltValues` (per-credential salts i
 `pCredWithHmacSecretSaltList`); Windows draws its own PIN and touch prompts. The module refuses to
 start a second ceremony while one runs.
 
-The PIN is held only as long as authenticator-rs needs it, wiped after, never logged or stored.
+The PIN is never logged or stored. Bramble's own copies are wiped once the request ends;
+authenticator-rs keeps its own copy until it drops it, which Bramble cannot reach, and its Debug
+logging (which prints PIN-token bytes) is capped at Info. A cancel ends the request quietly,
+whatever the library reports on the way out, and closing or hiding the window cancels it too.
 
 ### 6. Desktop UI
 

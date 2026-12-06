@@ -657,3 +657,37 @@ describe("a PIN typed into Bramble", () => {
 		]);
 	});
 });
+
+// The desktop words its own errors; it reads which WebAuthn failure was behind core's message.
+describe("the WebAuthn error behind an explanation", () => {
+	it("is kept as the cause when adding a key is cancelled or times out", async () => {
+		const create = vi.fn(async () => {
+			throw new DOMException("cancelled", "NotAllowedError");
+		});
+		stubCredentials({ create });
+		const error = await createPrfCredential("YubiKey", { kind: "securityKey" }).catch((e) => e);
+		expect((error.cause as { name?: string })?.name).toBe("NotAllowedError");
+	});
+
+	it("is kept as the cause when no key answers an unlock", async () => {
+		const get = vi.fn(async () => {
+			throw new DOMException("nothing", "NotAllowedError");
+		});
+		stubCredentials({ get });
+		const error = await getPrfSecret([{ credentialId: new Uint8Array([1]) }], new Uint8Array(32), {
+			forUnlock: true,
+		}).catch((e) => e);
+		expect((error.cause as { name?: string })?.name).toBe("NotAllowedError");
+	});
+
+	it("tells someone adding a key that it needs a PIN", async () => {
+		// A key with no PIN yet may be refused by a browser that cannot set one (Firefox on Linux).
+		const create = vi.fn(async () => {
+			throw new DOMException("cancelled", "NotAllowedError");
+		});
+		stubCredentials({ create });
+		await expect(createPrfCredential("YubiKey", { kind: "securityKey" })).rejects.toThrow(
+			/needs a PIN/,
+		);
+	});
+});

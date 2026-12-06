@@ -209,15 +209,30 @@ export function Auth() {
 		setTimeout(() => setFocus("masterPassword"), 0);
 	};
 
+	// Set when the user gives up on a key still waiting for its touch: the request then fails, and
+	// that is their choice rather than something to report.
+	const gaveUp = useRef(false);
+	const giveUpOnKey = useCallback(() => {
+		gaveUp.current = true;
+		void securityKeyPin?.cancel();
+	}, [securityKeyPin]);
+
 	const unlockWithPin = async (pin: string) => {
+		gaveUp.current = false;
 		setBusy(true);
 		try {
 			await unlockWithWebauthnKey({ pin });
 			rearm();
 		} catch (e) {
 			// A wrong PIN leaves the field empty for the next go, with the tries left under it.
-			setValue("masterPassword", "");
-			setError("masterPassword", { message: securityKeyErrorText(e) }, { shouldFocus: true });
+			if (!gaveUp.current) {
+				setValue("masterPassword", "");
+				setError(
+					"masterPassword",
+					{ message: securityKeyErrorText(e, "unlock") },
+					{ shouldFocus: true },
+				);
+			}
 		} finally {
 			setBusy(false);
 		}
@@ -227,11 +242,11 @@ export function Auth() {
 	useEffect(() => {
 		if (!keyMode || !busy || !securityKeyPin) return;
 		const onKey = (e: KeyboardEvent) => {
-			if (e.key === "Escape") void securityKeyPin.cancel();
+			if (e.key === "Escape") giveUpOnKey();
 		};
 		window.addEventListener("keydown", onKey);
 		return () => window.removeEventListener("keydown", onKey);
-	}, [keyMode, busy, securityKeyPin]);
+	}, [keyMode, busy, securityKeyPin, giveUpOnKey]);
 
 	const handleWebauthnKey = () => {
 		if (mustHandOff) {
@@ -530,9 +545,17 @@ export function Auth() {
 										variant={showPasswordForm ? "secondary" : "primary"}
 										size="lg"
 										fullWidth
-										// Where the PIN is typed in Bramble, this only turns the field around.
-										onClick={inlineKey ? () => switchToKey(!keyMode) : handleWebauthnKey}
-										disabled={busy}
+										// Where the PIN is typed in Bramble, this only turns the field around, and
+										// stays usable while the key waits: it is the way out for someone without it.
+										onClick={
+											inlineKey
+												? () => {
+														if (busy && keyMode) giveUpOnKey();
+														switchToKey(!keyMode);
+													}
+												: handleWebauthnKey
+										}
+										disabled={busy && !(inlineKey && keyMode)}
 										className="text-sm"
 									>
 										{inlineKey && keyMode ? (

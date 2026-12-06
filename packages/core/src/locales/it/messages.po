@@ -664,8 +664,8 @@ msgstr "Aggiungere un dispositivo richiede una password principale"
 #~ msgstr "Aggiungere una chiave richiede il PIN e un tocco."
 
 #: packages/core/src/app/screens/Settings/components/TapToUnlockSection.tsx
-msgid "Adding a security key takes two taps: one to create the key, then one to unlock its secret."
-msgstr "Aggiungere una chiave di sicurezza richiede due tocchi: uno per creare la chiave e uno per sbloccarne il segreto."
+#~ msgid "Adding a security key takes two taps: one to create the key, then one to unlock its secret."
+#~ msgstr "Aggiungere una chiave di sicurezza richiede due tocchi: uno per creare la chiave e uno per sbloccarne il segreto."
 
 #: packages/core/src/app/screens/Settings/components/SecurityKeyAddForm.tsx
 #: packages/core/src/app/screens/TotpSetup/TotpSetup.tsx
@@ -1075,6 +1075,10 @@ msgstr "Bramble {version} è disponibile. L'aggiornamento scarica la nuova versi
 #: packages/core/src/app/screens/Settings/components/SshAgentSection.tsx
 msgid "Bramble asks every time a key is used, even while unlocked."
 msgstr "Bramble chiede ogni volta che viene usata una chiave, anche quando è sbloccato."
+
+#: packages/core/src/app/hooks/useSecurityKeyPin.tsx
+msgid "Bramble can't open your security key. See Security keys on Linux in the help."
+msgstr "Bramble non può aprire la sua chiave di sicurezza. Consulti \"Security keys on Linux\" nella guida."
 
 #: packages/core/src/app/screens/Settings/components/SshAgentSection.tsx
 msgid "Bramble can't read it"
@@ -3562,6 +3566,10 @@ msgstr "Nessuna delle voci selezionate ha questo tag."
 msgid "None of your connected devices has it yet."
 msgstr "Nessuno dei suoi dispositivi collegati ce l'ha ancora."
 
+#: packages/core/src/app/hooks/useSecurityKeyPin.tsx
+msgid "None of your keys answered. Try again, or use your master password."
+msgstr "Nessuna delle sue chiavi ha risposto. Riprovi oppure usi la sua password principale."
+
 #: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
 msgid "Nostr relay URL"
 msgstr "URL del relay Nostr"
@@ -5710,6 +5718,10 @@ msgstr "Questo file conteneva {0} {noun}, ma nessuno corrisponde a un formato su
 msgid "This file is too large to import ({sizeMb} MB; max {MAX_IMPORT_FILE_MB} MB)."
 msgstr "Questo file è troppo grande per essere importato ({sizeMb} MB; massimo {MAX_IMPORT_FILE_MB} MB)."
 
+#: packages/core/src/app/screens/Settings/components/SecurityKeyAddForm.tsx
+msgid "This key has a PIN now. Enter it to add the key."
+msgstr "Questa chiave ora ha un PIN. Per aggiungerla, inserisca il PIN."
+
 #: packages/core/src/app/hooks/useSecurityKeyPin.tsx
 msgid "This key has no PIN yet."
 msgstr "Questa chiave non ha ancora un PIN."
@@ -6664,8 +6676,16 @@ msgid "Your home folder's path is too long for the agent's socket."
 msgstr "Il percorso della sua cartella home è troppo lungo per il socket dell'agente."
 
 #: packages/core/src/app/hooks/useSecurityKeyPin.tsx
+msgid "Your key didn't answer in time. Try again."
+msgstr "La sua chiave non ha risposto in tempo. Riprovi."
+
+#: packages/core/src/app/hooks/useSecurityKeyPin.tsx
 msgid "Your key doesn't accept that PIN. Try a longer one."
 msgstr "La sua chiave non accetta questo PIN. Provi con un PIN più lungo."
+
+#: packages/core/src/app/hooks/useSecurityKeyPin.tsx
+msgid "Your key is still busy. Try again in a moment."
+msgstr "La sua chiave è ancora occupata. Riprovi tra un momento."
 
 #: packages/core/src/app/screens/Settings/components/SecurityKeyAddForm.tsx
 msgid "Your key keeps this PIN. Bramble never stores it."
