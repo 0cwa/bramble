@@ -146,6 +146,20 @@ describe("TapToUnlockSection, where only security keys can be added", () => {
 		).toBeTruthy();
 		expect(screen.queryByText(/Registering with this device/)).toBeNull();
 	});
+
+	it("says a key is already added in its own words where the kind is chosen", async () => {
+		registerWebauthnKey.mockRejectedValueOnce(
+			new SecurityKeyError("already-added", "This key is already added to this vault."),
+		);
+		await mount();
+		await act(async () => {
+			fireEvent.click(screen.getByRole("button", { name: "Add" }));
+		});
+		await act(async () => {
+			fireEvent.click(screen.getByRole("button", { name: "Security key" }));
+		});
+		expect(screen.getByText("This key is already added.")).toBeTruthy();
+	});
 });
 
 describe("TapToUnlockSection, a key that skips its PIN", () => {
@@ -286,6 +300,24 @@ describe("TapToUnlockSection on desktop", () => {
 		await addKey();
 		await key.send({ state: "touch" });
 		expect(screen.getByText("Touch your security key")).toBeTruthy();
+		await act(async () => finish());
+	});
+
+	it("asks for the second touch as a second one, so the first doesn't look lost", async () => {
+		const key = fakeKeyPin();
+		let finish = () => {};
+		registerWebauthnKey.mockImplementationOnce(
+			() =>
+				new Promise<void>((resolve) => {
+					finish = resolve;
+				}),
+		);
+		await mountDesktop(key.adapter);
+		fireEvent.click(screen.getByRole("button", { name: "Add" }));
+		type("Security key PIN", "1234");
+		await addKey();
+		await key.send({ state: "touch-again" });
+		expect(screen.getByText("Touch your security key again")).toBeTruthy();
 		await act(async () => finish());
 	});
 

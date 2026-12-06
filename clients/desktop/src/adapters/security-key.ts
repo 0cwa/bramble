@@ -36,6 +36,7 @@ const PIN_TROUBLE: Record<string, SecurityKeyTrouble> = {
 	PinPolicy: "policy",
 	NoAccess: "no-access",
 	Busy: "busy",
+	AlreadyAdded: "already-added",
 };
 
 /** A Rust rejection, as core and the screens read errors: WebAuthn's NotAllowedError for a cancel
@@ -71,7 +72,7 @@ interface GetOut {
 }
 
 export const desktopWebauthnBackend: WebauthnBackend = {
-	async create({ rpId, userName, userId, salt, selection, pin, newPin }) {
+	async create({ rpId, userName, userId, salt, selection, pin, newPin, exclude }) {
 		// Platform keys are browser-only; the native side always asks a new key for its PIN.
 		if (
 			selection.authenticatorAttachment === "platform" ||
@@ -86,6 +87,7 @@ export const desktopWebauthnBackend: WebauthnBackend = {
 			saltB64: bytesToBase64(salt),
 			...(pin ? { pin } : {}),
 			...(newPin ? { newPin } : {}),
+			...(exclude?.length ? { excludeB64: exclude.map(bytesToBase64) } : {}),
 		});
 		return {
 			rawId: base64ToBytes(out.rawIdB64),

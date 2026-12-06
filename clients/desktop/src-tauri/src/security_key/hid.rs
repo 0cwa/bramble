@@ -179,13 +179,13 @@ pub fn create(
     let (_turn, cancelled) = begin_turn(keys, &token)?;
     let finished = Arc::new(AtomicBool::new(false));
     let trouble: Trouble = Arc::default();
-    let watch = || listen(&emit, &finished, &trouble);
+    let watch = |touch| listen(&emit, &finished, &trouble, touch);
     let fail = |e| explain(e, &trouble, &cancelled);
     let result = start(&emit, token.as_ref()).and_then(|()| {
         let pin: &str = match (&req.new_pin, &req.pin) {
             (Some(new_pin), _) => {
                 token
-                    .set_pin(TIMEOUT_MS, Pin::new(new_pin), watch())
+                    .set_pin(TIMEOUT_MS, Pin::new(new_pin), watch(Status::Touch))
                     .map_err(fail)?;
                 new_pin
             }
@@ -198,8 +198,11 @@ pub fn create(
             &req.user_id,
             &req.salt,
             Some(pin),
+            &req.exclude,
         );
-        let made = token.register(TIMEOUT_MS, args, watch()).map_err(fail)?;
+        let made = token
+            .register(TIMEOUT_MS, args, watch(Status::Touch))
+            .map_err(fail)?;
         let credential_id = made
             .att_obj
             .auth_data
@@ -224,13 +227,22 @@ pub fn create(
                 Some(pin),
                 presence,
             )?;
-            token.sign(TIMEOUT_MS, args, watch()).map_err(fail)
+            let touch = if presence {
+                Status::TouchAgain
+            } else {
+                Status::Touch
+            };
+            token.sign(TIMEOUT_MS, args, watch(touch)).map_err(fail)
         };
         let answer = match read(false) {
             Ok(answer) => answer,
             // A key that will not read without a touch gets one; the PIN still goes with it. Not
-            // after a cancel, a timeout or PIN trouble: another touch would not fix those.
-            Err(e) if e.code == "Internal" => read(true)?,
+            // after a cancel, a timeout or PIN trouble: another touch would not fix those. A
+            // YubiKey 5.7 says UpRequired here, so adding one takes two touches.
+            Err(e) if e.code == "Internal" => {
+                emit(Status::TouchAgain);
+                read(true)?
+            }
             Err(e) => return Err(e),
         };
         let read = asserted(answer, &allow)?;
@@ -265,7 +277,11 @@ pub fn get(
             true,
         )?;
         let answer = token
-            .sign(TIMEOUT_MS, args, listen(&emit, &finished, &trouble))
+            .sign(
+                TIMEOUT_MS,
+                args,
+                listen(&emit, &finished, &trouble, Status::Touch),
+            )
             .map_err(|e| explain(e, &trouble, &cancelled))?;
         asserted(answer, &req.allow)
     });
@@ -292,7 +308,13 @@ fn start(emit: &Emit, token: &dyn Token) -> Result<(), KeyError> {
 
 /// Forward what the key needs to the screen. Stops once the ceremony has finished, so a late
 /// update cannot bring back a hint that no longer applies.
-fn listen(emit: &Emit, finished: &Arc<AtomicBool>, trouble: &Trouble) -> Sender<StatusUpdate> {
+/// `touch` is what a request for presence shows: a second touch while adding says so.
+fn listen(
+    emit: &Emit,
+    finished: &Arc<AtomicBool>,
+    trouble: &Trouble,
+    touch: Status,
+) -> Sender<StatusUpdate> {
     let (tx, rx) = channel::<StatusUpdate>();
     let (emit, finished, trouble) = (emit.clone(), finished.clone(), trouble.clone());
     std::thread::spawn(move || {
@@ -304,7 +326,7 @@ fn listen(emit: &Emit, finished: &Arc<AtomicBool>, trouble: &Trouble) -> Sender<
         let note = |what| *trouble.lock().unwrap_or_else(|e| e.into_inner()) = Some(what);
         for update in rx {
             match update {
-                StatusUpdate::PresenceRequired => show(Status::Touch),
+                StatusUpdate::PresenceRequired => show(touch.clone()),
                 StatusUpdate::SelectDeviceNotice => show(Status::Choose),
                 // The PIN came with the request, so being asked again means it was wrong (or
                 // missing). Dropping the reply ends the request; the screen asks the user.
@@ -316,7 +338,7 @@ fn listen(emit: &Emit, finished: &Arc<AtomicBool>, trouble: &Trouble) -> Sender<
                 }
                 // A key with a fingerprint reader that did not match asks for another touch.
                 StatusUpdate::PinUvError(StatusPinUv::InvalidUv(_) | StatusPinUv::UvBlocked) => {
-                    show(Status::Touch)
+                    show(touch.clone())
                 }
                 // A blocked PIN or a key without one ends the request with its own error.
                 StatusUpdate::PinUvError(_) => {}
@@ -349,6 +371,7 @@ pub fn build_register_args(
     user_id: &[u8],
     salt: &[u8],
     pin: Option<&str>,
+    exclude: &[Vec<u8>],
 ) -> RegisterArgs {
     RegisterArgs {
         client_data_hash: random_hash(),
@@ -370,7 +393,14 @@ pub fn build_register_args(
                 alg: COSEAlgorithm::RS256,
             },
         ],
-        exclude_list: vec![],
+        // A key that already unlocks this vault refuses, rather than being added twice.
+        exclude_list: exclude
+            .iter()
+            .map(|id| PublicKeyCredentialDescriptor {
+                id: id.clone(),
+                transports: vec![],
+            })
+            .collect(),
         // A key computes a different secret without its PIN, so a new key always uses it.
         user_verification_req: UserVerificationRequirement::Required,
         // The unlock handle lives in the vault file; resident slots on a key are few.
@@ -485,6 +515,9 @@ fn asserted(answer: SignResult, allow: &[(Vec<u8>, Vec<u8>)]) -> Result<GetOut, 
 /// WebAuthn's names for what went wrong, so core's copy applies to the desktop unchanged.
 pub fn map_error(error: AuthenticatorError) -> KeyError {
     match error {
+        AuthenticatorError::CredentialExcluded => {
+            KeyError::new("AlreadyAdded", "This key is already added to this vault.")
+        }
         // A cancel, the request's timeout, or a key pulled out mid-request: authenticator-rs ends
         // the first two with U2FToken(NotAllowed) and the last with an I/O error.
         AuthenticatorError::CancelledByUser
@@ -716,6 +749,7 @@ mod tests {
         reads: StdMutex<Vec<(bool, bool)>>,
         pins_set: StdMutex<usize>,
         registered_with_pin: StdMutex<Vec<bool>>,
+        excluded: StdMutex<Vec<Vec<u8>>>,
     }
 
     impl Scripted {
@@ -726,6 +760,7 @@ mod tests {
                 reads: StdMutex::new(vec![]),
                 pins_set: StdMutex::new(0),
                 registered_with_pin: StdMutex::new(vec![]),
+                excluded: StdMutex::new(vec![]),
             })
         }
     }
@@ -741,6 +776,10 @@ mod tests {
                 .lock()
                 .unwrap()
                 .push(args.pin.is_some());
+            self.excluded
+                .lock()
+                .unwrap()
+                .extend(args.exclude_list.iter().map(|d| d.id.clone()));
             let next = self.register.lock().unwrap().remove(0);
             next(&args, &status)
         }
@@ -778,10 +817,20 @@ mod tests {
         pin_: Option<Zeroizing<String>>,
         new_pin: Option<Zeroizing<String>>,
     ) -> Result<CreateOut, KeyError> {
+        add_with(token, pin_, new_pin, vec![], quiet())
+    }
+
+    fn add_with(
+        token: Arc<Scripted>,
+        pin_: Option<Zeroizing<String>>,
+        new_pin: Option<Zeroizing<String>>,
+        exclude: Vec<Vec<u8>>,
+        emit: Emit,
+    ) -> Result<CreateOut, KeyError> {
         create(
             &Arc::new(SecurityKeys::default()),
             token,
-            quiet(),
+            emit,
             CreateReq {
                 rp_id: "bramble.sh".into(),
                 user_name: "YubiKey".into(),
@@ -789,13 +838,79 @@ mod tests {
                 salt: SALT.to_vec(),
                 pin: pin_,
                 new_pin,
+                exclude,
             },
         )
     }
 
+    /// The statuses a ceremony showed, in order.
+    fn watched() -> (Emit, Arc<StdMutex<Vec<Status>>>) {
+        let seen = Arc::new(StdMutex::new(vec![]));
+        let log = seen.clone();
+        (Arc::new(move |s| log.lock().unwrap().push(s)), seen)
+    }
+
+    #[test]
+    fn the_keys_a_vault_already_has_go_with_the_request() {
+        let key = Scripted::new(
+            vec![|_, _| Ok(made_without_secret())],
+            vec![|_, _| Ok(read_with_secret())],
+        );
+        add_with(key.clone(), pin("1234"), None, vec![vec![4, 2]], quiet()).unwrap();
+        assert_eq!(*key.excluded.lock().unwrap(), vec![vec![4, 2]]);
+    }
+
+    #[test]
+    fn a_key_already_in_the_vault_is_not_added_twice() {
+        let key = Scripted::new(
+            vec![|_, _| Err(AuthenticatorError::CredentialExcluded)],
+            vec![],
+        );
+        let refused = add_with(key, pin("1234"), None, vec![CRED.to_vec()], quiet()).unwrap_err();
+        assert_eq!(refused.code, "AlreadyAdded");
+    }
+
+    #[test]
+    fn the_second_touch_says_it_is_one() {
+        // A YubiKey 5.7 will not hand over its secret without a fresh touch (UpRequired): the
+        // screen asks for that touch as a second one, so the first doesn't look lost.
+        let key = Scripted::new(
+            vec![|_, status| {
+                let _ = status.send(StatusUpdate::PresenceRequired);
+                Ok(made_without_secret())
+            }],
+            vec![
+                |_, _| {
+                    Err(AuthenticatorError::HIDError(HIDError::Command(
+                        CommandError::StatusCode(StatusCode::UpRequired, None),
+                    )))
+                },
+                |_, status| {
+                    let _ = status.send(StatusUpdate::PresenceRequired);
+                    Ok(read_with_secret())
+                },
+            ],
+        );
+        let (emit, seen) = watched();
+        add_with(key, pin("1234"), None, vec![], emit).unwrap();
+        let seen = seen.lock().unwrap().clone();
+        assert!(seen.contains(&Status::TouchAgain), "{seen:?}");
+    }
+
+    #[test]
+    fn a_key_that_reads_without_a_touch_never_asks_for_a_second() {
+        let key = Scripted::new(
+            vec![|_, _| Ok(made_without_secret())],
+            vec![|_, _| Ok(read_with_secret())],
+        );
+        let (emit, seen) = watched();
+        add_with(key, pin("1234"), None, vec![], emit).unwrap();
+        assert!(!seen.lock().unwrap().contains(&Status::TouchAgain));
+    }
+
     #[test]
     fn create_asks_for_pin_and_prf() {
-        let args = build_register_args("bramble.sh", "YubiKey", &[1, 2], &SALT, Some("1234"));
+        let args = build_register_args("bramble.sh", "YubiKey", &[1, 2], &SALT, Some("1234"), &[]);
         assert_eq!(args.relying_party.id, "bramble.sh");
         assert_eq!(
             args.user_verification_req,
@@ -1026,6 +1141,7 @@ mod tests {
                     salt: SALT.to_vec(),
                     pin: pin("1234"),
                     new_pin: None,
+                    exclude: vec![],
                 },
             )
         });
@@ -1206,6 +1322,7 @@ mod tests {
                     salt: SALT.to_vec(),
                     pin: pin("1234"),
                     new_pin: None,
+                    exclude: vec![],
                 },
             )
         });

@@ -5731,6 +5731,10 @@ msgid "This key has no PIN yet. Choose one."
 msgstr "Esta llave aún no tiene PIN. Elija uno."
 
 #: packages/core/src/app/hooks/useSecurityKeyPin.tsx
+msgid "This key is already added."
+msgstr "Esta llave de seguridad ya está añadida."
+
+#: packages/core/src/app/hooks/useSecurityKeyPin.tsx
 msgid "This key's PIN is blocked. Reset the key to use it again."
 msgstr "El PIN de esta llave está bloqueado. Restablezca la llave para volver a usarla."
 
@@ -5932,6 +5936,10 @@ msgstr "Toque la llave que desee usar"
 #: packages/core/src/app/components/KeyStatusLine.tsx
 msgid "Touch your security key"
 msgstr "Toque su llave de seguridad"
+
+#: packages/core/src/app/components/KeyStatusLine.tsx
+msgid "Touch your security key again"
+msgstr "Toque su llave de seguridad de nuevo"
 
 #: packages/core/src/app/components/SasDisplay.tsx
 msgid "Train"

@@ -12,6 +12,8 @@ export function KeyStatusLine({ state }: { state: SecurityKeyStatus["state"] | n
 				<Trans>Insert your security key</Trans>
 			) : state === "choose" ? (
 				<Trans>Touch the key you want to use</Trans>
+			) : state === "touch-again" ? (
+				<Trans>Touch your security key again</Trans>
 			) : (
 				<Trans>Touch your security key</Trans>
 			)}

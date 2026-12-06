@@ -103,5 +103,7 @@ export function securityKeyErrorText(e: unknown, during: "add" | "unlock"): stri
 			);
 		case "busy":
 			return i18n._(msg`Your key is still busy. Try again in a moment.`);
+		case "already-added":
+			return i18n._(msg`This key is already added.`);
 	}
 }

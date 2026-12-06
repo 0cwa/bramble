@@ -1588,9 +1588,14 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 				throw new Error(t`Unlock the vault before adding a key.`);
 			}
 
+			// The keys this vault already has: one of them is refused rather than added twice.
+			const exclude = findWebauthnSlots((await readDecodedBlob()).blob).map(
+				(slot) => slot.credentialId,
+			);
 			const { credentialId, salt, hmacSecret, synced, uv } = await createPrfCredential(label, {
 				kind,
 				...opts,
+				exclude,
 			});
 
 			const slotIdB64 = await crypto.generateSlotId();

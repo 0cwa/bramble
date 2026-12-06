@@ -34,7 +34,7 @@ const { desktopWebauthnBackend, installSecurityKeys } = await import("./security
 
 const b64 = (bytes: number[]) => btoa(String.fromCharCode(...bytes));
 const KEY_SELECTION = { residentKey: "discouraged", userVerification: "required" } as const;
-const addKey = (extra: { pin?: string; newPin?: string } = {}) =>
+const addKey = (extra: { pin?: string; newPin?: string; exclude?: Uint8Array[] } = {}) =>
 	desktopWebauthnBackend.create({
 		rpId: "bramble.sh",
 		userName: "YubiKey",
@@ -90,6 +90,17 @@ describe("desktopWebauthnBackend", () => {
 		});
 	});
 
+	it("names the keys the vault already has, for the key to refuse a second time", async () => {
+		h.replies.security_key_create = {
+			rawIdB64: b64([9]),
+			prfEnabled: true,
+			prfFirstB64: null,
+			uv: true,
+		};
+		await addKey({ pin: "1234", exclude: [new Uint8Array([6, 6])] });
+		expect(h.calls[0]?.args).toMatchObject({ excludeB64: [b64([6, 6])] });
+	});
+
 	it("sends a first PIN for a key that has none", async () => {
 		h.replies.security_key_create = {
 			rawIdB64: b64([9]),
@@ -125,6 +136,7 @@ describe("desktopWebauthnBackend", () => {
 			["PinPolicy", "policy"],
 			["NoAccess", "no-access"],
 			["Busy", "busy"],
+			["AlreadyAdded", "already-added"],
 		] as const) {
 			h.rejects.security_key_get = { code, message: code };
 			await expect(readKey("1234")).rejects.toMatchObject({ trouble });

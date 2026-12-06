@@ -170,4 +170,10 @@ describe("securityKeyErrorText in the desktop's own words", () => {
 			"Your key is still busy. Try again in a moment.",
 		);
 	});
+
+	it("says a key is already in the vault rather than adding it twice", () => {
+		expect(securityKeyErrorText(new SecurityKeyError("already-added", "x"), "add")).toBe(
+			"This key is already added.",
+		);
+	});
 });

@@ -1,6 +1,7 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import { Fingerprint, KeyRound, Zap } from "lucide-react";
 import { useCallback, useState } from "react";
+import { SecurityKeyError } from "../../../../adapters/security-key";
 import { useCan } from "../../../../context/PlatformContext";
 import { usePrefs } from "../../../../hooks/usePrefs";
 import { useVault } from "../../../../hooks/useVault";
@@ -11,6 +12,7 @@ import type { WebauthnKeyKind } from "../../../../vault/webauthn-ceremony";
 import { Button } from "../../../components/ui/button";
 import { InlineConfirm } from "../../../components/ui/inline-confirm";
 import { Toggle } from "../../../components/ui/toggle";
+import { securityKeyErrorText } from "../../../hooks/useSecurityKeyPin";
 import { useWebauthnHandoff, type WebauthnHandoff } from "../../../hooks/useWebauthnHandoff";
 import { Row } from "./primitives";
 import { SecurityKeyAddForm } from "./SecurityKeyAddForm";
@@ -47,7 +49,12 @@ export function TapToUnlockSection() {
 				setLabel("");
 				setAdding(false);
 			} catch (err) {
-				setError(String(err instanceof Error ? err.message : err));
+				// A key this vault already has is the one refusal with words of its own here.
+				setError(
+					err instanceof SecurityKeyError
+						? securityKeyErrorText(err, "add")
+						: String(err instanceof Error ? err.message : err),
+				);
 			} finally {
 				setBusy(null);
 			}

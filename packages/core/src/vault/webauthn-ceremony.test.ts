@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { SecurityKeyError } from "../adapters/security-key";
 import {
 	browserBackend,
 	createPrfCredential,
@@ -575,6 +576,26 @@ describe("new security keys use their PIN", () => {
 		const chromium = twoTaps();
 		await createPrfCredential("YubiKey", { kind: "securityKey" });
 		expect(publicKeyArg(chromium.create).rp.id).toBeUndefined();
+	});
+
+	it("tells the browser which keys the vault already has", async () => {
+		const api = twoTaps();
+		const known = new Uint8Array([4, 2]);
+		await createPrfCredential("YubiKey", { kind: "securityKey", exclude: [known] });
+		expect(publicKeyArg(api.create).excludeCredentials).toEqual([
+			{ type: "public-key", id: known },
+		]);
+	});
+
+	it("says a key is already added when the browser refuses it as one the vault has", async () => {
+		stubCredentials({
+			create: vi.fn(async () => {
+				throw new DOMException("excluded", "InvalidStateError");
+			}),
+		});
+		const added = await createPrfCredential("YubiKey", { kind: "securityKey" }).catch((e) => e);
+		expect(added).toBeInstanceOf(SecurityKeyError);
+		expect(added).toMatchObject({ trouble: "already-added" });
 	});
 
 	it("passes the requested userVerification to get", async () => {

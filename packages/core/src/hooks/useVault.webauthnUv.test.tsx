@@ -164,6 +164,15 @@ describe("adding a key", () => {
 
 		expect(labels()[NEW_SLOT_ID]).toMatchObject({ kind: "securityKey", uv: true });
 	});
+
+	it("names the keys this vault already has, so the same key isn't added twice", async () => {
+		const key = installKey([{ uv: true, secret: WITH_PIN }]);
+		const { actions } = await mountReady({ unlocked: true });
+
+		await act(() => actions().registerWebauthnKey("Key", "securityKey"));
+
+		expect(key.create).toHaveBeenCalledWith(expect.objectContaining({ exclude: [CRED] }));
+	});
 });
 
 describe("unlocking", () => {

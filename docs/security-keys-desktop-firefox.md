@@ -7,8 +7,8 @@ doc covers what changes to reach the other two places, and why.
 
 Status (2026-12-05): built for Firefox and for the desktop app on macOS and Linux; not yet for
 the desktop app on Windows (the `webauthn.dll` path in section 5). Checked on a device with a
-YubiKey 5C NFC: Firefox 161 and the desktop app on macOS 26.6.2 (adding a key in one touch, unlock
-with the PIN typed in place, a plugged-in key switching the field). Linux: built and unit-tested
+YubiKey 5C NFC: Firefox 161 and the desktop app on macOS 26.6.2 (adding a key with one PIN and
+two touches, unlock with the PIN typed in place, a plugged-in key switching the field). Linux: built and unit-tested
 in the build image, not yet run with a key. Not yet checked: Windows, the Chrome device check that
 gates the no-PIN repair (section 4), Firefox with a key that has no PIN (its error now says a key
 needs one), and a rerun on macOS of cancel, timeout, unplug and a wrong PIN after the review fixes.
@@ -236,15 +236,18 @@ on a prompt mid-ceremony:
   (Windows with `webauthn.dll` API 4+: Windows asks), or `"none"`, which hides the feature.
 - `security_key_present` → whether a FIDO key is plugged in (IOKit on macOS, the hidraw report
   descriptors on Linux), polled by the unlock screen.
-- `security_key_create { rpId, userName, userIdB64, saltB64, pin?, newPin? }` registers with the
-  PIN and then, if the key gave no secret at create (most lack `hmac-secret-mc`), reads it straight
-  away with the same PIN and user presence off. So adding a key is one PIN and **one touch**. A key
-  that refuses a read without presence gets one more touch, never a second PIN. `newPin` first
-  gives a key that has none its PIN.
+- `security_key_create { rpId, userName, userIdB64, saltB64, pin?, newPin?, excludeB64? }`
+  registers with the PIN and then, if the key gave no secret at create (most lack
+  `hmac-secret-mc`), reads it straight away with the same PIN and user presence off. A key that
+  refuses that read gets one more touch, never a second PIN: a YubiKey 5.7 does (`UpRequired`), so
+  adding one takes one PIN and two touches, and the screen asks for the second as such
+  (`touch-again`). `newPin` first gives a key that has none its PIN. `excludeB64` carries the
+  vault's own credential ids, so a key that already unlocks it refuses (`AlreadyAdded`) instead of
+  being added twice; the browsers get the same list as `excludeCredentials`.
 - `security_key_get { rpId, allow: [{ credentialIdB64, saltB64 }], saltB64, userVerification, pin? }`.
 - `security_key_cancel`, for a lock or a window that closes mid-ceremony.
-- Event `security-key-status`: `insert` (no key answered yet), `touch`, `choose` (several keys:
-  touch the one to use), `done`.
+- Event `security-key-status`: `insert` (no key answered yet), `touch`, `touch-again` (the second
+  touch while adding), `choose` (several keys: touch the one to use), `done`.
 - PIN trouble comes back as the command's error, for the screen to show inline: `PinWrong` (with
   `attemptsLeft`), `PinAuthBlocked` (unplug and plug back in), `PinBlocked` (reset the key),
   `PinNotSet` (ask for a new PIN and retry with `newPin`), `PinRequired`, and on Linux `NoAccess`.
@@ -268,9 +271,10 @@ No popup: everything happens in the screen the user is already on (user, 2026-12
 
 - **Settings → Security → Security keys.** On desktop the section is called **Security keys**,
   not Tap to unlock, because the desktop's own Touch ID / Windows Hello row sits right below it,
-  and it offers security keys only. **Add** takes a name and the key's PIN in place, then one
-  touch. A key with no PIN yet turns the form into "Choose a PIN for this key" (new PIN and
-  confirm).
+  and it offers security keys only. **Add** takes a name and the key's PIN in place, then a
+  touch, and a second one on a key that wants it ("Touch your security key again"). A key with no
+  PIN yet turns the form into "Choose a PIN for this key" (new PIN and confirm). A key already in
+  the vault is refused with "This key is already added."
 - **The unlock screen.** **Unlock with security key** turns the master password field into a
   **Security key PIN** field, and **Use master password** turns it back. When a key is plugged in
   the screen opens in PIN mode, and it switches there by itself when a key is plugged in while the

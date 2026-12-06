@@ -29,6 +29,8 @@ keywords:
   - security key Firefox
   - security key desktop app
   - Wrong PIN
+  - This key is already added
+  - Touch your security key again
   - PIN not used
   - Bramble can't open your security key
   - security key Linux udev
@@ -138,7 +140,7 @@ A key marked **PIN not used** unlocks with a touch alone. Add it again so it ask
 </Since>
 
 <Since commit="d23c3d9d" on="desktop">
-In the desktop app, open **Settings → Security** and choose **Add** under **Security keys**. Enter the key's PIN under **Security key PIN**, choose **Add key** and touch the key once. Bramble only uses the PIN to add the key and never stores it. A key with no PIN yet asks you to choose one.
+In the desktop app, open **Settings → Security** and choose **Add** under **Security keys**. Enter the key's PIN under **Security key PIN**, choose **Add key** and touch the key. If Bramble asks you to touch it again, do: some keys, YubiKeys among them, need a second touch. Bramble only uses the PIN to add the key and never stores it. A key with no PIN yet asks you to choose one, and a key that's already added isn't added twice.
 
 To unlock, choose **Unlock with security key**: the master password field becomes a **Security key PIN** field. Enter the PIN and touch your key. If the key is plugged in when Bramble opens, the field asks for the PIN straight away. A wrong PIN shows how many tries are left.
 </Since>

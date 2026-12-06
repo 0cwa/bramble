@@ -112,6 +112,32 @@ test("a security key is added with its PIN and unlocks asking for it again", asy
 	await expectUnlocked(popup);
 });
 
+test("the same security key is not added twice", async ({ context, extensionId }) => {
+	// The vault's own keys go with every add as excludeCredentials: Chrome refuses a key that holds
+	// one, and the screen says so rather than listing the key twice.
+	const setup = await context.newPage();
+	await createVault(setup, extensionId);
+
+	const popup = await context.newPage();
+	await addVirtualAuthenticator(popup, { hasPrf: true, transport: "usb" });
+	await openPopup(popup, extensionId, { detached: true });
+	await expectUnlocked(popup);
+
+	await addTapToUnlockKey(popup, "Security key", "Spare key");
+	await expect(popup.getByText("Spare key")).toBeVisible();
+	await popup.getByRole("button", { name: "Add", exact: true }).click();
+	await popup.getByPlaceholder(/Name this key/i).fill("Spare key again");
+	await popup.getByRole("button", { name: "Security key", exact: true }).click();
+
+	await expect(popup.getByText("This key is already added.")).toBeVisible();
+	await expect(popup.getByText("Spare key again")).toHaveCount(0);
+	const labels = await popup.evaluate(
+		async () =>
+			(await chrome.storage.local.get("pref.securityKeyLabels"))["pref.securityKeyLabels"],
+	);
+	expect(Object.keys(labels as object)).toHaveLength(1);
+});
+
 test("falls back to the other rpID when the first one has nothing to offer", async ({
 	context,
 	extensionId,
@@ -150,7 +176,8 @@ test("tapping a key that is not the vault's first still unlocks in one prompt", 
 }) => {
 	// Every key has its own PRF salt. Unlock used to send only the first slot's salt, so tapping
 	// any other key returned the wrong secret and cost a second prompt. Removing the first key's
-	// credential makes the second one the only possible answer.
+	// credential makes the second one the only possible answer. It goes before the second add: an
+	// authenticator that still held it would be refused as a key the vault already has.
 	const setup = await context.newPage();
 	await createVault(setup, extensionId);
 
@@ -162,12 +189,12 @@ test("tapping a key that is not the vault's first still unlocks in one prompt", 
 	await addTapToUnlockKey(popup, "This device", "First key");
 	await expect(popup.getByText("First key")).toBeVisible();
 	const [first] = (await cdp.send("WebAuthn.getCredentials", { authenticatorId })).credentials;
-	await addTapToUnlockKey(popup, "This device", "Second key");
-	await expect(popup.getByText("Second key")).toBeVisible();
 	await cdp.send("WebAuthn.removeCredential", {
 		authenticatorId,
 		credentialId: first!.credentialId,
 	});
+	await addTapToUnlockKey(popup, "This device", "Second key");
+	await expect(popup.getByText("Second key")).toBeVisible();
 
 	await lock(popup);
 	// Count prompts, not CTAP traffic: Chrome probes silently before asserting against a list.

@@ -2,6 +2,7 @@
 // with one (enrollment). Chromium honours only the `prf` extension (not raw hmacGetSecret),
 // so the option objects are cast. See docs/security-keys.md, docs/p2p-sync.md.
 
+import { SecurityKeyError } from "../adapters/security-key";
 import { bytesToBase64Url } from "../util/bytes";
 import { LEN_HMAC_SECRET_SALT } from "../vault-format";
 import { isHeldByBramble } from "./slot-policy";
@@ -112,6 +113,8 @@ export interface CeremonyOptions {
 	pin?: string;
 	/** A first PIN for a key that has none, set before the key is added with it. */
 	newPin?: string;
+	/** Credential ids this vault already holds: a key that has one refuses to be added again. */
+	exclude?: Uint8Array[];
 }
 
 /** A registered credential: its id, the PRF salt, and the derived hmac-secret (KEK material). */
@@ -185,6 +188,7 @@ export interface WebauthnBackend {
 		/** Only where the platform takes the PIN in Bramble (desktop); see CeremonyOptions. */
 		pin?: string;
 		newPin?: string;
+		exclude?: Uint8Array[];
 	}): Promise<BackendCreateResult>;
 	get(o: {
 		rpId?: string;
@@ -202,7 +206,7 @@ function randomBytes(n: number): Uint8Array {
 }
 
 export const browserBackend: WebauthnBackend = {
-	async create({ rpId, userName, userId, salt, selection }) {
+	async create({ rpId, userName, userId, salt, selection, exclude = [] }) {
 		const created = (await pauseHostInterception(() =>
 			navigator.credentials.create({
 				publicKey: {
@@ -215,6 +219,11 @@ export const browserBackend: WebauthnBackend = {
 						{ type: "public-key", alg: -257 }, // RS256
 					],
 					authenticatorSelection: selection,
+					// A key that holds one of these refuses, so the same key is never added twice.
+					excludeCredentials: exclude.map((id) => ({
+						type: "public-key",
+						id: id as BufferSource,
+					})),
 					attestation: "none",
 					extensions: {
 						prf: { eval: { first: salt as BufferSource } },
@@ -452,6 +461,7 @@ export async function createPrfCredential(
 			selection,
 			...(opts.pin ? { pin: opts.pin } : {}),
 			...(opts.newPin ? { newPin: opts.newPin } : {}),
+			...(opts.exclude?.length ? { exclude: opts.exclude } : {}),
 		});
 		// `enabled: false` is the provider saying it has no PRF for this credential, so a
 		// second tap would only fail. Bail now rather than asking for one.
@@ -481,6 +491,10 @@ export async function createPrfCredential(
 				"This browser is too old to register a key for Bramble. Chrome 122 or Firefox 150 and newer are supported.",
 				{ cause: e },
 			);
+		}
+		// The key holds a credential from excludeCredentials: it already unlocks this vault.
+		if ((e as { name?: string })?.name === "InvalidStateError") {
+			throw new SecurityKeyError("already-added", "This key is already added to this vault.");
 		}
 		if ((e as { name?: string })?.name === "NotAllowedError") {
 			// A key with no PIN yet is refused by a browser that cannot set one (Firefox on Linux),

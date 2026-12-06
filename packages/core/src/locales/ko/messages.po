@@ -5346,6 +5346,10 @@ msgid "This key has no PIN yet. Choose one."
 msgstr "이 키에는 아직 PIN이 없습니다. 하나를 선택하십시오."
 
 #: packages/core/src/app/hooks/useSecurityKeyPin.tsx
+msgid "This key is already added."
+msgstr "이 키는 이미 추가되었습니다."
+
+#: packages/core/src/app/hooks/useSecurityKeyPin.tsx
 msgid "This key's PIN is blocked. Reset the key to use it again."
 msgstr "이 키의 PIN이 차단되었습니다. 다시 사용하려면 키를 재설정하십시오."
 
@@ -5530,6 +5534,10 @@ msgstr "사용하려는 키를 터치하십시오."
 #: packages/core/src/app/components/KeyStatusLine.tsx
 msgid "Touch your security key"
 msgstr "보안 키를 터치하십시오."
+
+#: packages/core/src/app/components/KeyStatusLine.tsx
+msgid "Touch your security key again"
+msgstr "보안 키를 다시 터치하십시오."
 
 #: packages/core/src/app/components/SasDisplay.tsx
 msgid "Train"

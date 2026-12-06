@@ -7,7 +7,8 @@
 
 /** What the key needs from the user right now. */
 export interface SecurityKeyStatus {
-	state: "insert" | "touch" | "choose" | "done";
+	/** "touch-again": a second touch while a key is added, which most keys want for its secret. */
+	state: "insert" | "touch" | "touch-again" | "choose" | "done";
 }
 
 export interface SecurityKeyPinAdapter {
@@ -29,7 +30,9 @@ export type SecurityKeyTrouble =
 	/** Linux without the FIDO udev rules: the key is there, but this user may not open it. */
 	| "no-access"
 	/** An earlier request still holds the key. */
-	| "busy";
+	| "busy"
+	/** The key already unlocks this vault: the same key would only be added twice. */
+	| "already-added";
 
 export class SecurityKeyError extends Error {
 	constructor(

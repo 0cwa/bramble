@@ -28,6 +28,8 @@ pub enum Status {
     /// No key has answered yet.
     Insert,
     Touch,
+    /// A second touch while a key is added: most keys hand over their secret only for a fresh one.
+    TouchAgain,
     /// Several keys are plugged in: touch the one to use.
     Choose,
     Done,
@@ -106,6 +108,8 @@ pub struct CreateReq {
     pub pin: Option<Zeroizing<String>>,
     /// A first PIN for a key that has none; set before the key is added with it.
     pub new_pin: Option<Zeroizing<String>>,
+    /// Credential ids this vault already holds: a key with one refuses to be added twice.
+    pub exclude: Vec<Vec<u8>>,
 }
 
 #[cfg_attr(not(any(target_os = "macos", target_os = "linux")), allow(dead_code))]
@@ -225,6 +229,7 @@ pub async fn security_key_create(
     salt_b64: String,
     pin: Option<String>,
     new_pin: Option<String>,
+    exclude_b64: Option<Vec<String>>,
 ) -> Result<CreateOut, KeyError> {
     let req = CreateReq {
         rp_id,
@@ -233,6 +238,11 @@ pub async fn security_key_create(
         salt: decode(&salt_b64)?,
         pin: secret_pin(pin),
         new_pin: secret_pin(new_pin),
+        exclude: exclude_b64
+            .unwrap_or_default()
+            .iter()
+            .map(|id| decode(id))
+            .collect::<Result<_, _>>()?,
     };
     let emit = emitter(app);
     run_blocking(move || create_here(emit, req)).await

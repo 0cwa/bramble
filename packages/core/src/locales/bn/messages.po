@@ -5727,6 +5727,10 @@ msgid "This key has no PIN yet. Choose one."
 msgstr "এই কী-এর এখনও কোনো PIN নেই। একটি বেছে নিন।"
 
 #: packages/core/src/app/hooks/useSecurityKeyPin.tsx
+msgid "This key is already added."
+msgstr "এই সিকিউরিটি কি ইতিমধ্যে যোগ করা হয়েছে।"
+
+#: packages/core/src/app/hooks/useSecurityKeyPin.tsx
 msgid "This key's PIN is blocked. Reset the key to use it again."
 msgstr "এই কী-এর PIN ব্লক করা হয়েছে। আবার ব্যবহার করতে কীটি রিসেট করুন।"
 
@@ -5920,6 +5924,10 @@ msgstr "যে কী ব্যবহার করতে চান সেটি 
 #: packages/core/src/app/components/KeyStatusLine.tsx
 msgid "Touch your security key"
 msgstr "আপনার সিকিউরিটি কি স্পর্শ করুন"
+
+#: packages/core/src/app/components/KeyStatusLine.tsx
+msgid "Touch your security key again"
+msgstr "আপনার সিকিউরিটি কি আবার স্পর্শ করুন"
 
 #: packages/core/src/app/components/SasDisplay.tsx
 msgid "Train"
