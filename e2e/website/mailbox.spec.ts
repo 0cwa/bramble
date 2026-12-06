@@ -82,7 +82,7 @@ test("the still timeline says the mailbox's copy is deleted", async ({ page }) =
 
 test("auto-renew is mentioned only once its flag is on", async ({ page }) => {
 	await page.goto("/mailbox");
-	const line = page.getByText("Auto-renew is there if you want it");
+	const line = page.getByText("Auto-renew is optional");
 	const question = page.getByRole("button", { name: "Does it renew on its own?", exact: true });
 	await expect(line).toBeHidden();
 	await expect(question).toBeHidden();
