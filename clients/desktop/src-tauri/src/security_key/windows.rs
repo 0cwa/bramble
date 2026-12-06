@@ -833,10 +833,12 @@ mod tests {
             "NotAllowedError"
         );
         assert_eq!(explain("AbortError", cancelled).code, "NotAllowedError");
-        let other = explain("InvalidStateError", HRESULT(0x8009_000F_u32 as i32));
+        // Anything else keeps WebAuthn's name for the screen. (InvalidStateError is not "anything
+        // else": it is a key the vault already has.)
+        let other = explain("NotSupportedError", HRESULT(0x8009_0029_u32 as i32));
         assert_eq!(other.code, "Internal");
         assert!(
-            other.message.contains("InvalidStateError"),
+            other.message.contains("NotSupportedError"),
             "{}",
             other.message
         );
