@@ -312,15 +312,15 @@ jobs:
         with:
           workspaces: clients/desktop/src-tauri
 
-      # Tauri's Linux prerequisites plus three of ours: libdbus for the Secret Service backend of
-      # the credential store, libxdo for the tray and the global shortcut, and the CBDT emoji font
-      # the AppImage carries.
+      # Tauri's Linux prerequisites plus four of ours: libdbus for the Secret Service backend of
+      # the credential store, libxdo for the tray and the global shortcut, libudev for security
+      # keys (authenticator-rs finds them through it), and the CBDT emoji font the AppImage carries.
       - name: Install system deps
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev \
-            libdbus-1-dev libxdo-dev libssl-dev xdg-utils fonts-noto-color-emoji
+            libdbus-1-dev libxdo-dev libssl-dev libudev-dev xdg-utils fonts-noto-color-emoji
 
       - name: Install JS deps
         run: pnpm install --frozen-lockfile

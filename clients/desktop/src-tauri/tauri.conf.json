@@ -69,11 +69,15 @@
 			"deb": {
 				"section": "utils",
 				"priority": "optional",
+				"depends": ["libudev1"],
 				"files": {
 					"/usr/share/bramble/bramble-keyring.asc": "../apt/bramble-keyring.asc"
 				},
 				"postInstallScript": "../apt/postinst",
 				"postRemoveScript": "../apt/postrm"
+			},
+			"rpm": {
+				"depends": ["libudev.so.1()(64bit)"]
 			}
 		},
 		"windows": {

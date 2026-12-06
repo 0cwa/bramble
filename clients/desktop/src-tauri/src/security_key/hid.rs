@@ -1059,6 +1059,13 @@ mod tests {
         mode("hidraw0", 0o000);
         assert!(!fido_hidraw_unreadable(&sys, &dev));
         mode("hidraw1", 0o000);
+        // Root opens a mode-000 file regardless (a build container), so there is nothing to see.
+        if std::fs::File::open(dev.join("hidraw1")).is_ok() {
+            eprintln!("skipped: this process may open any file, so no key can be unreadable to it");
+            mode("hidraw0", 0o600);
+            mode("hidraw1", 0o600);
+            return;
+        }
         assert!(fido_hidraw_unreadable(&sys, &dev));
         mode("hidraw1", 0o600);
         assert!(!fido_hidraw_unreadable(&sys, &dev));

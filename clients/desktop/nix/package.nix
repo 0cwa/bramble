@@ -27,6 +27,7 @@
   libayatana-appindicator,
   librsvg,
   xdotool,
+  udev,
   cacert,
   src ? ../../..,
 }:
@@ -88,6 +89,7 @@ rustPlatform.buildRustPackage (finalAttrs: {
     libayatana-appindicator # the tray
     librsvg
     xdotool # the global shortcut
+    udev # security keys: authenticator-rs finds them through libudev
   ];
 
   # The proxy ships as the staged sidecar (stage-proxy.mjs, run by beforeBuildCommand). If staging

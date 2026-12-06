@@ -43,7 +43,8 @@ RUN sed -i \
     && echo 'Acquire::Check-Valid-Until "false";' > /etc/apt/apt.conf.d/99snapshot
 
 # Tauri's Linux prerequisites, plus libdbus (the Secret Service backend of the credential store),
-# libxdo (tray and global shortcut), rsync (see the workspace copy in build-linux.ts), and
+# libxdo (tray and global shortcut), libudev (security keys: authenticator-rs finds them through
+# it), rsync (see the workspace copy in build-linux.ts), and
 # xdg-utils, which the deb bundler copies xdg-open OUT of for tauri-plugin-opener. GitHub runners
 # ship that already, so a clean container is the only place its absence shows up.
 # fonts-noto-color-emoji is the CBDT emoji font the AppImage carries (appimage-portability.ts).
@@ -58,6 +59,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
       libdbus-1-dev \
       librsvg2-dev \
       libssl-dev \
+      libudev-dev \
       libwebkit2gtk-4.1-dev \
       libxdo-dev \
       pkg-config \
