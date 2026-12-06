@@ -21,7 +21,17 @@ keywords:
   - no Touch ID keyboard
   - passcode
   - security key
+  - Security keys
   - YubiKey
+  - YubiKey PIN
+  - Security key PIN
+  - Unlock with security key
+  - security key Firefox
+  - security key desktop app
+  - Wrong PIN
+  - PIN not used
+  - Bramble can't open your security key
+  - security key Linux udev
   - FIDO2
   - passkey unlock
   - Tap to unlock
@@ -47,7 +57,7 @@ keywords:
   - unlock with my face
   - Face ID stopped working
   - Touch ID not working
-updatedDate: 2026-11-29
+updatedDate: 2026-12-05
 ---
 
 Every vault has a master password, and it unlocks your vault on any device. Each device can add a faster way in, and <Since commit="c579d420">an emergency code</Since><Until commit="c579d420">a recovery code</Until> gets you back in if you forget the password.
@@ -59,7 +69,7 @@ Every vault has a master password, and it unlocks your vault on any device. Each
 | Master password | Yes | Yes | Yes |
 | Face ID, Touch ID or fingerprint | No | Yes | No |
 | Touch ID or Windows Hello | Mac, Windows | No | Mac<Since commit="aa09fc41" on="desktop">, also with an Apple Watch</Since> |
-| Security key | Chromium browsers | No | No |
+| Security key | Chromium browsers<Since commit="82b3c4b0" on="firefox">, Firefox</Since> | No | <Since commit="4b2eed93" on="desktop">Mac, Linux</Since><Until commit="4b2eed93" on="desktop">No</Until> |
 | <Since commit="c579d420">Emergency code</Since><Until commit="c579d420">Recovery code</Until> | Yes | Yes | Yes |
 
 All of them are under **Settings → Security**, and each is set up on one device at a time.
@@ -111,20 +121,38 @@ To use your Apple Watch, turn it on in your Mac's System Settings first, under *
 
 ## Security key
 
-Use a FIDO2 key, like a YubiKey 5, in the extension in Chrome, Brave or another Chromium browser. Firefox can't unlock with a security key.<Since commit="f8f1e48b" on="chromium"> On Linux, adding a key and **Tap to unlock** open a Bramble window, where you tap your key.</Since>
+Use a FIDO2 key, like a YubiKey 5, in the extension in Chrome, Brave or another Chromium browser<Since commit="82b3c4b0" on="firefox">, or in Firefox</Since>.<Until commit="82b3c4b0" on="firefox"> Firefox can't unlock with a security key.</Until><Since commit="4b2eed93" on="desktop"> The desktop app takes one too, on a Mac or Linux.</Since><Since commit="f8f1e48b" on="chromium"> On Linux, adding a key and **Tap to unlock** open a Bramble window, where you tap your key.</Since>
 
 1. Open **Settings → Security**. Under **Tap to unlock**, choose **Add**.
-2. Choose **Security key** and tap your key twice: once to create the passkey, then once to read its secret.
+2. Choose **Security key** and tap your key twice: once to create the passkey, then once to read its secret.<Since commit="18ca5507" on="chromium"> Your browser asks for the key's PIN, or for a new one if the key has none.</Since>
 
 Name each key so you can tell them apart later. Add a second key as a spare.
 
+<Since commit="82b3c4b0" on="firefox">
+In Firefox on a Mac, a security key needs macOS 26.4 or later.
+</Since>
+
+<Since commit="c9e2e3e3" on="chromium">
+A key marked **PIN not used** unlocks with a touch alone. Add it again so it asks for its PIN, then remove the old one.
+</Since>
+
+<Since commit="4b2eed93" on="desktop">
+In the desktop app, open **Settings → Security** and choose **Add** under **Security keys**. Enter the key's PIN under **Security key PIN**, choose **Add key** and touch the key once. Bramble only uses the PIN to add the key and never stores it. A key with no PIN yet asks you to choose one.
+
+To unlock, choose **Unlock with security key**: the master password field becomes a **Security key PIN** field. Enter the PIN and touch your key. If the key is plugged in when Bramble opens, the field asks for the PIN straight away. A wrong PIN shows how many tries are left.
+</Since>
+
 ### Unlock with a key only
 
-Once a key is under **Tap to unlock**, you can turn off **Require master password to unlock**. Your key and <Since commit="c579d420">emergency code</Since><Until commit="c579d420">recovery code</Until> are then the only ways in.
+In the browser extension, once a key is under **Tap to unlock**, you can turn off **Require master password to unlock**. Your key and <Since commit="c579d420">emergency code</Since><Until commit="c579d420">recovery code</Until> are then the only ways in. The desktop app always keeps its master password.
 
 <Callout type="warning" title="Things that still need a master password">
 Adding a device, connecting a browser and restoring a backup all need a master password. Turn it back on before you do any of them.
 </Callout>
+
+## Security keys on Linux
+
+Your browser<Since commit="4b2eed93" on="desktop"> and the desktop app</Since> can only use a key that Linux lets you open. Most current distributions allow this out of the box. If your key isn't found<Since commit="4b2eed93" on="desktop">, or Bramble says **Bramble can't open your security key**</Since>, install your distribution's rules for FIDO keys, then unplug the key and plug it back in. On Debian and Ubuntu that's the `libu2f-udev` package.
 
 ## Emergency code (recovery code)
 

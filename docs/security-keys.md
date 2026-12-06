@@ -230,11 +230,14 @@ same list, same revoke path. Add asks which one, and that is forced rather than 
 preference, since the two need incompatible `residentKey` values and the ceremony is
 chosen before the OS dialog opens.
 
-Gating is two capabilities, deliberately:
+Gating is three capabilities (`flags.ts`), deliberately:
 
-- `webauthnUnlock` (chromium + firefox) gates the section and the unlock-screen button.
-- `securityKeys` (chromium only) decides whether Add offers **Security key**. Firefox
-  shows the section with only the device option.
+- `platformKeys` (chromium + firefox) decides whether Add offers **This device**.
+- `securityKeys` (chromium + firefox + desktop) decides whether it offers **Security key**.
+  The section and the unlock-screen button show wherever either is on (`useWebauthnUnlock`).
+  On desktop, with security keys only, the section is called **Security keys** and the PIN is
+  typed into Bramble itself; see [security-keys-desktop-firefox.md](security-keys-desktop-firefox.md).
+- `keyOnlyUnlock` (chromium + firefox) decides whether the master password can be turned off.
 
 Rows report where a key works, from the `synced` flag the ceremony measured, not from the
 OS: "all your devices" for an Apple Passwords credential, "this device only" for Windows

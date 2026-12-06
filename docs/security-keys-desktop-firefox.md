@@ -5,7 +5,12 @@ the desktop app on macOS, Windows and Linux. Today only Chromium browsers can. H
 a vault (the PRF secret, the slot, the two taps) is in [security-keys.md](security-keys.md); this
 doc covers what changes to reach the other two places, and why.
 
-Status: designed and spiked 2026-12-05, not built.
+Status (2026-12-05): built for Firefox and for the desktop app on macOS and Linux; not yet for
+the desktop app on Windows (the `webauthn.dll` path in section 5). Checked on a device with a
+YubiKey 5C NFC: Firefox 161 and the desktop app on macOS 26.6.2 (adding a key in one touch, unlock
+with the PIN typed in place, a plugged-in key switching the field). Linux: built and unit-tested
+in the build image, not yet run with a key. Not yet checked: Windows, the Chrome device check that
+gates the no-PIN repair (section 4).
 
 ## Why
 
