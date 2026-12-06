@@ -7,13 +7,12 @@ import { usePlatform } from "../../../../context/PlatformContext";
 import { useVault } from "../../../../hooks/useVault";
 import { KeyStatusLine } from "../../../components/KeyStatusLine";
 import { Button } from "../../../components/ui/button";
+import { PasswordField } from "../../../components/ui/password-field";
+import { TextField } from "../../../components/ui/text-field";
 import { securityKeyErrorText, useKeyStatus } from "../../../hooks/useSecurityKeyPin";
 
 /** CTAP2's floor; a key may ask for more, and then says so by refusing. */
 const MIN_PIN_LENGTH = 4;
-
-const inputClass =
-	"w-full px-3 py-1.5 text-xs rounded-lg border border-input-border bg-transparent focus:outline-none focus:border-primary";
 
 /**
  * Adding a security key in the desktop app: a name, the key's PIN typed right here, and one
@@ -67,75 +66,53 @@ export function SecurityKeyAddForm({
 	};
 
 	return (
-		<form className="ml-12 mt-3 space-y-2" onSubmit={submit}>
-			<label htmlFor="security-key-name" className="sr-only">
-				<Trans>Name this key (optional)</Trans>
-			</label>
-			<input
-				id="security-key-name"
-				type="text"
+		<form className="ml-12 mt-3 space-y-3" onSubmit={submit}>
+			<TextField
+				label={t`Key name (optional)`}
 				autoFocus
 				value={label}
 				onChange={(e) => setLabel(e.target.value)}
-				placeholder={t`Name this key (optional)`}
-				className={inputClass}
 				disabled={busy}
 			/>
 			{keyPin && !choosing && (
-				<>
-					<label
-						htmlFor="security-key-pin"
-						className="block text-[0.6875rem] text-muted-foreground"
-					>
-						<Trans>Security key PIN</Trans>
-					</label>
-					<input
-						id="security-key-pin"
-						type="password"
+				<div className="space-y-1.5">
+					<PasswordField
+						label={t`Security key PIN`}
 						autoComplete="off"
 						value={pin}
 						onChange={(e) => setPin(e.target.value)}
-						className={inputClass}
 						disabled={busy}
 					/>
-				</>
+					<p className="text-xs text-muted-foreground">
+						<Trans>Only used to add the key. Bramble never stores it.</Trans>
+					</p>
+				</div>
 			)}
 			{keyPin && choosing && (
-				<>
+				<div className="space-y-3">
 					<p className="text-xs">
 						<Trans>This key has no PIN yet. Choose one.</Trans>
 					</p>
-					<label
-						htmlFor="security-key-new-pin"
-						className="block text-[0.6875rem] text-muted-foreground"
-					>
-						<Trans>New PIN</Trans>
-					</label>
-					<input
-						id="security-key-new-pin"
-						type="password"
+					<PasswordField
+						label={t`New PIN`}
 						autoComplete="new-password"
 						value={newPin}
 						onChange={(e) => setNewPin(e.target.value)}
-						className={inputClass}
 						disabled={busy}
 					/>
-					<label
-						htmlFor="security-key-confirm-pin"
-						className="block text-[0.6875rem] text-muted-foreground"
-					>
-						<Trans>Confirm PIN</Trans>
-					</label>
-					<input
-						id="security-key-confirm-pin"
-						type="password"
-						autoComplete="new-password"
-						value={confirm}
-						onChange={(e) => setConfirm(e.target.value)}
-						className={inputClass}
-						disabled={busy}
-					/>
-				</>
+					<div className="space-y-1.5">
+						<PasswordField
+							label={t`Confirm PIN`}
+							autoComplete="new-password"
+							value={confirm}
+							onChange={(e) => setConfirm(e.target.value)}
+							disabled={busy}
+						/>
+						<p className="text-xs text-muted-foreground">
+							<Trans>Your key keeps this PIN. Bramble never stores it.</Trans>
+						</p>
+					</div>
+				</div>
 			)}
 			{busy && <KeyStatusLine state={status} />}
 			{error && <p className="text-xs text-destructive">{error}</p>}
@@ -147,11 +124,6 @@ export function SecurityKeyAddForm({
 					<Trans>Cancel</Trans>
 				</Button>
 			</div>
-			{keyPin && (
-				<p className="text-[0.6875rem] text-muted-foreground">
-					<Trans>Adding a key asks for its PIN and one touch.</Trans>
-				</p>
-			)}
 		</form>
 	);
 }

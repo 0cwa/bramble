@@ -581,8 +581,8 @@ msgid "Adding a device needs a master password"
 msgstr "기기를 추가하려면 마스터 비밀번호가 필요합니다."
 
 #: packages/core/src/app/screens/Settings/components/SecurityKeyAddForm.tsx
-msgid "Adding a key asks for its PIN and one touch."
-msgstr "키를 추가하면 PIN과 한 번의 터치가 필요합니다."
+#~ msgid "Adding a key asks for its PIN and one touch."
+#~ msgstr "키를 추가하면 PIN과 한 번의 터치가 필요합니다."
 
 #: packages/core/src/app/screens/Settings/components/TapToUnlockSection.tsx
 msgid "Adding a security key takes two taps: one to create the key, then one to unlock its secret."
@@ -2844,6 +2844,10 @@ msgstr "키"
 msgid "Key file (optional)"
 msgstr "키 파일(선택 사항)"
 
+#: packages/core/src/app/screens/Settings/components/SecurityKeyAddForm.tsx
+msgid "Key name (optional)"
+msgstr "키 이름(선택 사항)"
+
 #: packages/core/src/app/screens/Settings/components/GeneralSection.tsx
 msgid "Keyboard suggestions"
 msgstr "키보드 추천"
@@ -3198,7 +3202,6 @@ msgstr "이름"
 msgid "Name A-Z"
 msgstr "이름 A-Z"
 
-#: packages/core/src/app/screens/Settings/components/SecurityKeyAddForm.tsx
 #: packages/core/src/app/screens/Settings/components/TapToUnlockSection.tsx
 msgid "Name this key (optional)"
 msgstr "키 이름(선택 사항)"
@@ -3456,6 +3459,10 @@ msgstr "Face ID 또는 지문만 잠금을 해제할 수 있습니다. 얼굴 �
 #: packages/core/src/app/screens/Settings/components/AliasSection.tsx
 msgid "Only for a self-hosted {0}. Leave empty to use the hosted service."
 msgstr "자체 호스팅 {0}에만 사용됩니다. 비워 두면 호스팅 서비스를 이용합니다."
+
+#: packages/core/src/app/screens/Settings/components/SecurityKeyAddForm.tsx
+msgid "Only used to add the key. Bramble never stores it."
+msgstr "키를 추가할 때만 사용됩니다. Bramble은 절대 저장하지 않습니다."
 
 #: packages/core/src/app/screens/Settings/components/BiometricSection.tsx
 msgid "Only your Apple Watch can unlock."
@@ -6225,6 +6232,10 @@ msgstr "에이전트 소켓에 사용하기에는 홈 폴더 경로가 너무 �
 #: packages/core/src/app/hooks/useSecurityKeyPin.tsx
 msgid "Your key doesn't accept that PIN. Try a longer one."
 msgstr "이 키는 해당 PIN을 허용하지 않습니다. 더 긴 PIN을 시도하십시오."
+
+#: packages/core/src/app/screens/Settings/components/SecurityKeyAddForm.tsx
+msgid "Your key keeps this PIN. Bramble never stores it."
+msgstr "키가 이 PIN을 보관합니다. Bramble은 절대 저장하지 않습니다."
 
 #: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
 msgid "Your master password was changed on another device. Change it here too."

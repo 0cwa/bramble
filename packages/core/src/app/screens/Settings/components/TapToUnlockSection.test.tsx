@@ -227,10 +227,18 @@ describe("TapToUnlockSection on desktop", () => {
 	it("adds a key with the PIN typed in place", async () => {
 		await mountDesktop(fakeKeyPin().adapter);
 		fireEvent.click(screen.getByRole("button", { name: "Add" }));
-		type("Name this key (optional)", "Work key");
+		type("Key name (optional)", "Work key");
 		type("Security key PIN", "1234");
 		await addKey();
 		expect(registerWebauthnKey).toHaveBeenCalledWith("Work key", "securityKey", { pin: "1234" });
+	});
+
+	it("says the PIN it asks for is never kept", async () => {
+		await mountDesktop(fakeKeyPin().adapter);
+		fireEvent.click(screen.getByRole("button", { name: "Add" }));
+		expect(screen.getByLabelText("Key name (optional)")).toBeTruthy();
+		expect(screen.getByLabelText("Security key PIN")).toBeTruthy();
+		expect(screen.getByText("Only used to add the key. Bramble never stores it.")).toBeTruthy();
 	});
 
 	it("says a wrong PIN in place and clears the field", async () => {
@@ -251,6 +259,7 @@ describe("TapToUnlockSection on desktop", () => {
 		await addKey();
 
 		expect(screen.getByText("This key has no PIN yet. Choose one.")).toBeTruthy();
+		expect(screen.getByText("Your key keeps this PIN. Bramble never stores it.")).toBeTruthy();
 		type("New PIN", "4321");
 		type("Confirm PIN", "4322");
 		await addKey();

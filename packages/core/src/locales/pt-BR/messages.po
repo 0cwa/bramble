@@ -660,8 +660,8 @@ msgid "Adding a device needs a master password"
 msgstr "Adicionar um dispositivo requer uma senha mestra"
 
 #: packages/core/src/app/screens/Settings/components/SecurityKeyAddForm.tsx
-msgid "Adding a key asks for its PIN and one touch."
-msgstr "Adicionar uma chave solicita o PIN e um toque."
+#~ msgid "Adding a key asks for its PIN and one touch."
+#~ msgstr "Adicionar uma chave solicita o PIN e um toque."
 
 #: packages/core/src/app/screens/Settings/components/TapToUnlockSection.tsx
 msgid "Adding a security key takes two taps: one to create the key, then one to unlock its secret."
@@ -3045,6 +3045,10 @@ msgstr "Chave"
 msgid "Key file (optional)"
 msgstr "Arquivo de chave (opcional)"
 
+#: packages/core/src/app/screens/Settings/components/SecurityKeyAddForm.tsx
+msgid "Key name (optional)"
+msgstr "Nome da chave (opcional)"
+
 #: packages/core/src/app/screens/Settings/components/GeneralSection.tsx
 msgid "Keyboard suggestions"
 msgstr "Sugestões de teclado"
@@ -3431,7 +3435,6 @@ msgstr "Nome A-Z"
 #~ msgid "Name this key (e.g. YubiKey office)"
 #~ msgstr "Nomeie esta chave (ex: YubiKey escritório)"
 
-#: packages/core/src/app/screens/Settings/components/SecurityKeyAddForm.tsx
 #: packages/core/src/app/screens/Settings/components/TapToUnlockSection.tsx
 msgid "Name this key (optional)"
 msgstr "Nomear esta chave (opcional)"
@@ -3721,6 +3724,10 @@ msgstr "Somente Face ID ou uma impressão digital pode desbloquear. Adicionar ou
 #: packages/core/src/app/screens/Settings/components/AliasSection.tsx
 msgid "Only for a self-hosted {0}. Leave empty to use the hosted service."
 msgstr "Somente para um {0} auto-hospedado. Deixe em branco para usar o serviço hospedado."
+
+#: packages/core/src/app/screens/Settings/components/SecurityKeyAddForm.tsx
+msgid "Only used to add the key. Bramble never stores it."
+msgstr "Usado apenas para adicionar a chave. O Bramble nunca o armazena."
 
 #: packages/core/src/app/screens/Settings/components/BiometricSection.tsx
 msgid "Only your Apple Watch can unlock."
@@ -6659,6 +6666,10 @@ msgstr "O caminho da sua pasta pessoal é longo demais para o socket do agente."
 #: packages/core/src/app/hooks/useSecurityKeyPin.tsx
 msgid "Your key doesn't accept that PIN. Try a longer one."
 msgstr "Sua chave não aceita esse PIN. Tente um mais longo."
+
+#: packages/core/src/app/screens/Settings/components/SecurityKeyAddForm.tsx
+msgid "Your key keeps this PIN. Bramble never stores it."
+msgstr "Sua chave mantém este PIN. O Bramble nunca o armazena."
 
 #: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
 msgid "Your master password was changed on another device. Change it here too."
