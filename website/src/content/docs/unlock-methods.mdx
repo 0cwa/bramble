@@ -28,6 +28,7 @@ keywords:
   - Unlock with security key
   - security key Firefox
   - security key desktop app
+  - security key Windows
   - Wrong PIN
   - This key is already added
   - Touch your security key again
@@ -71,7 +72,7 @@ Every vault has a master password, and it unlocks your vault on any device. Each
 | Master password | Yes | Yes | Yes |
 | Face ID, Touch ID or fingerprint | No | Yes | No |
 | Touch ID or Windows Hello | Mac, Windows | No | Mac<Since commit="aa09fc41" on="desktop"> (also with an Apple Watch)</Since>, Windows |
-| Security key | Chromium browsers<Since commit="dbdb5ea9" on="firefox">, Firefox</Since> | No | <Since commit="d23c3d9d" on="desktop">Mac, Linux</Since><Until commit="d23c3d9d" on="desktop">No</Until> |
+| Security key | Chromium browsers<Since commit="dbdb5ea9" on="firefox">, Firefox</Since> | No | <Since commit="d23c3d9d" on="desktop">Mac, Linux</Since><Since commit="ccf95a2d" on="desktop">, Windows</Since><Until commit="d23c3d9d" on="desktop">No</Until> |
 | <Since commit="c579d420">Emergency code</Since><Until commit="c579d420">Recovery code</Until> | Yes | Yes | Yes |
 
 All of them are under **Settings → Security**, and each is set up on one device at a time.
@@ -124,7 +125,7 @@ To use your Apple Watch, turn it on in your Mac's System Settings first, under *
 
 ## Security key
 
-Use a FIDO2 key, like a YubiKey 5, in the extension in Chrome, Brave or another Chromium browser<Since commit="dbdb5ea9" on="firefox">, or in Firefox</Since>.<Until commit="dbdb5ea9" on="firefox"> Firefox can't unlock with a security key.</Until><Since commit="d23c3d9d" on="desktop"> The desktop app takes one too, on a Mac or Linux.</Since><Since commit="f8f1e48b" on="chromium"> On Linux, adding a key and **Tap to unlock** open a Bramble window, where you tap your key.</Since>
+Use a FIDO2 key, like a YubiKey 5, in the extension in Chrome, Brave or another Chromium browser<Since commit="dbdb5ea9" on="firefox">, or in Firefox</Since>.<Until commit="dbdb5ea9" on="firefox"> Firefox can't unlock with a security key.</Until><Since commit="d23c3d9d" on="desktop"> The desktop app takes one too, on a Mac or Linux.</Since><Since commit="ccf95a2d" on="desktop"> On Windows too.</Since><Since commit="f8f1e48b" on="chromium"> On Linux, adding a key and **Tap to unlock** open a Bramble window, where you tap your key.</Since>
 
 1. Open **Settings → Security**. Under **Tap to unlock**, choose **Add**.
 2. Choose **Security key** and tap your key twice: once to create the passkey, then once to read its secret.<Since commit="bab0f350" on="chromium"> Your browser asks for the key's PIN, or for a new one if the key has none.</Since>
@@ -143,6 +144,10 @@ A key marked **PIN not used** unlocks with a touch alone. Add it again so it ask
 In the desktop app, open **Settings → Security** and choose **Add** under **Security keys**. Enter the key's PIN under **Security key PIN**, choose **Add key** and touch the key. If Bramble asks you to touch it again, do: some keys, YubiKeys among them, need a second touch. Bramble only uses the PIN to add the key and never stores it. A key with no PIN yet asks you to choose one, and a key that's already added isn't added twice.
 
 To unlock, choose **Unlock with security key**: the master password field becomes a **Security key PIN** field. Enter the PIN and touch your key. If the key is plugged in when Bramble opens, the field asks for the PIN straight away. A wrong PIN shows how many tries are left.
+</Since>
+
+<Since commit="ccf95a2d" on="desktop">
+On Windows, Windows asks for the key's PIN and a touch in its own window: twice when you add a key, once when you unlock. If it asks where to save the passkey, choose **Security key**.
 </Since>
 
 ### Unlock with a key only

@@ -5,11 +5,12 @@ the desktop app on macOS, Windows and Linux. Today only Chromium browsers can. H
 a vault (the PRF secret, the slot, the two taps) is in [security-keys.md](security-keys.md); this
 doc covers what changes to reach the other two places, and why.
 
-Status (2026-12-05): built for Firefox and for the desktop app on macOS and Linux; not yet for
-the desktop app on Windows (the `webauthn.dll` path in section 5). Checked on a device with a
-YubiKey 5C NFC: Firefox 161 and the desktop app on macOS 26.6.2 (adding a key with one PIN and
-two touches, unlock with the PIN typed in place, a plugged-in key switching the field). Linux: built and unit-tested
-in the build image, not yet run with a key. Not yet checked: Windows, the Chrome device check that
+Status (2026-12-06): built for Firefox and for the desktop app on macOS, Linux and Windows.
+Checked on a device with a YubiKey 5C NFC: Firefox 161 and the desktop app on macOS 26.6.2 (adding
+a key with one PIN and two touches, unlock with the PIN typed in place, a plugged-in key switching
+the field). Linux: the arm64 .deb and .rpm install and start on Debian 13, Ubuntu 24.04, Fedora 43
+and openSUSE Tumbleweed, with libudev resolved; not yet run with a key. Windows: built and
+cross-compiled, not yet run. Not yet checked: Windows on a device, the Chrome device check that
 gates the no-PIN repair (section 4), Firefox with a key that has no PIN (its error now says a key
 needs one), and a rerun on macOS of cancel, timeout, unplug and a wrong PIN after the review fixes.
 
@@ -257,8 +258,13 @@ inputs go in as PRF values (`AuthenticationExtensionsPRFInputs`), and `evalByCre
 each slot's own salt, so several keys still cost one prompt. Windows calls
 `WebAuthNAuthenticatorMakeCredential` and `WebAuthNAuthenticatorGetAssertion` with the main
 window's HWND, `bEnablePrf`, and `pHmacSecretSaltValues` (per-credential salts in
-`pCredWithHmacSecretSaltList`); Windows draws its own PIN and touch prompts. The module refuses to
-start a second ceremony while one runs.
+`pCredWithHmacSecretSaltList`); Windows draws its own PIN and touch prompts. It loads `webauthn.dll`
+at run time, so a Windows without it still starts the app, and picks each structure's version
+from the API version (make-credential options 6 for `bEnablePrf` from API 6, else 5 with the
+`hmac-secret` extension; get-assertion options 6). Windows cannot read the secret while it adds a
+key (no user-presence-off read, and PRF at create needs API 8), so adding takes two Windows
+prompts, as in a browser. A passkey Windows saves to a phone or to Windows Hello is refused: the
+desktop takes security keys only. The module refuses to start a second ceremony while one runs.
 
 The PIN is never logged or stored. Bramble's own copies are wiped once the request ends;
 authenticator-rs keeps its own copy until it drops it, which Bramble cannot reach, and its Debug
