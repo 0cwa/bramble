@@ -124,35 +124,46 @@ describe("the mailbox driver", () => {
 		expect(s.sync.sync).toHaveBeenCalledTimes(2);
 	});
 
-	it("a wake during a round, or within the quiet window after it, asks for nothing more", async () => {
-		vi.useFakeTimers();
-		const s = setup();
-		let finish!: () => void;
+	/** A round that runs until the test ends it with `status`. */
+	function heldRound(s: ReturnType<typeof setup>): (status: string) => void {
+		let finish!: (status: string) => void;
 		s.sync.sync.mockImplementationOnce(
 			() =>
-				new Promise((resolve) => {
-					finish = () => resolve("synced");
+				new Promise<string>((resolve) => {
+					finish = resolve;
 				}),
 		);
+		return (status) => finish(status);
+	}
+
+	it("a wake within a minute of a round's start asks for nothing more, even after it failed", async () => {
+		vi.useFakeTimers();
+		const s = setup();
+		const finish = heldRound(s);
 		const driver = createMailboxDriver(s.deps);
 		driver.retarget("v1");
 		await vi.advanceTimersByTimeAsync(0);
 		driver.woke();
-		finish();
+		s.clock.now += 50_000;
+		finish("retry");
 		await vi.advanceTimersByTimeAsync(0);
-		s.clock.now += 2999;
+		s.clock.now += 9_999;
 		driver.woke();
 		await vi.advanceTimersByTimeAsync(10_000);
 		expect(s.sync.sync).toHaveBeenCalledTimes(1);
 	});
 
-	it("a wake after the quiet window runs one round, once the window has passed", async () => {
+	it("a wake a minute after a round started runs one round, after the quiet window", async () => {
 		vi.useFakeTimers();
 		const s = setup();
+		const finish = heldRound(s);
 		const driver = createMailboxDriver(s.deps);
 		driver.retarget("v1");
 		await vi.advanceTimersByTimeAsync(0);
-		s.clock.now += 3000;
+		s.clock.now += 50_000;
+		finish("synced");
+		await vi.advanceTimersByTimeAsync(0);
+		s.clock.now += 10_000;
 		driver.woke();
 		driver.woke();
 		await vi.advanceTimersByTimeAsync(2999);
@@ -160,6 +171,23 @@ describe("the mailbox driver", () => {
 		await vi.advanceTimersByTimeAsync(1);
 		expect(s.sync.sync).toHaveBeenCalledTimes(2);
 		await vi.advanceTimersByTimeAsync(10_000);
+		expect(s.sync.sync).toHaveBeenCalledTimes(2);
+	});
+
+	it("a wake while a round from long ago is still running queues one round after it", async () => {
+		vi.useFakeTimers();
+		const s = setup();
+		const finish = heldRound(s);
+		const driver = createMailboxDriver(s.deps);
+		driver.retarget("v1");
+		await vi.advanceTimersByTimeAsync(0);
+		// The app was suspended mid-round: that round asked the server before it left.
+		s.clock.now += 10 * 60_000;
+		driver.woke();
+		await vi.advanceTimersByTimeAsync(10_000);
+		expect(s.sync.sync).toHaveBeenCalledTimes(1);
+		finish("retry");
+		await vi.advanceTimersByTimeAsync(0);
 		expect(s.sync.sync).toHaveBeenCalledTimes(2);
 	});
 

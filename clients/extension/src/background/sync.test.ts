@@ -482,6 +482,19 @@ describe("sync is pinned to one vault", () => {
 		expect(JSON.stringify(await groups())).toBe(before);
 	});
 
+	it("a peer's roster that changes nothing isn't written, so nothing watching the group wakes", async () => {
+		stubChrome(seedTwoVaults(), { [ACTIVE_VAULT_SESSION_KEY]: "b" });
+		Object.assign(chrome.runtime, { sendMessage: vi.fn(async () => {}) });
+		const sync = await loadSync();
+		const set = vi.spyOn(chrome.storage.local, "set");
+		const groupWritten = () =>
+			set.mock.calls.some(([items]) => "sync.group:b" in (items as Record<string, unknown>));
+		await sync.syncApplyRoster("b", encodeRoster(roster("b")));
+		expect(groupWritten()).toBe(false);
+		await sync.syncApplyRoster("b", encodeRoster(roster("tablet")));
+		expect(groupWritten()).toBe(true);
+	});
+
 	it("a stale session's hearing keeps nothing, and declines are each vault's own", async () => {
 		const seed = {
 			...seedTwoVaults(),

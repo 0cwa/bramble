@@ -16,6 +16,7 @@ import {
 	isActiveDevice,
 	mayEnroll,
 	mergeRemoteRoster,
+	mergeRemoteRosterChange,
 	mergeRosters,
 	type RosterEntry,
 	RosterEntrySchema,
@@ -389,6 +390,24 @@ describe("roster merge", () => {
 		expect(ids(mergeRosters(a, b))).toEqual(ids(mergeRosters(b, a)));
 		// phone revoked at 300 > added at 150; laptop + tablet remain.
 		expect(ids(mergeRosters(a, b))).toEqual(["laptop", "tablet"]);
+	});
+
+	it("a peer's roster that brings nothing new is no change", () => {
+		const local = addDevice(addDevice(emptyRoster(), device("laptop", 100)), device("phone", 150));
+		expect(mergeRemoteRosterChange(local, local)).toBeNull();
+		expect(
+			mergeRemoteRosterChange(local, addDevice(emptyRoster(), device("phone", 150))),
+		).toBeNull();
+		expect(mergeRemoteRosterChange(local, emptyRoster())).toBeNull();
+	});
+
+	it("a peer's roster that adds or removes a device is the merged roster", () => {
+		const local = addDevice(emptyRoster(), device("laptop", 100));
+		const added = mergeRemoteRosterChange(local, addDevice(emptyRoster(), device("tablet", 120)));
+		expect(added && ids(added)).toEqual(["laptop", "tablet"]);
+		const removal = revokeDevice(emptyRoster(), "laptop", hlc(300, "x"));
+		const removed = mergeRemoteRosterChange(local, removal);
+		expect(removed && ids(removed)).toEqual([]);
 	});
 });
 

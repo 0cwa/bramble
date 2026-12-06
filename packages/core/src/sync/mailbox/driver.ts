@@ -1,7 +1,7 @@
 // When a client runs a mailbox round (docs/mailbox-service.md, "Clients"): on unlock, after a
-// local change, on a timer, and on "Sync now", for the unlocked active vault only. Rounds never
-// overlap; a trigger during one queues one more, except a wake, which that round already answers.
-// Free of any platform, so each client wires it.
+// local change, on a timer, when the app comes back, and on "Sync now", for the unlocked active
+// vault only. Rounds never overlap: one asked for during another runs after it. Free of any
+// platform, so each client wires it.
 
 import { type MailboxApi, MailboxApiError, type MailboxServer } from "./api";
 import {
@@ -16,6 +16,8 @@ import type { MailboxSync } from "./sync";
 export const MAILBOX_ALARM = "mailbox:sync";
 const ALARM_MINUTES = 5;
 const CHANGE_QUIET_MS = 3000;
+/** The app coming back (a focus, a resume) asks for a round of its own at most this often. */
+const WAKE_GAP_MS = 60_000;
 /** How stale the account's paid time and storage may get before a round asks again. */
 export const ACCOUNT_CHECK_MS = 300_000;
 
@@ -56,7 +58,7 @@ export interface MailboxDriver {
 	retarget(vaultId: string | null): void;
 	/** A local change: one round after 3 s of quiet. */
 	changed(): void;
-	/** The app came back (resume, focus): as `changed`, unless a round is running or just ended. */
+	/** The app came back (resume, focus): as `changed`, unless a round started in the last minute. */
 	woke(): void;
 	alarm(): Promise<void>;
 	syncNow(): Promise<Status>;
@@ -71,7 +73,7 @@ export function createMailboxDriver(deps: MailboxDriverDeps): MailboxDriver {
 	/** The engine key this device already switched off for, so it deactivates once. */
 	let switchedOff: string | null = null;
 	let running: Promise<Status> | null = null;
-	let settledAt = Number.NEGATIVE_INFINITY;
+	let startedAt = Number.NEGATIVE_INFINITY;
 	let again = false;
 	let quiet: ReturnType<typeof setTimeout> | null = null;
 
@@ -201,6 +203,7 @@ export function createMailboxDriver(deps: MailboxDriverDeps): MailboxDriver {
 	}
 
 	async function safeRound(): Promise<Status> {
+		startedAt = deps.now();
 		try {
 			return await round();
 		} catch (err) {
@@ -224,7 +227,6 @@ export function createMailboxDriver(deps: MailboxDriverDeps): MailboxDriver {
 				return status;
 			} finally {
 				running = null;
-				settledAt = deps.now();
 			}
 		})();
 		return running;
@@ -255,8 +257,8 @@ export function createMailboxDriver(deps: MailboxDriverDeps): MailboxDriver {
 		},
 		changed,
 		woke() {
-			// That round already looked for what this one would.
-			if (running || deps.now() - settledAt < CHANGE_QUIET_MS) return;
+			// That round already asked the server what this one would.
+			if (deps.now() - startedAt < WAKE_GAP_MS) return;
 			changed();
 		},
 		async alarm() {

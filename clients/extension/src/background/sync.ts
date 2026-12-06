@@ -19,7 +19,7 @@ import {
 	hasSignedEntry,
 	keepOpenable,
 	mergeEntriesPayload,
-	mergeRemoteRoster,
+	mergeRemoteRosterChange,
 	SYNC_LAST_SYNCED_KEY,
 	type VaultSyncPort,
 } from "@core/sync";
@@ -644,13 +644,9 @@ export async function syncApplyRoster(vaultId: string, rosterJson: string): Prom
 	const wrote = await withSyncGroupLock(async () => {
 		const group = await getStoredGroup(ctx);
 		if (!group) return false;
-		await storeGroup(
-			{
-				groupKey: group.groupKey,
-				roster: mergeRemoteRoster(group.roster, decodeRoster(rosterJson)),
-			},
-			ctx,
-		);
+		const roster = mergeRemoteRosterChange(group.roster, decodeRoster(rosterJson));
+		if (!roster) return false;
+		await storeGroup({ groupKey: group.groupKey, roster }, ctx);
 		return true;
 	});
 	if (!wrote) return;

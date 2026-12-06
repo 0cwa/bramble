@@ -14,7 +14,13 @@ import {
 import type { EncryptedEntry } from "../../vault-format";
 import { applyRemotePayload, type VaultSyncPort } from "../apply-remote";
 import type { EntriesPayload } from "../entries-payload";
-import { decodeRoster, encodeRoster, mergeRemoteRoster, type RosterPayload } from "../roster";
+import {
+	decodeRoster,
+	encodeRoster,
+	mergeRemoteRoster,
+	mergeRemoteRosterChange,
+	type RosterPayload,
+} from "../roster";
 
 export interface MailboxEnvelope {
 	entries: EntriesPayload;
@@ -95,9 +101,8 @@ export function createMailboxVaultPort(deps: {
 			if (!current()) return null;
 			const ok = await verified(remote.roster, true);
 			if (ok) {
-				const local = await deps.readRoster();
-				const merged = mergeRemoteRoster(local, ok);
-				if (encodeRoster(merged) !== encodeRoster(local)) await deps.writeRoster(merged);
+				const merged = mergeRemoteRosterChange(await deps.readRoster(), ok);
+				if (merged) await deps.writeRoster(merged);
 			}
 			const result = await applyRemotePayload(collecting, remote.entries, {
 				rejected: deps.rejected,

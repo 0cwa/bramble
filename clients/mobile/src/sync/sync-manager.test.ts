@@ -533,6 +533,38 @@ describe("what the mailbox shares with P2P", () => {
 		expect(h.syncEvents).toEqual([{ kind: "roster" }]);
 	});
 
+	it("doesn't write a mailbox roster that changes nothing", async () => {
+		h.meta.set(`sync.group:${VAULT_A}`, {
+			groupKey: "k",
+			roster: { devices: [stamped], revoked: [] },
+		});
+		const mod = await loadManager();
+		mod.onSyncEvent((e) => h.syncEvents.push(e));
+		const before = h.meta.get(`sync.group:${VAULT_A}`);
+		await mod.mailboxVaultDeps(VAULT_A).writeRoster({ devices: [stamped], revoked: [] });
+		expect(h.meta.get(`sync.group:${VAULT_A}`)).toBe(before);
+		expect(h.syncEvents).toEqual([]);
+	});
+
+	it("a peer's roster that changes nothing isn't written, so nothing watching the group wakes", async () => {
+		h.meta.set(VAULT_REGISTRY_KEY, registry(VAULT_A));
+		h.meta.set("active-vault", VAULT_A);
+		h.meta.set(`sync.group:${VAULT_A}`, {
+			groupKey: "k",
+			roster: { devices: [stamped], revoked: [] },
+		});
+		const mod = await loadManager();
+		await startSession(mod);
+		mod.onSyncEvent((e) => h.syncEvents.push(e));
+		const before = h.meta.get(`sync.group:${VAULT_A}`);
+		const session = h.rosterOpts as unknown as {
+			pushRemoteRoster: (json: string) => Promise<void>;
+		};
+		await session.pushRemoteRoster(JSON.stringify({ devices: [stamped], revoked: [] }));
+		expect(h.meta.get(`sync.group:${VAULT_A}`)).toBe(before);
+		expect(h.syncEvents).not.toContainEqual({ kind: "roster" });
+	});
+
 	it("verifies a mailbox roster with this device's sync crypto", async () => {
 		group(VAULT_A);
 		const mod = await loadManager();

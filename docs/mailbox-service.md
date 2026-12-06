@@ -990,10 +990,11 @@ and desktop bind to their own pieces.
   send the blob's own file. The web build has no native file crypto, so it moves blobs through
   JS and cannot open attachments.
 - **When a round runs.** On unlock, or at start onto a vault already unlocked; on resume, unless a
-  round is running or ended under 3 s ago; 3 s after a write to the vault or a change to its group
-  or this device's opt-out; every 5 minutes while open; and on "Sync now". The timer shares the 3 s
-  quiet window, so a resume landing on a tick is one round. There is no background refresh yet:
-  with the default "Immediately" auto-lock, leaving the app stops the mailbox.
+  round started in the last minute; 3 s after a write to the vault or a change to its group or this
+  device's opt-out (a peer's roster that changes nothing isn't written, so it asks for none); every
+  5 minutes while open; and on "Sync now". The timer shares the 3 s quiet window, so a resume
+  landing on a tick is one round. There is no background refresh yet: with the default
+  "Immediately" auto-lock, leaving the app stops the mailbox.
 
 **As built on desktop** (Plan 4c, `clients/desktop/src/sync/mailbox.ts`, `blob-mover.ts`): the same
 in-process wiring, for the unlocked active vault.
@@ -1001,9 +1002,9 @@ in-process wiring, for the unlocked active vault.
 - **Ticks from the shell.** The 5-minute cue is the Rust ticker the backup schedule uses
   (`backup://tick`): closing the window only hides it, and a hidden webview's timers are throttled.
   So rounds keep running from the tray while the vault stays unlocked, except on Wayland, where
-  closing destroys the window (as it stops backups there too). Bringing the window back asks for
-  a round, as a resume does on mobile. On Wayland that is a new window over the still-unlocked
-  vault, which starts the mailbox as an unlock would; its focus, landing with that round, adds none.
+  closing destroys the window (as it stops backups there too). Focusing the window asks for a
+  round, as a resume does on mobile, at most once a minute. On Wayland, reopening builds a new
+  window over the still-unlocked vault, which starts the mailbox as an unlock would.
 - **Attachments never enter the webview.** `files_download_blob` streams a blob into the vault's
   folder as `.landing-<hash>`, hashing as it writes, and publishes it only on a match. Any other
   outcome removes it, and a body past `MAX_BLOB_BYTES` is abandoned. Uploads stream the stored blob

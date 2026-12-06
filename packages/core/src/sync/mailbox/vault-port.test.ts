@@ -119,6 +119,16 @@ describe("mailbox vault port", () => {
 		expect(s.roster().devices.map((d) => d.id)).toEqual(["laptop"]);
 	});
 
+	it("hands the app no roster to write when a message's roster changes nothing", async () => {
+		const s = setup();
+		const before = s.roster();
+		await s.port.apply({
+			entries: { entries: [], tombstones: [] },
+			roster: { devices: [device("laptop")], revoked: [] },
+		});
+		expect(s.roster()).toBe(before);
+	});
+
 	it("previews a roster with a verified new device, without writing it", async () => {
 		const s = setup();
 		const preview = await s.port.previewRoster(remoteRoster());

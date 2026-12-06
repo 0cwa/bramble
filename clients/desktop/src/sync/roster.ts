@@ -25,7 +25,6 @@ import {
 	ensureDeviceId,
 	type HybridClock,
 	makeClock,
-	mergeRemoteRoster,
 	type RosterPayload,
 	type StorageAdapter,
 	SYNC_LAST_SYNCED_KEY,
@@ -39,7 +38,7 @@ import {
 import type { VaultSyncPort } from "@core/sync/apply-remote";
 import { blobArrived } from "@core/sync/blob-arrivals";
 import { answerBlobStatus } from "@core/sync/blob-status";
-import { withSyncGroupLock } from "@core/sync/group-lock";
+import { mergeRosterIntoGroup, withSyncGroupLock } from "@core/sync/group-lock";
 import { activeDevices, mayEnroll, mergeRosters } from "@core/sync/roster";
 import { syncKeyFor } from "@core/sync/sync-keys";
 import {
@@ -309,17 +308,10 @@ async function startRoster(): Promise<void> {
 			return g ? encodeRoster(g.roster) : "";
 		},
 		pushRemoteRoster: async (rosterJson) => {
-			const wrote = await withSyncGroupLock(async () => {
-				const g = await desktopStorage.getMeta<GroupConfig>(groupMetaKey);
-				if (!g) return false;
-				await desktopStorage.setMeta(groupMetaKey, {
-					...g,
-					roster: mergeRemoteRoster(g.roster, decodeRoster(rosterJson)),
-				});
-				return true;
-			});
-			if (!wrote) return;
-			emit({ kind: "roster" });
+			if (await mergeRosterIntoGroup(desktopStorage, groupMetaKey, decodeRoster(rosterJson))) {
+				emit({ kind: "roster" });
+			}
+			// Unchanged too: a link it couldn't end last time is tried again.
 			await endRemovedLinks(vaultId).catch(() => {});
 		},
 		fetchAdmission: () => admission.state(),
@@ -495,16 +487,9 @@ export function mailboxVaultDeps(vaultId: string): {
 			waitingSigKeys(liveWaiting(await admission.waiting(), await readRoster())),
 		// Merged again into what is stored now, as P2P's roster push does.
 		async writeRoster(roster) {
-			const wrote = await withSyncGroupLock(async () => {
-				const group = await desktopStorage.getMeta<GroupConfig>(groupMetaKey);
-				if (!group) return false;
-				await desktopStorage.setMeta(groupMetaKey, {
-					...group,
-					roster: mergeRemoteRoster(group.roster, roster),
-				});
-				return true;
-			});
-			if (wrote) emit({ kind: "roster" });
+			if (await mergeRosterIntoGroup(desktopStorage, groupMetaKey, roster)) {
+				emit({ kind: "roster" });
+			}
 		},
 		async verifyRoster(rosterJson, keepWaiting) {
 			const local = await readRoster();

@@ -1,8 +1,8 @@
 // The desktop app's mailbox (docs/mailbox-service.md): core's in-process wiring,
 // bound to the app's own pieces. Its tick is the shell's, the one the backup schedule runs on:
-// closing the window hides it, and a hidden webview's timers are throttled. The window coming
-// back (opened from the tray) asks for a round, as a resume does on mobile. On Wayland closing
-// destroys it, and the new window starts the mailbox at boot, as the vault is still unlocked.
+// closing the window hides it, and a hidden webview's timers are throttled. Focusing the window
+// asks for a round, as a resume does on mobile, at most once a minute. On Wayland closing destroys
+// it, and the new window starts the mailbox at boot, as the vault is still unlocked.
 
 import { can } from "@core/flags";
 import type { BlobStore } from "@core/index";

@@ -385,6 +385,23 @@ describe("retargetActiveVault", () => {
 		expect(group().roster.revoked).toHaveLength(1);
 	});
 
+	it("a peer's roster that changes nothing isn't written, so nothing watching the group wakes", async () => {
+		h.meta.set(VAULT_REGISTRY_KEY, registry(VAULT_A));
+		h.meta.set("active-vault", VAULT_A);
+		h.meta.set(`sync.group:${VAULT_A}`, { groupKey: "k", roster: { devices: [], revoked: [] } });
+		const mod = await loadRoster();
+		await startSession(mod);
+		const kinds: string[] = [];
+		(await import("./bus")).onSyncEvent((e) => kinds.push(e.kind));
+		const before = h.meta.get(`sync.group:${VAULT_A}`);
+		const session = h.rosterOpts as unknown as {
+			pushRemoteRoster: (json: string) => Promise<void>;
+		};
+		await session.pushRemoteRoster(JSON.stringify({ devices: [], revoked: [] }));
+		expect(h.meta.get(`sync.group:${VAULT_A}`)).toBe(before);
+		expect(kinds).not.toContain("roster");
+	});
+
 	it("is a no-op when the target is already the session's vault", async () => {
 		h.meta.set(VAULT_REGISTRY_KEY, registry(VAULT_A));
 		h.meta.set("active-vault", VAULT_A);
@@ -603,6 +620,20 @@ describe("what the mailbox shares with P2P", () => {
 		expect(events).toEqual([{ kind: "roster" }]);
 	});
 
+	it("doesn't write a mailbox roster that changes nothing", async () => {
+		h.meta.set(`sync.group:${VAULT_A}`, {
+			groupKey: "k",
+			roster: { devices: [stamped], revoked: [] },
+		});
+		const mod = await loadRoster();
+		const events: unknown[] = [];
+		(await import("./bus")).onSyncEvent((e) => events.push(e));
+		const before = h.meta.get(`sync.group:${VAULT_A}`);
+		await mod.mailboxVaultDeps(VAULT_A).writeRoster({ devices: [stamped], revoked: [] });
+		expect(h.meta.get(`sync.group:${VAULT_A}`)).toBe(before);
+		expect(events).toEqual([]);
+	});
+
 	it("verifies a mailbox roster with this device's sync crypto", async () => {
 		group(VAULT_A);
 		const mod = await loadRoster();
@@ -701,6 +732,17 @@ describe("a browser removed from the roster", () => {
 		await mod.endRemovedLinks(VAULT_A);
 		expect(h.ended).toEqual([]);
 		await mod.endRemovedLinks(VAULT_A);
+		expect(h.ended).toEqual([{ linkKey: "linkkey", vaultId: VAULT_A }]);
+	});
+
+	it("is tried again when the same removal arrives again, though the roster is unchanged", async () => {
+		await linked();
+		const session = h.starts[0] as unknown as { pushRemoteRoster: (json: string) => Promise<void> };
+		const removal = JSON.stringify({ devices: [], revoked: [tombstone("browser")] });
+		h.endFails = true;
+		await session.pushRemoteRoster(removal);
+		expect(h.ended).toEqual([]);
+		await session.pushRemoteRoster(removal);
 		expect(h.ended).toEqual([{ linkKey: "linkkey", vaultId: VAULT_A }]);
 	});
 

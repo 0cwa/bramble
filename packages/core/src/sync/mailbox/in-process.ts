@@ -2,7 +2,8 @@
 // engine over the app's own pieces, for the unlocked active vault. Rounds run on unlock (or at
 // start, onto a vault already unlocked), after a write to that vault or a change to its group or
 // this device's opt-out, on the platform's tick while the mailbox is on, on a wake (mobile's
-// resume) unless a round just ran, and on "Sync now". See docs/mailbox-service.md, "Clients".
+// resume, desktop's focus) unless a round started in the last minute, and on "Sync now". See
+// docs/mailbox-service.md, "Clients".
 
 import type { CryptoAdapter } from "../../adapters/crypto";
 import type { HttpTransport } from "../../adapters/http";

@@ -214,6 +214,17 @@ export function mergeRemoteRoster(
 	return mergeRosters(local, sanitizeRemoteRoster(remote, now));
 }
 
+/** `mergeRemoteRoster`, or null when it changes nothing: a write of the same roster would only
+ * wake everything watching the group (the mailbox runs a round for each). */
+export function mergeRemoteRosterChange(
+	local: RosterPayload,
+	remote: RosterPayload,
+	now: number = Date.now(),
+): RosterPayload | null {
+	const merged = mergeRemoteRoster(local, remote, now);
+	return encodeRoster(merged) === encodeRoster(local) ? null : merged;
+}
+
 /**
  * Judge a REMOTELY-received roster's device entries before merge (Item A). Drops entries that fail
  * Ed25519 verification or violate the TOFU id->key binding, so a compromised member cannot

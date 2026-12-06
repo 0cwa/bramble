@@ -368,6 +368,19 @@ describe("a window that opens onto a vault already unlocked", () => {
 		expect(t.driver.current(A)).toBe(false);
 	});
 
+	it("a lock reported while its first look is still finding the vault wins", async () => {
+		const t = setup(async () => false);
+		const found = later<string | undefined>();
+		t.platform.activeVaultId = () => found.promise;
+		t.ready(A);
+		await vi.advanceTimersByTimeAsync(0);
+		t.cues.state?.(true);
+		found.give(A);
+		await vi.advanceTimersByTimeAsync(10_000);
+		expect(h.rounds).toEqual([]);
+		expect(t.driver.current(A)).toBe(false);
+	});
+
 	it("an answer that comes after the window is gone starts nothing", async () => {
 		const first = later<boolean>();
 		const t = setup(() => first.promise);

@@ -16,7 +16,6 @@ import {
 	type HybridClock,
 	hasSignedEntry,
 	makeClock,
-	mergeRemoteRoster,
 	type RosterEntry,
 	type RosterPayload,
 	type StorageAdapter,
@@ -34,7 +33,7 @@ import {
 import type { VaultSyncPort } from "@core/sync/apply-remote";
 import { blobArrived } from "@core/sync/blob-arrivals";
 import { answerBlobStatus } from "@core/sync/blob-status";
-import { withSyncGroupLock } from "@core/sync/group-lock";
+import { mergeRosterIntoGroup, withSyncGroupLock } from "@core/sync/group-lock";
 import { mayEnroll, mergeRosters } from "@core/sync/roster";
 import { syncKeyFor, vaultSyncGroups } from "@core/sync/sync-keys";
 import {
@@ -575,16 +574,9 @@ async function startRoster(): Promise<void> {
 		report,
 		fetchLocalRoster,
 		pushRemoteRoster: async (rosterJson) => {
-			const wrote = await withSyncGroupLock(async () => {
-				const g = await mobileStorage.getMeta<GroupConfig>(groupMetaKey);
-				if (!g) return false;
-				await mobileStorage.setMeta(groupMetaKey, {
-					...g,
-					roster: mergeRemoteRoster(g.roster, decodeRoster(rosterJson)),
-				});
-				return true;
-			});
-			if (wrote) emit({ kind: "roster" });
+			if (await mergeRosterIntoGroup(mobileStorage, groupMetaKey, decodeRoster(rosterJson))) {
+				emit({ kind: "roster" });
+			}
 		},
 		fetchAdmission: () => admission.state(),
 		pushWaiting: async (json) => {
@@ -741,16 +733,7 @@ export function mailboxVaultDeps(vaultId: string): {
 			waitingSigKeys(liveWaiting(await admission.waiting(), await readRoster())),
 		// Merged again into what is stored now, as P2P's roster push does.
 		async writeRoster(roster) {
-			const wrote = await withSyncGroupLock(async () => {
-				const group = await mobileStorage.getMeta<GroupConfig>(groupMetaKey);
-				if (!group) return false;
-				await mobileStorage.setMeta(groupMetaKey, {
-					...group,
-					roster: mergeRemoteRoster(group.roster, roster),
-				});
-				return true;
-			});
-			if (wrote) emit({ kind: "roster" });
+			if (await mergeRosterIntoGroup(mobileStorage, groupMetaKey, roster)) emit({ kind: "roster" });
 		},
 		async verifyRoster(rosterJson, keepWaiting) {
 			const local = await readRoster();
