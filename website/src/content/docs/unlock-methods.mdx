@@ -68,7 +68,7 @@ Every vault has a master password, and it unlocks your vault on any device. Each
 | --- | --- | --- | --- |
 | Master password | Yes | Yes | Yes |
 | Face ID, Touch ID or fingerprint | No | Yes | No |
-| Touch ID or Windows Hello | Mac, Windows | No | Mac<Since commit="aa09fc41" on="desktop">, also with an Apple Watch</Since> |
+| Touch ID or Windows Hello | Mac, Windows | No | Mac<Since commit="aa09fc41" on="desktop"> (also with an Apple Watch)</Since>, Windows |
 | Security key | Chromium browsers<Since commit="dbdb5ea9" on="firefox">, Firefox</Since> | No | <Since commit="d23c3d9d" on="desktop">Mac, Linux</Since><Until commit="d23c3d9d" on="desktop">No</Until> |
 | <Since commit="c579d420">Emergency code</Since><Until commit="c579d420">Recovery code</Until> | Yes | Yes | Yes |
 
@@ -108,7 +108,7 @@ Turn on **Unlock on open** to get the prompt as soon as Bramble opens.
 ### In the desktop app
 
 1. Unlock with your master password.
-2. Open **Settings → Security** and turn on **Touch ID**<Since commit="aa09fc41" on="desktop">. On a Mac without Touch ID it's called **Apple Watch**, and **Touch ID or Apple Watch** where both can unlock it</Since>.
+2. Open **Settings → Security** and turn on **Touch ID** on a Mac or **Windows Hello** on Windows<Since commit="aa09fc41" on="desktop">. On a Mac without Touch ID it's called **Apple Watch**, and **Touch ID or Apple Watch** where both can unlock it</Since>.
 
 It works on that computer only.
 
@@ -117,6 +117,7 @@ To use your Apple Watch, turn it on in your Mac's System Settings first, under *
 </Since>
 
 - **Allow passcode fallback** lets your Mac's login password unlock your vault too. It's off by default.
+- On Windows, Windows Hello also accepts your Windows Hello PIN.
 - Linux has no secure equivalent, so the desktop app on Linux unlocks with your master password.
 
 ## Security key
