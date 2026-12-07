@@ -9,16 +9,15 @@
 [![Linux downloads](https://img.shields.io/endpoint?url=https%3A%2F%2Fbramble.sh%2Fapi%2Fdownloads%2Flinux)](https://bramble.sh/latest/desktop)
 [![Support us on Ko-fi](https://img.shields.io/badge/Support%20us%20on%20Ko--fi-72A4F2?logo=kofi&logoColor=white)](https://ko-fi.com/bramble_sh)
 
-A password manager that syncs between your devices. Your passwords are not saved on any server, so there's no account to make and no company to get breached and leak everything. You hold the vault, you hold the password, and that's it.
+Bramble is not your typical password manager: We don't store your data in the cloud - you own your data - but at the same time, it gives you all the conveniences of the cloud.
 
-Bramble runs where you do:
+Bramble runs in:
 
-- **Browser extension** for Firefox and Chromium browsers (Brave, Vivaldi, Chrome, Arc, and friends). Install it and you're up and running in a minute.
-- **Desktop app** for macOS, Windows and Linux, with a global quick-access panel, an always-on sync hub, and scheduled backups.
-- **iOS app** with system AutoFill, Face ID / Touch ID unlock, and passkeys.
-- **Android app** with a native autofill service, biometric unlock, and passkeys.
+- **Browser extension** for Firefox and Chromium browsers
+- **Desktop app** for macOS, Windows and Linux
+- **Mobile** for both iOS and Android
 
-The same encrypted vault and the same Rust crypto core sit behind all four, and your devices sync with each other peer-to-peer, end-to-end encrypted, without your vault ever being stored on a server.
+**Your devices sync with each other peer-to-peer, end-to-end encrypted.**
 
 **Get Bramble:**
 
@@ -39,86 +38,84 @@ The same encrypted vault and the same Rust crypto core sit behind all four, and 
 
 ## What it does
 
-Your passwords are encrypted on your own device and stay there: in the browser's private extension storage, in ordinary files on your own disk in the desktop app, and in app-private encrypted storage on mobile. Bramble runs no server holding your vault, and there's no account to sign up for. To use the same vault on more than one device, Bramble syncs it **between your devices, peer-to-peer**, end-to-end encrypted, and never stores it on a server along the way. Want a copy in your own hands? Export an encrypted backup file any time.
+Your passwords and data are encrypted in your device and stay in your device. We don't host your vault in the cloud. We do, however, help keep your vault in sync between your devices. That is done in a private peer-to-peer fashion using WebRTC when possible, TURN when not. Devices find each other in a Nostr relay, where they meet and introduce. Nothing ever travels unencrypted (E2EE).
 
-Everything cryptographic happens inside a single Rust core: compiled to WebAssembly in the browser, and to a native library on iOS and Android. Key derivation, encryption, and decryption all run in that core, and derived keys are wiped from memory after use.
+Crypto is all managed by the Rust core, which is compiled to wasm in the browser and native on iOS and Android.
 
 ## Backups
 
-Nobody else holds a copy of your vault, so keeping a backup is up to you. Bramble gives you two ways to do it:
+Your data being only stored in your devices can put you at risk for data loss, which is why Bramble has a first-party backups feature. This lets users run **scheduled automatic backups** to a target of your choice:
 
-- **Explicit: export a backup file.** From Settings in the browser extension or the desktop app, export your whole vault to an encrypted `.bramble` file and stash it somewhere safe: another drive, a USB stick, wherever you like. It stays ciphertext, so opening it still needs your master password and a stolen backup is useless on its own. Do this now and then, especially before any big change.
-- **Implicit: peer-to-peer sync.** Turn on sync and every device in your sync group is basically a live copy of the vault. Pair a second device and each one holds everything, so if you lose or wipe one, the others still have your data. It is the simplest safety net there is, with no files to remember to export.
-- **Automatic: scheduled cloud backups (browser extension and desktop app).** Point Bramble at storage you already use and it drops an encrypted backup there on the schedule you pick. Sign in to **Dropbox** in one click (extension only, for now), use any **S3-compatible** bucket (Backblaze B2, Cloudflare R2, Storj, Wasabi, MinIO, and friends), or point it at your own **self-hosted WebDAV** server (Nextcloud, ownCloud, Fastmail, and the like). Add as many destinations as you want, each on its own cadence (daily, weekly, or monthly), or press **Back up now** whenever. Only ciphertext ever leaves your device, so the provider stores something it can't read and a stolen backup still needs your master password to open; Bramble keeps the most recent snapshots and prunes the rest. The desktop app is the one that can keep a schedule while the vault is locked, because it is already sitting in your tray. Restoring a backup onto a new or wiped device works from the extension, the desktop app, and the mobile apps.
+- S3 API compatible file storage
+- WebDAV compatible file storage
+- Google Drive (one click)
+- Dropbox (one click)
 
-A synced second device and the occasional export together mean you are never one lost or broken device away from losing your vault.
+You can also back up at any given time, or simply run an export.
 
-## On your phone
+## Mobile
 
-The mobile apps reuse Bramble's Rust crypto core and vault format, with native OS autofill on top:
+The mobile apps share the same app and crypto core as other platforms, but have some additional native features built on top:
 
-- **System AutoFill.** Bramble registers as a native OS credential provider, so your logins and one-time codes show up in the keyboard and autofill bar across apps and browsers.
-- **Passkeys.** Create and sign in with passkeys, stored as ordinary vault entries so they sync between your devices with everything else.
-- **Biometric unlock.** Unlock with Face ID, Touch ID, or Android biometrics gated by the OS keystore, or fall back to your master password or emergency code.
-- **On-device storage.** The vault lives on the native filesystem, encrypted at rest, not in a webview database the OS might evict.
-- **Peer-to-peer sync.** Pair a phone with your other devices and the vault syncs between them, with no relay holding your data.
+- System autofill. Enable it in your settings.
+- Passkey authentication
+- Unlock Bramble with your biometrics (FaceID, TouchID, etc.)
 
-The iOS and Android apps are versioned and released independently of the extension.
+## Desktop
 
-## On your desktop
+Bramble is on macOS, Linux and Windows, built with Tauri, again, leveraging the same app and crypto core. On top of all the base features, the desktop gives you:
 
-A native app for macOS, Windows and Linux, not a browser tab in a costume. It is built with Tauri, so the UI is the same React that runs everywhere else while the vault and every cryptographic operation live in a Rust process. The Vault Key never enters the webview at all.
+- **Quick access.** Press Cmd/Ctrl+Shift+Space and a search bar appears, similar to macOS's Spotlight. Search for an item; autofill it in a connected browser; copy its password and TOTP; open it.
+- **Backups run while the vault is locked.** For reliable backups that don't miss a schedule.
+- **Browser linking.** Besides powering quick access, browser linking also serves as a tunnel between the two platforms, without ever reaching for the network.
+- **SSH agent.** Bramble can serve as your SSH agent for secure ssh and git operations.
 
-- **Quick access over everything else.** Press Cmd+Shift+Space (Ctrl+Shift+Space off macOS) and a search bar appears over whatever you were doing. Find a login, copy its password, fill it into the browser, or open it in the app, then it gets back out of your way.
-- **It fills your browser.** Pair the app with the Bramble extension once and the panel fills the page in front of you, over an encrypted channel that never leaves your machine. Pairing only adds to the extension: it stays a standalone thing that never needs the app installed.
-- **An always-on sync hub.** Peer-to-peer sync wants two devices awake at the same moment, and two phones rarely are. A computer usually is. Leave the app in the tray and your other devices have something to sync with whenever they wake up.
-- **Backups that run while the vault is locked.** Point it at an S3-compatible bucket or your own WebDAV server and it uploads an encrypted backup on your schedule, whether or not you unlocked anything that day. Those credentials live in your OS credential store rather than the vault, which is what lets a locked vault still be backed up.
-- **Vault files on your disk.** Ordinary files, written atomically with a snapshot of the previous copy kept beside them, rather than a browser database that can be quietly evicted.
 
-Install it the way you install everything else: a signed and notarized `.dmg` or `brew install --cask bramble` on macOS, and an APT repository, an AppImage, `.deb` and `.rpm` packages, or a Nix flake on Linux. The disk image and the AppImage update themselves; the package-manager routes update along with the rest of your system.
+## Core features
 
-What it cannot do yet, and says so rather than failing quietly: Touch ID unlock, creating and using passkeys, exporting to KeePass, and auto-type into native apps. Importing is a different story and already works: bring in passkeys, or a whole KeePass database, and they land in the vault like anything else.
-
-## Features
-
-- **Local-first, always.** Your vault is encrypted and stored on your own device (the browser's private storage in the extension, files on your own disk in the desktop app, app-private storage on mobile), never on a server.
-- **No shortcuts on crypto.** Argon2id for your key, AES-256-GCM for the data, envelope encryption so every entry has its own key. Secrets get wiped from memory after use.
-- **Everything is encrypted.** Site names, usernames, notes, all of it. The only readable part of the stored vault is its header.
-- **Smart autofill everywhere.** `www.ikea.com`, `ca.accounts.ikea.com`, and `ikea.com` all match the same login. One entry, several URLs. On the browser it's an on-page dropdown that reaches forms inside iframes and shadow DOM; on mobile it's the OS autofill bar across apps and browsers; on the desktop app it's the quick-access panel, filling the browser through the extension it is paired with.
-- **Passkeys.** Bramble is your own WebAuthn authenticator: create and sign in with passkeys, in the extension and on both mobile apps. Passkeys are stored as vault entries, so they sync across your devices with no vendor cloud.
-- **More than logins.** Logins, payment cards, secure notes, and SSH keys, each with their own fields. The desktop app is an SSH agent too: `ssh` and `git` sign with the keys in your vaults, each key offered only to the hosts it names.
-- **Encrypted backups.** Export your whole vault to an encrypted `.bramble` file whenever you want a copy in your own hands. It still needs your master password to open.
-- **Export to KeePass** (browser extension). Save your vault as a standard `.kdbx` (KDBX4) under a password you choose for the file, and open it in KeePassXC or any other KeePass app. No lock-in: the door out is as easy as the door in.
-- **Scheduled cloud backups.** Set-and-forget encrypted backups to Dropbox (one-click, extension only), any S3-compatible bucket, or self-hosted WebDAV, each on the cadence you choose. Ciphertext only, so the provider can't read a thing. The browser extension and the desktop app both do this, and the desktop app keeps its schedules even while the vault is locked.
-- **Built-in password generator.** Strong passwords on tap.
-- **Email aliases.** Sign up for things without handing over your real address. Bramble makes a unique forwarding address for each site through [Addy.io](https://addy.io), [SimpleLogin](https://simplelogin.io) or [Fastmail](https://www.fastmail.com), or from a domain you own with no account and no API key at all. If a site later leaks or starts selling your address, you turn off that one alias instead of changing the address you use everywhere. In the browser the suggestion appears in the signup form itself, so it takes one click.
-- **Unlock your way.** Master password, a hardware key (YubiKey, Touch ID, Windows Hello via WebAuthn PRF, in the browser extension), biometrics on mobile, or an emergency code. Use them alongside your password, or turn the password off and make one your only way in.
-- **Emergency codes.** Every vault gets a high-entropy emergency code at setup: a printable backup that unlocks it independently of your master password. Shown once, stored offline, never kept in plaintext. Reset it any time.
+- **Local-first.** Your vault is encrypted and stored on your own device, not on a server.[^1]
+- **Public crypto.** Argon2id for your key, AES-256-GCM for the data, envelope encryption so every entry has its own key.
+- **Everything is encrypted.** Site names, usernames, notes, all of it.
+- **Smart and secure autofill.** `www.ikea.com`, `ca.accounts.ikea.com`, and `ikea.com` all match the same login. Clickjacking protections built-in.
+- **Passkeys.** Bramble can serve as your passkey provider in all the browser, mobile and macOS (Windows coming soon)
+- **Many entry types.** Logins, payment cards, secure notes, and SSH keys, each with their own fields (ID coming soon).
+- **Encrypted backups.** Export your whole vault to an encrypted `.bramble`
+- **Export to KeePass**. Save your vault as a standard `.kdbx` (KDBX4) with a password. No lock in.
+- **Scheduled cloud backups.** Backup files are encrypted .bramble files. You can choose how many to keep at a time.
+- **Password generator.** Strong passwords or passphrases, at a length of your choice.
+- **Email aliases.** Keep your real email hidden. Bramble integrates with alias services like [Addy.io](https://addy.io), [SimpleLogin](https://simplelogin.io) [Fastmail](https://www.fastmail.com), [Firefox Relay](https://relay.firefox.com/) and [DuckDuckGo](https://duckduckgo.com/duckduckgo-help-pages/email-protection/duck-addresses), or from a custom domain configured to catch-all.
+- **Many unlock options.** Master password, a hardware key (YubiKey, Touch ID, Windows Hello), biometrics on mobile, or an emergency code.
+- **Emergency codes.** Every vault gets an emergency code at setup.
 - **TOTP / 2FA codes.** Paste an `otpauth://` URI or bare secret and Bramble generates the six-digit codes.
-- **Peer-to-peer sync.** Sync your vault between your own devices over an end-to-end encrypted connection, [merged entry by entry](#how-sync-works). No server stores it, and a relay only ever passes along data it can't read.
-- **Breach checking.** Optional Have I Been Pwned lookup using k-anonymity, so nothing about your password leaves your machine.
-- **Auto-lock.** Locks after idle time by default (configurable).
-- **Import from the others.** Bring entries over from 1Password (1Password 7 included), Bitwarden, Proton Pass, LastPass, Dashlane, Enpass, AliasVault, RoboForm, mSecure, KeePass (KDBX4 key files included), Firefox, Apple Passwords, or Google Password Manager. On iOS 26, bring everything over straight from Apple Passwords or another app with no file in between, passkeys included ([how](https://bramble.sh/blog/credential-exchange)).
-- **Multi-key vaults.** LUKS-style key slots, so your master password, a security key, biometrics, or your emergency code can each unlock the same vault.
-- **Multiple vaults.** Keep more than one vault side by side and pick which to unlock when you open Bramble. Handy for sharing a device, or walling off separate sets of logins behind their own master passwords.
+- **Peer-to-peer sync.** Your vault syncs peer-to-peer over E2EE. Intelligent merging by field and overwrite protections baked in.
+- **Password breach checking.** Opt-in [Have I Been Pwned check using k-anonymity](https://haveibeenpwned.com/Passwords). 
+- **Auto-lock.** Locks after configured idle time.
+- **Import from the others.** Works with: 1Password (1Password 7 included), Bitwarden, Proton Pass, LastPass, Dashlane, Enpass, AliasVault, RoboForm, mSecure, KeePass (KDBX4 key files included), Firefox, Apple Passwords, or Google Password Manager.
+- **[Credential Exchange Protocol](https://bramble.sh/blog/credential-exchange).** Seamless data migration to (and from) Bramble.
+- **Multiple vaults.** Separate your passwords for additional safety ([compartmentalization](https://en.wikipedia.org/wiki/Compartmentalization_(information_security))) or accommodation for a family setup.
 
-## Why this beats the cloud managers
+## Versus cloud-based password managers
 
-The cloud guys keep everyone's vaults on their servers, one giant target. When one gets popped it's not your vault that leaks, it's millions at once, and you find out from a blog post months later. Looking at you, LastPass and Dashlane 👀
+Who cares about your data more than you? No one. Bramble is here so **you can own your data and trust no 3rd party**. Cloud PMs keep getting breached everyday. Sometimes they tell us promptly, sometimes months later, sometimes they don't at all. E2EE is amazing, but your PII and metadata is still getting stolen in these breaches.
 
-Bramble flips that around:
+With Bramble:
 
-- **No server to breach.** Your vault never leaves your control. No central pile of data for anyone to go after.
-- **No account, no subscription, no telemetry.** Nothing to sign up for. The only thing the apps ask on their own is whether there's an update.
-- **You own your data.** It lives on your devices, syncs between them, and exports to an encrypted file whenever you want an offline copy. Keep it off the internet entirely if you like. Your call.
-- **Cloud-like convenience, without a readable cloud copy.** Sync keeps every device up to date automatically, like a cloud manager would, and with a mailbox it does so even for devices that are never online together. Your vault is still only ever stored on your devices, plus any encrypted backups you choose to make: a mailbox holds encrypted changes only until your devices collect them. Anything a relay or mailbox passes along is end-to-end encrypted, so there's no central honeypot and no company that can read it.
-- **Nothing to trust but the code.** The crypto is open and runs entirely on your device. You're not taking anyone's word that the server "can't read your data."
+- No central server to breach
+- No PII[^2]
+- You own your data
+- You get a cloud-like experience without the risks
+- Open source code, no security through obscurity
 
-The tradeoff is real and worth being honest about: there's no "I forgot my password" button on a server somewhere. But you're not without a safety net: every vault gets an emergency code, and you can register a hardware key as another way in. Save the emergency code, keep a second device synced, and export a backup now and then. Lose *all* of your ways in (password, key, and emergency code) and the vault is gone, because nobody else holds a copy.
+Tradeoffs:
 
-## How the encryption works
+- Device loss means you lose your passwords; Run automated backups.
+- Forgetting your master password locks you out; Keep your emergency code safe.
 
-Bramble uses LUKS-style key slots and envelope encryption. There's one random **Vault Key (VEK)** that actually protects your data. Each way of unlocking (master password, security key, biometrics, or emergency code) derives its own **Key-Encryption Key (KEK)** that unwraps a copy of that same Vault Key, so adding or revoking an unlock method never re-encrypts a single entry. The Vault Key then unwraps a fresh per-entry key for every item, and that key decrypts the entry itself. Everything is AES-256-GCM, all of it inside the same Rust core (compiled to WebAssembly in the browser, a native library on mobile).
+[^1]: Two exceptions, with opt-in: the mailbox feature holds encrypted diffs, and deletes them once synced. Cloud backups keep an encrypted copy with a storage provider you pick. Neither can read your vault.
+
+[^2]: There's no account, email or name. The optional paid mailbox account is just a number. Auto-renew keeps your card in Stripe, linked to that number.
+
+## Encryption architecture
 
 ```mermaid
 flowchart TD
@@ -144,57 +141,21 @@ flowchart TD
     DEK -->|"AES-256-GCM decrypt"| DATA["Entry data<br/>(passwords, notes, cards, keys)"]
 ```
 
-Your master password is only ever used to derive keys inside the crypto core, and the KEK and decrypted keys are wiped from memory after use. In storage, only the vault header is readable; everything else is ciphertext.
-
-## How sync works
-
-Pair a device once, and from then on any two of your devices sync whenever both are online and unlocked at the same time. A relay passes them just enough to find each other, then they connect directly and merge their vaults. When a network or browser blocks a direct link, a TURN server or the relay itself forwards the channel instead, still end-to-end encrypted, so neither can read it.
-
-- **Entry by entry, never the whole vault.** Bramble never replaces one device's vault with another's. Each login, card, note, and key syncs on its own, so if you change your Google password on your phone and add a GitHub login on your laptop, both devices end up with both changes.
-- **Every version knows what it replaced.** Each version of an entry records which versions it was edited from, and every change is stamped by a hybrid logical clock: the time, a counter, and the device that made it. An edit made after seeing the previous version simply replaces it. Two edits made without seeing each other combine when they changed different parts of the entry, say the password on your phone and the notes on your laptop. If both changed the same part, both versions are kept: the newer one is shown, and the entry gets a **Conflict** badge so you can compare the versions and pick one, or keep both. Each device stamps its next change after the newest one it has seen, so a clock that's a few minutes off can't make an old edit look new, and a device more than five minutes ahead has its changes refused and is told to fix its clock.
-- **The same result everywhere.** The rules give the same answer whatever order your devices sync in, so three devices that each sync with whichever one is nearby still end up with identical vaults.
-- **Entries travel sealed.** Every entry is encrypted on its own, with its own key, and every version is copied across exactly as it was encrypted. Deciding which versions to keep reads only the stamps and histories, never what's inside. Combining two edits does open both versions, but only on your own device, the same way showing you the entry does.
-- **Deletes stay deleted.** Deleting an entry leaves a tombstone, a small record of the entry's ID and when it was deleted, which syncs like any other change. A device that was offline when you deleted something can't bring it back the next time it connects, and since tombstones are kept for good, neither can one that sat in a drawer for months. A delete only removes the versions it saw, though: if another device edited the entry before the two synced, the entry stays, marked as deleted on one device, until you keep it or delete it.
-
-Two things worth knowing:
-
-- **Edits to the same part of an entry need you to choose.** If two devices change the same part of one entry before they sync (both edit the notes, say), you get both versions to choose between: Bramble doesn't guess which one you meant. A login's username, password and 2FA code count as one part, as do a card's details and an SSH key, so they never end up half from one device and half from the other. Until every device is updated, an older version of Bramble in the mix can still make an edit win, or another one vanish, the way it always could.
-- **Without a mailbox, both devices need to be online at once.** Sync is device to device, so a phone mostly syncs while the app is open; leave the [desktop app](#on-your-desktop) in your tray and your other devices always have something to sync with. A mailbox, Bramble's hosted one or [your own](services/mailbox/README.md), holds your encrypted changes until your other devices collect them, so they never need to be online together. It can't read them, and deletes them once every device has them.
-
-## How it stacks up against KeePass
-
-If you love KeePass, you'll feel at home: your encrypted database, your control, no one else's cloud required. Bramble even imports your KDBX4 files. Where it's different:
-
-- **🌐 It meets you where you are.** A browser extension, a desktop app, and native iOS and Android apps, all on one vault. No plugin bridge to wire up between a desktop program and your browser, and no fiddling to get autofill working on your phone.
-- **Autofill just works.** Domain matching and an on-page dropdown in the browser, plus system autofill and passkeys on mobile, built in rather than bolted on.
-- **Sync that merges instead of copying files.** Syncing a `.kdbx` with Syncthing or Dropbox moves the whole file, so when two devices both changed it you get a conflict copy to merge by hand. Bramble [merges entry by entry](#how-sync-works), automatically, so edits on different devices just combine, even two edits to one login, as long as they changed different parts of it.
-- **One opinionated, modern build** instead of a sprawl of plugins and forks. Argon2id and AES-256-GCM out of the box.
-- **Modern UI.** KeePass looks like it escaped from 2003 (no disrespect). Bramble is clean and fast, with dark mode and a layout that won't make you wince.
-
-The KeePass philosophy with a browser-native and mobile-native coat of paint and autofill that works smoothly.
-
 ## AI usage disclosure
 
-Parts of Bramble were written with AI assistance (Claude Opus), but every line was directed, reviewed, and shaped by a software engineer with over a decade of experience, the security-critical pieces especially. The AI was a fast typist, not the architect. The codebase is heavily tested, automated and manual, because for security software "it seems to work" isn't good enough.
+Code and security architecture were designed and scaffolded by hand by lead maintainer @flythenimbus.
 
-## What's coming next
-
-- **Cloud backups on mobile.** The browser extension and the desktop app back up to cloud storage on a schedule today; bringing those scheduled uploads to the iOS and Android apps is next (mobile can already restore from a backup file).
-- **Filling in more places from the desktop app.** Auto-type into native apps, so the quick-access panel reaches windows that are not a browser.
+Maintainers and contributors use LLMs to help write code, alongside code written by hand. Every change is reviewed and covered by the automated test suite, and every release is tested manually.
 
 ## Contributing
 
-Open source and contributions welcome. [CONTRIBUTING.md](CONTRIBUTING.md) has the setup steps, the coding standard, and what CI expects, [GOVERNANCE.md](GOVERNANCE.md) covers who decides what and what the project commits to, and everyone follows the [code of conduct](CODE_OF_CONDUCT.md). A few things worth knowing up front:
+Open source and contributions are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md), [GOVERNANCE.md](GOVERNANCE.md) and [code of conduct](CODE_OF_CONDUCT.md) before opening a PR. 
 
-- **Open an issue first for anything big.** Bug reports and small fixes can go straight to a PR. The tracker is at [github.com/bramble-sh/bramble/issues](https://github.com/bramble-sh/bramble/issues).
-- **Security software has a higher bar.** Expect changes to come with tests, and the crypto and vault-format paths to get extra scrutiny.
-- **Found a security issue?** Please don't file it in the public tracker. Report it privately via [GitHub Security Advisories](https://github.com/bramble-sh/bramble/security/advisories) or email, so it can be fixed before it's out in the open. See [SECURITY.md](SECURITY.md) for details.
-
-PRs that add real-site autofill fixtures or import-format coverage are especially handy.
+**Found a security issue?** Please report via [GitHub Security Advisories](https://github.com/bramble-sh/bramble/security/advisories) or email; See [SECURITY.md](SECURITY.md) for details.
 
 ## Support
 
-Bramble is free and open source. If it's useful to you, a tip is hugely appreciated. 💜 Scan a code with your wallet, or copy an address below. Time on [Bramble's mailbox](https://bramble.sh/account) supports the project too, and pays for security audits.
+Bramble is free and open source. If it's useful to you, a tip is hugely appreciated. 💜
 
 | Monero (XMR) | Bitcoin · Lightning | Bitcoin · on-chain |
 |:---:|:---:|:---:|
@@ -217,10 +178,6 @@ flythenimbus@cake.cash
 ```
 bc1q78sd5rnuufqdtv9plp0p56hrq72c9unj8tec8t
 ```
-
-## Code signing policy
-
-The desktop app's Windows installer, and every program inside it, is built by GitHub Actions from the main branch of this repository and Authenticode-signed with [Azure Artifact Signing](https://learn.microsoft.com/azure/artifact-signing/), with no signing secret stored anywhere, so Windows shows **Webvana Inc.** as its publisher. Team roles, how a signed build is made, and the privacy statement are in the full [code signing policy](https://bramble.sh/code-signing).
 
 ## License
 
