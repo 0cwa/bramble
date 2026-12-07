@@ -7,7 +7,9 @@ on Android.
 **Status: built, not yet device-verified.** Every phase below is implemented and covered
 by unit tests; nothing here has been exercised on a real iPhone or Android handset. The
 device checklists in each phase are the outstanding work, and the closing table lists what
-could still turn out to be wrong.
+could still turn out to be wrong. On the iOS 26.4 and 27.2 simulators (2026-12-07) Bramble is
+listed under Set Up Codes In, and once picked, an `otpauth://` link opens the add-code screen after
+unlock both from a cold start and while running.
 
 Fast-moving platform facts are dated **September 2026** and flagged where unverified.
 Re-verify before acting on them later.
@@ -171,7 +173,8 @@ first; both platform phases then reduce to delivery.
    which Bramble does not do.
 2. **No Swift changes.** `AppDelegate.swift:35` already forwards
    `application(_:open:options:)` to `ApplicationDelegateProxy`, which is what makes
-   `@capacitor/app` fire `appUrlOpen`.
+   `@capacitor/app` fire `appUrlOpen`. (Since the UIScene move, `SceneDelegate` forwards
+   `scene(_:openURLContexts:)` to `SceneDelegateProxy` instead; see `docs/mobile-port.md`.)
 3. **Wire delivery in `main.tsx`**, next to the credential-exchange effects: an
    `appUrlOpen` listener for the warm case, and one `App.getLaunchUrl()` read on mount
    for the cold case, where the URL is delivered before the webview exists. Both feed

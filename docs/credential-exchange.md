@@ -211,13 +211,15 @@ Everything is `@available(iOS 26.0, *)` guarded; the deployment target stays 15.
 | `isAvailable()` | `#available(iOS 26)` plus the provider extension being enabled. Gates the UI. |
 | `requestExport()` | `ASCredentialExportManager(presentationAnchor:).requestExport(for:)`, returns the negotiated `ExportOptions` format version to JS. |
 | `exportCredentials({ cxfJson })` | Decode into `ASExportedCredentialData`, then `exportCredentials(_:)`. |
-| `consumeImportToken()` | Returns a token stashed by the AppDelegate, or null. |
+| `consumeImportToken()` | Returns a token stashed by the SceneDelegate, or null. |
 | `importCredentials({ token })` | `ASCredentialImportManager().importCredentials(token:)`, encodes the result back to JSON for JS. |
 
-### AppDelegate
+### SceneDelegate (was AppDelegate)
 
-`application(_:continue:restorationHandler:)` already forwards to
-`ApplicationDelegateProxy`. Add a pre-check: if `userActivity.activityType` is the exchange type,
+Since the UIScene move (`docs/mobile-port.md`, "iOS lifecycle") this hook lives in `SceneDelegate`:
+`scene(_:continue:)` while running and `connectionOptions.userActivities` at a cold launch. The
+original plan, for `application(_:continue:restorationHandler:)`, which forwarded to
+`ApplicationDelegateProxy`: add a pre-check: if `userActivity.activityType` is the exchange type,
 pull the `UUID` out of `userInfo[ASCredentialImportToken]`, stash it on the plugin, notify JS, and
 return true without forwarding.
 
@@ -325,9 +327,9 @@ Verified 2026-07-29 on iPhone 17 Pro / iOS 26.4:
   names nothing. The Mac's own framework works too, with no simulator, once macOS is 26.4 or later:
   `xcrun swiftc -target arm64-apple-macos26.4 clients/mobile/scripts/cxf-wire-probe.swift -o
   /tmp/cxf-probe && /tmp/cxf-probe /tmp/payload.json`.
-- **Untested:** whether a transfer actually completes in the sim. Settling it needs the Phase 2 build
-  with the plist keys, plus UI taps that `simctl` cannot send. Budget for it being device-only and
-  treat a working sim flow as a bonus.
+- **A transfer completes in the sim** (2026-12-07, iOS 26.4 and 27.2): Passwords > More > Export
+  Data to Another App > Bramble, with the taps sent by Maestro (`docs/mobile-port.md`, "iOS
+  lifecycle"). Bramble's provider has to be on under AutoFill & Passwords to be offered.
 
 Phase 1 is independent of Phase 0 and of Apple entirely, so it is also the part that survives if
 Android ever unblocks.

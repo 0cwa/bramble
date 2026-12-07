@@ -13,7 +13,7 @@ import UIKit
 // The whole surface is availability-gated: the deployment target stays at 15.0, and on
 // anything older `isAvailable` reports false and the UI hides the entry points.
 
-/// Where the AppDelegate leaves an import token for the JS side to pick up.
+/// Where the SceneDelegate leaves an import token for the JS side to pick up.
 ///
 /// The activity can arrive at a cold launch into a LOCKED vault, so the token is parked
 /// here rather than acted on: JS unlocks first, then asks for it. Reads are destructive so
@@ -53,7 +53,7 @@ enum CredentialExchangeInbox {
 		return token
 	}
 
-	/// True when this is a credential-exchange handoff, in which case the AppDelegate must
+	/// True when this is a credential-exchange handoff, in which case the SceneDelegate must
 	/// not pass it on to Capacitor's universal-link handling.
 	static func accept(_ activity: NSUserActivity) -> Bool {
 		guard activity.activityType == activityType else { return false }

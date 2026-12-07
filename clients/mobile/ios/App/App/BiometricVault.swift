@@ -254,7 +254,7 @@ public class BiometricVaultPlugin: CAPPlugin, CAPBridgedPlugin {
 	}
 
 	// Up while this plugin's Face ID / passcode prompt is, which makes the app inactive: the
-	// privacy cover (AppDelegate) leaves the unlock screen under it alone. Set off the main thread.
+	// privacy cover (SceneDelegate) leaves the unlock screen under it alone. Set off the main thread.
 	private static let promptLock = NSLock()
 	private static var prompting = false
 	static var isPrompting: Bool {
@@ -380,8 +380,8 @@ public class BiometricVaultPlugin: CAPPlugin, CAPBridgedPlugin {
 	}
 }
 
-// The storyboard instantiates this subclass (Main.storyboard customClass) so a local
-// plugin can be registered the moment the bridge loads.
+// SceneDelegate makes this subclass the window's root so a local plugin can be registered the
+// moment the bridge loads.
 public class BiometricBridgeViewController: CAPBridgeViewController {
 	override public func capacitorDidLoad() {
 		// Before anything can read them: see purgeLegacySharedItems.

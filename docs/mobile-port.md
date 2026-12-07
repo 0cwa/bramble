@@ -790,6 +790,49 @@ is a later additive feature on top of this plumbing.
   manager this is fine: we want to lock and be killed in the background. Implement lock-on-pause and
   clipboard-clear-on-timeout ourselves.
 
+## iOS lifecycle (UIScene)
+
+The iOS app uses the UIScene lifecycle (2026-12-07). Apps built with the iOS 27 SDK have to: without
+a scene manifest, UIKit traps at launch on every iPhone (`EXC_BREAKPOINT` in
+`_UIApplicationEvaluateRuntimeIssueForNoSceneLifecycleAdoption`). It follows Capacitor's
+[8.5 guide](https://capacitorjs.com/docs/updating/8-5) with one difference: the manifest names no
+`UISceneStoryboardFile`, since `SceneDelegate` builds the window in code and the storyboard would
+only instantiate a view controller that the delegate then replaces. `Main.storyboard` and
+`UIMainStoryboardFile` are still there but unused; under scenes UIKit reads only a scene's own
+storyboard.
+
+- **`SceneDelegate` owns the window.** It makes `BiometricBridgeViewController` the root (its
+  `capacitorDidLoad()` registers the local plugins), applies `ScreenCapture` before the first frame,
+  and forwards `willConnectTo`, `openURLContexts` and `continue` to `SceneDelegateProxy.shared`.
+- **`AppDelegate` keeps launch-time work only:** `didFinishLaunching` (the keyboard accessory bar)
+  and `configurationForConnecting`. UIKit stops calling its activation callbacks,
+  `application(_:open:)` and `application(_:continue:)`, so their work moved to `SceneDelegate`:
+  - The #148 privacy cover: `sceneWillResignActive` (skipped while
+    `BiometricVaultPlugin.isPrompting`), `sceneDidEnterBackground`, `sceneDidBecomeActive`, which
+    also re-applies `ScreenCapture` to end a pause that ran out while suspended.
+  - Credential exchange: `CredentialExchangeInbox.accept` in `scene(_:continue:)` while running, and
+    over `connectionOptions.userActivities` in `willConnectTo` at a cold launch, where UIKit puts
+    the activity instead of calling `continue`.
+  - Links: `SceneDelegateProxy` holds a cold launch's URLs and activities until the bridge view
+    appears, then posts the same notifications `ApplicationDelegateProxy` did, so `appUrlOpen` and
+    `getLaunchUrl()` in `@capacitor/app` work as before.
+- **Unchanged:** `@capacitor/app` still gets `appStateChange` / `pause` / `resume`, because UIKit
+  keeps posting the `UIApplication` notifications under scenes. Native code finds the window through
+  `bridge.viewController.view.window` (ScreenCapture, AppReview), and `@capacitor/splash-screen`
+  falls back to the scene's key window now that `AppDelegate` has none. The AutoFill extension has
+  no app lifecycle and is untouched.
+
+Checked 2026-12-07 on simulators, Xcode 27.2 on iOS 27.2 and Xcode 26.4 on iOS 26.4: launch with
+one bridge controller; Face ID unlock with no cover under the prompt; the cover in the app switcher
+(black with Block screenshots on) and gone on return; `otpauth://` from a cold start and while
+running, with Bramble picked under Set Up Codes In; a Passwords-app export into Bramble from a cold
+start and while running; a file picker round trip without a lock. Two things for the next run:
+
+- Maestro (`maestro --device <udid> test flow.yaml`) taps system UI that `simctl` can't: the "Open
+  in Bramble?" prompt, Settings, the Passwords export sheet. Run it with Xcode 27.2's `DEVELOPER_DIR`
+  even against iOS 26.4; Xcode 26.4's `xcodebuild` doesn't know the newer simulator device types.
+- Switcher snapshots now land in `Library/SplashBoard/Snapshots/sceneID:app.bramble.mobile-default/`.
+
 ## Unknown unknowns / risks to retire early
 
 - **No password-manager precedent on Capacitor.** *(Partly retired.)* The vault app + P2P sync now
