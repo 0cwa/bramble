@@ -93,7 +93,8 @@ The short code is a courier for the full code. Nothing about enrollment changes 
 6. **Order.** Joiner sends its CPace message. Inviter answers with its message and its tag. The
    joiner checks that tag and stops on a mismatch. Otherwise it sends its own tag. The inviter
    checks it, and only then sends the full code, sealed with `handshake_encrypt`. The joiner
-   answers with a sealed receipt and both close the session.
+   answers with a sealed receipt and both close the session. A joiner whose check fails sends a
+   mismatch notice and closes, so the inviter counts the try at once.
 7. **Then as today.** The joiner calls `startJoin` with the full code: pinned inviter key,
    XXpsk3 with the invite's PSK, the master-password exchange, the symbols, Approve.
 
@@ -113,16 +114,19 @@ moves a few hundred bytes, so the relay path costs nothing noticeable.
 
 ### Limits
 
-- **Wrong tries.** The inviter counts CPace confirmations that fail. Each one raises the existing
-  `enroll-attempt-failed` event ("A wrong code was entered on another device"), which shows under
-  the code without spending it, so a typo can be fixed by typing again. At **5** the host leaves
-  the short-code room and raises `short-code-withdrawn`. The screen then hides the short code and
-  says why. The QR and the full code stay valid until the invite ends.
+- **Wrong tries.** A try counts from the moment the inviter sends its answer, because the answer's
+  tag already lets the peer test its guess. It is uncounted only by a joiner tag that verifies. So
+  a failed tag, an explicit mismatch notice and a peer that goes quiet or leaves after the answer
+  all count. Each raises `short-code-wrong-try` ("A wrong code was entered on another device"),
+  shown under the code without spending it, so a typo can be fixed by typing again. At **5** the
+  host leaves the short-code room and raises `short-code-withdrawn`. The screen then hides the
+  short code and says why. The QR and the full code stay valid until the invite ends.
 - **One at a time.** The inviter runs one CPace exchange at a time and refuses others while one is
   running, so a crowd in the room can't stack Argon2 runs on it. A peer takes the slot only once
   its Noise handshake is done, so one that never speaks doesn't hold it.
-- **Bounded.** Each exchange has a deadline (30 s, covering the Argon2 on both sides). A stalled
-  peer is dropped and not counted as a wrong try.
+- **Bounded.** Each exchange has a deadline (30 s, covering the Argon2 on both sides). A peer that
+  stalls before the inviter's answer is dropped and not counted; one that stalls after it is
+  counted (above).
 - **Lifetime.** The short code lives inside the invite: claimed, expired, rejected or closed, the
   room is left with it. A successful courier exchange spends the short code too.
 - **Joiner.** Tries up to 4 peers in the room at once, keeps the first whose tag checks out and
@@ -146,7 +150,9 @@ Rules the build must keep:
 3. **Throwaway keys.** The courier session never uses a device's sync key, so a room squatter
    learns nothing that lasts (compare item 3 in [pairing-hardening.md](pairing-hardening.md)).
 4. **Relay-only,** so a room squatter sees no IP addresses.
-5. **Capped wrong tries per invite, one exchange at a time.**
+5. **Capped wrong tries per invite, one exchange at a time,** with a try counted from the
+   inviter's answer, not from a failed confirmation. Counting only failed confirmations would let a
+   guesser check the answer's tag and hang up, uncounted, as often as it liked.
 
 | Who | What they get |
 | --- | --- |
@@ -204,7 +210,7 @@ old joiner then finds an empty room and times out with the message above.
 | `transport/enroll-host.ts` | Inviter takes an optional `shortCode` and runs the courier for the invite's lifetime |
 | `adapters/shell.ts` and the three hosts | `shortCode` passed through `startEnrollInvite`; new `claimShortCode`. Extension: a new `SYNC_*` message to the offscreen (Chrome) or event page (Firefox); desktop `sync/transport.ts`; mobile `sync/sync-manager.ts` |
 | `hooks/useSyncEnrollment.ts`, `hooks/useVault.tsx` | `inviteDevice` returns `{ code, shortCode }`; `startJoin` resolves a short code before `decodePairingCode` |
-| `SyncConnectSection.tsx`, `JoinCard.tsx` | Short code under the QR, full code behind a disclosure; the join field's copy |
+| `SyncConnectSection.tsx`, `JoinCard.tsx` | Short code under the QR, full code behind a disclosure; the join field's copy; `short-code-wrong-try` and `short-code-withdrawn` events |
 | Help center | `add-a-device`, `sync-two-computers`, `pairing-code-safety`, `device-wont-join`, `self-host-nostr-relay`, gated on the release with `<Since>` |
 | [p2p-sync.md](p2p-sync.md) | A pointer from "Pairing code" to this doc |
 
@@ -212,8 +218,9 @@ old joiner then finds an empty room and times out with the message above.
 
 - Unit: format and parse round trips, separators, suffix forms, every single-digit error and
   neighbour swap caught by the check digit; the courier over in-memory channels (right code, wrong
-  code, cap, one at a time, stall, two inviters in one room, rule 1 checked by asserting no sent
-  frame contains or depends on the secret).
+  code, a peer that leaves after the answer, cap, one at a time, stall, two inviters in one room,
+  rule 1 checked by asserting no sent frame contains or depends on the secret); the courier again
+  with the real WASM core, as `enroll-pin.integration.test.ts` does for enrollment.
 - Mesh: a `relayOnly` session sends no offer, answer or candidate and makes no ICE request.
 - e2e (sync suite, local relay, so the suffix path runs): two extension peers pair by short code; a
   wrong code then the right one; five wrong codes withdraw the short code and the QR still works.
@@ -222,7 +229,5 @@ old joiner then finds an empty room and times out with the message above.
 ## Left to the builder
 
 - The exact copy, kept short.
-- Whether the wrong-try and withdrawal notes need their own event kind beyond
-  `enroll-attempt-failed`, depending on how the Firefox event page relays it.
 - If the Argon2 inside `pairing_pake_start` makes the phone-as-inviter case slow, a `_raw` variant
   that skips it needs a new export in every binding. Measure first.
