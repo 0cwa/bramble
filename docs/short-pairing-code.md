@@ -1,0 +1,228 @@
+# Short pairing code (design)
+
+Status (2026-12-07): **design, not built.** Assumes the reader knows "Pairing code" in
+[p2p-sync.md](p2p-sync.md) and the CPace password exchange in
+[p2p-sync-revocation-hardening.md](p2p-sync-revocation-hardening.md#pairing-proves-the-password-2026-11-27).
+
+A new computer joins a vault by typing a 16-digit code from the device that has it, instead of
+carrying the ~300-character pairing code across. The short code only fetches the full code over a
+channel that CPace has checked. Enrollment from there on is unchanged.
+
+## The problem
+
+A phone scans the QR. A computer can't: `cameraScan` is mobile-only (`packages/core/src/flags.ts`).
+So a computer joining pastes the full code, base64 JSON of the group key, the inviter's key, the
+one-time PSK and the relay (`packages/core/src/sync/enrollment.ts`). Laptop to laptop, or phone to
+laptop, that code has to travel through something. The help article
+([sync-two-computers.mdx](../website/src/content/docs/sync-two-computers.mdx)) tells people to use
+Universal Clipboard or "a note to yourself in an end-to-end encrypted messenger".
+
+That is a security problem as well as a chore. The code is worth the vault while its invite is live
+(GHSA-x4f5), and it also carries the group key, which never rotates and is in every code ever made.
+Each trip through a chat app or a cloud clipboard leaves both behind in someone else's history.
+
+## What the user sees
+
+On the device that has the vault, **Add a device** shows the QR as today, with a short code
+under it:
+
+```
+[ QR ]
+
+Or type this on your other device:
+4821-0937-5562-1847                         2:41
+Show full code (for older versions)
+```
+
+On the new computer, the **Pairing code** field takes either the short code or the full one.
+Spaces and dashes don't matter. Everything after **Join vault** is as today: the symbols to
+compare, then Approve on the first device.
+
+A device on a self-hosted relay adds the relay after the digits:
+
+```
+4821-0937-5562-1847 @ relay.example.org
+```
+
+## The code
+
+16 digits, shown in four groups of four:
+
+| Digits | Role | Secret |
+| --- | --- | --- |
+| 1-4 | Room number: picks the relay room the two devices meet in | No. The relay sees it |
+| 5-15 | The secret, about 36.5 bits | Yes. Never sent, never hashed into anything sent |
+| 16 | Damm check digit over digits 1-15 | Part of the code, never sent |
+
+Digits rather than words: they type the same on every keyboard and in every language, and need
+no word list translated into six locales. The check digit catches every single wrong digit and
+every swap of two neighbours on the joining device, before a try is spent. It tells someone
+without the code nothing.
+
+**The relay suffix.** Present only when the inviter's relay is not `DEFAULT_RELAY`
+(`packages/core/src/sync/transport/relay-url.ts`). Shown as the bare host for `wss://host` with no
+path, otherwise as the full URL (the e2e relay is `ws://127.0.0.1:<port>`). The joiner reads a bare
+host as `wss://host` and checks it with `isRelayUrl`. The suffix isn't secret and isn't
+authenticated, and doesn't need to be: the relay is untrusted by design. A wrong or hostile relay
+is in the same position as any relay operator (one guess, below). A typo in it finds an empty room
+and spends nothing, because the inviter never sees the attempt.
+
+## How it works
+
+The short code is a courier for the full code. Nothing about enrollment changes after it.
+
+1. **Inviter.** `inviteDevice` builds the full code as today, then mints a room number and secret
+   and hands all three to the host with the invite. The host joins the short-code room next to the
+   enrollment room.
+2. **Joiner.** Parses the code, checks the check digit, and joins the same room on the default
+   relay or the suffix's.
+3. **Meeting.** The room key is `SHA-256("bramble/short-code/room/v1" || room number)`, under the
+   room label `bramble/short-code/v1`. The room key is public, so signalling in this room is
+   readable by anyone who knows the number, which is why the room is **relay-only** (below).
+4. **Noise.** The joiner opens XXpsk3 with the existing `handshake_enroll_initiator`, the inviter
+   answers with `handshake_enroll_responder`. Both use **throwaway static keys** from
+   `handshake_generate_keypair`, never the device's sync key, and a public PSK,
+   `SHA-256("bramble/short-code/noise/v1" || room number)`, used only to reuse the existing exports.
+   This session authenticates nothing by itself.
+5. **CPace.** Both run the existing `pairing_pake_start` / `pairing_pake_finish` /
+   `pairing_pake_verify` (`packages/core-rust/src/pake.rs`) on that session, with the 11 secret
+   digits as the password and the first 16 bytes of
+   `SHA-256("bramble/short-code/salt/v1" || room number)` as the salt. Its session id is the Noise
+   handshake hash and both throwaway keys go into its channel identifier, so a verified tag means
+   the peer on **this** session knows the secret.
+6. **Order.** Joiner sends its CPace message. Inviter answers with its message and its tag. The
+   joiner checks that tag and stops on a mismatch. Otherwise it sends its own tag. The inviter
+   checks it, and only then sends the full code, sealed with `handshake_encrypt`. The joiner
+   answers with a sealed receipt and both close the session.
+7. **Then as today.** The joiner calls `startJoin` with the full code: pinned inviter key,
+   XXpsk3 with the invite's PSK, the master-password exchange, the symbols, Approve.
+
+No Rust change and no new binding: every export above already exists on all three hosts (WASM in
+the extension and the desktop webview, uniffi on iOS and Android, the desktop's `sync_crypto`).
+`pairing_pake_start` stretches the password with Argon2 first, which a short-code PAKE doesn't
+need. It costs the inviter about the same as the password exchange already does, and is accepted
+so as not to touch the core.
+
+### Relay-only
+
+The short-code room never opens WebRTC. A new `relayOnly` mesh option, the mirror of
+`webrtcOnly`, makes the hello advertise no WebRTC, takes the relay-forward branch for every peer,
+drops offers, answers and candidates, and skips the ICE fetch. Anyone who knows a room number can
+read that room's signalling, so WebRTC there would hand IP candidates to strangers. The courier
+moves a few hundred bytes, so the relay path costs nothing noticeable.
+
+### Limits
+
+- **Wrong tries.** The inviter counts CPace confirmations that fail. Each one raises the existing
+  `enroll-attempt-failed` event ("A wrong code was entered on another device"), which shows under
+  the code without spending it, so a typo can be fixed by typing again. At **5** the host leaves
+  the short-code room and raises `short-code-withdrawn`. The screen then hides the short code and
+  says why. The QR and the full code stay valid until the invite ends.
+- **One at a time.** The inviter runs one CPace exchange at a time and refuses others while one is
+  running, so a crowd in the room can't stack Argon2 runs on it. A peer takes the slot only once
+  its Noise handshake is done, so one that never speaks doesn't hold it.
+- **Bounded.** Each exchange has a deadline (30 s, covering the Argon2 on both sides). A stalled
+  peer is dropped and not counted as a wrong try.
+- **Lifetime.** The short code lives inside the invite: claimed, expired, rejected or closed, the
+  room is left with it. A successful courier exchange spends the short code too.
+- **Joiner.** Tries up to 4 peers in the room at once, keeps the first whose tag checks out and
+  closes the rest. It gives up after 60 s, longer than one inviter-side exchange so a busy slot
+  doesn't fail it, with "Couldn't reach your other device. Check the code,
+  and that Add a device is still open there." A failed tag from every peer reads "That code didn't
+  work. Check it and try again."
+
+Two inviters that drew the same room number don't disturb each other: both wait as Noise
+responders, and neither counts a peer that never speaks. A joiner arriving in that room tries
+both, and the stranger's invite counts one wrong try, well short of the cap.
+
+## Security
+
+Rules the build must keep:
+
+1. **The secret digits go into CPace and nowhere else.** No room id, PSK, hash, MAC or encryption
+   key is ever derived from them. Hashing a short code into something sent is how the browser
+   link's code became crackable offline ([pairing-hardening.md](pairing-hardening.md), item 4).
+2. **The full code leaves the inviter only on a session whose CPace tag verified.**
+3. **Throwaway keys.** The courier session never uses a device's sync key, so a room squatter
+   learns nothing that lasts (compare item 3 in [pairing-hardening.md](pairing-hardening.md)).
+4. **Relay-only,** so a room squatter sees no IP addresses.
+5. **Capped wrong tries per invite, one exchange at a time.**
+
+| Who | What they get |
+| --- | --- |
+| The relay operator, or anyone on the network, without the code | One guess per exchange, 5 per invite: about 5 in 10^11. Nothing to test offline |
+| Someone who reads the short code while the invite is live | What reading the full code gives today: still stopped by the master-password exchange, the symbols and Approve |
+| Someone squatting room numbers | Can use up an invite's tries (denial of service), can't get in. The same class as a relay refusing service |
+| Someone who finds the code in a chat later | Nothing: it died with its invite |
+| A fake inviter in the room | One guess per joiner attempt, and the full code it would need to hand over is its own, which fails the master-password exchange |
+
+What gets better, beyond typing: the group key and the invite PSK stop appearing on screens, in
+clipboards and in chat histories. They travel only inside a CPace-checked session.
+
+**Residual.** Sixteen digits are easier to read off a screen from across a room than a 300-character
+blob, so a live short code is easier to steal by sight. What it buys is exactly a live full code,
+and the gates behind that one are unchanged. The copy keeps "Keep it private while it's on
+screen".
+
+## Approaches considered
+
+- **Short code + CPace as a courier (chosen).** Works laptop to laptop, phone to laptop and laptop
+  to phone with no camera and no third app, and leaves the audited enrollment untouched.
+- **Short code + CPace in place of the invite PSK.** Shorter path, but rewrites the enrollment
+  handshake, the SAS inputs and the version-skew table that GHSA-x4f5 settled.
+- **A short code hashed into the PSK.** Rejected: offline-crackable from one transcript, the hole
+  item 4 of [pairing-hardening.md](pairing-hardening.md) describes.
+- **Webcam QR scan on computers.** No protocol change, but means holding one laptop up to another's
+  camera, and many desktops have none. Still cheap to add later (`cameraScan` on desktop).
+- **The new computer shows a QR and a phone scans it.** The strongest (nothing secret on screen),
+  but needs a paired phone and reverses who starts. A follow-up, not laptop to laptop.
+- **Find each other on the local network and compare symbols only.** Rejected: drops the code, and
+  [p2p-sync.md](p2p-sync.md) says the symbols don't protect someone who taps Approve without
+  looking. The extension can't discover devices on the network either.
+- **Hosted relay as the meeting place for self-hosters.** Rejected: tells the hosted relay about
+  pairings by people who chose not to use it. The suffix does the job.
+
+## Compatibility
+
+| | old inviter | new inviter |
+| --- | --- | --- |
+| **old joiner** | unchanged | the short code isn't understood ("That isn't a Bramble pairing code."): scan the QR, or use **Show full code** |
+| **new joiner** | no short code shown: paste the full code as today | short code |
+
+The full code, the QR and the enrollment protocol are untouched, so there is no downgrade to
+worry about: the short code only ever leads to the path every client already runs. The courier
+protocol is versioned by its room label and domain strings (`/v1`). A change bumps them, and an
+old joiner then finds an empty room and times out with the message above.
+
+## Where it changes
+
+| Area | Change |
+| --- | --- |
+| `packages/core/src/sync/short-code.ts` (new) | Mint, format, parse (separators, suffix), Damm digit, room key, public PSK, salt |
+| `packages/core/src/sync/transport/short-code-courier.ts` (new) | `serveShortCode` (inviter) and `claimShortCode` (joiner) over a relay-only mesh session |
+| `transport/mesh.ts`, `transport/peer-session.ts` | `relayOnly` |
+| `transport/enroll-host.ts` | Inviter takes an optional `shortCode` and runs the courier for the invite's lifetime |
+| `adapters/shell.ts` and the three hosts | `shortCode` passed through `startEnrollInvite`; new `claimShortCode`. Extension: a new `SYNC_*` message to the offscreen (Chrome) or event page (Firefox); desktop `sync/transport.ts`; mobile `sync/sync-manager.ts` |
+| `hooks/useSyncEnrollment.ts`, `hooks/useVault.tsx` | `inviteDevice` returns `{ code, shortCode }`; `startJoin` resolves a short code before `decodePairingCode` |
+| `SyncConnectSection.tsx`, `JoinCard.tsx` | Short code under the QR, full code behind a disclosure; the join field's copy |
+| Help center | `add-a-device`, `sync-two-computers`, `pairing-code-safety`, `device-wont-join`, `self-host-nostr-relay`, gated on the release with `<Since>` |
+| [p2p-sync.md](p2p-sync.md) | A pointer from "Pairing code" to this doc |
+
+## Testing
+
+- Unit: format and parse round trips, separators, suffix forms, every single-digit error and
+  neighbour swap caught by the check digit; the courier over in-memory channels (right code, wrong
+  code, cap, one at a time, stall, two inviters in one room, rule 1 checked by asserting no sent
+  frame contains or depends on the secret).
+- Mesh: a `relayOnly` session sends no offer, answer or candidate and makes no ICE request.
+- e2e (sync suite, local relay, so the suffix path runs): two extension peers pair by short code; a
+  wrong code then the right one; five wrong codes withdraw the short code and the QR still works.
+- By hand: a Mac and a Linux laptop on the hosted relay, phone to laptop, and a self-hosted relay.
+
+## Left to the builder
+
+- The exact copy, kept short.
+- Whether the wrong-try and withdrawal notes need their own event kind beyond
+  `enroll-attempt-failed`, depending on how the Firefox event page relays it.
+- If the Argon2 inside `pairing_pake_start` makes the phone-as-inviter case slow, a `_raw` variant
+  that skips it needs a new export in every binding. Measure first.
