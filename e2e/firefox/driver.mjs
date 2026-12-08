@@ -26,6 +26,10 @@ const STRONG_PW = "Zx9-mQ2-vLp7-wK4-tR8";
 
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+/** `value` as a string literal that stays one literal inside page code. */
+export const literal = (value) =>
+	JSON.stringify(value).replace(/[<>\u2028\u2029]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`);
+
 /** Poll `fn` until it returns something truthy. */
 export async function waitFor(fn, what, timeout = 15_000) {
 	const start = Date.now();
@@ -237,7 +241,7 @@ export async function launch() {
 				"the opener frame",
 			);
 			const before = new Set((await contexts()).map((c) => c.context));
-			await evaluate(frame.context, `!!window.open(browser.runtime.getURL(${JSON.stringify(page)}))`);
+			await evaluate(frame.context, `!!window.open(browser.runtime.getURL(${literal(page)}))`);
 			const opened = await waitFor(
 				async () =>
 					(await contexts()).find((c) => !before.has(c.context) && c.url.startsWith(EXT_ORIGIN)),

@@ -15,7 +15,7 @@
 // elsewhere, click into it when asked.
 
 import { execSync } from "node:child_process";
-import { EXT_ORIGIN, launch, OPENER_PAGE, serve, sleep, waitFor } from "./driver.mjs";
+import { EXT_ORIGIN, launch, literal, OPENER_PAGE, serve, sleep, waitFor } from "./driver.mjs";
 
 if (!process.env.HEADED) {
 	console.error("Run with HEADED=1: the key's dialog needs a real window.");
@@ -44,7 +44,7 @@ function raise() {
 }
 
 const button = (name) =>
-	`[...document.querySelectorAll("button")].find((b) => b.textContent.trim() === ${JSON.stringify(name)} || b.getAttribute("aria-label") === ${JSON.stringify(name)})`;
+	`[...document.querySelectorAll("button")].find((b) => b.textContent.trim() === ${literal(name)} || b.getAttribute("aria-label") === ${literal(name)})`;
 
 try {
 	const [tab] = (await firefox.contexts()).map((c) => c.context);

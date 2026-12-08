@@ -13,7 +13,7 @@
 //   pnpm --filter @vault/platform-extension build:firefox
 //   FIREFOX_BINARY=/path/to/firefox node e2e/firefox/page-ui-text.mjs
 
-import { launch, OPENER_PAGE, serve, waitFor } from "./driver.mjs";
+import { launch, literal, OPENER_PAGE, serve, waitFor } from "./driver.mjs";
 
 const COEP = {
 	"cross-origin-embedder-policy": "require-corp",
@@ -83,10 +83,6 @@ function check(name, ok, detail) {
 	if (!ok) failed++;
 	console.log(`${ok ? "pass" : "FAIL"}  ${name}${ok ? "" : `  ${JSON.stringify(detail)}`}`);
 }
-
-/** `value` as a string literal that stays one literal inside page code. */
-const literal = (value) =>
-	JSON.stringify(value).replace(/[<>\u2028\u2029]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`);
 
 /** The input labelled `label` in an extension page. */
 const labelled = (label) =>
