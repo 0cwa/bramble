@@ -132,13 +132,11 @@ pub fn create(keys: &SecurityKeys, window: isize, req: CreateReq) -> Result<Crea
             &mut made,
         )
     };
-    let result = if cancelled.load(Ordering::SeqCst) {
-        Err(not_allowed())
-    } else if hr.is_err() || made.is_null() {
-        Err(failure(api, hr))
-    } else {
-        // SAFETY: Windows filled it in; it stays valid until freed below.
-        unsafe { read_attestation(&*made) }
+    // SAFETY: null, or filled in by Windows and valid until freed below.
+    let result = match unsafe { made.as_ref() } {
+        _ if cancelled.load(Ordering::SeqCst) => Err(not_allowed()),
+        Some(made) if hr.is_ok() => unsafe { read_attestation(made) },
+        _ => Err(failure(api, hr)),
     };
     if !made.is_null() {
         // SAFETY: allocated by webauthn.dll for this call, freed once.
@@ -168,13 +166,11 @@ pub fn get(keys: &SecurityKeys, window: isize, req: GetReq) -> Result<GetOut, Ke
             &mut answer,
         )
     };
-    let result = if cancelled.load(Ordering::SeqCst) {
-        Err(not_allowed())
-    } else if hr.is_err() || answer.is_null() {
-        Err(failure(api, hr))
-    } else {
-        // SAFETY: Windows filled it in; it stays valid until freed below.
-        unsafe { read_assertion(&*answer, &req.allow) }
+    // SAFETY: null, or filled in by Windows and valid until freed below.
+    let result = match unsafe { answer.as_ref() } {
+        _ if cancelled.load(Ordering::SeqCst) => Err(not_allowed()),
+        Some(answer) if hr.is_ok() => unsafe { read_assertion(answer, &req.allow) },
+        _ => Err(failure(api, hr)),
     };
     if !answer.is_null() {
         // SAFETY: allocated by webauthn.dll for this call, freed once.
