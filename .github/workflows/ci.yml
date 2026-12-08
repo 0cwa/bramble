@@ -115,6 +115,11 @@ jobs:
           path: clients/extension/dist-chromium
           retention-days: 1
 
+  # RustSec advisories in the Rust lockfiles (scripts/cargo-audit.ts). It also runs daily.
+  cargo-audit:
+    name: Cargo audit
+    uses: ./.github/workflows/cargo-audit.yml
+
   transport-contract-chromium:
     name: Security (document-bound transport, Chromium)
     runs-on: ubuntu-latest

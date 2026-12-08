@@ -55,6 +55,7 @@
 		"check": "biome check --write  --unsafe .",
 		"ci:check": "biome ci .",
 		"nuke:artifacts": "node scripts/nuke-artifacts.ts",
+		"audit:rust": "node scripts/cargo-audit.ts",
 		"release": "node --env-file-if-exists=.env.local scripts/release.ts",
 		"release-notes:preview": "node --env-file-if-exists=.env.local scripts/publish-release-notes.ts preview",
 		"bump:ios": "node scripts/bump-mobile.ts ios",

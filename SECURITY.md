@@ -23,8 +23,9 @@ Chrome Web Store listing.
 Bramble ships often, so each release says what it changed and what it passed:
 
 - Nothing is built or signed until CI has passed on the exact commit being released: lint, type
-  checks, unit tests, the browser end-to-end tests, two-device sync and the transport security
-  tests.
+  checks, unit tests, the browser end-to-end tests, two-device sync, the transport security
+  tests, and the Rust dependencies against the RustSec advisory database. Any advisory it lets
+  through is listed with the reason in [`scripts/cargo-audit.ts`](scripts/cargo-audit.ts).
 - Each GitHub release page ends with two generated sections. **Security-relevant changes** lists
   every commit since the previous release that changed code on the security-sensitive list in
   [`scripts/release-paths.ts`](scripts/release-paths.ts) (cryptography, the vault format, sync,
