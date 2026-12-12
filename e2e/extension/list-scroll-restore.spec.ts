@@ -3,6 +3,7 @@ import { expect, test } from "./fixtures";
 import {
 	autoLock,
 	createVault,
+	entryRow,
 	expectUnlocked,
 	lock,
 	openPopup,
@@ -256,7 +257,7 @@ test("an auto-lock opens the list at the top, without the search", async ({
 	const popup = await popupWithLongList(context, extensionId);
 	const search = popup.getByLabel(/Search vault/i);
 	await search.fill("Entry 1");
-	await expect(popup.getByRole("button", { name: "Open Entry 000", exact: true })).toHaveCount(0);
+	await expect(entryRow(popup, "Entry 000")).toHaveCount(0);
 	await list(popup).hover();
 	while ((await list(popup).evaluate((el) => el.scrollTop)) < 1200) {
 		await popup.mouse.wheel(0, 300);

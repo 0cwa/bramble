@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
-import { createVault, openPopup, seedTotpLogin } from "./helpers";
+import { createVault, entryRow, openPopup, seedTotpLogin } from "./helpers";
 
 // #323: a row near the bottom of the list opened its menus downward, past the list's edge, so the
 // last items (Copy verification code) could not be reached.
@@ -54,7 +54,7 @@ test("a row's menus open where the list can show them", async ({ context, extens
 
 	const name = await lowestRow(popup);
 	const row = popup.locator("[data-entry-row]", {
-		has: popup.getByRole("button", { name: `Open ${name}` }),
+		has: entryRow(popup, name),
 	});
 
 	await row.getByRole("button", { name: "Copy", exact: true }).click();
