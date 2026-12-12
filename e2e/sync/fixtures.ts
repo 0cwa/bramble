@@ -81,18 +81,20 @@ async function launchExtensionPeer(): Promise<Peer & { profileDir: string }> {
 	return { context, page, extensionId, profileDir };
 }
 
+type ExtensionPeer = Peer & { extensionId: string; profileDir: string };
+
 /** One extension peer for the life of a test, in a profile of its own. */
-async function useExtensionPeer(use: (peer: Peer & { extensionId: string }) => Promise<void>) {
+async function useExtensionPeer(use: (peer: ExtensionPeer) => Promise<void>) {
 	const peer = await launchExtensionPeer();
-	await use(peer as Peer & { extensionId: string });
+	await use(peer as ExtensionPeer);
 	await peer.context.close();
 	rmSync(peer.profileDir, { recursive: true, force: true });
 }
 
 export const test = base.extend<{
-	ext: Peer & { extensionId: string };
+	ext: ExtensionPeer;
 	/** A second browser, for the tests that pair two extensions rather than one and a phone. */
-	ext2: Peer & { extensionId: string };
+	ext2: ExtensionPeer;
 	mobile: Peer;
 }>({
 	// biome-ignore lint/correctness/noEmptyPattern: Playwright requires the fixtures destructuring param.

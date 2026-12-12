@@ -80,6 +80,8 @@ function makePlatform(
 		refuseWrite?: boolean;
 		/** The other device never answers: the host says nothing at all. */
 		silentJoin?: boolean;
+		/** The host loads the group's key before the join fails. */
+		joinLoadsGroupKey?: boolean;
 		ownPayload?: object;
 		group?: string | null;
 		/** The marks of each vault's unlock methods (vault/slot-mark), where kept. */
@@ -198,6 +200,7 @@ function makePlatform(
 		}),
 		startEnrollJoin: vi.fn(async () => {
 			h.steps.push("handshake");
+			if (over.joinLoadsGroupKey) loaded = "group";
 			if (over.silentJoin) return;
 			if (h.meta["sync.group:v1"]) h.steps.push("old-group-still-stored");
 			if (h.meta["sync.held:v1"]) h.steps.push("held-on-disk");
@@ -273,6 +276,10 @@ describe("pairAgain", () => {
 		expect(h.steps.indexOf("handshake")).toBeLessThan(h.steps.indexOf("unwrap:arrived"));
 		expect(h.steps.indexOf("unwrap:arrived")).toBeLessThan(h.steps.indexOf("seal:group"));
 		expect(h.writes).toBe(1);
+		// The group's key takes the place of this vault's: refused if the vault locked meanwhile.
+		expect(h.platform.crypto.unwrapVekPassword).toHaveBeenCalledWith(
+			expect.objectContaining({ replacesKey: true }),
+		);
 
 		const merged = lastSealed(h);
 		expect(merged.entries.map((e) => e.id).sort()).toEqual(["mine", "theirs"]);
@@ -464,6 +471,22 @@ describe("pairAgain", () => {
 		expect((h.meta["sync.group:v1"] as { groupKey: string }).groupKey).toBe(OLD_GROUP);
 		// The same device in it: the handshake's fresh id is dropped.
 		expect(h.meta["sync.deviceId:v1"]).toBe("phone");
+	});
+
+	it("locks when the join fails with the group's key loaded", async () => {
+		const h = makePlatform({
+			joinError: "Your other device didn't confirm this pairing.",
+			joinLoadsGroupKey: true,
+		});
+		const get = await actions(h);
+		const code = await codeFor([await groupFingerprint(OLD_GROUP)]);
+		await act(async () => {
+			await expect(get().pairAgain(code, "hunter2")).rejects.toThrow(/didn't confirm/i);
+		});
+		expect(h.writes).toBe(0);
+		expect(h.locks).toBe(1);
+		expect(h.steps).not.toContain("sync-now");
+		expect((h.meta["sync.group:v1"] as { groupKey: string }).groupKey).toBe(OLD_GROUP);
 	});
 
 	// The backup is the last save's until this flow writes: restoring before then would lose it.

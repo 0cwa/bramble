@@ -120,6 +120,13 @@ Both flows run their key change and their one write under the vault write lock, 
   can write after it.
 - **Other windows reload.** After the write, `notifyExternalChange` makes every other window of the
   vault reload, so none writes back siblings or file keys it still holds under the old key.
+- **Lock when the key change may have put the new key in.** The extension's background can answer a
+  key change with an error after installing the new key, when a lock or unlock elsewhere came
+  meanwhile, and a page that gives up waiting can't tell whether it still will. Rotate secret stays
+  unlocked only after a refusal (`vek_session_changed`, `vek_persistence_failed`) with the loaded key
+  still opening the file on disk; Pair again checks the same after a failed join. Otherwise they
+  lock: a late install is refused, the next unlock reads the old key from the file, and no save
+  seals entries under a key no slot holds.
 
 ## Costs
 

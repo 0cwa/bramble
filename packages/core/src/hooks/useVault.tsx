@@ -12,6 +12,8 @@ import {
 import type { SubdomainMatchMode } from "../adapters/autofill";
 import type { BiometryType } from "../adapters/biometric";
 import {
+	CRYPTO_PERSISTENCE_FAILED,
+	CRYPTO_SESSION_CHANGED,
 	type PasskeyPrfSecrets,
 	UnlockWaitError,
 	type UnwrapPasswordSlotInput,
@@ -2534,6 +2536,18 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 		[crypto, readDecodedBlob],
 	);
 
+	/** Whether the key loaded now opens this file's entries. */
+	const opensWithLoadedKey = useCallback(
+		(blob: VaultBlob) =>
+			crypto
+				.decryptWithVek(bytesToBase64(blob.entriesIv), bytesToBase64(blob.entriesCiphertext))
+				.then(
+					() => true,
+					() => false,
+				),
+		[crypto],
+	);
+
 	/** After a key change: what this view holds under the old key gives way first, so a failed
 	 * reload can't let the next save write it back. */
 	const afterRekey = useCallback(
@@ -2615,7 +2629,19 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 				const conflictPlaintexts = await mutations.openConflicts(snapshot);
 				const filesOpened = await filesThatOpen(snapshot.manifest);
 
-				await crypto.rotateVek();
+				await crypto.rotateVek().catch(async (e) => {
+					// Loaded over the old file, the new key would seal the next save's entries where no
+					// slot opens them. A refusal can still come after it went in; any other failure (a
+					// timeout) may yet put it in, which the lock refuses.
+					const message = e instanceof Error ? e.message : String(e);
+					const refused = [CRYPTO_SESSION_CHANGED, CRYPTO_PERSISTENCE_FAILED].some((code) =>
+						message.startsWith(code),
+					);
+					if (refused && (await opensWithLoadedKey(blob))) throw e;
+					await crypto.lock().catch(() => {});
+					setIsLocked(true);
+					throw new Error(t`Rotation failed and nothing was changed. Unlock and try again.`);
+				});
 				// From here the old key is gone. Everything below re-derives from plaintext held in
 				// memory, and any failure has to end in a restore.
 				try {
@@ -2690,6 +2716,7 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 			afterRekey,
 			loadEntries,
 			slotGuard,
+			opensWithLoadedKey,
 		],
 	);
 
@@ -2986,6 +3013,7 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 							wrapIvB64: bytesToBase64(slot.wrapIv),
 							wrappedVekB64: bytesToBase64(slot.wrappedVek),
 							magicVersion: verifierPrefix(),
+							replacesKey: true,
 						}));
 					if (!loaded) throw new Error("the group's vault didn't open with this password");
 					try {
@@ -3044,17 +3072,7 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 				}
 				// The host may hold the group's key now: locking makes the next unlock load this vault's.
 				const { before } = run;
-				const ownKeyLoaded =
-					before === undefined ||
-					(await crypto
-						.decryptWithVek(
-							bytesToBase64(before.entriesIv),
-							bytesToBase64(before.entriesCiphertext),
-						)
-						.then(
-							() => true,
-							() => false,
-						));
+				const ownKeyLoaded = before === undefined || (await opensWithLoadedKey(before));
 				if (run.joined || !ownKeyLoaded) {
 					await crypto.lock().catch(() => {});
 					setIsLocked(true);
@@ -3107,6 +3125,7 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 			resolvePairingInput,
 			unwrapPassword,
 			slotGuard,
+			opensWithLoadedKey,
 		],
 	);
 	const confirmSyncPassword = useCallback(

@@ -1335,8 +1335,12 @@ msgid "Bramble couldn't open this vault right now. Please report this error in o
 msgstr "Bramble couldn't open this vault right now. Please report this error in our issue tracker."
 
 #: packages/core/src/hooks/useCryptoErrorMessage.tsx
-msgid "Bramble couldn't safely update this device's key storage, so the vault stayed locked. Try again."
-msgstr "Bramble couldn't safely update this device's key storage, so the vault stayed locked. Try again."
+#~ msgid "Bramble couldn't safely update this device's key storage, so the vault stayed locked. Try again."
+#~ msgstr "Bramble couldn't safely update this device's key storage, so the vault stayed locked. Try again."
+
+#: packages/core/src/hooks/useCryptoErrorMessage.tsx
+msgid "Bramble couldn't safely update this device's key storage. Try again."
+msgstr "Bramble couldn't safely update this device's key storage. Try again."
 
 #: packages/core/src/app/screens/Settings/components/SshAgentSection.tsx
 msgid "Bramble couldn't write its files in ~/.ssh/bramble."

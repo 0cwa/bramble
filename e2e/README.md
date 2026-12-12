@@ -175,6 +175,7 @@ fits, so none passes against a build it says nothing about:
 | `attachments-sync`: a browser that paired before attachments gets the file once it updates | before 1.34.0 |
 | `group-admission-required`: a device added by a released build waits; a flagged inviter refuses a released joiner | before 1.45.0 (no admission) |
 | `introduced-device`: a released build added while this one was away is heard out, and one that was away hears out a device this build added | 1.45.0 or later |
+| `keys-at-rest`: a browser that paired with its sync keys stored plain seals them once it updates, and stays in its group | before 1.48.2 |
 | `group-admission`, `mixed-versions`: a released or older extension pairs and syncs | any |
 
 A release's zip, unpacked, is enough: a build without the dev `key` in its manifest is copied with

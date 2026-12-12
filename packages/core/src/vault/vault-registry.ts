@@ -49,9 +49,15 @@ export const EMPTY_REGISTRY: VaultRegistry = { vaults: [] };
 
 /** Parse a stored registry, falling back to an empty one when absent or corrupt. */
 export function parseRegistry(raw: unknown): VaultRegistry {
-	if (raw == null) return EMPTY_REGISTRY;
+	return parseRegistryOrNull(raw) ?? EMPTY_REGISTRY;
+}
+
+/** Parse a stored registry, or null when absent or corrupt: for what must not take either for no
+ * vaults. */
+export function parseRegistryOrNull(raw: unknown): VaultRegistry | null {
+	if (raw == null) return null;
 	const parsed = VaultRegistrySchema.safeParse(raw);
-	return parsed.success ? numbered(parsed.data) : EMPTY_REGISTRY;
+	return parsed.success ? numbered(parsed.data) : null;
 }
 
 /** Number each record that has none at the "Vault N" it shows today: listed ones by place, then

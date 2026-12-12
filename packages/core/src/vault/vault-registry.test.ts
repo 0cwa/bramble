@@ -7,6 +7,7 @@ import {
 	hideVault,
 	listedVaults,
 	parseRegistry,
+	parseRegistryOrNull,
 	recolorVault,
 	removeVault,
 	renameVault,
@@ -132,6 +133,21 @@ describe("parseRegistry", () => {
 		expect(parsed).toEqual({ vaults: [{ ...rec("a", "Personal", 1), number: 1 }] });
 		expect("primaryId" in parsed).toBe(false);
 		expect("legacyBlobVaultId" in parsed).toBe(false);
+	});
+});
+
+describe("parseRegistryOrNull", () => {
+	it("is null with no registry or one that doesn't read, both of which parseRegistry empties", () => {
+		expect(parseRegistryOrNull(null)).toBeNull();
+		expect(parseRegistryOrNull(undefined)).toBeNull();
+		expect(parseRegistryOrNull({ vaults: "nope" })).toBeNull();
+		expect(parseRegistryOrNull({ vaults: [{ id: "a" }] })).toBeNull();
+	});
+
+	it("reads the rest as parseRegistry does, an empty registry as empty", () => {
+		expect(parseRegistryOrNull({ vaults: [] })).toEqual(EMPTY_REGISTRY);
+		const stored = { vaults: [rec("a", "Personal", 1)] };
+		expect(parseRegistryOrNull(stored)).toEqual(parseRegistry(stored));
 	});
 });
 

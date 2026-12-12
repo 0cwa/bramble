@@ -117,7 +117,7 @@ function makePlatform(
 		}),
 	};
 	const crypto = {
-		isLocked: vi.fn(async () => false),
+		isLocked: vi.fn(async () => h.locks > 0),
 		onExternalLock: vi.fn(() => () => {}),
 		onExternalChange: vi.fn(() => () => {}),
 		// The same call verifies the password up front AND the slot after writing, so failing it
@@ -188,6 +188,9 @@ function makePlatform(
 			flushPendingCornerCapture: vi.fn(async () => {}),
 			stopSyncSpike: vi.fn(async () => {
 				h.steps.push("stop-sync");
+			}),
+			syncNow: vi.fn(async () => {
+				h.steps.push("sync-now");
 			}),
 		},
 		clipboard: {},
@@ -442,6 +445,63 @@ describe("rotateSecret", () => {
 		});
 		expect(h.steps.indexOf("restore")).toBeLessThan(h.steps.indexOf("set:sync.group:v1"));
 		expect(h.steps).toContain("set:sync.admission:v1");
+	});
+
+	/** The key change answers with an error, having put the new key in or not. */
+	function changeFails(h: Harness, keyChanged: boolean, error: string) {
+		const { crypto } = h.platform;
+		crypto.rotateVek = vi.fn(async () => {
+			if (keyChanged) h.rotated++;
+			h.steps.push("rotate");
+			throw new Error(error);
+		});
+		const decrypt = crypto.decryptWithVek;
+		// The old file opens only under the old key.
+		crypto.decryptWithVek = vi.fn(async (iv: string, ct: string) => {
+			if (h.rotated > 0) throw new Error("aead::Error");
+			return decrypt(iv, ct);
+		});
+	}
+
+	// Answered after the new key went in (a lock or unlock elsewhere meanwhile): with it loaded over
+	// the old file, the next save would seal entries that no slot's key opens.
+	it("locks when the key change fails after the new key went in", async () => {
+		const h = makePlatform({ group: "Z3JvdXAtYQ==" });
+		changeFails(h, true, "vek_session_changed");
+		const get = await actions(h);
+		await act(async () => {
+			await expect(get().rotateSecret("hunter2")).rejects.toThrow(/nothing was changed/i);
+		});
+		expect(h.locks).toBe(1);
+		expect(h.writes).toBe(0);
+		expect(h.steps).toContain("set:sync.group:v1");
+		expect(h.steps).not.toContain("sync-now");
+	});
+
+	// Given up on by the page while the background may still put the new key in: a lock refuses it.
+	it("locks when the key change fails without saying it was refused", async () => {
+		const h = makePlatform({ group: "Z3JvdXAtYQ==" });
+		changeFails(h, false, "CRYPTO_ROTATE_VEK timed out, try again");
+		const get = await actions(h);
+		await act(async () => {
+			await expect(get().rotateSecret("hunter2")).rejects.toThrow(/nothing was changed/i);
+		});
+		expect(h.locks).toBe(1);
+		expect(h.writes).toBe(0);
+		expect(h.steps).not.toContain("sync-now");
+	});
+
+	it("stays unlocked when the key change is refused before the new key goes in", async () => {
+		const h = makePlatform({ group: "Z3JvdXAtYQ==" });
+		changeFails(h, false, "vek_persistence_failed: keeping the sync keys failed");
+		const get = await actions(h);
+		await act(async () => {
+			await expect(get().rotateSecret("hunter2")).rejects.toThrow(/^vek_persistence_failed/);
+		});
+		expect(h.locks).toBe(0);
+		expect(h.writes).toBe(0);
+		expect(h.steps).toContain("set:sync.group:v1");
+		expect(h.steps).toContain("sync-now");
 	});
 });
 

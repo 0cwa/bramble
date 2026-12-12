@@ -1331,8 +1331,12 @@ msgid "Bramble couldn't open this vault right now. Please report this error in o
 msgstr "Bramble এই মুহূর্তে এই ভল্ট খুলতে পারেনি। দয়া করে আমাদের ইস্যু ট্র্যাকারে এই সমস্যার কথা জানান।"
 
 #: packages/core/src/hooks/useCryptoErrorMessage.tsx
-msgid "Bramble couldn't safely update this device's key storage, so the vault stayed locked. Try again."
-msgstr "Bramble এই ডিভাইসের কি স্টোরেজ নিরাপদে আপডেট করতে পারেনি, তাই ভল্ট লক অবস্থাতেই আছে। আবার চেষ্টা করুন।"
+#~ msgid "Bramble couldn't safely update this device's key storage, so the vault stayed locked. Try again."
+#~ msgstr "Bramble এই ডিভাইসের কি স্টোরেজ নিরাপদে আপডেট করতে পারেনি, তাই ভল্ট লক অবস্থাতেই আছে। আবার চেষ্টা করুন।"
+
+#: packages/core/src/hooks/useCryptoErrorMessage.tsx
+msgid "Bramble couldn't safely update this device's key storage. Try again."
+msgstr "Bramble এই ডিভাইসের কি স্টোরেজ নিরাপদে আপডেট করতে পারেনি। আবার চেষ্টা করুন।"
 
 #: packages/core/src/app/screens/Settings/components/SshAgentSection.tsx
 msgid "Bramble couldn't write its files in ~/.ssh/bramble."
