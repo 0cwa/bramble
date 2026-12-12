@@ -19,9 +19,9 @@ function lowestRow(popup: Page): Promise<string> {
 		const lowest = whole.sort(
 			(a, b) => b.getBoundingClientRect().top - a.getBoundingClientRect().top,
 		)[0];
-		const label = lowest?.querySelector("button[aria-label^='Open ']")?.getAttribute("aria-label");
-		if (!label) throw new Error("no row in view");
-		return label.slice("Open ".length);
+		const name = lowest?.querySelector("[data-row-open] h4")?.textContent;
+		if (!name) throw new Error("no row in view");
+		return name;
 	});
 }
 
