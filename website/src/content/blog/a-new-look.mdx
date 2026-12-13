@@ -1,16 +1,17 @@
 ---
 title: "A new look for Bramble, built to be easier for everyone"
 description: "Bramble has a new design focused on accessibility and ease of use. Security keys now work in every app, a 16-digit code adds a computer to your vault, and we're raising money for an independent security audit."
-pubDate: 2026-12-12
-draft: true
+pubDate: 2026-12-13
 ---
 
 import Speakerphone from "@tabler/icons/outline/speakerphone.svg";
-import ScreenshotRow from "@/components/ScreenshotRow.astro";
+import ScreenshotRows from "@/components/ScreenshotRows.astro";
 import extensionBeforeAfter from "@/assets/blog/a-new-look/extension-before-after.png";
 import iphoneBeforeAfter from "@/assets/blog/a-new-look/iphone-before-after.png";
+import ipadLandscape from "@/assets/blog/a-new-look/ipad-landscape.png";
+import iphoneDuoHalfOpen from "@/assets/blog/a-new-look/iphone-duo-half-open.png";
 
-<div data-ff="audit" class="tint-card flex gap-4 p-6 sm:p-7">
+<div class="tint-card flex gap-4 p-6 sm:p-7">
 <span class="mt-0.5 flex size-10 shrink-0 items-center justify-center rounded-full bg-tint text-on-tint" aria-hidden="true"><Speakerphone class="size-6" /></span>
 <div class="[&>*+*]:mt-3">
 
@@ -31,18 +32,32 @@ on larger text, high contrast, a keyboard or a screen reader.
 
 You open a password manager many times a day, usually in a rush. So we cut down on a lot to let you get to what you need quickly and without friction.
 
-<ScreenshotRow
-	shots={[
-		{
-			img: extensionBeforeAfter,
-			label: "Chrome extension",
-			alt: "The vault list in the Chrome extension, before and after the redesign. Before, three summary cards sit above a list of boxed rows. After, the rows sit on one plain surface with larger text, type tabs across the top, and a bar at the bottom reading 91 items, 1 at risk.",
-		},
-		{
-			img: iphoneBeforeAfter,
-			label: "iPhone",
-			alt: "The vault list on an iPhone, before and after the redesign. Before, three summary cards sit above a list of boxed rows. After, the rows sit on one plain surface with type tabs across the top and a bar at the bottom reading 91 items, 1 at risk.",
-		},
+<ScreenshotRows
+	rows={[
+		[
+			{
+				img: extensionBeforeAfter,
+				label: "Chrome extension",
+				alt: "The vault list in the Chrome extension, before and after the redesign. Before, three summary cards sit above a list of boxed rows. After, the rows sit on one plain surface with larger text, type tabs across the top, and a bar at the bottom reading 91 items, 1 at risk.",
+			},
+			{
+				img: iphoneBeforeAfter,
+				label: "iPhone",
+				alt: "The vault list on an iPhone, before and after the redesign. Before, three summary cards sit above a list of boxed rows. After, the rows sit on one plain surface with type tabs across the top and a bar at the bottom reading 91 items, 1 at risk.",
+			},
+		],
+		[
+			{
+				img: ipadLandscape,
+				label: "iPad",
+				alt: "Bramble in dark mode on an iPad turned sideways. The vault list is on the left, and the open login is on the right with its website, username, hidden password and verification code.",
+			},
+			{
+				img: iphoneDuoHalfOpen,
+				label: "iPhone Duo",
+				alt: "Bramble on a half-open iPhone Duo. The vault list is on the left half of the inner screen and the open login is on the right half.",
+			},
+		],
 	]}
 />
 
@@ -60,7 +75,7 @@ You open a password manager many times a day, usually in a rush. So we cut down 
 - **iPad and wide screens** show your list and the open login side by side.
 - **Ready for iPhone Duo.** Folded, Bramble fits the outer screen, even turned sideways.
 
-If something is harder to use than before, please tell us. Accessibility is an ever-improving task, and the people who use these features every day know best.
+If something is harder to use than before, please let us know. Accessibility is an ever-improving task, and the people who use these features every day know best.
 
 ## Security keys across all clients
 
@@ -88,6 +103,6 @@ Two pieces of cryptography take care of that:
 The updated steps are in
 [Add a device](/docs/add-a-device).
 
-Thank you for using Bramble, and for all the feedback that shaped this release. As always, tell us
+Thank you for using Bramble, and for all the feedback that shaped this release. As always, let us know
 what you think on [GitHub](https://github.com/bramble-sh/bramble/issues) or at
 support@bramble.sh.
