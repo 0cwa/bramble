@@ -12,6 +12,7 @@ import type {
 type BrowserIndexEntry = Exclude<IndexEntry, { type: "unlock-key" }>;
 
 import { AliasError } from "@core/aliases";
+import { builtinIcon, cardSite, type SiteIconVars, siteIconVars } from "@core/entry-icons/builtin";
 import { identityFillValues } from "@core/identity/fill-values";
 import { fullName } from "@core/identity/names";
 import {
@@ -412,6 +413,15 @@ function cardSecondary(entry: Extract<BrowserIndexEntry, { type: "card" }>): str
 	return [entry.brand, tail].filter(Boolean).join(" ");
 }
 
+/** A row's built-in icon (docs/entry-icons.md), for a login's first site or a card's network. */
+function menuIcon(site: string | undefined): { icon: SiteIconVars } | Record<string, never> {
+	const icon = site ? builtinIcon(site) : null;
+	return icon ? { icon: siteIconVars(icon) } : {};
+}
+
+/** The site a login is for: its first web address's host, else its first passkey's relying party. */
+const loginSite = (entry: LoginIndexEntry) => entry.hostnames[0] ?? entry.passkeys?.[0]?.rpId;
+
 /** An identity's second line in the list: its name and city, else its email (Task 1.7's row rule;
  *  the list draws its own fallback label). */
 function identitySecondary(entry: Extract<BrowserIndexEntry, { type: "identity" }>): string {
@@ -462,6 +472,7 @@ function queryResult(
 					secondary: entry.username,
 					autofillEnabled: entry.autofillEnabled,
 					autoSubmit: entry.autoSubmit,
+					...menuIcon(loginSite(entry)),
 				});
 			}
 			if (hasOtp && entry.totp) {
@@ -470,11 +481,19 @@ function queryResult(
 					name: entry.name,
 					secondary: entry.username,
 					autofillEnabled: entry.autofillEnabled,
+					...menuIcon(loginSite(entry)),
 				});
 			}
 		} else if (entry.type === "card") {
 			// Cards are not hostname-scoped: offered on any payment form (see docs/autofill.md).
-			if (hasCard) cards.push({ id: entry.id, name: entry.name, secondary: cardSecondary(entry) });
+			if (hasCard) {
+				cards.push({
+					id: entry.id,
+					name: entry.name,
+					secondary: cardSecondary(entry),
+					...menuIcon(cardSite(entry)),
+				});
+			}
 		} else if (entry.type === "identity") {
 			// Nor are identities: offered on any identity form.
 			if (hasIdentity) {

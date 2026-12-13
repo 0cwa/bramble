@@ -82,6 +82,7 @@ comments point here instead of repeating it.
 | [apt-releases.md](apt-releases.md) | The Linux package channels end to end: the APT repository for Debian/Ubuntu and the RPM repository for dnf and zypper, R2 behind apt.bramble.sh, the container build, signing the indexes, and every failure hit getting there |
 | [display-accessibility.md](display-accessibility.md) | Plan: following the OS text size, contrast, bold text, motion and transparency settings on every surface, plus a Text size setting in Bramble; why text scales through the root with spacing pinned, the layout rules the spike found, and each platform's source |
 | [themes.md](themes.md) | Color palettes per vault (#48): the shareable JSON format, how a vault's palette syncs, applies and yields to Increase contrast, the WCAG AA pairs every built-in palette must pass, and how the Catppuccin flavors map |
+| [entry-icons.md](entry-icons.md) | Design: site icons on entries (#98): a built-in pack, an opt-in fetch straight from the site with no proxy, and picking one yourself; icons stored on the entry so they sync, and never cause a conflict |
 | [i18n.md](i18n.md) | Localization across core/iOS/Android/fastlane: Lingui macros, the LLM translation pipeline, commands, and CI/release gates |
 | [store-reviews.md](store-reviews.md) | The review ask: the one object holding every threshold, why iOS gets the OS prompt and no card while the browser gets a card and no API, and what to check before shipping a change |
 

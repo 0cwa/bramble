@@ -295,6 +295,51 @@ test("fills the displayed tab of a payment modal, not its hidden twin", async ({
 	await openPickerIframe(page, "#numCC");
 });
 
+// The built-in icons are drawn from a sheet among the extension's assets that isn't web-accessible:
+// the iframe, an extension document, loads it, and the page can't, so it can't tell Bramble is
+// installed by asking for it. See docs/entry-icons.md.
+test("shows a card's network icon, from a sheet the page can't load", async ({
+	context,
+	extensionId,
+}) => {
+	const popup = await context.newPage();
+	await createVault(popup, extensionId);
+	await openPopup(popup, extensionId);
+	await seedExampleCard(popup);
+	await popup.close();
+
+	const page = await context.newPage();
+	await serve(page, PAYMENT_MODAL);
+	await page.goto("https://example.com/pay");
+
+	const frame = await openPickerIframe(page, "#numCC");
+	const icon = frame.locator("[data-entry-id] .tp-site-icon");
+	await expect(icon).toBeVisible({ timeout: 10_000 });
+	await expect(frame.locator("[data-entry-id] .tp-ic")).toHaveCount(0);
+
+	const sheet = await icon.evaluate((el) => {
+		const url = getComputedStyle(el).backgroundImage.match(/url\("(.*)"\)/)?.[1] ?? "";
+		return new Promise<{ url: string; width: number }>((resolve) => {
+			const img = new Image();
+			img.onload = () => resolve({ url, width: img.naturalWidth });
+			img.onerror = () => resolve({ url, width: -1 });
+			img.src = url;
+		});
+	});
+	expect(sheet.url).toMatch(/^chrome-extension:\/\/[a-p]{32}\/assets\/sprite-[\w-]+\.webp$/);
+	expect(sheet.width).toBeGreaterThan(64);
+
+	const fromPage = await page.evaluate(
+		(url) =>
+			fetch(url).then(
+				(r) => r.status,
+				() => "blocked",
+			),
+		sheet.url,
+	);
+	expect(fromPage).toBe("blocked");
+});
+
 test("keyboard nav drives the iframe: Down highlights, Enter fills, Escape dismisses", async ({
 	context,
 	extensionId,

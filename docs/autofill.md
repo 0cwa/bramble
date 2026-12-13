@@ -1018,8 +1018,8 @@ apply the page's CSP to them, and the Firefox that `e2e/firefox/driver.mjs` star
 for no reason found, so neither reproduces it. `e2e/extension/page-csp-styles.spec.ts` checks the
 mark and the save card under that CSP in Chromium.
 
-The iframe holds **no secrets**. It receives only summaries (name + masked
-secondary) over `postMessage` and reports the user's pick back; the fill still
+The iframe holds **no secrets**. It receives only summaries (name, masked
+secondary and the entry's built-in icon, see [entry-icons.md](entry-icons.md)) over `postMessage` and reports the user's pick back; the fill still
 happens in the content script against the real page inputs, and the background
 returns secrets only to the initiating content script's original request.
 

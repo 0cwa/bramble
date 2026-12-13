@@ -236,8 +236,9 @@ copy step leaving nothing on either side, a browser removed on the desktop dropp
 two profiles pairing with one desktop vault; an empty desktop vault taking a named browser vault's
 entries and file, all still there when the popup reopens; a window lending the worker a pipe, so
 the link is back the moment it opens; and a worker from before the permission grant bringing the
-link back by itself once the page that lent its pipe has closed. One needs no browser: Export
-selection in the desktop app writing a .bramble that another of its vaults opens, passkeys included.
+link back by itself once the page that lent its pipe has closed. Some need no browser: Export
+selection in the desktop app writing a .bramble that another of its vaults opens, passkeys included,
+and the vault window refusing to load another page or take a link dropped outside a text field.
 Each test is a flow that once failed when run this way.
 
 ```sh

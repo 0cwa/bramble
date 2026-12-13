@@ -14,6 +14,7 @@ import { SelectField } from "../components/ui/select-field";
 import { TextArea } from "../components/ui/text-area";
 import { TextField } from "../components/ui/text-field";
 import { DetailField, DetailNotes, DetailValue } from "./DetailField";
+import { NameRow } from "./icon";
 import type { EntryDetailBodyProps, EntryMode } from "./types";
 
 interface IdentityFormValues {
@@ -121,7 +122,9 @@ function IdentityFields() {
 
 	return (
 		<>
-			<TextField label={t`Name`} type="text" autoComplete="off" {...register("name")} />
+			<NameRow>
+				<TextField label={t`Name`} type="text" autoComplete="off" {...register("name")} />
+			</NameRow>
 			<div className="grid grid-cols-[minmax(0,1fr)_minmax(0,2fr)] gap-3">
 				<TextField label={t`Title`} type="text" autoComplete="off" {...register("title")} />
 				<TextField label={t`First name`} type="text" autoComplete="off" {...register("first")} />

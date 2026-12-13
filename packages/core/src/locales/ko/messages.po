@@ -73,6 +73,11 @@ msgstr "{0, plural, one {기기 #대가 아직 확인되지 않았습니다. 해
 msgid "{0, plural, one {# entry goes into the file, with its passkeys and history.} other {# entries go into the file, with their passkeys and history.}}"
 msgstr "{0, plural, one {항목 #개가 패스키와 기록과 함께 파일에 들어갑니다.} other {항목 #개가 패스키와 기록과 함께 파일에 들어갑니다.}}"
 
+#. placeholder {0}: results.length
+#: packages/core/src/app/entry-modes/icon.tsx
+msgid "{0, plural, one {# icon} other {# icons}}"
+msgstr "{0, plural, one {아이콘 #개} other {아이콘 #개}}"
+
 #. placeholder {0}: result.leftOut.items
 #: packages/core/src/app/screens/Import/ImportShell.tsx
 msgid "{0, plural, one {# item in this backup can't be read, so it's left out.} other {# items in this backup can't be read, so they're left out.}}"
@@ -87,6 +92,11 @@ msgstr "{0, plural, one {첨부 파일 #개 추가} other {첨부 파일 #개 �
 #: packages/core/src/app/bulk-actions/delete.tsx
 msgid "{0, plural, one {Delete # entry?} other {Delete # entries?}}"
 msgstr "{0, plural, one {항목 #개 삭제?} other {항목 #개 삭제?}}"
+
+#. placeholder {0}: ids.length
+#: packages/core/src/app/screens/Settings/components/IconFetchRow.tsx
+msgid "{0, plural, one {Fetching an icon for # login.} other {Fetching icons for # logins.}}"
+msgstr "{0, plural, one {로그인 #개에 대한 아이콘을 가져오는 중입니다.} other {로그인 #개에 대한 아이콘을 가져오는 중입니다.}}"
 
 #. placeholder {0}: blocked.count
 #: packages/core/src/app/components/backup-blocked.tsx
@@ -1088,6 +1098,10 @@ msgstr "웹 페이지에서 자동 완성"
 msgid "AutoFill suggestions"
 msgstr "AutoFill 추천"
 
+#: packages/core/src/app/entry-modes/icon.tsx
+#~ msgid "Automatic"
+#~ msgstr "자동"
+
 #: packages/core/src/app/components/PasswordGenerator.tsx
 msgid "Avoid look-alike characters (0 O l 1)"
 msgstr "유사 문자 피하기 (0 O l 1)"
@@ -1361,6 +1375,14 @@ msgstr "브라우저"
 msgid "Bucket"
 msgstr "버킷"
 
+#: packages/core/src/app/entry-modes/icon.tsx
+msgid "Built-in"
+msgstr "내장"
+
+#: packages/core/src/app/entry-modes/icon.tsx
+msgid "Built-in icons"
+msgstr "내장 아이콘"
+
 #: packages/core/src/app/components/ui/notes-field.tsx
 msgid "Bulleted list"
 msgstr "글머리 기호 목록"
@@ -1405,6 +1427,7 @@ msgstr "{0} 사용할 수 없습니다: {1}"
 #: packages/core/src/app/components/ui/confirm-dialog.tsx
 #: packages/core/src/app/components/ui/file-password-dialog.tsx
 #: packages/core/src/app/components/ui/inline-confirm.tsx
+#: packages/core/src/app/entry-modes/icon.tsx
 #: packages/core/src/app/routes/PasskeyVerifyRoute.tsx
 #: packages/core/src/app/screens/Auth/Auth.tsx
 #: packages/core/src/app/screens/CreateEntry/EntryForm.tsx
@@ -1453,6 +1476,10 @@ msgstr "변경"
 #: packages/core/src/app/screens/Settings/components/MailboxAccount.tsx
 msgid "Change account number"
 msgstr "계정 번호 변경"
+
+#: packages/core/src/app/entry-modes/icon.tsx
+msgid "Change icon"
+msgstr "아이콘 변경"
 
 #: packages/core/src/app/entry-modes/login.tsx
 #~ msgid "Change it on the site to keep your account safe."
@@ -1587,6 +1614,10 @@ msgstr "잠금 해제할 보관함 선택"
 #: packages/core/src/app/screens/Restore/RestoreShell.tsx
 msgid "Choose another file"
 msgstr "다른 파일 선택"
+
+#: packages/core/src/app/entry-modes/icon.tsx
+#~ msgid "Choose built-in"
+#~ msgstr "내장 아이콘 선택"
 
 #: packages/core/src/app/screens/Import/ImportShell.tsx
 msgid "Choose the vault these items should go into"
@@ -2032,6 +2063,10 @@ msgstr "이 기기의 전송 서비스에 연결할 수 없습니다."
 msgid "Couldn't reach your other device. Check the code, including anything after @, and that Add a device is still open there."
 msgstr "다른 기기에 연결할 수 없습니다. @ 뒤 부분을 포함한 코드를 확인하고, 해당 기기에서 기기 추가 화면이 아직 열려 있는지 확인하세요."
 
+#: packages/core/src/app/entry-modes/icon.tsx
+msgid "Couldn't read that image."
+msgstr "이미지를 읽을 수 없습니다."
+
 #: packages/core/src/app/screens/Import/ImportShell.tsx
 msgid "Couldn't read that transfer."
 msgstr "해당 전송을 읽을 수 없습니다."
@@ -2431,6 +2466,10 @@ msgstr "업데이트를 다운로드하고 Bramble을 다시 시작합니다."
 #~ msgid "Downloads and restarts Bramble. Your vault is untouched."
 #~ msgstr "Bramble을 다운로드하고 다시 시작합니다. 보관함은 변경되지 않습니다."
 
+#: packages/core/src/app/entry-modes/icon.tsx
+msgid "Drop an image here, or choose one"
+msgstr "여기에 이미지를 끌어다 놓거나 선택하세요"
+
 #: packages/core/src/app/screens/Settings/components/SshAgentSection.tsx
 msgid "DSA keys aren't supported"
 msgstr "DSA 키는 지원되지 않습니다."
@@ -2769,6 +2808,14 @@ msgstr "실패"
 msgid "Fair"
 msgstr "보통"
 
+#: packages/core/src/app/screens/Settings/components/IconFetchRow.tsx
+msgid "Fetch for existing logins"
+msgstr "기존 로그인에 대해 가져오기"
+
+#: packages/core/src/app/screens/Settings/components/IconFetchRow.tsx
+msgid "Fetch site icons"
+msgstr "사이트 아이콘 가져오기"
+
 #: packages/core/src/app/screens/Settings/components/UpdatesSection.tsx
 msgid "Fetches the latest version number from bramble.sh"
 msgstr "bramble.sh에서 최신 버전 번호 가져오기"
@@ -3074,6 +3121,10 @@ msgstr "저장했습니다"
 #: packages/core/src/app/components/RecoveryCodeDisplay.tsx
 msgid "I've saved it, continue"
 msgstr "저장했습니다. 계속하십시오"
+
+#: packages/core/src/app/entry-modes/icon.tsx
+msgid "Icon"
+msgstr "아이콘"
 
 #: packages/core/src/app/entry-modes/identity.tsx
 msgid "Identity"
@@ -3839,6 +3890,10 @@ msgstr "다음 시도 {0}"
 msgid "No archived items found matching your search."
 msgstr "검색어와 일치하는 보관된 항목이 없습니다."
 
+#: packages/core/src/app/entry-modes/icon.tsx
+msgid "No built-in icon matches."
+msgstr "일치하는 내장 아이콘이 없습니다."
+
 #: packages/core/src/app/screens/Settings/components/RecoveryCodeSection.tsx
 msgid "No emergency code yet."
 msgstr "아직 비상 코드가 없습니다."
@@ -3846,6 +3901,10 @@ msgstr "아직 비상 코드가 없습니다."
 #: packages/core/src/app/screens/Settings/components/RecoveryCodeSection.tsx
 #~ msgid "No emergency code yet. Generate one as a backup way in."
 #~ msgstr "아직 비상 코드가 없습니다. 비상 코드를 백업 수단으로 생성하세요."
+
+#: packages/core/src/app/entry-modes/icon.tsx
+msgid "No image"
+msgstr "이미지 없음"
 
 #: packages/core/src/app/screens/Import/ImportShell.tsx
 msgid "No importable items were found in this database."
@@ -3870,6 +3929,10 @@ msgstr "위험에 노출된 로그인이 없습니다."
 #: packages/core/src/app/screens/TotpSetup/TotpSetup.tsx
 msgid "No logins match."
 msgstr "일치하는 로그인이 없습니다."
+
+#: packages/core/src/app/screens/Settings/components/IconFetchRow.tsx
+msgid "No logins need one."
+msgstr "아이콘이 필요한 로그인이 없습니다."
 
 #: packages/core/src/app/screens/Settings/components/MailboxAccount.tsx
 #: packages/core/src/app/screens/Settings/sync/SyncOverview.tsx
@@ -4560,7 +4623,11 @@ msgstr "다른 기기에 표시된 코드에 카메라를 비추세요"
 
 #: packages/core/src/app/entry-modes/attachments.tsx
 msgid "Popout to window to attach files"
-msgstr "파일 �부를 위해 창으로 분리"
+msgstr "파일 첨부를 위해 창으로 분리"
+
+#: packages/core/src/app/entry-modes/icon.tsx
+msgid "Popout to window to upload"
+msgstr "업로드를 위해 새 창으로 열기"
 
 #: packages/core/src/app/entry-modes/identity.tsx
 msgid "Postal code"
@@ -4758,6 +4825,10 @@ msgstr "필드 제거"
 #: packages/core/src/app/entry-modes/ssh-key.tsx
 msgid "Remove host"
 msgstr "호스트 제거"
+
+#: packages/core/src/app/entry-modes/icon.tsx
+msgid "Remove image"
+msgstr "이미지 제거"
 
 #: packages/core/src/app/entry-modes/login.tsx
 msgid "Remove passkey"
@@ -5197,6 +5268,10 @@ msgstr "가져온 항목을 찾으려면 #{importedTag} 태그를 검색하세�
 msgid "Search for the login to add the code to."
 msgstr "코드를 추가할 로그인을 검색하세요."
 
+#: packages/core/src/app/entry-modes/icon.tsx
+msgid "Search icons"
+msgstr "아이콘 검색"
+
 #: packages/core/src/app/screens/TotpSetup/TotpSetup.tsx
 #~ msgid "Search logins"
 #~ msgstr "로그인 항목 검색"
@@ -5319,6 +5394,10 @@ msgstr "서버 URL"
 #: packages/core/src/app/screens/Settings/components/SshAgentSection.tsx
 #~ msgid "Servers not named on any key see none of your keys."
 #~ msgstr "어떤 키에도 호스트로 지정되지 않은 서버에는 키가 제공되지 않습니다."
+
+#: packages/core/src/app/entry-modes/icon.tsx
+msgid "Set"
+msgstr "설정"
 
 #: packages/core/src/app/screens/Settings/components/GeneralSection.tsx
 msgid "Set by a policy or another extension"
@@ -5931,6 +6010,14 @@ msgstr "Bramble 백업(.bramble) 파일처럼 보이지 않습니다."
 #: packages/core/src/app/screens/Import/ImportShell.tsx
 msgid "That doesn't look like a Bramble export (.bramble) file."
 msgstr "Bramble 내보내기(.bramble) 파일처럼 보이지 않습니다."
+
+#: packages/core/src/app/entry-modes/icon.tsx
+msgid "That image has too much detail for an icon. Try a simpler one."
+msgstr "이 이미지는 아이콘으로 사용하기에 너무 세밀합니다. 더 단순한 이미지를 사용해 보세요."
+
+#: packages/core/src/app/entry-modes/icon.tsx
+msgid "That image is over 10 MB."
+msgstr "이 이미지는 10MB를 초과합니다."
 
 #: packages/core/src/app/entry-modes/card.tsx
 msgid "That isn't the right number of digits for this type of card."
@@ -6564,6 +6651,10 @@ msgstr "자동 완성 시 2FA 코드 복사 전환"
 msgid "Toggle default password manager"
 msgstr "기본 비밀번호 관리자 켜기/끄기"
 
+#: packages/core/src/app/screens/Settings/components/IconFetchRow.tsx
+msgid "Toggle fetching site icons"
+msgstr "사이트 아이콘 가져오기 켜기/끄기"
+
 #: packages/core/src/app/screens/Settings/components/GeneralSection.tsx
 msgid "Toggle keyboard suggestions"
 msgstr "키보드 제안 켜기/끄기"
@@ -6985,6 +7076,14 @@ msgstr "{0} 업데이트됨"
 msgid "Updates"
 msgstr "업데이트"
 
+#: packages/core/src/app/entry-modes/icon.tsx
+msgid "Upload"
+msgstr "업로드"
+
+#: packages/core/src/app/entry-modes/icon.tsx
+#~ msgid "Upload image"
+#~ msgstr "이미지 업로드"
+
 #: packages/core/src/app/entry-modes/login.tsx
 msgid "Use {currentSite}"
 msgstr "{currentSite} 사용"
@@ -7020,6 +7119,10 @@ msgstr "{MIN_PASSWORD_LENGTH}자 이상 사용하십시오."
 #: packages/core/src/app/screens/Settings/components/SecurityKeyAddForm.tsx
 msgid "Use at least 4 characters."
 msgstr "4자 이상 사용하십시오."
+
+#: packages/core/src/app/entry-modes/icon.tsx
+#~ msgid "Use automatic"
+#~ msgstr "자동 사용"
 
 #: packages/core/src/app/screens/Settings/components/SshAgentSection.tsx
 msgid "Use Bramble for every server"
@@ -7297,6 +7400,10 @@ msgstr "{appName}에 오신 것을 환영합니다"
 msgid "What's new in {version}"
 msgstr "{version}의 새로운 기능"
 
+#: packages/core/src/app/screens/Settings/components/IconFetchRow.tsx
+msgid "When a login has no built-in icon, ask its site for one"
+msgstr "내장 아이콘이 없는 로그인은 해당 사이트에 아이콘을 요청"
+
 #: packages/core/src/app/screens/Settings/components/GeneralSection.tsx
 msgid "When you click a login field"
 msgstr "When you click a login field"
@@ -7519,6 +7626,10 @@ msgstr "얼굴 또는 지문 설정이 변경되었습니다. 마스터 비밀�
 #: packages/core/src/app/screens/Settings/components/SshAgentSection.tsx
 msgid "Your home folder's path is too long for the agent's socket."
 msgstr "에이전트 소켓에 사용하기에는 홈 폴더 경로가 너무 깁니다."
+
+#: packages/core/src/app/entry-modes/icon.tsx
+msgid "Your image"
+msgstr "내 이미지"
 
 #: packages/core/src/app/screens/Settings/components/SecurityKeyAddForm.tsx
 msgid "Your iPhone asks for your key's PIN and a tap, twice."

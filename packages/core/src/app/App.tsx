@@ -15,6 +15,7 @@ import { ToastProvider } from "./components/ui/toast";
 import { ErrorBoundary } from "./ErrorBoundary";
 import { useBreachSweep } from "./hooks/useBreachSweep";
 import { DisplayProvider } from "./hooks/useDisplay";
+import { useIconFetch } from "./hooks/useIconFetch";
 import { isEntryForm, type PendingLogin, usePendingLoginRoute } from "./hooks/usePendingLoginRoute";
 import { PopOutProvider } from "./hooks/usePopOut";
 import { concealSecrets } from "./hooks/useRevealState";
@@ -95,6 +96,7 @@ function InnerApp({
 	// a confirmed "fill and save" pick handed over.
 	usePendingHandoffs();
 	useBreachSweep();
+	useIconFetch();
 
 	// Stash the current route so a closed-then-reopened popup resumes it (restore in the
 	// platform boot, gated on an unlocked session). Skip the "/" unlock/redirect route, so a

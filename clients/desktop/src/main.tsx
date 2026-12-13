@@ -36,7 +36,7 @@ import { initRosterSync } from "./sync/roster";
 import { endInviteOnLock } from "./sync/transport";
 import { onTotpHandoff } from "./totp-handoff";
 import { listenForMenuUpdateCheck, startUpdateChecks } from "./updates-prompt";
-import { installWindowShortcuts, syncTrayTheme } from "./window-chrome";
+import { ignoreStrayDrops, installWindowShortcuts, syncTrayTheme } from "./window-chrome";
 
 // The e2e harness's bridge: dev server only, opt-in. See scripts/vite-e2e-bridge.mjs.
 if (import.meta.env.DEV && import.meta.env.VITE_E2E_BRIDGE === "1") void import("./e2e-bridge");
@@ -132,6 +132,7 @@ void (async () => {
 	// Ctrl-W / Ctrl-Q, and a tray icon that stays visible against the panel. Both are no-ops on
 	// macOS, where the menu and the template icon already do the job. See ./window-chrome.
 	installWindowShortcuts();
+	ignoreStrayDrops();
 	// Before the vault list is first read. See ./empty-vaults.
 	await forgetEmptyVaults(desktopStorage).catch((e) =>
 		console.error("[vault] empty vault records not checked:", e),

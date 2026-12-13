@@ -2,9 +2,10 @@
 // the hotkey and the native backdrop. The combobox and its actions land next; see
 // docs/desktop-port.md for the interaction model they implement.
 
-import { entryIconStyle } from "@core/app/components/entry-icon";
+import { EntryTile } from "@core/app/components/EntryTile";
 import { followDisplay } from "@core/app/display";
 import { showLastTint } from "@core/app/tint";
+import { cardSite } from "@core/entry-icons/builtin";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { ArrowDown, ArrowUp, CornerDownLeft, Search } from "lucide-react";
@@ -94,7 +95,15 @@ interface Match {
 	secondary: string;
 	/** A 2FA code can be copied for it. */
 	hasTotp: boolean;
+	/** A login's site, for its built-in icon (docs/entry-icons.md). */
+	site?: string;
+	/** A card's network, for the same. */
+	brand?: string;
 }
+
+/** The site whose built-in icon a result shows: a login's own, or a card's network's. */
+const resultSite = (match: Match) =>
+	match.site ?? (match.brand ? cardSite({ brand: match.brand, number: "" }) : undefined);
 
 /** The shell sends this each time the panel opens (src-tauri/src/spotlight.rs). */
 const SHOWN_EVENT = "spotlight://shown";
@@ -304,13 +313,13 @@ function Spotlight() {
 												: ""
 										}`}
 									>
-										<span
-											aria-hidden
-											style={entryIconStyle(match.name)}
-											className="entry-icon flex-none size-7 rounded-full flex items-center justify-center text-[0.62rem] font-semibold"
+										<EntryTile
+											name={match.name}
+											site={resultSite(match)}
+											className="flex-none size-7 rounded-full flex items-center justify-center text-[0.62rem] font-semibold"
 										>
 											{match.name.slice(0, 2).toUpperCase()}
-										</span>
+										</EntryTile>
 										<span className="min-w-0 flex items-baseline gap-3">
 											<span className="text-sm font-semibold truncate">{match.name}</span>
 											<span className="text-xs text-foreground/70 truncate">{match.secondary}</span>

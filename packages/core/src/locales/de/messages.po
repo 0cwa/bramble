@@ -78,6 +78,11 @@ msgstr "{0, plural, one {# Gerät hat sich noch nicht bestätigt. Öffnen Sie Br
 msgid "{0, plural, one {# entry goes into the file, with its passkeys and history.} other {# entries go into the file, with their passkeys and history.}}"
 msgstr "{0, plural, one {# Eintrag wird in die Datei geschrieben, mit seinen Passkeys und seinem Verlauf.} other {# Einträge werden in die Datei geschrieben, mit ihren Passkeys und ihrem Verlauf.}}"
 
+#. placeholder {0}: results.length
+#: packages/core/src/app/entry-modes/icon.tsx
+msgid "{0, plural, one {# icon} other {# icons}}"
+msgstr "{0, plural, one {# Symbol} other {# Symbole}}"
+
 #. placeholder {0}: result.leftOut.items
 #: packages/core/src/app/screens/Import/ImportShell.tsx
 msgid "{0, plural, one {# item in this backup can't be read, so it's left out.} other {# items in this backup can't be read, so they're left out.}}"
@@ -97,6 +102,11 @@ msgstr "{0, plural, one {# Anhang hinzufügen} other {# Anhänge hinzufügen}}"
 #: packages/core/src/app/bulk-actions/delete.tsx
 msgid "{0, plural, one {Delete # entry?} other {Delete # entries?}}"
 msgstr "{0, plural, one {Möchten Sie # Eintrag löschen?} other {Möchten Sie # Einträge löschen?}}"
+
+#. placeholder {0}: ids.length
+#: packages/core/src/app/screens/Settings/components/IconFetchRow.tsx
+msgid "{0, plural, one {Fetching an icon for # login.} other {Fetching icons for # logins.}}"
+msgstr "{0, plural, one {Icon für # Login wird abgerufen.} other {Icons für # Logins werden abgerufen.}}"
 
 #. placeholder {0}: blocked.count
 #: packages/core/src/app/components/backup-blocked.tsx
@@ -1180,6 +1190,10 @@ msgstr "Autofill auf Webseiten"
 msgid "AutoFill suggestions"
 msgstr "AutoFill-Vorschläge"
 
+#: packages/core/src/app/entry-modes/icon.tsx
+#~ msgid "Automatic"
+#~ msgstr "Automatisch"
+
 #: packages/core/src/app/components/PasswordGenerator.tsx
 msgid "Avoid look-alike characters (0 O l 1)"
 msgstr "Verwechselbare Zeichen vermeiden (0 O l 1)"
@@ -1461,6 +1475,14 @@ msgstr "Browser"
 msgid "Bucket"
 msgstr "Bucket"
 
+#: packages/core/src/app/entry-modes/icon.tsx
+msgid "Built-in"
+msgstr "Integriert"
+
+#: packages/core/src/app/entry-modes/icon.tsx
+msgid "Built-in icons"
+msgstr "Integrierte Symbole"
+
 #: packages/core/src/app/components/ui/notes-field.tsx
 msgid "Bulleted list"
 msgstr "Aufzählungsliste"
@@ -1505,6 +1527,7 @@ msgstr "Kann {0} nicht verwenden: {1}"
 #: packages/core/src/app/components/ui/confirm-dialog.tsx
 #: packages/core/src/app/components/ui/file-password-dialog.tsx
 #: packages/core/src/app/components/ui/inline-confirm.tsx
+#: packages/core/src/app/entry-modes/icon.tsx
 #: packages/core/src/app/routes/PasskeyVerifyRoute.tsx
 #: packages/core/src/app/screens/Auth/Auth.tsx
 #: packages/core/src/app/screens/CreateEntry/EntryForm.tsx
@@ -1557,6 +1580,10 @@ msgstr "Ändern"
 #: packages/core/src/app/screens/Settings/components/MailboxAccount.tsx
 msgid "Change account number"
 msgstr "Kontonummer ändern"
+
+#: packages/core/src/app/entry-modes/icon.tsx
+msgid "Change icon"
+msgstr "Symbol ändern"
 
 #: packages/core/src/app/entry-modes/login.tsx
 #~ msgid "Change it on the site to keep your account safe."
@@ -1691,6 +1718,10 @@ msgstr "Wählen Sie einen zu entsperrenden Tresor"
 #: packages/core/src/app/screens/Restore/RestoreShell.tsx
 msgid "Choose another file"
 msgstr "Andere Datei auswählen"
+
+#: packages/core/src/app/entry-modes/icon.tsx
+#~ msgid "Choose built-in"
+#~ msgstr "Integriertes Symbol wählen"
 
 #: packages/core/src/app/screens/Import/ImportShell.tsx
 msgid "Choose the vault these items should go into"
@@ -2148,6 +2179,10 @@ msgstr "Der Übertragungsdienst auf diesem Gerät konnte nicht erreicht werden."
 msgid "Couldn't reach your other device. Check the code, including anything after @, and that Add a device is still open there."
 msgstr "Das andere Gerät konnte nicht erreicht werden. Überprüfen Sie den Code, auch den Teil nach @, und dass „Ein Gerät hinzufügen“ dort noch geöffnet ist."
 
+#: packages/core/src/app/entry-modes/icon.tsx
+msgid "Couldn't read that image."
+msgstr "Dieses Bild konnte nicht gelesen werden."
+
 #: packages/core/src/app/screens/Import/ImportShell.tsx
 msgid "Couldn't read that transfer."
 msgstr "Diese Übertragung konnte nicht gelesen werden."
@@ -2571,6 +2606,10 @@ msgstr "Lädt das Update herunter und startet Bramble neu."
 #~ msgid "Downloads and restarts Bramble. Your vault is untouched."
 #~ msgstr "Bramble wird heruntergeladen und neu gestartet. Ihr Tresor bleibt unberührt."
 
+#: packages/core/src/app/entry-modes/icon.tsx
+msgid "Drop an image here, or choose one"
+msgstr "Bild hier ablegen oder eines auswählen"
+
 #: packages/core/src/app/screens/Settings/components/SshAgentSection.tsx
 msgid "DSA keys aren't supported"
 msgstr "DSA-Schlüssel werden nicht unterstützt"
@@ -2929,6 +2968,14 @@ msgstr "Fehlgeschlagen"
 msgid "Fair"
 msgstr "Mittel"
 
+#: packages/core/src/app/screens/Settings/components/IconFetchRow.tsx
+msgid "Fetch for existing logins"
+msgstr "Für vorhandene Logins abrufen"
+
+#: packages/core/src/app/screens/Settings/components/IconFetchRow.tsx
+msgid "Fetch site icons"
+msgstr "Website-Icons abrufen"
+
 #: packages/core/src/app/screens/Settings/components/UpdatesSection.tsx
 msgid "Fetches the latest version number from bramble.sh"
 msgstr "Ruft die neueste Versionsnummer von bramble.sh ab"
@@ -3246,6 +3293,10 @@ msgstr "Ich habe es gespeichert."
 #: packages/core/src/app/components/RecoveryCodeDisplay.tsx
 msgid "I've saved it, continue"
 msgstr "Gespeichert, fortfahren"
+
+#: packages/core/src/app/entry-modes/icon.tsx
+msgid "Icon"
+msgstr "Symbol"
 
 #: packages/core/src/app/entry-modes/identity.tsx
 msgid "Identity"
@@ -4084,6 +4135,10 @@ msgstr "Keine archivierten Einträge gefunden, die Ihrer Suche entsprechen."
 #~ msgid "No authenticator QR code found on the page. Make sure it's visible, then retry, or paste the setup key."
 #~ msgstr "Kein Authentifikator-QR-Code auf der Seite gefunden. Stellen Sie sicher, dass er sichtbar ist, und versuchen Sie es erneut oder fügen Sie den Einrichtungsschlüssel ein."
 
+#: packages/core/src/app/entry-modes/icon.tsx
+msgid "No built-in icon matches."
+msgstr "Kein integriertes Symbol passt."
+
 #: packages/core/src/app/screens/Settings/components/RecoveryCodeSection.tsx
 msgid "No emergency code yet."
 msgstr "Noch kein Notfallcode."
@@ -4091,6 +4146,10 @@ msgstr "Noch kein Notfallcode."
 #: packages/core/src/app/screens/Settings/components/RecoveryCodeSection.tsx
 #~ msgid "No emergency code yet. Generate one as a backup way in."
 #~ msgstr "Noch kein Notfallcode vorhanden. Erstellen Sie einen als Backup-Zugang."
+
+#: packages/core/src/app/entry-modes/icon.tsx
+msgid "No image"
+msgstr "Kein Bild"
 
 #: packages/core/src/app/screens/Import/ImportShell.tsx
 msgid "No importable items were found in this database."
@@ -4115,6 +4174,10 @@ msgstr "Keine Logins gefährdet."
 #: packages/core/src/app/screens/TotpSetup/TotpSetup.tsx
 msgid "No logins match."
 msgstr "Keine passenden Logins."
+
+#: packages/core/src/app/screens/Settings/components/IconFetchRow.tsx
+msgid "No logins need one."
+msgstr "Kein Login braucht eines."
 
 #: packages/core/src/app/screens/Settings/components/MailboxAccount.tsx
 #: packages/core/src/app/screens/Settings/sync/SyncOverview.tsx
@@ -4847,6 +4910,10 @@ msgstr "Richten Sie Ihre Kamera auf den Code auf Ihrem anderen Gerät"
 msgid "Popout to window to attach files"
 msgstr "In ein Fenster auslagern, um Dateien anzuhängen"
 
+#: packages/core/src/app/entry-modes/icon.tsx
+msgid "Popout to window to upload"
+msgstr "Zum Hochladen in ein Fenster auslagern"
+
 #: packages/core/src/app/entry-modes/identity.tsx
 msgid "Postal code"
 msgstr "Postleitzahl"
@@ -5051,6 +5118,10 @@ msgstr "Feld entfernen"
 #: packages/core/src/app/entry-modes/ssh-key.tsx
 msgid "Remove host"
 msgstr "Host entfernen"
+
+#: packages/core/src/app/entry-modes/icon.tsx
+msgid "Remove image"
+msgstr "Bild entfernen"
 
 #: packages/core/src/app/entry-modes/login.tsx
 msgid "Remove passkey"
@@ -5502,6 +5573,10 @@ msgstr "Suchen Sie nach #{importedTag}, um sie zu finden."
 msgid "Search for the login to add the code to."
 msgstr "Suchen Sie nach dem Login, zu dem der Code hinzugefügt werden soll."
 
+#: packages/core/src/app/entry-modes/icon.tsx
+msgid "Search icons"
+msgstr "Symbole suchen"
+
 #: packages/core/src/app/screens/TotpSetup/TotpSetup.tsx
 #~ msgid "Search logins"
 #~ msgstr "Logins durchsuchen"
@@ -5632,6 +5707,10 @@ msgstr "Server-URL"
 #: packages/core/src/app/screens/Settings/components/SshAgentSection.tsx
 #~ msgid "Servers not named on any key see none of your keys."
 #~ msgstr "Server, die auf keinem Schlüssel genannt sind, sehen keinen Ihrer Schlüssel."
+
+#: packages/core/src/app/entry-modes/icon.tsx
+msgid "Set"
+msgstr "Festlegen"
 
 #: packages/core/src/app/screens/Settings/components/GeneralSection.tsx
 msgid "Set by a policy or another extension"
@@ -6260,6 +6339,14 @@ msgstr "Dies sieht nicht wie eine Bramble-Backup-Datei (.bramble) aus."
 #: packages/core/src/app/screens/Import/ImportShell.tsx
 msgid "That doesn't look like a Bramble export (.bramble) file."
 msgstr "Das sieht nicht nach einer Bramble-Exportdatei (.bramble) aus."
+
+#: packages/core/src/app/entry-modes/icon.tsx
+msgid "That image has too much detail for an icon. Try a simpler one."
+msgstr "Dieses Bild hat zu viele Details für ein Symbol. Versuchen Sie es mit einem einfacheren."
+
+#: packages/core/src/app/entry-modes/icon.tsx
+msgid "That image is over 10 MB."
+msgstr "Dieses Bild ist größer als 10 MB."
 
 #: packages/core/src/app/entry-modes/card.tsx
 msgid "That isn't the right number of digits for this type of card."
@@ -6962,6 +7049,10 @@ msgstr "Option „2FA-Codes beim Ausfüllen kopieren“ umschalten"
 msgid "Toggle default password manager"
 msgstr "Standard-Passwortmanager umschalten"
 
+#: packages/core/src/app/screens/Settings/components/IconFetchRow.tsx
+msgid "Toggle fetching site icons"
+msgstr "Abrufen von Website-Icons umschalten"
+
 #: packages/core/src/app/screens/Settings/components/GeneralSection.tsx
 msgid "Toggle keyboard suggestions"
 msgstr "Tastaturvorschläge umschalten"
@@ -7403,6 +7494,14 @@ msgstr "Aktualisiert {0}"
 msgid "Updates"
 msgstr "Aktualisierungen"
 
+#: packages/core/src/app/entry-modes/icon.tsx
+msgid "Upload"
+msgstr "Hochladen"
+
+#: packages/core/src/app/entry-modes/icon.tsx
+#~ msgid "Upload image"
+#~ msgstr "Bild hochladen"
+
 #: packages/core/src/app/entry-modes/login.tsx
 msgid "Use {currentSite}"
 msgstr "{currentSite} verwenden"
@@ -7438,6 +7537,10 @@ msgstr "Verwenden Sie mindestens {MIN_PASSWORD_LENGTH} Zeichen."
 #: packages/core/src/app/screens/Settings/components/SecurityKeyAddForm.tsx
 msgid "Use at least 4 characters."
 msgstr "Verwenden Sie mindestens 4 Zeichen."
+
+#: packages/core/src/app/entry-modes/icon.tsx
+#~ msgid "Use automatic"
+#~ msgstr "Automatisch verwenden"
 
 #: packages/core/src/app/screens/Settings/components/SshAgentSection.tsx
 msgid "Use Bramble for every server"
@@ -7723,6 +7826,10 @@ msgstr "Willkommen bei {appName}"
 msgid "What's new in {version}"
 msgstr "Neu in {version}"
 
+#: packages/core/src/app/screens/Settings/components/IconFetchRow.tsx
+msgid "When a login has no built-in icon, ask its site for one"
+msgstr "Fragt die Website eines Logins ohne integriertes Icon nach einem"
+
 #: packages/core/src/app/screens/Settings/components/GeneralSection.tsx
 msgid "When you click a login field"
 msgstr "Wenn du ein Anmeldefeld anklickst"
@@ -7953,6 +8060,10 @@ msgstr "Ihre Einstellungen für Gesicht oder Fingerabdruck haben sich geändert.
 #: packages/core/src/app/screens/Settings/components/SshAgentSection.tsx
 msgid "Your home folder's path is too long for the agent's socket."
 msgstr "Der Pfad Ihres Home-Ordners ist zu lang für den Socket des Agenten."
+
+#: packages/core/src/app/entry-modes/icon.tsx
+msgid "Your image"
+msgstr "Ihr Bild"
 
 #: packages/core/src/app/screens/Settings/components/SecurityKeyAddForm.tsx
 msgid "Your iPhone asks for your key's PIN and a tap, twice."

@@ -78,6 +78,11 @@ msgstr "{0, plural, one {# device hasn't confirmed itself yet. Open Bramble on i
 msgid "{0, plural, one {# entry goes into the file, with its passkeys and history.} other {# entries go into the file, with their passkeys and history.}}"
 msgstr "{0, plural, one {# entry goes into the file, with its passkeys and history.} other {# entries go into the file, with their passkeys and history.}}"
 
+#. placeholder {0}: results.length
+#: packages/core/src/app/entry-modes/icon.tsx
+msgid "{0, plural, one {# icon} other {# icons}}"
+msgstr "{0, plural, one {# icon} other {# icons}}"
+
 #. placeholder {0}: result.leftOut.items
 #: packages/core/src/app/screens/Import/ImportShell.tsx
 msgid "{0, plural, one {# item in this backup can't be read, so it's left out.} other {# items in this backup can't be read, so they're left out.}}"
@@ -97,6 +102,11 @@ msgstr "{0, plural, one {Add # attachment} other {Add # attachments}}"
 #: packages/core/src/app/bulk-actions/delete.tsx
 msgid "{0, plural, one {Delete # entry?} other {Delete # entries?}}"
 msgstr "{0, plural, one {Delete # entry?} other {Delete # entries?}}"
+
+#. placeholder {0}: ids.length
+#: packages/core/src/app/screens/Settings/components/IconFetchRow.tsx
+msgid "{0, plural, one {Fetching an icon for # login.} other {Fetching icons for # logins.}}"
+msgstr "{0, plural, one {Fetching an icon for # login.} other {Fetching icons for # logins.}}"
 
 #. placeholder {0}: blocked.count
 #: packages/core/src/app/components/backup-blocked.tsx
@@ -1184,6 +1194,10 @@ msgstr "Autofill on web pages"
 msgid "AutoFill suggestions"
 msgstr "AutoFill suggestions"
 
+#: packages/core/src/app/entry-modes/icon.tsx
+#~ msgid "Automatic"
+#~ msgstr "Automatic"
+
 #: packages/core/src/app/components/PasswordGenerator.tsx
 msgid "Avoid look-alike characters (0 O l 1)"
 msgstr "Avoid look-alike characters (0 O l 1)"
@@ -1469,6 +1483,14 @@ msgstr "Browsers"
 msgid "Bucket"
 msgstr "Bucket"
 
+#: packages/core/src/app/entry-modes/icon.tsx
+msgid "Built-in"
+msgstr "Built-in"
+
+#: packages/core/src/app/entry-modes/icon.tsx
+msgid "Built-in icons"
+msgstr "Built-in icons"
+
 #: packages/core/src/app/components/ui/notes-field.tsx
 msgid "Bulleted list"
 msgstr "Bulleted list"
@@ -1513,6 +1535,7 @@ msgstr "Can't use {0}: {1}"
 #: packages/core/src/app/components/ui/confirm-dialog.tsx
 #: packages/core/src/app/components/ui/file-password-dialog.tsx
 #: packages/core/src/app/components/ui/inline-confirm.tsx
+#: packages/core/src/app/entry-modes/icon.tsx
 #: packages/core/src/app/routes/PasskeyVerifyRoute.tsx
 #: packages/core/src/app/screens/Auth/Auth.tsx
 #: packages/core/src/app/screens/CreateEntry/EntryForm.tsx
@@ -1565,6 +1588,10 @@ msgstr "Change"
 #: packages/core/src/app/screens/Settings/components/MailboxAccount.tsx
 msgid "Change account number"
 msgstr "Change account number"
+
+#: packages/core/src/app/entry-modes/icon.tsx
+msgid "Change icon"
+msgstr "Change icon"
 
 #: packages/core/src/app/entry-modes/login.tsx
 #~ msgid "Change it on the site to keep your account safe."
@@ -1699,6 +1726,10 @@ msgstr "Choose a vault to unlock"
 #: packages/core/src/app/screens/Restore/RestoreShell.tsx
 msgid "Choose another file"
 msgstr "Choose another file"
+
+#: packages/core/src/app/entry-modes/icon.tsx
+#~ msgid "Choose built-in"
+#~ msgstr "Choose built-in"
 
 #: packages/core/src/app/screens/Import/ImportShell.tsx
 msgid "Choose the vault these items should go into"
@@ -2156,6 +2187,10 @@ msgstr "Couldn't reach the transfer service on this device."
 msgid "Couldn't reach your other device. Check the code, including anything after @, and that Add a device is still open there."
 msgstr "Couldn't reach your other device. Check the code, including anything after @, and that Add a device is still open there."
 
+#: packages/core/src/app/entry-modes/icon.tsx
+msgid "Couldn't read that image."
+msgstr "Couldn't read that image."
+
 #: packages/core/src/app/screens/Import/ImportShell.tsx
 msgid "Couldn't read that transfer."
 msgstr "Couldn't read that transfer."
@@ -2579,6 +2614,10 @@ msgstr "Downloads and restarts Bramble."
 #~ msgid "Downloads and restarts Bramble. Your vault is untouched."
 #~ msgstr "Downloads and restarts Bramble. Your vault is untouched."
 
+#: packages/core/src/app/entry-modes/icon.tsx
+msgid "Drop an image here, or choose one"
+msgstr "Drop an image here, or choose one"
+
 #: packages/core/src/app/screens/Settings/components/SshAgentSection.tsx
 msgid "DSA keys aren't supported"
 msgstr "DSA keys aren't supported"
@@ -2941,6 +2980,14 @@ msgstr "Failed"
 msgid "Fair"
 msgstr "Fair"
 
+#: packages/core/src/app/screens/Settings/components/IconFetchRow.tsx
+msgid "Fetch for existing logins"
+msgstr "Fetch for existing logins"
+
+#: packages/core/src/app/screens/Settings/components/IconFetchRow.tsx
+msgid "Fetch site icons"
+msgstr "Fetch site icons"
+
 #: packages/core/src/app/screens/Settings/components/UpdatesSection.tsx
 msgid "Fetches the latest version number from bramble.sh"
 msgstr "Fetches the latest version number from bramble.sh"
@@ -3258,6 +3305,10 @@ msgstr "I've saved it"
 #: packages/core/src/app/components/RecoveryCodeDisplay.tsx
 msgid "I've saved it, continue"
 msgstr "I've saved it, continue"
+
+#: packages/core/src/app/entry-modes/icon.tsx
+msgid "Icon"
+msgstr "Icon"
 
 #: packages/core/src/app/entry-modes/identity.tsx
 msgid "Identity"
@@ -4096,6 +4147,10 @@ msgstr "No archived items found matching your search."
 #~ msgid "No authenticator QR code found on the page. Make sure it's visible, then retry, or paste the setup key."
 #~ msgstr "No authenticator QR code found on the page. Make sure it's visible, then retry, or paste the setup key."
 
+#: packages/core/src/app/entry-modes/icon.tsx
+msgid "No built-in icon matches."
+msgstr "No built-in icon matches."
+
 #: packages/core/src/app/components/ReviewNudgeCard.tsx
 #~ msgid "No company and no marketing budget, so reviews are most of how anyone hears about it. If something is broken instead, the issue tracker is faster than a star rating."
 #~ msgstr "No company and no marketing budget, so reviews are most of how anyone hears about it. If something is broken instead, the issue tracker is faster than a star rating."
@@ -4107,6 +4162,10 @@ msgstr "No emergency code yet."
 #: packages/core/src/app/screens/Settings/components/RecoveryCodeSection.tsx
 #~ msgid "No emergency code yet. Generate one as a backup way in."
 #~ msgstr "No emergency code yet. Generate one as a backup way in."
+
+#: packages/core/src/app/entry-modes/icon.tsx
+msgid "No image"
+msgstr "No image"
 
 #: packages/core/src/app/screens/Import/ImportShell.tsx
 msgid "No importable items were found in this database."
@@ -4131,6 +4190,10 @@ msgstr "No logins at risk."
 #: packages/core/src/app/screens/TotpSetup/TotpSetup.tsx
 msgid "No logins match."
 msgstr "No logins match."
+
+#: packages/core/src/app/screens/Settings/components/IconFetchRow.tsx
+msgid "No logins need one."
+msgstr "No logins need one."
 
 #: packages/core/src/app/screens/Settings/components/MailboxAccount.tsx
 #: packages/core/src/app/screens/Settings/sync/SyncOverview.tsx
@@ -4863,6 +4926,10 @@ msgstr "Point your camera at the code on your other device"
 msgid "Popout to window to attach files"
 msgstr "Popout to window to attach files"
 
+#: packages/core/src/app/entry-modes/icon.tsx
+msgid "Popout to window to upload"
+msgstr "Popout to window to upload"
+
 #: packages/core/src/app/entry-modes/identity.tsx
 msgid "Postal code"
 msgstr "Postal code"
@@ -5067,6 +5134,10 @@ msgstr "Remove field"
 #: packages/core/src/app/entry-modes/ssh-key.tsx
 msgid "Remove host"
 msgstr "Remove host"
+
+#: packages/core/src/app/entry-modes/icon.tsx
+msgid "Remove image"
+msgstr "Remove image"
 
 #: packages/core/src/app/entry-modes/login.tsx
 msgid "Remove passkey"
@@ -5518,6 +5589,10 @@ msgstr "Search #{importedTag} to find them."
 msgid "Search for the login to add the code to."
 msgstr "Search for the login to add the code to."
 
+#: packages/core/src/app/entry-modes/icon.tsx
+msgid "Search icons"
+msgstr "Search icons"
+
 #: packages/core/src/app/screens/TotpSetup/TotpSetup.tsx
 #~ msgid "Search logins"
 #~ msgstr "Search logins"
@@ -5648,6 +5723,10 @@ msgstr "Server URL"
 #: packages/core/src/app/screens/Settings/components/SshAgentSection.tsx
 #~ msgid "Servers not named on any key see none of your keys."
 #~ msgstr "Servers not named on any key see none of your keys."
+
+#: packages/core/src/app/entry-modes/icon.tsx
+msgid "Set"
+msgstr "Set"
 
 #: packages/core/src/app/screens/Settings/components/GeneralSection.tsx
 msgid "Set by a policy or another extension"
@@ -6276,6 +6355,14 @@ msgstr "That doesn't look like a Bramble backup (.bramble) file."
 #: packages/core/src/app/screens/Import/ImportShell.tsx
 msgid "That doesn't look like a Bramble export (.bramble) file."
 msgstr "That doesn't look like a Bramble export (.bramble) file."
+
+#: packages/core/src/app/entry-modes/icon.tsx
+msgid "That image has too much detail for an icon. Try a simpler one."
+msgstr "That image has too much detail for an icon. Try a simpler one."
+
+#: packages/core/src/app/entry-modes/icon.tsx
+msgid "That image is over 10 MB."
+msgstr "That image is over 10 MB."
 
 #: packages/core/src/app/entry-modes/card.tsx
 msgid "That isn't the right number of digits for this type of card."
@@ -6986,6 +7073,10 @@ msgstr "Toggle copy 2FA codes when filling"
 msgid "Toggle default password manager"
 msgstr "Toggle default password manager"
 
+#: packages/core/src/app/screens/Settings/components/IconFetchRow.tsx
+msgid "Toggle fetching site icons"
+msgstr "Toggle fetching site icons"
+
 #: packages/core/src/app/screens/Settings/components/GeneralSection.tsx
 msgid "Toggle keyboard suggestions"
 msgstr "Toggle keyboard suggestions"
@@ -7427,6 +7518,14 @@ msgstr "Updated {0}"
 msgid "Updates"
 msgstr "Updates"
 
+#: packages/core/src/app/entry-modes/icon.tsx
+msgid "Upload"
+msgstr "Upload"
+
+#: packages/core/src/app/entry-modes/icon.tsx
+#~ msgid "Upload image"
+#~ msgstr "Upload image"
+
 #: packages/core/src/app/entry-modes/login.tsx
 msgid "Use {currentSite}"
 msgstr "Use {currentSite}"
@@ -7462,6 +7561,10 @@ msgstr "Use at least {MIN_PASSWORD_LENGTH} characters."
 #: packages/core/src/app/screens/Settings/components/SecurityKeyAddForm.tsx
 msgid "Use at least 4 characters."
 msgstr "Use at least 4 characters."
+
+#: packages/core/src/app/entry-modes/icon.tsx
+#~ msgid "Use automatic"
+#~ msgstr "Use automatic"
 
 #: packages/core/src/app/screens/Settings/components/SshAgentSection.tsx
 msgid "Use Bramble for every server"
@@ -7747,6 +7850,10 @@ msgstr "Welcome to {appName}"
 msgid "What's new in {version}"
 msgstr "What's new in {version}"
 
+#: packages/core/src/app/screens/Settings/components/IconFetchRow.tsx
+msgid "When a login has no built-in icon, ask its site for one"
+msgstr "When a login has no built-in icon, ask its site for one"
+
 #: packages/core/src/app/screens/Settings/components/GeneralSection.tsx
 msgid "When you click a login field"
 msgstr "When you click a login field"
@@ -7977,6 +8084,10 @@ msgstr "Your face or fingerprint settings changed. Use your master password."
 #: packages/core/src/app/screens/Settings/components/SshAgentSection.tsx
 msgid "Your home folder's path is too long for the agent's socket."
 msgstr "Your home folder's path is too long for the agent's socket."
+
+#: packages/core/src/app/entry-modes/icon.tsx
+msgid "Your image"
+msgstr "Your image"
 
 #: packages/core/src/app/screens/Settings/components/SecurityKeyAddForm.tsx
 msgid "Your iPhone asks for your key's PIN and a tap, twice."

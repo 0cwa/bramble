@@ -1,6 +1,6 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useEffect, useMemo, useState } from "react";
-import { type FieldValues, FormProvider, useForm } from "react-hook-form";
+import { type FieldValues, FormProvider, useForm, useWatch } from "react-hook-form";
 import { usePlatform } from "../../../context/PlatformContext";
 import type { BreachStatus, EntryData, EntryType } from "../../../hooks/useVault";
 import { useVaultState } from "../../../hooks/useVault";
@@ -13,6 +13,13 @@ import {
 	customFieldsToForm,
 	formToCustomFields,
 } from "../../entry-modes/custom-fields";
+import {
+	formToIcon,
+	ICON_NAME,
+	IconButton,
+	IconSlotProvider,
+	iconToForm,
+} from "../../entry-modes/icon";
 import { formToTags, TAGS_NAME, TagsEditor, tagsToForm } from "../../entry-modes/tags";
 
 /**
@@ -76,6 +83,7 @@ export function EntryForm({
 			...(initialEntry ? mode.toForm(initialEntry) : mode.emptyForm({ defaultUrl })),
 			[CUSTOM_FIELDS_NAME]: customFieldsToForm(initialEntry?.customFields),
 			[TAGS_NAME]: tagsToForm(initialEntry?.tags),
+			[ICON_NAME]: iconToForm(initialEntry?.icon),
 		},
 	});
 	const { handleSubmit, getValues } = methods;
@@ -99,6 +107,7 @@ export function EntryForm({
 				...mode.toEntry(values),
 				customFields: formToCustomFields(values[CUSTOM_FIELDS_NAME]),
 				tags: formToTags(values[TAGS_NAME]),
+				icon: formToIcon(values[ICON_NAME]),
 			});
 			onSaved();
 		} catch (e) {
@@ -175,12 +184,40 @@ export function EntryForm({
 					)}
 
 					<div className="flex-1 min-h-0 overflow-y-auto px-4 pt-1 pb-8 space-y-3">
-						<Fields initialBreach={initialBreach} />
+						{/* Each mode's name field takes the icon at its left (NameRow). */}
+						<IconSlotProvider value={<EntryIconButton mode={mode} />}>
+							<Fields initialBreach={initialBreach} />
+						</IconSlotProvider>
 						<TagsEditor suggestions={tagSuggestions} />
 						<CustomFieldsEditor />
 					</div>
 				</form>
 			</FormProvider>
 		</main>
+	);
+}
+
+/** The icon button, its tile drawn from the entry as the form has it now. */
+function EntryIconButton({ mode }: { mode: ReturnType<typeof getEntryMode> }) {
+	const values = useWatch();
+	let row: ReturnType<typeof mode.row> | null = null;
+	try {
+		row = mode.row({ ...mode.toEntry(values), id: "" });
+	} catch {
+		// A half-filled form a mode can't read yet: the tile falls back to the type icon.
+	}
+	const Icon = row?.icon ?? mode.icon;
+	return (
+		<IconButton
+			name={typeof values.name === "string" ? values.name : ""}
+			site={row?.site}
+			fallback={
+				row?.initials ? (
+					<span className="text-xs font-semibold">{row.initials}</span>
+				) : (
+					<Icon className="w-4 h-4" />
+				)
+			}
+		/>
 	);
 }

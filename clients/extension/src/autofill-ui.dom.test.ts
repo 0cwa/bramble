@@ -331,3 +331,60 @@ describe("autofill-ui: a render with the wrong shape draws nothing", () => {
 		expect(document.querySelector(".tp-name")?.textContent).toBe(MARKUP);
 	});
 });
+
+// The background sends a row's built-in icon as the custom properties the app's .site-icon reads
+// (core's siteIconVars). They go into a style attribute, so only that exact shape is drawn.
+describe("autofill-ui: built-in icons", () => {
+	const ICON = {
+		"--si-img": 'url("/assets/sprite-DH_zHt51.webp")',
+		"--si-size": "2600% 2600%",
+		"--si-pos": "37.5% 0%",
+	};
+	const DARK = {
+		"--si-dark-img": 'url("/assets/sprite-dark-DIfXJs3o.webp")',
+		"--si-dark-size": "1700% 100%",
+		"--si-dark-pos": "43.75% 0%",
+	};
+	const settle = () => new Promise((r) => setTimeout(r, 20));
+	const render = (icon: unknown) =>
+		adopted!.port.postMessage({ type: "RENDER_MATCHES", matches: [{ ...MATCH, icon }] });
+
+	beforeEach(() => {
+		if (!adopted) throw new Error("the hand-over case did not leave a port");
+		document.body.innerHTML = "";
+	});
+
+	it("draws the icon in place of the coloured tile", async () => {
+		render(ICON);
+		await vi.waitFor(() => expect(document.querySelector(".tp-site-icon")).not.toBeNull());
+		const tile = document.querySelector<HTMLElement>(".tp-site-icon")!;
+		expect(tile.style.getPropertyValue("--si-img")).toBe(ICON["--si-img"]);
+		expect(tile.style.getPropertyValue("--si-pos")).toBe(ICON["--si-pos"]);
+		expect(tile.classList.contains("tp-site-icon-dark")).toBe(false);
+		expect(tile.textContent).toBe("");
+		expect(document.querySelector(".tp-ic")).toBeNull();
+	});
+
+	it("draws the dark version where there is one", async () => {
+		render({ ...ICON, ...DARK });
+		await vi.waitFor(() => expect(document.querySelector(".tp-site-icon-dark")).not.toBeNull());
+		const tile = document.querySelector<HTMLElement>(".tp-site-icon-dark")!;
+		expect(tile.style.getPropertyValue("--si-dark-pos")).toBe(DARK["--si-dark-pos"]);
+	});
+
+	it("draws nothing for an icon that isn't what the background sends", async () => {
+		for (const icon of [
+			{ ...ICON, "--si-img": 'url("https://tracker.example/pixel.webp")' },
+			{ ...ICON, "--si-img": 'url("/assets/../popup.html")' },
+			{ ...ICON, "--si-pos": "0% 0%; background: red" },
+			{ ...ICON, "--si-size": 2600 },
+			{ "--si-img": ICON["--si-img"] },
+			{ ...ICON, "--si-dark-img": DARK["--si-dark-img"] },
+			"github.com",
+		]) {
+			render(icon);
+		}
+		await settle();
+		expect(document.querySelector("[data-entry-id]")).toBeNull();
+	});
+});

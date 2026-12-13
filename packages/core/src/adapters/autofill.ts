@@ -1,3 +1,4 @@
+import type { SiteIconVars } from "../entry-icons/builtin";
 import type { IdentityAddress, IdentityPerson, PasskeyCredential } from "../hooks/useVault";
 import type { IdentityFillValues } from "../identity/fill-values";
 import type { AutofillDensity } from "../util/autofill-density";
@@ -26,6 +27,9 @@ export interface MatchSummary {
 	autofillEnabled?: boolean;
 	/** Login-only: submit the form after filling. */
 	autoSubmit?: boolean;
+	/** The site's or card network's built-in icon, when the pack has one. Only the iframe menu
+	 *  draws it (docs/entry-icons.md). */
+	icon?: SiteIconVars;
 }
 
 /** A website credential, matched to a page by hostname; the only kind that auto-fills on a single match. */
