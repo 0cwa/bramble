@@ -40,9 +40,20 @@ import { LINKS, NAV, SITE } from "@/consts";
 				size="sm"
 				href="/donate"
 				class="hidden text-muted-foreground lg:inline-flex"
+				data-ff-not="audit"
 			>
 				<Heart />
 				Donate
+			</Button>
+			<Button
+				variant="ghost"
+				size="sm"
+				href="/audit"
+				class="hidden bg-tint text-on-tint hover:bg-tint/80 hover:text-on-tint lg:inline-flex"
+				data-ff="audit"
+			>
+				<Heart />
+				Audit fund
 			</Button>
 			<Button
 				variant="ghost"
@@ -89,7 +100,7 @@ import { LINKS, NAV, SITE } from "@/consts";
 		<nav aria-label="Menu" class="mx-auto max-w-6xl px-4 pb-4 sm:px-6">
 			<ul>
 				{
-					[...NAV, { label: "Donate", href: "/donate" }].map((item) => (
+					NAV.map((item) => (
 						<li class="border-b border-border">
 							<a href={item.href} class="block py-3.5 text-base font-medium">
 								{item.label}
@@ -97,6 +108,12 @@ import { LINKS, NAV, SITE } from "@/consts";
 						</li>
 					))
 				}
+				<li class="border-b border-border" data-ff-not="audit">
+					<a href="/donate" class="block py-3.5 text-base font-medium">Donate</a>
+				</li>
+				<li class="border-b border-border" data-ff="audit">
+					<a href="/audit" class="block py-3.5 text-base font-medium text-tint-ink">Audit fund</a>
+				</li>
 			</ul>
 			<div class="mt-3 flex items-center gap-1.5">
 				<Button
