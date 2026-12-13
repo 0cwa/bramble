@@ -5,84 +5,88 @@ pubDate: 2026-12-12
 draft: true
 ---
 
+import Speakerphone from "@tabler/icons/outline/speakerphone.svg";
+import ScreenshotRow from "@/components/ScreenshotRow.astro";
+import extensionBeforeAfter from "@/assets/blog/a-new-look/extension-before-after.png";
+import iphoneBeforeAfter from "@/assets/blog/a-new-look/iphone-before-after.png";
+
+<div data-ff="audit" class="tint-card flex gap-4 p-6 sm:p-7">
+<span class="mt-0.5 flex size-10 shrink-0 items-center justify-center rounded-full bg-tint text-on-tint" aria-hidden="true"><Speakerphone class="size-6" /></span>
+<div class="[&>*+*]:mt-3">
+
+## Call for crowdfunding: Help us pay for a security audit
+
+Bramble holds your most sensitive data, so we want pros to look at our code. We're crowdfunding a
+security audit by Cure53, and the full report will be public. The goal, the scope and how to help
+are on the [audit page](/audit).
+
+</div>
+</div>
+
 Bramble looks different this week. The new design is the biggest change since launch, and it was
 made with one goal in mind: Bramble should be easy to use for everyone, including people who rely
 on larger text, high contrast, a keyboard or a screen reader.
 
 ## The redesign
 
-A password manager is something you open many times a day, often in a hurry. We wanted every
-screen to be calm and obvious, so we took a lot away.
+You open a password manager many times a day, usually in a rush. So we cut down on a lot to let you get to what you need quickly and without friction.
 
-![The vault list in the Chrome extension before and after the redesign. Before, the list sits under three summary cards in boxed rows. After, the rows sit on one plain surface with larger text, type tabs across the top, and a bar at the bottom reading "91 items, 1 at risk".](/blog-media/a-new-look/before-after-extension-dark.png)
+<ScreenshotRow
+	shots={[
+		{
+			img: extensionBeforeAfter,
+			label: "Chrome extension",
+			alt: "The vault list in the Chrome extension, before and after the redesign. Before, three summary cards sit above a list of boxed rows. After, the rows sit on one plain surface with larger text, type tabs across the top, and a bar at the bottom reading 91 items, 1 at risk.",
+		},
+		{
+			img: iphoneBeforeAfter,
+			label: "iPhone",
+			alt: "The vault list on an iPhone, before and after the redesign. Before, three summary cards sit above a list of boxed rows. After, the rows sit on one plain surface with type tabs across the top and a bar at the bottom reading 91 items, 1 at risk.",
+		},
+	]}
+/>
 
-- **Bigger, clearer text.** Text is larger by default, and the text size under **Settings** goes
-  well past that. Layouts rearrange themselves at large sizes so the names of your logins stay
-  readable instead of getting cut off.
-- **Contrast you can read.** Every text colour, button edge and field border is checked against
+- **Bigger, clearer text.** Text is larger by default, and the text size under **Settings** can go past that. Layouts rearrange themselves at large sizes so nothing ends up looking rough.
+- **Better contrast.** Every text colour, button edge and field border is checked against
   accessibility contrast guidelines, in light and dark mode. Bramble also follows your device's
   settings for bold text, more contrast and less motion.
-- **Works from the keyboard.** Dialogs keep your keyboard inside them until you close them, and
+- **Keyboard navigable.** Dialogs keep your keyboard inside them until you close them, and
   the desktop app and extension show the shortcuts for what you're looking at.
-- **One surface, fewer boxes.** No more cards inside cards. Your vault is a plain list, with a
-  bar at the bottom that tells you how many items you have, how many need attention, and whether
-  sync is working.
+- **One surface, fewer boxes.** No more cards inside cards. Everything looks less cluttered.
 - **Simpler sync settings.** Sync used to be one long page. It's now a short list: devices, the
   mailbox and advanced options, each with its own page.
 - **Your vault's colour.** Each vault has a colour, and Bramble uses it for links and switches so
-  you always know which vault is open. If you'd rather not have any colour, pick **Black and
-  white**.
+  you always know which vault is open.
 - **iPad and wide screens** show your list and the open login side by side.
-- **Ready for iPhone Duo.** Folded, Bramble fits the outer screen, even turned sideways. Open it
-  up and you get the list and the open login side by side, like on an iPad.
+- **Ready for iPhone Duo.** Folded, Bramble fits the outer screen, even turned sideways.
 
-If something is harder to use than before, please tell us. Accessibility is never done, and the
-people who use these features every day know best.
+If something is harder to use than before, please tell us. Accessibility is an ever-improving task, and the people who use these features every day know best.
 
-## Security keys, everywhere
+## Security keys across all clients
 
 You can now unlock Bramble with a security key, like a YubiKey, in every app: the Chrome and
 Firefox extensions, the desktop app on Mac, Windows and Linux, and the phone apps on iPhone (iOS
 26.4 or later) and Android, over USB or NFC.
 
-![A drawing of a phone showing Bramble's lock screen. A security key plugs into the phone, a thumb touches the key's gold disc, and the vault list opens.](/blog-media/a-new-look/security-key-unlock.gif)
+![A drawing of a phone lying on a desk, showing Bramble's lock screen. A security key plugs into the phone, a white cartoon glove taps the key's gold disc, and the vault list opens.](/blog-media/a-new-look/security-key-unlock.gif)
 
-Add one under **Settings → Security**. Bramble asks for your master password before adding a key,
-so someone who finds your device unlocked can't add their own. Add a second key as a spare.
+Register a key under **Settings → Security**.
 
 ## Adding a computer is easier
 
-Adding a phone was always easy: scan a QR code. Adding a laptop wasn't, because a laptop can't
-scan anything. Now the device that has your vault shows a 16-digit code under the QR code, and you
-type it on the new device.
+Adding a phone was always easy: scan a QR code. Adding a laptop wasn't as convenient. Now you can easily add a laptop by simply typing a 16-digit code shown in the inviter's screen.
 
-![A drawing of a laptop and a phone. The phone shows a QR code and the code 4827-1930-5561-2043, which gets typed into the laptop. Both screens then show the same row of seven symbols, the phone approves, and the vault copies over to the laptop.](/blog-media/a-new-look/pair-with-a-code.gif)
+![A drawing of a laptop and a phone on a desk. The phone shows a QR code and the code 4827-1930-5561-2043, and a white cartoon glove types it into the laptop. Both screens then show the same row of seven symbols, the glove taps approve on the phone, and the vault copies over to the laptop.](/blog-media/a-new-look/pair-with-a-code.gif)
 
 A short code needs extra protection, since 16 digits is far less than the long code it replaces.
 Two pieces of cryptography take care of that:
 
-- **CPace** makes both devices prove they know the code without sending it. Someone listening in
-  gets nothing they can test guesses against.
+- **CPace** makes both devices prove they know the code without sending it.
 - **ML-KEM**, a new standard built to resist quantum computers, protects your vault while it's
-  sent to the new device. A recording of it today stays locked even if quantum computers can break
-  today's encryption years from now. Syncing between your devices has the same protection.
+  sent to the new device.
 
-You still check that both screens show the same row of symbols before anything is sent. Both
-devices need the latest version of Bramble. The steps are in
+The updated steps are in
 [Add a device](/docs/add-a-device).
-
-## Call for crowdfunding: Help us pay for a security audit
-
-Bramble holds the most sensitive things people have, and you shouldn't have to take our word that
-it's safe. We want an independent firm, Cure53, to audit Bramble, starting with the parts where a
-mistake would hurt most: the encryption core, sync and adding a device, and the browser extension.
-The full report will be public.
-
-Cure53 is one of the best at this, and an audit of this size is expensive, more than Bramble can
-pay for alone. So we'll be crowdfunding it. Details and
-the goal are coming soon. If you'd like to help in the meantime, you can
-[donate](/donate), or sign up for the [Bramble Mailbox](/mailbox), which keeps your devices in sync
-even when they're never on at the same time. What it earns goes toward the audit too.
 
 Thank you for using Bramble, and for all the feedback that shaped this release. As always, tell us
 what you think on [GitHub](https://github.com/bramble-sh/bramble/issues) or at
