@@ -38,19 +38,8 @@ import { LINKS, NAV, SITE } from "@/consts";
 			<Button
 				variant="ghost"
 				size="sm"
-				href="/donate"
-				class="hidden text-muted-foreground lg:inline-flex"
-				data-ff-not="audit"
-			>
-				<Heart />
-				Donate
-			</Button>
-			<Button
-				variant="ghost"
-				size="sm"
 				href="/audit"
 				class="hidden bg-tint text-on-tint hover:bg-tint/80 hover:text-on-tint lg:inline-flex"
-				data-ff="audit"
 			>
 				<Heart />
 				Audit fund
@@ -108,10 +97,7 @@ import { LINKS, NAV, SITE } from "@/consts";
 						</li>
 					))
 				}
-				<li class="border-b border-border" data-ff-not="audit">
-					<a href="/donate" class="block py-3.5 text-base font-medium">Donate</a>
-				</li>
-				<li class="border-b border-border" data-ff="audit">
+				<li class="border-b border-border">
 					<a href="/audit" class="block py-3.5 text-base font-medium text-tint-ink">Audit fund</a>
 				</li>
 			</ul>

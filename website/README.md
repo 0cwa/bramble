@@ -17,9 +17,8 @@ The names are in `src/flags.ts`, separate from `packages/core/src/flags.ts`, whi
 apps. `flag="name"` on a page's `Layout` hides that page: without the flag a visitor lands on the home
 page, as they do for any unknown URL, and it asks not to be indexed. `data-ff="name"` on an element
 hides just that part of a page (the account page's Bitcoin and Monero buttons, behind `crypto`), and
-`data-ff-not="name"` on the part it replaces hides that one while the flag is on (the header's
-Donate link, which `audit` swaps for Audit fund). To launch, remove the prop or attribute, the part
-marked `data-ff-not`, and the name.
+`data-ff-not="name"` on the part it replaces hides that one while the flag is on. To launch, remove
+the prop or attribute, the part marked `data-ff-not`, and the name.
 
 The sandbox build (`pnpm deploy:sandbox`, against the sandbox billing and mailbox Workers) shows
 flagged pages and parts without the flag, and hides the parts they replace, since the sandbox apps
@@ -33,7 +32,7 @@ Nothing secret goes behind a flag.
 - `/`: landing page (`src/pages/index.astro`)
 - `/privacy`: privacy policy (`src/pages/privacy.astro`)
 - `/support`: support / FAQ (`src/pages/support.astro`)
-- `/audit`: the security audit fundraiser, behind the `audit` flag (`src/pages/audit.astro`); the
+- `/audit`: the security audit fundraiser (`src/pages/audit.astro`); the
   amounts at the top of the file are updated by hand
 - `/mailbox`: the mailbox's pitch and price (`src/pages/mailbox.astro`, its drawings in
   `src/components/mailbox/`); the months and price come from `src/scripts/account/pricing.ts`,
