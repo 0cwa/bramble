@@ -637,8 +637,69 @@ Full multi-vault autofill (search all vaults, label results by vault) is still a
 fast-follow - this is single-active (the service fills whichever vault the app is in), not
 multi-vault-at-once.
 
+**The iOS sheets name their vault, and switch it (2026-12-13).** With several vaults it wasn't clear
+which one a save went to, and the sheet could only open the last vault opened in the app. iOS now
+has the macOS design ([macos-credential-provider.md](macos-credential-provider.md), "Several
+vaults"), sharing its code (`VaultCopies.swift`):
+
+- **One copy per vault**, `autofill/<vaultId>.json` in the App Group, written by
+  `AutofillBridge.sync` whenever that vault is open in the app (`AutofillCopies.swift`). Each holds
+  what the single copy held (logins, passkeys, Insert's cards and identities, the password slot, the
+  seal key) and in the clear its name, colour, passkey IDs and when it was written. Each opens only
+  with that vault's master password, Face ID item (`vek:<vaultId>`) or keep-unlocked session.
+- **The sheet picks the vault from the request.** A suggestion's record identifier carries its vault
+  (`<vaultId>:<id>`), and a passkey sign-in that names credentials goes to the vault holding one.
+  Anything else starts on the vault unlocked last: the copy the app wrote last (it writes only
+  while that vault is open), or the vault a sheet opened after it, by its unlock or its session
+  (`autofill.openedVault`). So the save after a sign-up goes to the vault its sheet was switched
+  to, once that was unlocked. A request whose vault has no copy starts there too, rather than
+  failing: a passkey made in a sheet is in no copy's list until the app takes it in.
+- **A login lands only in the vault it was saved to.** A password generated while the vault was
+  locked is sealed to that vault, and the record names it in the clear. A save in another vault
+  sends each named vault a sealed note to drop it (`AutofillSeal.waiting`); notes name no vault.
+- **The unlock sheet is the app's**: the glyph, the vault's name (a pill with a chevron when there
+  are other copies, as on the app's unlock screen) and "Unlock your vault to proceed". The pill
+  opens a menu of every vault with the open one ticked; choosing another starts the request again
+  in it, from its session or its Face ID, but not while an unlock is running. The lists and Insert put the name at their top left with
+  the same menu, for when a session skips the unlock. "Update password?" and "Saved" name the vault without a menu. A
+  request that names its vault has no menu. One copy shows no name at the top left.
+- **Suggestions per vault.** On iOS 17.4+ the store reads back, so a write removes that vault's
+  tagged suggestions and saves the new ones; below it the store holds the last vault's, as before.
+  With suggestions off, every vault's login and code suggestions go, not only the written one's.
+  A read that takes over five seconds removes nothing, unless some must go (suggestions off, a
+  hidden or deleted vault): then every other vault's go too, and come back when each is next opened.
+- **A vault leaves the sheet when it leaves the picker.** Deleting one removes its copy and
+  suggestions only (`AutofillBridge.clear` with its id); the handoff queues stay, since another
+  vault's sheet may have records waiting there. A copy of a vault the app no longer lists (hidden
+  after a combine) goes the next time a copy is written.
+- **Upgrading.** Until the app writes its first copy, the extension reads the single copy from the
+  old App Group keys. The first write removes those keys and replaces every suggestion, since the
+  old ones were untagged.
+
+`providerVault` (vault-registry.ts) gives the name, colour and listed vaults to both desktop and
+iOS, and `useShowVaultInProvider` sends a rename or recolour at once (`setVaultIdentity`), which
+rewrites that vault's copy if there is one.
+
+**Android** keeps no copies: its service reads each vault's file (`VaultReader.kt`).
+- **It starts on the vault unlocked last** (`VaultReader.autofillVaultId`, `AutofillVault.choose`):
+  in the app (`AutofillBridge.opened`, which `setIndex` sends, into `autofill_app_vault`) or on an
+  autofill screen (`autofill_screen_vault`), else the app's active vault. Each process writes its
+  own prefs file, so neither overwrites the other's. A vault the picker doesn't list, or with no
+  file, doesn't count.
+- **The screens are the iOS sheets'**: the unlock screen has Cancel, the vault's name (a pill with a
+  menu when there are others) and "Unlock your vault to proceed"; the login list puts the name at
+  its top left with the same menu, and "New login" names it without one. The menu lists the
+  vaults the picker lists that have a file, the open one checked.
+- **One vault at a time.** The keep-unlocked session and the biometric read are the open vault's
+  (`KeepUnlockedStore` records whose session it is); opening another on a screen ends the first's
+  session. Suggestions over the keyboard come from that vault alone.
+- **Handoffs follow the key.** New logins, passkeys and "Fill and save" are encrypted with the open
+  vault's key, so the app takes each into the vault it came from (it keeps back what it can't
+  decrypt). A passkey's sign hop keeps to the vault its list hop had open (`EXTRA_VAULT_ID`), as
+  does a 2FA copy to its suggestion's.
+
 Single-active is a *product* limit, not a shared cache. Every native cache the iOS extension
-keeps is keyed by the vault the published bundle belongs to (`autofill.bundleVaultId`): the
+keeps is keyed by the vault whose copy the sheet has open: the
 biometric VEK item `vek:<vaultId>`, the keep-unlocked session, and
 `autofill.biometricPasscodeFallback:<vaultId>`. These were one shared un-suffixed item each,
 which meant arming a second vault overwrote the first's cached VEK, disabling either deleted

@@ -8,6 +8,7 @@ import {
 	listedVaults,
 	parseRegistry,
 	parseRegistryOrNull,
+	providerVault,
 	recolorVault,
 	removeVault,
 	renameVault,
@@ -236,5 +237,44 @@ describe("a vault's palette", () => {
 	it("is dropped when it isn't a string, without losing the vault", () => {
 		const reg = parseRegistry({ vaults: [{ id: "a", label: "", createdAt: 1, palette: 7 }] });
 		expect(reg.vaults).toEqual([expect.objectContaining({ id: "a", palette: undefined })]);
+	});
+});
+
+describe("providerVault", () => {
+	const two = {
+		vaults: [
+			{ ...rec("a", "Personal", 1), color: "sky" },
+			{ ...rec("b", "", 2), number: 2 },
+		],
+	};
+
+	it("names the vault as the app does, with its colour and the vaults the picker lists", () => {
+		expect(providerVault(two, "a")).toEqual({ name: "Personal", color: "sky", listed: ["a", "b"] });
+		expect(providerVault(two, "b")).toEqual({
+			name: "Vault 2",
+			color: undefined,
+			listed: ["a", "b"],
+		});
+	});
+
+	it("names the only vault too", () => {
+		expect(providerVault({ vaults: [two.vaults[0]!] }, "a")).toEqual({
+			name: "Personal",
+			color: "sky",
+			listed: ["a"],
+		});
+	});
+
+	it("names a vault hidden after a combine, and leaves it off the list", () => {
+		const reg = hideVault(two, "b", { at: 5, blobHash: "abc", into: "a" });
+		expect(providerVault(reg, "b")).toEqual({ name: "Vault 2", color: undefined, listed: ["a"] });
+	});
+
+	it("has no name for a vault the registry doesn't have", () => {
+		expect(providerVault(two, "gone")).toEqual({
+			name: undefined,
+			color: undefined,
+			listed: ["a", "b"],
+		});
 	});
 });

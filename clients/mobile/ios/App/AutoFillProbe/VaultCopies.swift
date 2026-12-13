@@ -1,18 +1,19 @@
-// The desktop app's copies of its vaults, one per vault, and which one a request opens. Foundation
-// only, so `pnpm test:appex` can check it without the extension. See docs/macos-credential-provider.md.
+// The app's copies of its vaults, one per vault, and which one a request opens: the desktop app's
+// for macOS, and the phone's for iOS (AutofillCopies.swift writes those). Foundation only, so
+// `pnpm test:appex` can check it without the extension. See docs/macos-credential-provider.md.
 
 import Foundation
 
-/// One vault's copy (src-tauri/src/autofill_provider.rs): logins and passkeys under the vault's
-/// key, its password slot, and in the clear what the sheet needs before it unlocks.
-struct VaultCopy: Decodable {
+/// One vault's copy (src-tauri/src/autofill_provider.rs, AutofillBridge.swift): logins and passkeys
+/// under the vault's key, its password slot, and in the clear what the sheet needs before it unlocks.
+struct VaultCopy: Codable {
 	let iv: String
 	let ciphertext: String
 	let vaultId: String?
 	/// What the app calls the vault, so the sheet can say which one it unlocks.
-	let vaultName: String?
+	var vaultName: String?
 	/// The vault's colour (a key such as "sky"), so the sheet is in its tint as the app is.
-	let vaultColor: String?
+	var vaultColor: String?
 	let slot: SlotPayload?
 	let passkeyIv: String?
 	let passkeyCiphertext: String?
@@ -21,9 +22,14 @@ struct VaultCopy: Decodable {
 	let passkeyCredentialIds: [String]?
 	/// Milliseconds since 1970.
 	let writtenAt: Double?
+	/// iOS: the cards and identities Insert lists, under the vault's key.
+	var itemsIv: String? = nil
+	var itemsCiphertext: String? = nil
+	/// iOS: the vault's public key, which a login is sealed to while the vault is locked (AutofillSeal).
+	var sealKey: String? = nil
 }
 
-struct SlotPayload: Decodable {
+struct SlotPayload: Codable {
 	let saltB64: String
 	let slotIdB64: String
 	let verifierB64: String
@@ -52,10 +58,14 @@ func untag(_ recordIdentifier: String) -> (vaultId: String?, id: String) {
 	return (String(recordIdentifier[..<colon]), String(recordIdentifier[recordIdentifier.index(after: colon)...]))
 }
 
-/// The copy a request opens: the vault it names, else the vault holding a passkey it names, else
-/// the copy written last. Nil when the request needs a vault that has no copy here.
-func chooseCopy(_ copies: [VaultCopy], vaultId: String?, credentialIds: [String]) -> VaultCopy? {
-	let last = copies.max { ($0.writtenAt ?? 0) < ($1.writtenAt ?? 0) }
+/// The copy a request opens: the vault it names, else the vault holding a passkey it names, else the
+/// vault unlocked last: the copy the app wrote last, or the vault a sheet `opened` after it. Nil when
+/// the request needs a vault that has no copy here.
+func chooseCopy(
+	_ copies: [VaultCopy], vaultId: String?, credentialIds: [String], opened: (vaultId: String, at: Double)? = nil
+) -> VaultCopy? {
+	let unlockedAt = { (c: VaultCopy) in max(c.writtenAt ?? 0, c.vaultId == opened?.vaultId ? opened?.at ?? 0 : 0) }
+	let last = copies.max { unlockedAt($0) < unlockedAt($1) }
 	if let vaultId { return copies.first { $0.vaultId == vaultId } }
 	if credentialIds.isEmpty { return last }
 	let wanted = Set(credentialIds)

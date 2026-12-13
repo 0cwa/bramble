@@ -376,6 +376,15 @@ rotates the vault's secret, checks the emergency code changed and that the login
 then deletes the vault. `face-id-unlock.yaml` turns on Face ID, opens the vault with it twice and
 reads a login each time.
 
+The `autofill-*.yaml` flows use Bramble from Safari as its AutoFill provider
+([docs/ios-generate-save-insert.md](../docs/ios-generate-save-insert.md)).
+`autofill-sign-up.yaml` takes Bramble's strong password on two sign-up forms, one with password
+rules, and checks both logins were saved, in the generator's style and to the site's rules.
+`autofill-update-password.yaml` signs up, changes the password on another form, answers **Update
+password** and checks the login has the new one. `autofill-insert.yaml` puts a login's password and
+a card's number into a plain text field from the field's AutoFill menu. Saving and generating need
+iOS 26.2 or later, inserting iOS 18.
+
 ```sh
 brew tap mobile-dev-inc/tap
 brew trust --formula mobile-dev-inc/tap/maestro
@@ -400,13 +409,38 @@ xcrun simctl spawn <udid> notifyutil -p com.apple.BiometricKit.enrollmentChanged
 while sleep 2; do xcrun simctl spawn <udid> notifyutil -p com.apple.BiometricKit_Sim.pearl.match; done
 ```
 
+The `autofill-*.yaml` flows need their pages served beside the run, and Bramble turned on for
+AutoFill after every install. In the simulator's Settings, under **General > AutoFill &
+Passwords**, turn **Passwords** off too, or Safari saves there instead of in Bramble. Pages served
+elsewhere: `-e SITE=http://<host>:<port>`.
+
+```sh
+node e2e/identity-site/serve.mjs 8770 e2e/ios/maestro/site
+xcrun simctl spawn <udid> pluginkit -e use -i app.bramble.mobile.AutoFillProbe
+maestro --device <udid> test e2e/ios/maestro/autofill-sign-up.yaml
+```
+
+On a real iPhone, AutoFill needs the pages over HTTPS. This serves them and opens a Cloudflare quick
+tunnel to them (`brew install cloudflared`, no account), then prints the link to open in Safari. The
+index lists the pages. Anyone with the link can open them while it runs, and Ctrl-C stops both.
+
+```sh
+pnpm run:example-site            # the iOS AutoFill pages
+pnpm run:example-site <folder>   # another folder, such as e2e/identity-site
+```
+
 - **Never use `clearState` or `clearKeychain` here.** The app id is the same on Android, so a flow
   run with a phone attached would wipe somebody's vaults. A flow starts from an app with no vault,
   stops if there is one, and deletes the vault it made. One that failed part-way leaves its vault
   behind: `xcrun simctl uninstall <udid> app.bramble.mobile`, then install again.
 - Text selectors match the whole label, not part of it: `Login` is the filter tab, and the item in
   the Add menu is `Login Add a new login`. `maestro --device <udid> hierarchy` lists the labels.
-- The keyboard can push a form's buttons off the screen, so the flows press Enter to submit.
+- The keyboard covers a form's lower buttons, so some flows press Enter to submit.
+- Maestro can't see inside Bramble's sheet over Safari, only the keyboard. The flows type into the
+  sheet's focused field and tap the rest by place, on an iPhone 17 (402 by 874 points):
+  `common/insert.yaml` and the flows say where.
+- Maestro's screenshots of the app come out black, since the app blocks screen capture.
+  `xcrun simctl io <udid> screenshot <file>` shows it.
 
 ## The sync suite runs in CI now
 

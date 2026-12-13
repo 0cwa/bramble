@@ -4780,8 +4780,10 @@ msgstr "Senha encontrada em uma violação de dados conhecida"
 msgid "Password strength"
 msgstr "Força da senha"
 
+#. placeholder {0}: entry.name
 #. placeholder {0}: info.hostname
 #: packages/core/src/app/components/CornerSavedToast.tsx
+#: packages/core/src/hooks/usePendingHandoffs.tsx
 msgid "Password updated for {0}"
 msgstr "Senha atualizada para {0}"
 

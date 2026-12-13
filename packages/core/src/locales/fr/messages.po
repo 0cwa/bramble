@@ -4780,8 +4780,10 @@ msgstr "Mot de passe trouvé dans une fuite de données connue"
 msgid "Password strength"
 msgstr "Force du mot de passe"
 
+#. placeholder {0}: entry.name
 #. placeholder {0}: info.hostname
 #: packages/core/src/app/components/CornerSavedToast.tsx
+#: packages/core/src/hooks/usePendingHandoffs.tsx
 msgid "Password updated for {0}"
 msgstr "Mot de passe mis à jour pour {0}"
 

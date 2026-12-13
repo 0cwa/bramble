@@ -35,6 +35,7 @@
 		"run:firefox:fresh": "pnpm --filter @vault/platform-extension run run:firefox:fresh",
 		"run:debian": "node scripts/run-desktop.ts debian",
 		"run:linux": "node scripts/run-desktop.ts linux",
+		"run:example-site": "node e2e/identity-site/tunnel.mjs",
 		"wasm:build": "export RUSTFLAGS=\"$(bash scripts/rustflags-reproducible.sh)\"; cd packages/core-rust && wasm-pack build --target web --out-dir ../../clients/extension/public/wasm -- --locked && pnpm -w run wasm:build:scrub",
 		"wasm:build:scrub": "export RUSTFLAGS=\"$(bash scripts/rustflags-reproducible.sh)\"; cd packages/core-rust && wasm-pack build --target web --out-dir ../../clients/extension/public/wasm-scrub --out-name file_scrub -- --locked --no-default-features --features scrub-wasm",
 		"wasm:build:mobile": "export RUSTFLAGS=\"$(bash scripts/rustflags-reproducible.sh)\"; cd packages/core-rust && wasm-pack build --target web --out-dir ../../clients/mobile/public/wasm -- --locked",

@@ -4780,8 +4780,10 @@ msgstr "আগের কোনো ডেটা ফাঁসে এই পাস�
 msgid "Password strength"
 msgstr "পাসওয়ার্ডের শক্তি"
 
+#. placeholder {0}: entry.name
 #. placeholder {0}: info.hostname
 #: packages/core/src/app/components/CornerSavedToast.tsx
+#: packages/core/src/hooks/usePendingHandoffs.tsx
 msgid "Password updated for {0}"
 msgstr "{0}-এর পাসওয়ার্ড আপডেট করা হয়েছে"
 

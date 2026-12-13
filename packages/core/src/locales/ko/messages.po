@@ -4499,8 +4499,10 @@ msgstr "알려진 데이터 유출에서 발견된 비밀번호"
 msgid "Password strength"
 msgstr "비밀번호 강도"
 
+#. placeholder {0}: entry.name
 #. placeholder {0}: info.hostname
 #: packages/core/src/app/components/CornerSavedToast.tsx
+#: packages/core/src/hooks/usePendingHandoffs.tsx
 msgid "Password updated for {0}"
 msgstr "비밀번호 업데이트됨: {0}"
 
