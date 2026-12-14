@@ -63,6 +63,7 @@ import {
 	closeRelayed,
 	installRelayClient,
 	keyToRelayed,
+	relayedHasHighlight,
 	relayedPickerIsLive,
 	relayedPickerIsOpen,
 	repositionRelayed,
@@ -218,7 +219,6 @@ function documentIsVisible(): boolean {
 const frameRelay = installFrameRelay({ window, document });
 // The field a relayed picker belongs to; picker.anchorField() is null in that mode.
 let relayedField: HTMLInputElement | null = null;
-let relayedHighlight = false;
 
 function rectOf(field: HTMLInputElement): RelayRect {
 	const r = field.getBoundingClientRect();
@@ -279,7 +279,6 @@ function anchorField(): HTMLInputElement | null {
 
 function dropRelayed(collapse = false): void {
 	relayedField = null;
-	relayedHighlight = false;
 	relayFallback = null;
 	if (relayedPickerIsOpen()) {
 		closeRelayed(collapse);
@@ -425,13 +424,13 @@ function handleRelayedKey(e: KeyboardEvent): boolean {
 	}
 	// Ctrl/Cmd+Enter opens the highlighted row's details, the same secondary action the local
 	// picker offers. It must not fall through to the plain Enter fill below.
-	if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && relayedHighlight) {
+	if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && relayedHasHighlight()) {
 		e.preventDefault();
 		keyToRelayed("Enter", true);
 		return true;
 	}
 	// Enter only picks when a row is highlighted; otherwise the form submits normally.
-	if (e.key === "Enter" && relayedHighlight) {
+	if (e.key === "Enter" && relayedHasHighlight()) {
 		e.preventDefault();
 		keyToRelayed("Enter");
 		return true;
@@ -2091,8 +2090,7 @@ if (frameRelay.isTop()) {
 			if (!field) return;
 			fillAndReport(field, entryId, entryName(entryId) ?? "", { otpOnly });
 		},
-		onHighlight: (active, label) => {
-			relayedHighlight = active;
+		onHighlight: (_active, label) => {
 			if (label) affordance.announce(label);
 		},
 		onPopout: () => {
