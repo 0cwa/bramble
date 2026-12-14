@@ -7974,6 +7974,10 @@ msgstr "Sie entsperren diesen Tresor nur mit einem Schlüssel. Wenn Sie alle Ihr
 msgid "Your account stays. To delete it, use the account page."
 msgstr "Ihr Konto bleibt bestehen. Um es zu löschen, verwenden Sie die Kontoseite."
 
+#: packages/core/src/app/screens/Settings/components/UpdatesSection.tsx
+msgid "Your app store keeps Bramble up to date."
+msgstr "Ihr App Store hält Bramble auf dem neuesten Stand."
+
 #: packages/core/src/hooks/useVault.tsx
 msgid "Your attachments weren't sent. They're still here, and in your backups."
 msgstr "Ihre Anhänge wurden nicht gesendet. Sie sind weiterhin hier und in Ihren Backups."

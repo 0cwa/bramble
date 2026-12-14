@@ -10,6 +10,7 @@ import { consumePendingAssociations as drainPendingAssociations } from "../autof
 import { peekPendingLogins, removePendingLogins } from "../autofill-pending-logins";
 import { consumePendingPasskeys as drainPendingPasskeys } from "../autofill-pending-passkeys";
 import { onDisplaySettings, shareTextSize } from "../display-settings";
+import { installedByUpdater } from "../install-source";
 import { pendingNativeCalls } from "../native-calls";
 import { scanQr } from "../qr-scanner";
 import { screenCapture } from "../screen-capture";
@@ -61,6 +62,7 @@ export const mobileShell: ShellAdapter = {
 	appName: "Bramble",
 	// Fallback; resolveAppVersion() overwrites from the native bundle before first render.
 	version: "0.0.0-mobile",
+	updatesManagedExternally: installedByUpdater,
 
 	async openSetup(screen) {
 		if (!openSetupHandler) throw new Error("setup view not mounted");

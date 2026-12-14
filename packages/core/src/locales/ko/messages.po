@@ -7544,6 +7544,10 @@ msgstr "이 보관함은 키로만 잠금 해제됩니다. 모든 키를 분실�
 msgid "Your account stays. To delete it, use the account page."
 msgstr "계정은 유지됩니다. 계정을 삭제하려면 계정 페이지를 이용하세요."
 
+#: packages/core/src/app/screens/Settings/components/UpdatesSection.tsx
+msgid "Your app store keeps Bramble up to date."
+msgstr "앱 스토어가 Bramble을 최신 상태로 유지합니다."
+
 #: packages/core/src/hooks/useVault.tsx
 msgid "Your attachments weren't sent. They're still here, and in your backups."
 msgstr "첨부 파일이 전송되지 않았습니다. 첨부 파일은 여기와 백업에 그대로 남아 있습니다."

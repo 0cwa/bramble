@@ -7998,6 +7998,10 @@ msgstr "You'll unlock this vault with a key only. If you lose all your keys, you
 msgid "Your account stays. To delete it, use the account page."
 msgstr "Your account stays. To delete it, use the account page."
 
+#: packages/core/src/app/screens/Settings/components/UpdatesSection.tsx
+msgid "Your app store keeps Bramble up to date."
+msgstr "Your app store keeps Bramble up to date."
+
 #: packages/core/src/hooks/useVault.tsx
 msgid "Your attachments weren't sent. They're still here, and in your backups."
 msgstr "Your attachments weren't sent. They're still here, and in your backups."

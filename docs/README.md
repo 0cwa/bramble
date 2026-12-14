@@ -65,6 +65,7 @@ comments point here instead of repeating it.
 | [mobile-port.md](mobile-port.md) | Capacitor mobile port feasibility; native autofill + biometric-unlock constraints |
 | [ios-generate-save-insert.md](ios-generate-save-insert.md) | iOS AutoFill beyond filling (#357): passwords made to a site's rules, saving and updating logins (sealed to the vault while it is locked), and Insert on any text field |
 | [screen-capture-blocking.md](screen-capture-blocking.md) | Keeping Bramble out of screenshots, recording and screen-reading assistants: on by default, a 10-minute pause, and what each OS can and can't do (FLAG_SECURE, the iOS layer redaction, WDA_EXCLUDEFROMCAPTURE, macOS's ScreenCaptureKit gap) |
+| [fdroid.md](fdroid.md) | Getting the Android app on F-Droid with our own signature: the recipe, reproducible signing, the scanner, and reopening the merge request |
 | [mobile-update-notice.md](mobile-update-notice.md) | The mobile apps' once-a-day version check: the vault-list card, App Store vs GitHub APK, and the Settings switch |
 | [whats-new.md](whats-new.md) | The card after an update: the per-target notes file that is also the GitHub release summary, when it shows, and the vault list's one-card-per-open rule |
 | [support-ask.md](support-ask.md) | The every-two-weeks donation card: its schedule, its place among the vault list's cards, and why iOS doesn't ask |

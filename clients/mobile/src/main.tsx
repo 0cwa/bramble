@@ -33,6 +33,7 @@ import { createPendingSaves } from "./autofill-pending";
 import { mobileBackupActivity, startBackupRuns } from "./backup";
 import { hasPendingImport, onImportAvailable } from "./credential-exchange";
 import { followFold } from "./fold";
+import { resolveInstallSource } from "./install-source";
 import { trackNativeCalls } from "./native-calls";
 import { installNativeWebRtc } from "./native-webrtc";
 import { keepPageTop } from "./page-top";
@@ -176,7 +177,7 @@ void (async () => {
 	if ((await mobileStorage.getMeta<number>(PREF_AUTOLOCK_MINUTES)) === undefined) {
 		await mobileStorage.setMeta(PREF_AUTOLOCK_MINUTES, -1);
 	}
-	await resolveAppVersion();
+	await Promise.all([resolveAppVersion(), resolveInstallSource()]);
 	// Best-effort: detect the device locale before render so the UI loads the right
 	// catalog with no English flash. Falls back to navigator.language inside @core.
 	deviceLocale = await Device.getLanguageTag()

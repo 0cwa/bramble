@@ -7974,6 +7974,10 @@ msgstr "Solo podrá desbloquear esta caja fuerte con una llave. Si pierde todas 
 msgid "Your account stays. To delete it, use the account page."
 msgstr "Su cuenta permanece. Para eliminarla, utilice la página de la cuenta."
 
+#: packages/core/src/app/screens/Settings/components/UpdatesSection.tsx
+msgid "Your app store keeps Bramble up to date."
+msgstr "Su tienda de aplicaciones mantiene Bramble actualizado."
+
 #: packages/core/src/hooks/useVault.tsx
 msgid "Your attachments weren't sent. They're still here, and in your backups."
 msgstr "Sus archivos adjuntos no se enviaron. Siguen aquí y en sus copias de seguridad."

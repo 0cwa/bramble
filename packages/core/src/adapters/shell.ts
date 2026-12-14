@@ -395,7 +395,8 @@ export interface ShellAdapter {
 	screenCapture?: ScreenCaptureControl;
 	/**
 	 * True where something else keeps this install current: a Linux package manager, for a .deb or
-	 * .rpm from apt.bramble.sh. `updates` is then absent, because the app genuinely cannot replace
+	 * .rpm from apt.bramble.sh, or F-Droid or Obtainium on Android, where the update notice then
+	 * makes no request. `updates` is then absent, because the app genuinely cannot replace
 	 * a dpkg-managed binary, and the Updates section says who does instead of disappearing — an
 	 * absent section reads as "this app has no way to update", which is the opposite of true.
 	 */

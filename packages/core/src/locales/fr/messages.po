@@ -7974,6 +7974,10 @@ msgstr "Vous déverrouillerez ce coffre uniquement avec une clé. Si vous perdez
 msgid "Your account stays. To delete it, use the account page."
 msgstr "Votre compte est conservé. Pour le supprimer, utilisez la page du compte."
 
+#: packages/core/src/app/screens/Settings/components/UpdatesSection.tsx
+msgid "Your app store keeps Bramble up to date."
+msgstr "Votre boutique d'applications maintient Bramble à jour."
+
 #: packages/core/src/hooks/useVault.tsx
 msgid "Your attachments weren't sent. They're still here, and in your backups."
 msgstr "Vos pièces jointes n'ont pas été envoyées. Elles sont toujours là, ainsi que dans vos sauvegardes."

@@ -7962,6 +7962,10 @@ msgstr "আপনি শুধুমাত্র একটি কী দিয�
 msgid "Your account stays. To delete it, use the account page."
 msgstr "আপনার অ্যাকাউন্টটি থাকবে। এটি মুছে ফেলতে অ্যাকাউন্ট পৃষ্ঠা ব্যবহার করুন।"
 
+#: packages/core/src/app/screens/Settings/components/UpdatesSection.tsx
+msgid "Your app store keeps Bramble up to date."
+msgstr "আপনার অ্যাপ স্টোর Bramble-কে আপ টু ডেট রাখে।"
+
 #: packages/core/src/hooks/useVault.tsx
 msgid "Your attachments weren't sent. They're still here, and in your backups."
 msgstr "আপনার সংযুক্তিগুলো পাঠানো হয়নি। সেগুলো এখনো এখানে আর আপনার ব্যাকআপে আছে।"
