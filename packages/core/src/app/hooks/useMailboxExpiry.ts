@@ -10,6 +10,7 @@ import {
 	mailboxExpiryClosedKey,
 } from "../mailbox-expiry";
 import { useOpenSyncPage } from "../screens/Settings/sync/sync-pages";
+import { useAppStorePlans } from "./useAppStore";
 import { useAccountFor, useMailboxStatus } from "./useMailboxStatus";
 
 /** How long before the paid time ends billing charges a renewal (docs/mailbox-service.md, "Auto-renew"). */
@@ -42,7 +43,9 @@ export function useMailboxExpiry(): MailboxExpiry | null {
 	const { prefs, loaded, update } = usePrefs();
 	const { activeId } = useVaultRegistry();
 	const purchase = useCan("mailboxPurchase");
-	const appStore = useCan("mailboxAppStore") && !!shell.appStore;
+	// Subscribing waits for App Store Connect to offer the plans.
+	const plans = useAppStorePlans();
+	const appStore = !!plans && plans.length > 0;
 	const openSyncPage = useOpenSyncPage();
 	const status = useMailboxStatus(activeId);
 	const number = prefs.mailboxAccount;

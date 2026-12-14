@@ -49,7 +49,7 @@ interface Setup {
 	store?: Map<string, unknown>;
 	renewal?: { months: number; state: string; via?: string } | null;
 	/** The App Store's StoreKit, present on iOS. */
-	appStore?: { manage(): Promise<void> };
+	appStore?: { manage(): Promise<void>; plans(): Promise<unknown[]> };
 }
 
 /** Every pending read done: the storage and the key are microtasks, which a macrotask drains. */
@@ -118,15 +118,25 @@ describe("useMailboxExpiry", () => {
 		expect(hook.result.current?.buyUrl).toBeNull();
 	});
 
+	const SIX = { id: "app.bramble.mobile.mailbox.6months", displayPrice: "$11.99", months: 6 };
+
 	it("on iOS, offers the App Store subscription from the Mailbox page", async () => {
 		const manage = vi.fn(async () => {});
-		const { hook } = await mount({ target: "ios", appStore: { manage } });
+		const { hook } = await mount({ target: "ios", appStore: { manage, plans: async () => [SIX] } });
 		expect(hook.result.current?.appStore?.action).toBe("subscribe");
 		hook.result.current?.appStore?.run();
 		expect(openSyncPage).toHaveBeenCalledWith("mailbox");
 		cleanup();
-		const elsewhere = await mount({ target: "chromium", appStore: { manage } });
+		const elsewhere = await mount({
+			target: "chromium",
+			appStore: { manage, plans: async () => [SIX] },
+		});
 		expect(elsewhere.hook.result.current?.appStore).toBeNull();
+		// Not before App Store Connect offers the plans: the card is the plain one it was.
+		cleanup();
+		const early = await mount({ target: "ios", appStore: { manage, plans: async () => [] } });
+		expect(early.hook.result.current?.stage).toBe("ending");
+		expect(early.hook.result.current?.appStore).toBeNull();
 	});
 
 	it("shows no card while the App Store renews it, and the plain one while Apple retries", async () => {
@@ -140,7 +150,7 @@ describe("useMailboxExpiry", () => {
 		cleanup();
 		const ios = await mount({
 			target: "ios",
-			appStore: { manage },
+			appStore: { manage, plans: async () => [SIX] },
 			renewal: { months: 6, state: "retrying", via: "app_store" },
 		});
 		expect(ios.hook.result.current?.appStore?.action).toBe("manage");

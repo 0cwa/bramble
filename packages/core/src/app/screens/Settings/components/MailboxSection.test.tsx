@@ -527,7 +527,21 @@ describe("subscribing through the App Store, on iOS", () => {
 		expect(screen.queryByRole("button", { name: "Subscribe" })).toBeNull();
 		expect(screen.queryByText(/Renews automatically/)).toBeNull();
 		expect(screen.queryByRole("link", { name: "Terms of Use" })).toBeNull();
+		// The sign-in as it was before the App Store, with nothing of it.
 		expect(screen.getByRole("button", { name: "Sign in" })).toBeTruthy();
+		expect(screen.queryByText("Already have an account number?")).toBeNull();
+		expect(screen.queryByRole("button", { name: "Restore purchase" })).toBeNull();
+	});
+
+	it("deletes nothing in the app before the App Store offers plans, and links nowhere", async () => {
+		const appStore = storeKit(null, false);
+		mount({ target: "ios", appStore, config: HOSTED, account: A, meta: paid(100) });
+		await screen.findByText(/^Active until /);
+		await waitFor(() => expect(appStore.plans).toHaveBeenCalled());
+		await act(async () => {});
+		expect(screen.queryByRole("button", { name: "Delete account" })).toBeNull();
+		expect(screen.queryByRole("link", { name: "Delete account" })).toBeNull();
+		expect(screen.queryByRole("button", { name: "Restore purchase" })).toBeNull();
 	});
 
 	it("subscribes the vault's account and turns the mailbox on", async () => {

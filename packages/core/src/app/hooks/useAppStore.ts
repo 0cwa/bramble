@@ -1,8 +1,56 @@
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { fetchTransport } from "../../adapters/http";
 import { useCan, usePlatform } from "../../context/PlatformContext";
 import { usePrefs } from "../../hooks/usePrefs";
-import { type AppStoreDeps, deliver, deliverUnfinished } from "../../sync/mailbox/app-store";
+import {
+	APP_STORE_PLANS,
+	type AppStoreDeps,
+	type AppStorePlan,
+	type AppStorePort,
+	deliver,
+	deliverUnfinished,
+} from "../../sync/mailbox/app-store";
+
+/** One StoreKit lookup of the plans per launch, shared by everything that asks; a failed one is
+ * asked again next time. */
+const plansOf = new WeakMap<AppStorePort, Promise<AppStorePlan[]>>();
+
+function loadPlans(store: AppStorePort): Promise<AppStorePlan[]> {
+	let found = plansOf.get(store);
+	if (!found) {
+		const order = (id: string) => APP_STORE_PLANS.indexOf(id as (typeof APP_STORE_PLANS)[number]);
+		found = store
+			.plans(APP_STORE_PLANS)
+			.then((plans) => [...plans].sort((a, b) => order(a.id) - order(b.id)));
+		plansOf.set(store, found);
+		found.catch(() => plansOf.delete(store));
+	}
+	return found;
+}
+
+/**
+ * The plans the App Store sells here, in the order shown: null while they're read or where the App
+ * Store isn't offered, and empty until App Store Connect offers them. Everything the App Store adds
+ * to the app waits for some, so a build released before then looks as it did.
+ */
+export function useAppStorePlans(): AppStorePlan[] | null {
+	const { shell } = usePlatform();
+	const offered = useCan("mailboxAppStore");
+	const store = offered ? shell.appStore : undefined;
+	const [plans, setPlans] = useState<AppStorePlan[] | null>(null);
+	useEffect(() => {
+		if (!store) return;
+		let live = true;
+		loadPlans(store).then(
+			(found) => live && setPlans(found),
+			() => live && setPlans([]),
+		);
+		return () => {
+			live = false;
+		};
+	}, [store]);
+	return store ? plans : null;
+}
 
 /**
  * What the App Store flow runs on, for this vault (docs/mailbox-app-store.md): StoreKit, billing

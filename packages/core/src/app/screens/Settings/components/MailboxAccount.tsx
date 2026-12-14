@@ -15,6 +15,7 @@ import { formatStorage } from "../../../../util/storage-size";
 import { Button, buttonClasses } from "../../../components/ui/button";
 import { Notice } from "../../../components/ui/notice";
 import { TextField } from "../../../components/ui/text-field";
+import { useAppStorePlans } from "../../../hooks/useAppStore";
 import { useAccountFor } from "../../../hooks/useMailboxStatus";
 import { EXPIRY_NOTICE_DAYS, paidDate } from "../../../mailbox-expiry";
 import { AppStorePlans, AppStoreRenewal, DeleteAccount, RestorePurchase } from "./MailboxAppStore";
@@ -86,10 +87,10 @@ function Step({ n, children }: { n: number; children: ReactNode }) {
  * in for.
  */
 export function HostedSignIn({ disabledReason }: { disabledReason?: ReactNode }) {
-	const { shell } = usePlatform();
 	const { prefs, update } = usePrefs();
 	const purchase = useCan("mailboxPurchase");
-	const appStore = useCan("mailboxAppStore") && !!shell.appStore;
+	const plans = useAppStorePlans();
+	const appStore = !!plans && plans.length > 0;
 	const signIn = async (number: string) => {
 		await update("mailboxAccount", number);
 		await update("mailbox", { kind: "hosted" });
@@ -111,10 +112,10 @@ export function HostedSignIn({ disabledReason }: { disabledReason?: ReactNode })
 				<p className="text-xs text-muted-foreground">{disabledReason}</p>
 			</div>
 		);
-	if (appStore)
+	if (plans && appStore)
 		return (
 			<div className="space-y-4">
-				<AppStorePlans />
+				<AppStorePlans plans={plans} />
 				<div className="space-y-2">
 					<p className="text-sm font-semibold">
 						<Trans>Already have an account number?</Trans>
@@ -232,10 +233,11 @@ function PaidLines({
 
 /** The group's account: its paid time and storage, its number, and changing the number. */
 export function HostedAccount({ record }: { record: AccountRecord | undefined }) {
-	const { clipboard, shell } = usePlatform();
+	const { clipboard } = usePlatform();
 	const { prefs, update } = usePrefs();
 	const purchase = useCan("mailboxPurchase");
-	const appStore = useCan("mailboxAppStore") && !!shell.appStore;
+	const plans = useAppStorePlans();
+	const appStore = !!plans && plans.length > 0;
 	const [shown, setShown] = useState(false);
 	const [changing, setChanging] = useState(false);
 	const number = prefs.mailboxAccount;
@@ -289,8 +291,8 @@ export function HostedAccount({ record }: { record: AccountRecord | undefined })
 					</button>
 				</div>
 			</div>
-			{appStore && current && !("unknown" in current) && (
-				<AppStoreRenewal cardRenews={cardRenews} />
+			{plans && plans.length > 0 && current && !("unknown" in current) && (
+				<AppStoreRenewal cardRenews={cardRenews} plans={plans} />
 			)}
 			<div className="flex flex-wrap items-center gap-x-4 gap-y-1">
 				<button

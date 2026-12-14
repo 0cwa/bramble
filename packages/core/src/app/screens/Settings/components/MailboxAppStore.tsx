@@ -21,7 +21,7 @@ import { accountPageUrl } from "../../../../sync/mailbox/protocol";
 import { Button } from "../../../components/ui/button";
 import { InlineConfirm } from "../../../components/ui/inline-confirm";
 import { Notice } from "../../../components/ui/notice";
-import { useAppStoreDeps } from "../../../hooks/useAppStore";
+import { useAppStoreDeps, useAppStorePlans } from "../../../hooks/useAppStore";
 import { paidDate } from "../../../mailbox-expiry";
 
 /** Apple's standard licence agreement, the Terms of Use a subscription must link to. */
@@ -69,34 +69,16 @@ function useOutcomeLine() {
  * a subscription to say: its length, its price, that it renews, and the Terms and privacy links.
  * Nothing at all while the App Store offers no plans.
  */
-export function AppStorePlans({ onDone }: { onDone?: (outcome: SubscribeOutcome) => void }) {
+export function AppStorePlans({ plans }: { plans: AppStorePlan[] }) {
 	const { shell } = usePlatform();
 	const { prefs, update } = usePrefs();
 	const make = useAppStoreDeps();
 	const failure = useFailure();
 	const outcomeLine = useOutcomeLine();
-	const [plans, setPlans] = useState<AppStorePlan[] | null>(null);
 	const [busy, setBusy] = useState<string | null>(null);
 	const [line, setLine] = useState<ReactNode>(null);
-	const store = shell.appStore;
 
-	useEffect(() => {
-		if (!store) return;
-		let live = true;
-		void store
-			.plans(APP_STORE_PLANS)
-			.then((found) => {
-				const order = (id: string) =>
-					APP_STORE_PLANS.indexOf(id as (typeof APP_STORE_PLANS)[number]);
-				if (live) setPlans([...found].sort((a, b) => order(a.id) - order(b.id)));
-			})
-			.catch(() => live && setPlans([]));
-		return () => {
-			live = false;
-		};
-	}, [store]);
-
-	if (!make || !plans || plans.length === 0) return null;
+	if (!make || plans.length === 0) return null;
 
 	const buy = async (plan: AppStorePlan) => {
 		setBusy(plan.id);
@@ -108,7 +90,6 @@ export function AppStorePlans({ onDone }: { onDone?: (outcome: SubscribeOutcome)
 				void shell.mailboxSyncNow?.().catch(() => {});
 			}
 			setLine(outcomeLine(outcome, false));
-			onDone?.(outcome);
 		} catch (err) {
 			setLine(failure(err));
 		} finally {
@@ -230,11 +211,17 @@ function useSubscription(): AppStoreSubscription | null | undefined {
  * sheet to manage it, or Apple's word that a renewal failed; with none, the plans. Nothing while a
  * card renews the account, since it's renewing already.
  */
-export function AppStoreRenewal({ cardRenews }: { cardRenews: boolean }) {
+export function AppStoreRenewal({
+	cardRenews,
+	plans,
+}: {
+	cardRenews: boolean;
+	plans: AppStorePlan[];
+}) {
 	const { shell } = usePlatform();
 	const current = useSubscription();
 	if (!shell.appStore || current === undefined) return null;
-	if (!current) return cardRenews ? null : <AppStorePlans />;
+	if (!current) return cardRenews ? null : <AppStorePlans plans={plans} />;
 	const date = current.expires ? paidDate(current.expires, i18n.locale || "en") : null;
 	const manage = (
 		<Button variant="secondary" size="sm" onClick={() => void shell.appStore?.manage()}>
@@ -261,14 +248,15 @@ export function AppStoreRenewal({ cardRenews }: { cardRenews: boolean }) {
 }
 
 /**
- * Delete the account, its mailboxes and all they hold. In the app where the App Store is offered,
- * which Apple requires of an app that creates accounts; elsewhere, on the account page, as buying
- * is; and nowhere where neither is offered.
+ * Delete the account, its mailboxes and all they hold. In the app where the App Store sells the
+ * mailbox, which Apple requires of an app that creates accounts; elsewhere, on the account page, as
+ * buying is; and nowhere where neither is offered.
  */
 export function DeleteAccount({ number }: { number: string }) {
 	const { shell, http } = usePlatform();
 	const { update } = usePrefs();
-	const inApp = useCan("mailboxAppStore") && !!shell.appStore;
+	const plans = useAppStorePlans();
+	const inApp = !!plans && plans.length > 0;
 	const website = useCan("mailboxPurchase");
 	const current = useSubscription();
 	const failure = useFailure();
