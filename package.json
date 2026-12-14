@@ -32,6 +32,7 @@
 		"run:macos": "node scripts/run-desktop.ts macos",
 		"run:chromium": "node scripts/run-chromium.ts",
 		"run:firefox": "pnpm --filter @vault/platform-extension run run:firefox",
+		"run:firefox:fresh": "pnpm --filter @vault/platform-extension run run:firefox:fresh",
 		"run:debian": "node scripts/run-desktop.ts debian",
 		"run:linux": "node scripts/run-desktop.ts linux",
 		"wasm:build": "export RUSTFLAGS=\"$(bash scripts/rustflags-reproducible.sh)\"; cd packages/core-rust && wasm-pack build --target web --out-dir ../../clients/extension/public/wasm -- --locked && pnpm -w run wasm:build:scrub",
