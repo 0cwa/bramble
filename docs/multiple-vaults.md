@@ -41,6 +41,9 @@ this document only describes the deltas.
 - **Order of work:** core storage + registry first (no UI), then the create + pick
   UI, then per-vault sync, then mobile autofill / biometric, then per-vault
   backups. Each phase ships on its own.
+- **Planned ([#356](https://github.com/bramble-sh/bramble/issues/356)): keeping several vaults
+  open.** An opt-in per vault keeps it unlocked after a switch until auto-lock, and autofill
+  suggests from every open vault. See [Keeping several vaults open](#keeping-several-vaults-open).
 
 ## What single-vault looks like today
 
@@ -270,6 +273,8 @@ from the Lock button:
 
 Cancelling at the target's unlock screen leaves you there; the vault you left needs unlocking
 again. Keeping it open for a way back would mean two keys held at once, which mobile can't do.
+[Keeping several vaults open](#keeping-several-vaults-open) plans an opt-in for that, with the Rust
+core holding the extra keys on desktop and mobile.
 
 ## Vault colours
 
@@ -635,7 +640,8 @@ the active vault.
 
 Full multi-vault autofill (search all vaults, label results by vault) is still a **Tier 2**
 fast-follow - this is single-active (the service fills whichever vault the app is in), not
-multi-vault-at-once.
+multi-vault-at-once. Designed for open vaults in
+[Keeping several vaults open](#keeping-several-vaults-open).
 
 **The iOS sheets name their vault, and switch it (2026-12-13).** With several vaults it wasn't clear
 which one a save went to, and the sheet could only open the last vault opened in the app. iOS now
@@ -1079,7 +1085,9 @@ per-vault lock removes its entry.
   corruption); it is not a persistent multi-view unlocked state. (Two earlier drafts - promote the
   MRU head, then clear-active-but-keep-others-cached - were dropped: the first hijacked the locked
   view into another vault; the second left a "locked" vault openable, contradicting "locking locks
-  everything".)
+  everything".) Planned for #356: Lock stays the clean slate, and a switch keeps the vault it leaves
+  open when that vault's setting is on. See
+  [Keeping several vaults open](#keeping-several-vaults-open).
 - **Walk-away locks stay global**: the idle auto-lock alarm, the `lock-vault` command, OS
   screen-lock, and view-lock's last-view-close (Immediate mode) clear the entire map,
   every `vault.vek:*` key, the MRU, and the active id, exactly like today's
@@ -1551,7 +1559,8 @@ hardening), and full multi-vault autofill Tier 2 (search all vaults; post-v1). D
   [Mobile autofill and biometric](#mobile-autofill-and-biometric).
 - **Full multi-vault autofill** (search *all* vaults at once, label results by vault) remains a
   post-v1 native follow-up. Today's autofill is single-active: the provider fills whichever vault the
-  app is in, one at a time.
+  app is in, one at a time. Designed for open vaults in
+  [Keeping several vaults open](#keeping-several-vaults-open) (#356).
 
 ## Confirmed unaffected
 
@@ -1589,3 +1598,191 @@ two saves landing inside it can lose one. And every window on a device shares on
 same entry edited in two windows at once is not seen as a conflict: the later save wins, as a later edit on
 one device always has. Saving in two windows at the same millisecond needs two hands; the second limit is the
 one a person could meet.
+
+## Keeping several vaults open
+
+Status: design, not built (2026-12-13). Asked for in
+[#356](https://github.com/bramble-sh/bramble/issues/356).
+
+Switching vaults locks the one you leave ([Switching from the header](#switching-from-the-header)),
+so going back and forth means typing passwords again, and autofill only offers the vault that is
+open. This adds an opt-in that keeps a vault unlocked after you switch away from it, until it would
+have locked anyway, and has autofill suggest from every open vault.
+
+Nothing new is stored and there is no new secret. One vault is on screen at a time, as now.
+
+### The setting
+
+A toggle in each vault's Settings, shown once there are two vaults: "Stay unlocked when switching
+vaults". Off by default. It is a per-vault device pref (`"vault"` in `PREF_SCOPE`, `usePrefs.tsx`)
+like `biometricAutoPrompt`, so it never syncs, and a phone and a laptop holding the same vault can
+answer differently.
+
+The header menu shows which vaults are open.
+
+### What locks
+
+- Switching away from a vault with the setting on keeps it open. Coming back to it doesn't ask.
+- Switching away from a vault with the setting off locks that vault. Others stay open.
+- **Lock** locks every vault.
+- Every walk-away lock locks every vault: auto-lock (one timer for all open vaults, reset by
+  activity in any of them), screen lock and sleep where they lock the vault, the extension's
+  `lock-vault` command and its last window closing in Immediate mode, and leaving the app on a
+  phone set to Immediately.
+- Deleting a vault drops its key. So will remote erase ([remote-erase.md](remote-erase.md)) once
+  it's built.
+
+### Switching on the extension
+
+Most of this exists. The background keeps a key per vault (`background/vek-store.ts`), and sync,
+the mailbox, the browser link and the autofill owner follow the active vault whenever it changes
+(`applyActiveVaultTransition` in `background/session.ts`). When the active id moves to a vault
+whose key is held, the vault screen opens it, since the mount effect in `useVault.tsx` asks
+`crypto.isLocked()` for that vault.
+
+What changes:
+
+- `switchVault` calls `lock()` first. With the setting on it drops the decrypted state
+  (`closeOpenVault`) and selects the target, leaving the key in the map.
+- With the setting off, the switch locks one vault and leaves the others open. `lockVault` only
+  does that today for a vault that isn't active (`removeVek`); for the active one it is the clean
+  slate, which Lock keeps.
+- Today a switch locks every window, so two windows never have different vaults open. With the
+  setting on they can. Each window's saves are bound to its own vault (`withVault`) and the
+  background services follow the active one, so this should hold, but it needs an e2e test.
+
+### Switching on desktop and mobile
+
+The Rust core holds one key (`vek_slot()` in `packages/core-rust/src/lib.rs`), and the desktop and
+phone apps call it directly. The core keeps the other open vaults' keys itself, beside the slot:
+
+- `park_vek(vault_id)` moves the loaded key into a map by vault id, zeroized on drop like the slot.
+- `unpark_vek(vault_id)` moves it back into the slot, and says whether there was one.
+- `drop_parked_vek(vault_id)` and `drop_parked_veks()`.
+
+The keys never cross into JS, Swift or Kotlin
+([vek-residency-hardening.md](vek-residency-hardening.md)). They go out through uniffi to both
+Capacitor plugins and as Tauri commands, behind optional members on `CryptoAdapter` that the
+extension doesn't implement.
+
+Switching away runs today's lock teardown (sync stopped, the autofill index cleared, decrypted
+state dropped), and parks the key where the lock would wipe it. Coming back unparks it and opens
+the vault the way a biometric unlock does. Keeping the whole teardown on the way out is what keeps
+[issue #27](#mobile-hardening-issue-27) closed. In-flight merges are fenced exactly as for a lock,
+and the slot only ever holds the vault on screen.
+
+On phones the switch isn't a lock, so it gets its own cause and `startAutofillLockSync` leaves the
+autofill sessions alone (it calls `AutofillBridge.lock` on a lock).
+
+Walk-away locks drop the parked keys along with the slot: `autolock.rs` on desktop,
+`lockForLifecycle` on phones. Quitting the app loses them with the process.
+
+New phone installs auto-lock Immediately (`clients/mobile/src/main.tsx`), which locks on leaving
+the app, so on a phone this only helps someone who set a timeout.
+
+### What stays with the vault on screen
+
+Sync, the SSH agent and the mailbox follow the vault on screen, as now. A vault open in the
+background doesn't sync until you switch back, so autofill can offer a password another device has
+changed since. Syncing every open vault is reasonable once their keys are held anyway (key
+residency was the case against it in [Active-vault-only in v1](#active-vault-only-in-v1)), but it
+is a separate change. So is moving entries between two open vaults in one go, without the unlock in
+the middle of [Moving and copying](#moving-and-copying-entries-between-vaults).
+
+### Autofill from every open vault
+
+A vault offers its logins to autofill while it's open, on screen or not. When matches come from
+more than one vault, each row shows its vault's name and colour, and a fill names the vault along
+with the entry.
+
+- **Extension.** The index has one owner today, the active vault's session (`AutofillIndexCache`
+  in `background/autofill-index.ts`). It becomes one index per open vault, each owned by that
+  vault's key, so a switch leaves the others and a lock clears them all. Queries merge them. Fills,
+  2FA codes and passkey sign-ins (`loadDecryptedEntries` in `background/passkey-store.ts`) carry
+  the vault id. On the page the vault's name goes in `data-tp-text`, like all page-side vault text,
+  and the picker's iframe matches.
+- **Desktop.** `index_store` keeps one index per open vault, and a switch keeps the index of the
+  vault it leaves. The browser link, the quick-access panel (`spotlight_search`,
+  `spotlight_copy_password`) and the macOS AutoFill socket answer from all of them, by vault and
+  id. The socket already names the vault in `fetch` and `list` (`autofill_session.rs`); it stops
+  refusing every vault but the one on screen, and the sheet's `offerFromApp` merges the lists. A
+  write for a vault that isn't on screen waits until it is, as passkeys made in the macOS sheet
+  already do (`restore_pending`).
+- **iOS.** Keep-unlocked sessions are already per vault (`vek:<vaultId>` items). The sheet merges
+  every vault that has the setting on and a live session. A vault that would need Face ID or its
+  password is one row to unlock, instead of a prompt per vault. The app never hands its unlock to
+  the sheet (it only deletes sessions), so open here means open in the sheet.
+- **Android.** `KeepUnlockedStore` holds one session on purpose ("opening another on these screens
+  ends the first's"). It becomes one per vault, and the service decrypts each open vault's file and
+  merges the lists, keyboard suggestions included.
+
+iOS mirrors the setting into the App Group, as it does `autofill.keepUnlockedMinutes`. Android's
+service reads the app's prefs.
+
+### Corner prompts
+
+The save and update cards on the page write to the active vault today (`requireActiveVaultId()` in
+`background/corner-prompt.ts` and `background/passkey-store.ts`). With several vaults open that's a
+guess, so the card names the vault and lets you pick it:
+
+- **Save card.** The vault's name as a pill with a menu, as on the iOS and Android sheets, once
+  there are two vaults. It lists every vault. Picking a locked one runs "Unlock first" for that
+  vault.
+- **Update card.** The login you pick is in one vault, so the card names that vault with no menu,
+  as iOS's "Update password?" does. "Save as new" saves there too. Moving it elsewhere is what Move
+  is for.
+- **Passkey card.** Adding to an existing login names that login's vault. A new login gets the
+  menu.
+
+The menu starts on a best guess, the first of these that applies:
+
+1. the vault that already holds logins for this site (when several do, the next two choose among
+   them)
+2. the vault last filled from in this tab
+3. the vault open in the popup
+
+Once vaults can have several passwords ([multiple-passwords.md](multiple-passwords.md)), only the
+first rule may start the menu on a shared vault. A wrong guess there gives the password to
+everyone who shares it.
+
+Underneath:
+
+- The chosen vault id goes in `CORNER_PROMPT_RESPONSE` and in the parked `CornerHandoff`.
+  `commitCornerSave`, `commitCornerUpdate` and `savePlacement` take it in place of
+  `requireActiveVaultId()`, for both the file and the key. The background checks that it's a
+  vault in the registry and still open at commit, and for an update that the login is in that
+  vault's index (the hostname check stays). If the vault locked in between, the handoff stays
+  parked for it.
+- `cornerFlushHandoff` commits a handoff only into the vault it names, once that vault is open.
+  Today it commits into whichever vault is active once any vault unlocks.
+- The duplicate check (`captureOutcome`) looks in every open vault, so a login saved to one doesn't
+  come back as a new Save card while another is on screen. The generated-password card needs this
+  most, since it's offered when you take the suggestion and again on submit.
+- The menu is page-side UI. Vault names go in `data-tp-text`, in a custom menu like the update
+  card's list of logins. A native `<select>` puts the names in text nodes, which
+  `drawn-text.dom.test.ts` rejects.
+
+### Not doing
+
+- **A device keyring**, a separate password or Touch ID that opens every enrolled vault on the
+  device. It would be one more secret that opens everything, which undoes having a master password
+  per vault, and people would choose it for convenience. Biometrics per vault already make a switch
+  one check where they're available.
+- **A password slot in each vault** for this. Slots go into backups and sync to every device
+  holding the vault, and with several passwords to everyone sharing it.
+
+### Order
+
+Each step ships on its own.
+
+1. The setting, and switching on the extension.
+2. Parked keys in the Rust core, and switching on desktop and phones.
+3. Autofill across open vaults on the extension, corner prompts included.
+4. Desktop: `index_store` per vault, the browser link, the panel and the macOS sheet.
+5. The iOS sheet.
+6. Android's service and screens.
+
+Rust unit tests cover the parked keys (a walk-away lock leaves none, and unparking an unknown id
+fails). Chromium e2e covers a switch that doesn't ask again, Lock and the idle alarm closing every
+vault, two windows on two vaults, and the corner card's menu and starting vault. The Mac, iPhone
+and Pixel are checked by hand.
