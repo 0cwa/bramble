@@ -90,13 +90,15 @@ fn load() -> Option<Api> {
 }
 
 /// "system" where Windows' WebAuthn API can read a key's secret, which API version 4 brought
-/// (`pHmacSecretSaltValues`); "none" otherwise, which hides the feature.
+/// (`pHmacSecretSaltValues`); "system-once" from API 8, where it reads the secret as it adds the
+/// key, so adding takes one dialog rather than two; "none" otherwise, which hides the feature.
 pub fn support() -> &'static str {
     support_for(api().map(|api| api.version))
 }
 
 fn support_for(version: Option<u32>) -> &'static str {
     match version {
+        Some(v) if v >= WEBAUTHN_API_VERSION_8 as u32 => "system-once",
         Some(v) if v >= WEBAUTHN_API_VERSION_4 as u32 => "system",
         _ => "none",
     }
@@ -965,7 +967,17 @@ mod tests {
         assert_eq!(support_for(None), "none", "no webauthn.dll at all");
         assert_eq!(support_for(Some(3)), "none", "no hmac-secret salts yet");
         assert_eq!(support_for(Some(4)), "system");
-        assert_eq!(support_for(Some(9)), "system");
+        assert_eq!(
+            support_for(Some(7)),
+            "system",
+            "a second prompt reads the secret"
+        );
+        assert_eq!(
+            support_for(Some(8)),
+            "system-once",
+            "pPRFGlobalEval came in API 8"
+        );
+        assert_eq!(support_for(Some(9)), "system-once");
     }
 
     #[test]

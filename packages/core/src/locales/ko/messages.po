@@ -7301,6 +7301,10 @@ msgstr "When you click a login field"
 msgid "Windows asks for your key's PIN and a touch, twice."
 msgstr "Windows에서 키의 PIN과 터치를 두 번 요청합니다."
 
+#: packages/core/src/app/screens/Settings/components/SecurityKeyAddForm.tsx
+msgid "Windows asks for your key's PIN in its own window."
+msgstr "Windows에서 자체 창을 통해 키의 PIN을 요청합니다."
+
 #: packages/core/src/app/screens/Settings/components/BiometricSection.tsx
 msgid "Windows Hello"
 msgstr "Windows Hello"

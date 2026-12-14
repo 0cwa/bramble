@@ -7715,6 +7715,10 @@ msgstr "আপনি লগইন ফিল্ডে ক্লিক করল�
 msgid "Windows asks for your key's PIN and a touch, twice."
 msgstr "Windows আপনার সিকিউরিটি কি-এর PIN এবং একটি স্পর্শ, দুবার চায়।"
 
+#: packages/core/src/app/screens/Settings/components/SecurityKeyAddForm.tsx
+msgid "Windows asks for your key's PIN in its own window."
+msgstr "Windows তার নিজস্ব উইন্ডোতে আপনার সিকিউরিটি কি-এর PIN চায়।"
+
 #: packages/core/src/app/screens/Settings/components/BiometricSection.tsx
 msgid "Windows Hello"
 msgstr "Windows Hello"

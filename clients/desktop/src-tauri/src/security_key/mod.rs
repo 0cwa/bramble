@@ -246,7 +246,8 @@ async fn run_blocking<T: Send + 'static>(
 
 /// How this build reaches a security key: "inline" when Bramble asks for the PIN itself (macOS,
 /// Linux), "system" when Windows asks in its own dialog (webauthn.dll API version 4 or later),
-/// "none" when it cannot reach one, which hides the feature.
+/// "system-once" when that dialog also reads the secret, so adding a key takes one (API 8 or
+/// later), "none" when it cannot reach one, which hides the feature.
 #[tauri::command]
 pub fn security_key_support() -> &'static str {
     support()

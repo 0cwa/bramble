@@ -243,8 +243,12 @@ describe("TapToUnlockSection on desktop", () => {
 		return { adapter, send: (st: SecurityKeyStatus) => act(() => listener?.(st)) };
 	}
 
-	async function mountDesktop(keyPin?: SecurityKeyPinAdapter, target = "desktop") {
-		const platform = { target, securityKeyPin: keyPin } as unknown as Platform;
+	async function mountDesktop(
+		keyPin?: SecurityKeyPinAdapter,
+		target = "desktop",
+		more: Partial<Platform> = {},
+	) {
+		const platform = { target, securityKeyPin: keyPin, ...more } as unknown as Platform;
 		await act(async () => {
 			render(
 				<I18nProvider i18n={i18n}>
@@ -372,9 +376,17 @@ describe("TapToUnlockSection on desktop", () => {
 	});
 
 	it("says Windows asks twice, so its second prompt is no surprise", async () => {
-		await mountDesktop(undefined);
+		await mountDesktop(undefined, "desktop", { securityKeyAddPrompts: 2 });
 		fireEvent.click(screen.getByRole("button", { name: "Add" }));
 		expect(screen.getByText("Windows asks for your key's PIN and a touch, twice.")).toBeTruthy();
+	});
+
+	it("says Windows asks once where its dialog reads the secret too (#361)", async () => {
+		await mountDesktop(undefined, "desktop", { securityKeyAddPrompts: 1 });
+		fireEvent.click(screen.getByRole("button", { name: "Add" }));
+		expect(screen.queryByLabelText("Security key PIN")).toBeNull();
+		expect(screen.getByText("Windows asks for your key's PIN in its own window.")).toBeTruthy();
+		expect(screen.queryByText(/twice/)).toBeNull();
 	});
 
 	it("says an iPhone asks twice too, in its own words", async () => {

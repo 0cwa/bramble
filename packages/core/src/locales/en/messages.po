@@ -7751,6 +7751,10 @@ msgstr "When you click a login field"
 msgid "Windows asks for your key's PIN and a touch, twice."
 msgstr "Windows asks for your key's PIN and a touch, twice."
 
+#: packages/core/src/app/screens/Settings/components/SecurityKeyAddForm.tsx
+msgid "Windows asks for your key's PIN in its own window."
+msgstr "Windows asks for your key's PIN in its own window."
+
 #: packages/core/src/app/screens/Settings/components/BiometricSection.tsx
 msgid "Windows Hello"
 msgstr "Windows Hello"

@@ -7727,6 +7727,10 @@ msgstr "Lorsque vous cliquez sur un champ de connexion"
 msgid "Windows asks for your key's PIN and a touch, twice."
 msgstr "Windows vous demande le code PIN de votre clé de sécurité et de la toucher, deux fois."
 
+#: packages/core/src/app/screens/Settings/components/SecurityKeyAddForm.tsx
+msgid "Windows asks for your key's PIN in its own window."
+msgstr "Windows vous demande le code PIN de votre clé de sécurité dans sa propre fenêtre."
+
 #: packages/core/src/app/screens/Settings/components/BiometricSection.tsx
 msgid "Windows Hello"
 msgstr "Windows Hello"

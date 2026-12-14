@@ -237,7 +237,9 @@ is Chromium's:
 on a prompt mid-ceremony:
 
 - `security_key_support` → `"inline"` (macOS, Linux: Bramble asks for the PIN), `"system"`
-  (Windows with `webauthn.dll` API 4+: Windows asks), or `"none"`, which hides the feature.
+  (Windows with `webauthn.dll` API 4 to 7: Windows asks, and adding a key takes two of its
+  dialogs), `"system-once"` (API 8+: one dialog, which reads the secret too), or `"none"`, which
+  hides the feature. The add form says which to expect.
 - `security_key_present` → whether a FIDO key is plugged in (IOKit on macOS, the hidraw report
   descriptors on Linux), polled by the unlock screen.
 - `security_key_create { rpId, userName, userIdB64, saltB64, pin?, newPin?, excludeB64? }`

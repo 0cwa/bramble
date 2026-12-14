@@ -125,9 +125,9 @@ void (async () => {
 	await installNativeWebRtc().catch((e) => console.error("[sync] native WebRTC unavailable:", e));
 	// Security keys reach the key through Rust; installed before the first render, which reads it.
 	// Where Bramble asks for the key's PIN itself (macOS, Linux), the screens get a PIN field.
-	const securityKeyPin = await installSecurityKeys().catch((e) => {
+	const securityKeys = await installSecurityKeys().catch((e) => {
 		console.error("[unlock] security keys unavailable:", e);
-		return undefined;
+		return {};
 	});
 	// Ctrl-W / Ctrl-Q, and a tray icon that stays visible against the panel. Both are no-ops on
 	// macOS, where the menu and the template icon already do the job. See ./window-chrome.
@@ -137,7 +137,7 @@ void (async () => {
 		console.error("[vault] empty vault records not checked:", e),
 	);
 	createRoot(root).render(
-		<PlatformProvider platform={{ ...platform, securityKeyPin }}>
+		<PlatformProvider platform={{ ...platform, ...securityKeys }}>
 			<Root />
 		</PlatformProvider>,
 	);
