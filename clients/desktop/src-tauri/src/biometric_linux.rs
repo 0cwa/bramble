@@ -420,6 +420,92 @@ pub fn delete(vault_id: &str) -> BioResult<()> {
     Ok(())
 }
 
+const LOGIN1: &str = "org.freedesktop.login1";
+const LOGIN1_PATH: &str = "/org/freedesktop/login1";
+const LOGIN1_MANAGER: &str = "org.freedesktop.login1.Manager";
+
+/// A delay lock on sleep: logind waits for its fd to close, up to `InhibitDelayMaxSec`.
+fn inhibit_sleep(bus: &Connection) -> Option<zbus::zvariant::OwnedFd> {
+    bus.call_method(
+        Some(LOGIN1),
+        LOGIN1_PATH,
+        Some(LOGIN1_MANAGER),
+        "Inhibit",
+        &(
+            "sleep",
+            "Bramble",
+            "Wipes the fingerprint key before sleep",
+            "delay",
+        ),
+    )
+    .ok()?
+    .body()
+    .deserialize()
+    .ok()
+}
+
+/// `PrepareForSleep(going)`: wipe, then let the system go; after the wake, hold it again.
+fn on_prepare_for_sleep<F>(
+    going: bool,
+    held: &mut Option<F>,
+    take: impl FnOnce() -> Option<F>,
+    wipe: impl FnOnce(),
+) {
+    if going {
+        wipe();
+        *held = None;
+    } else if held.is_none() {
+        *held = take();
+    }
+}
+
+fn sleep_watch(bus: &Connection) -> zbus::Result<()> {
+    let owner: OwnedUniqueName = bus
+        .call_method(
+            Some("org.freedesktop.DBus"),
+            "/org/freedesktop/DBus",
+            Some("org.freedesktop.DBus"),
+            "GetNameOwner",
+            &(LOGIN1,),
+        )?
+        .body()
+        .deserialize()?;
+    let rule = MatchRule::builder()
+        .msg_type(zbus::message::Type::Signal)
+        .sender(owner.as_ref())?
+        .path(LOGIN1_PATH)?
+        .interface(LOGIN1_MANAGER)?
+        .member("PrepareForSleep")?
+        .build();
+    let signals = zbus::blocking::MessageIterator::for_match_rule(rule, bus, Some(8))?;
+    let mut held = inhibit_sleep(bus);
+    if held.is_none() {
+        log::warn!("biometric: logind refused a sleep delay lock");
+    }
+    for msg in signals {
+        let Ok(going) = msg?.body().deserialize::<bool>() else {
+            continue;
+        };
+        on_prepare_for_sleep(going, &mut held, || inhibit_sleep(bus), forget);
+    }
+    Ok(())
+}
+
+/// Holds the sleep delay lock for the app's lifetime, on machines with a reader only.
+pub fn watch_sleep() {
+    std::thread::spawn(|| {
+        if reader() == Reader::Missing {
+            return;
+        }
+        let Some(bus) = system_bus() else {
+            return;
+        };
+        if let Err(e) = sleep_watch(bus) {
+            log::warn!("biometric: sleep watch stopped: {e}");
+        }
+    });
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -560,6 +646,54 @@ mod tests {
     #[test]
     fn no_scan_without_focus() {
         assert_eq!(verify(&|| false).unwrap_err().code, "interrupted");
+    }
+
+    #[test]
+    fn sleep_wipes_before_it_lets_go_and_the_wake_takes_the_lock_again() {
+        use std::{cell::RefCell, rc::Rc};
+        struct Lock(Rc<RefCell<Vec<&'static str>>>);
+        impl Drop for Lock {
+            fn drop(&mut self) {
+                self.0.borrow_mut().push("release");
+            }
+        }
+        let log = Rc::new(RefCell::new(Vec::new()));
+        let mut held = Some(Lock(log.clone()));
+        on_prepare_for_sleep(
+            true,
+            &mut held,
+            || unreachable!(),
+            || log.borrow_mut().push("wipe"),
+        );
+        assert!(held.is_none());
+        assert_eq!(*log.borrow(), ["wipe", "release"]);
+        on_prepare_for_sleep(
+            false,
+            &mut held,
+            || Some(Lock(log.clone())),
+            || unreachable!(),
+        );
+        assert!(held.is_some());
+        on_prepare_for_sleep(false, &mut held, || unreachable!(), || unreachable!());
+        assert!(held.is_some());
+        assert_eq!(log.borrow().len(), 2);
+    }
+
+    // Takes a real delay lock: `-- --ignored --nocapture takes_a_sleep_delay_lock` at a desk.
+    #[test]
+    #[ignore]
+    fn takes_a_sleep_delay_lock() {
+        let bus = system_bus().expect("system bus");
+        let fd = inhibit_sleep(bus);
+        println!("fd {fd:?}");
+        let listed = std::process::Command::new("systemd-inhibit")
+            .args(["--list", "--no-pager"])
+            .output()
+            .unwrap();
+        let listed = String::from_utf8_lossy(&listed.stdout);
+        println!("{listed}");
+        assert!(fd.is_some());
+        assert!(listed.contains("Wipes the fingerprint key before sleep"));
     }
 
     // Reads this machine's fprintd and logind: run by hand (`-- --ignored`) at a desk.

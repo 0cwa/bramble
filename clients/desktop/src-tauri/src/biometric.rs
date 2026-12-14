@@ -183,6 +183,12 @@ pub fn forget() {
     os::forget();
 }
 
+/// Wipes a cached key before the computer sleeps.
+pub fn start() {
+    #[cfg(target_os = "linux")]
+    os::watch_sleep();
+}
+
 /// Drops a cached key past its time cap; the auto-lock clock calls it on every check.
 pub fn expire() {
     #[cfg(target_os = "linux")]

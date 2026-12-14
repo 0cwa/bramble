@@ -308,6 +308,10 @@ pub fn start(app: AppHandle) {
             (session, clocks) = (now_session, now_clocks);
             let idle = idle(last_activity_ms(), now_ms());
             crate::biometric::expire();
+            // An already locked vault takes no `Lock`, and the sleep delay lock may be missing.
+            if left == Some(Why::Slept) {
+                crate::biometric::forget();
+            }
             match step(was_locked, vault_crypto::is_locked(), prefs(), idle, left) {
                 Step::Restart => {
                     crate::biometric::forget();

@@ -253,6 +253,7 @@ pub fn run() {
             // is usually hidden and a hidden webview's timers are throttled. See `backup`.
             backup::start_ticker(app.handle().clone());
             autolock::start(app.handle().clone());
+            biometric::start();
             #[cfg(target_os = "macos")]
             autofill_provider::watch_enabled(app.handle().clone());
             #[cfg(target_os = "macos")]
