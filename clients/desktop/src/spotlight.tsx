@@ -16,8 +16,12 @@ import "./styles/spotlight.css";
 
 /** Keep the window the same height as the panel, so it is a bare search field until there
  * is something to show. The window is transparent, so an oversized one is not empty space,
- * it is a pane of blur sitting over the desktop with nothing in it. */
-function useWindowTracksContent(ref: React.RefObject<HTMLElement | null>) {
+ * it is a pane of blur sitting over the desktop with nothing in it. `collapsed` says the panel
+ * has nothing typed, which is the height the shell opens it at next. */
+function useWindowTracksContent(
+	ref: React.RefObject<HTMLElement | null>,
+	collapsed: React.RefObject<boolean>,
+) {
 	useEffect(() => {
 		const el = ref.current;
 		if (!el) return;
@@ -25,7 +29,10 @@ function useWindowTracksContent(ref: React.RefObject<HTMLElement | null>) {
 		const sync = () => {
 			cancelAnimationFrame(frame);
 			frame = requestAnimationFrame(() => {
-				void invoke("spotlight_set_height", { height: el.offsetHeight });
+				void invoke("spotlight_set_height", {
+					height: el.offsetHeight,
+					collapsed: collapsed.current,
+				});
 			});
 		};
 		const observer = new ResizeObserver(sync);
@@ -35,7 +42,7 @@ function useWindowTracksContent(ref: React.RefObject<HTMLElement | null>) {
 			observer.disconnect();
 			cancelAnimationFrame(frame);
 		};
-	}, [ref]);
+	}, [ref, collapsed]);
 }
 
 /**
@@ -114,7 +121,9 @@ function Spotlight() {
 	const selectedRef = useRef(0);
 	selectedRef.current = selected;
 
-	useWindowTracksContent(panel);
+	const collapsed = useRef(true);
+	collapsed.current = query.length === 0 && outcome === null;
+	useWindowTracksContent(panel, collapsed);
 	// Using the panel is using the vault, so it holds off the auto-lock.
 	useEffect(() => reportActivity(), []);
 
