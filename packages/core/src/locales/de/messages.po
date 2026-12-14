@@ -2970,6 +2970,7 @@ msgid "Filter by type"
 msgstr "Nach Typ filtern"
 
 #: packages/core/src/app/entry-modes/ssh-key.tsx
+#: packages/core/src/app/screens/Settings/components/BiometricSection.tsx
 msgid "Fingerprint"
 msgstr "Fingerabdruck"
 
@@ -6400,6 +6401,10 @@ msgstr "Der Desktop-Tresor verfügt bereits über ein Backup-Ziel; das dieses Tr
 msgid "The desktop's vault has its own email alias provider, so this vault's wasn't brought over."
 msgstr "Der Desktop-Tresor verfügt über einen eigenen E-Mail-Alias-Anbieter; der dieses Tresors wurde daher nicht übernommen."
 
+#: packages/core/src/app/screens/Settings/components/BiometricSection.tsx
+msgid "The key stays in memory while the vault is locked. After a restart, use your master password."
+msgstr "Der Schlüssel bleibt im Arbeitsspeicher, solange der Tresor gesperrt ist. Nach einem Neustart brauchst du dein Master-Passwort."
+
 #: packages/core/src/app/screens/Settings/components/MailboxAccount.tsx
 #: packages/core/src/app/screens/Settings/sync/mailbox-status.tsx
 msgid "The mailbox doesn't recognize this account number"
@@ -7243,6 +7248,10 @@ msgstr "Mit Notfallcode entsperren"
 #: packages/core/src/app/screens/Auth/Auth.tsx
 msgid "Unlock with Face ID"
 msgstr "Mit Face ID entsperren"
+
+#: packages/core/src/app/screens/Auth/Auth.tsx
+msgid "Unlock with fingerprint"
+msgstr "Mit Fingerabdruck entsperren"
 
 #: packages/core/src/app/screens/Auth/Auth.tsx
 msgid "Unlock with master password"

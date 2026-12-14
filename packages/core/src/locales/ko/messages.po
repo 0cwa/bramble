@@ -2806,6 +2806,7 @@ msgid "Filter by type"
 msgstr "유형별 필터"
 
 #: packages/core/src/app/entry-modes/ssh-key.tsx
+#: packages/core/src/app/screens/Settings/components/BiometricSection.tsx
 msgid "Fingerprint"
 msgstr "지문"
 
@@ -6055,6 +6056,10 @@ msgstr "데스크톱의 보관함에는 이미 백업 대상이 있으므로 이
 msgid "The desktop's vault has its own email alias provider, so this vault's wasn't brought over."
 msgstr "데스크톱의 보관함에는 자체 이메일 별칭 제공자가 있으므로 이 보관함의 이메일 별칭 제공자는 가져오지 않았습니다."
 
+#: packages/core/src/app/screens/Settings/components/BiometricSection.tsx
+msgid "The key stays in memory while the vault is locked. After a restart, use your master password."
+msgstr "보관함이 잠겨 있는 동안 키는 메모리에 남아 있습니다. 다시 시작한 후에는 마스터 비밀번호를 사용하세요."
+
 #: packages/core/src/app/screens/Settings/components/MailboxAccount.tsx
 #: packages/core/src/app/screens/Settings/sync/mailbox-status.tsx
 msgid "The mailbox doesn't recognize this account number"
@@ -6837,6 +6842,10 @@ msgstr "비상 코드로 잠금 해제"
 #: packages/core/src/app/screens/Auth/Auth.tsx
 msgid "Unlock with Face ID"
 msgstr "Face ID로 잠금 해제"
+
+#: packages/core/src/app/screens/Auth/Auth.tsx
+msgid "Unlock with fingerprint"
+msgstr "지문으로 잠금 해제"
 
 #: packages/core/src/app/screens/Auth/Auth.tsx
 msgid "Unlock with master password"

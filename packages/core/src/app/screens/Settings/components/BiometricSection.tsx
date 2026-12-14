@@ -22,6 +22,7 @@ export function BiometricSection() {
 		biometricEnabled,
 		biometryType,
 		biometryEnrolled,
+		biometricSessionOnly,
 		enableBiometric,
 		disableBiometric,
 		refreshBiometric,
@@ -54,6 +55,7 @@ export function BiometricSection() {
 			appleWatch: t`Apple Watch`,
 			touchIdOrWatch: t`Touch ID or Apple Watch`,
 			windowsHello: t`Windows Hello`,
+			fingerprint: t`Fingerprint`,
 			passcode: t`Device passcode`,
 			biometric: t`Biometric unlock`,
 		} satisfies Record<BiometryType, string>
@@ -79,9 +81,12 @@ export function BiometricSection() {
 	// One gate, one switch. The fallback only means something once a gate is armed AND a biometric
 	// exists to fall back FROM, so it follows the row above rather than sitting inert beside it.
 	// Windows Hello always takes its PIN: there is no gate without it to choose.
+	// A session-only gate holds no key until the next idle lock, so the stored switch is its state.
+	const gateOn = biometricSessionOnly ? prefs.biometricSessionGate : biometricEnabled;
 	const showPasscodeFallback =
 		canChoosePasscodeFallback &&
 		biometryType !== "windowsHello" &&
+		!biometricSessionOnly &&
 		biometricAvailable &&
 		biometricEnabled &&
 		biometryEnrolled;
@@ -96,6 +101,7 @@ export function BiometricSection() {
 		if (next) return ask({ allowPasscode: passcodeFallback });
 		setBusy(true);
 		try {
+			if (biometricSessionOnly) await update("biometricSessionGate", false);
 			await disableBiometric();
 		} catch (e) {
 			setError((e as Error).message);
@@ -133,6 +139,7 @@ export function BiometricSection() {
 		try {
 			if (pending.fallback) await update("biometricPasscodeFallback", true);
 			await enableBiometric(pending.allowPasscode, reauth.auth());
+			if (biometricSessionOnly) await update("biometricSessionGate", true);
 			setPending(null);
 			reauth.reset();
 		} catch (err) {
@@ -150,11 +157,13 @@ export function BiometricSection() {
 				t`Set up a passcode on this device to use this.`,
 				t`Set up Face ID or a fingerprint on this device to use this.`,
 			)
-		: say(
-				t`Unlock your vault using ${brand}`,
-				t`Unlock your vault using your passcode`,
-				t`Unlock your vault using Face ID or a fingerprint`,
-			);
+		: biometricSessionOnly
+			? t`The key stays in memory while the vault is locked. After a restart, use your master password.`
+			: say(
+					t`Unlock your vault using ${brand}`,
+					t`Unlock your vault using your passcode`,
+					t`Unlock your vault using Face ID or a fingerprint`,
+				);
 
 	// The passcode form is unreachable here (the row only renders with a biometric enrolled), but
 	// `say` needs all three and an honest sentence beats a placeholder that could one day show.
@@ -176,7 +185,7 @@ export function BiometricSection() {
 				subtitle={subtitle}
 			>
 				<Toggle
-					checked={biometricEnabled && biometricAvailable}
+					checked={gateOn && biometricAvailable}
 					onChange={(next) => void onToggle(next)}
 					label={title}
 					disabled={busy || pending !== null || !biometricAvailable}
@@ -229,7 +238,7 @@ export function BiometricSection() {
 				</Row>
 			)}
 			{/* Only once the gate is set up: a switch for a prompt that cannot happen is a puzzle. */}
-			{biometricAvailable && biometricEnabled && (
+			{biometricAvailable && gateOn && (
 				<Row
 					icon={<Zap className="w-4 h-4 text-primary" />}
 					title={t`Unlock on open`}

@@ -73,6 +73,7 @@ export function Auth() {
 		biometricAvailable,
 		biometryType,
 		biometryEnrolled,
+		biometricSessionOnly,
 		unlockWithBiometric,
 		rearmBiometric,
 		refreshBiometric,
@@ -115,6 +116,10 @@ export function Auth() {
 		document.addEventListener("visibilitychange", onVisible);
 		return () => document.removeEventListener("visibilitychange", onVisible);
 	}, [refreshBiometric]);
+	// A session-only gate holds a key only after an idle lock, so each lock asks again.
+	useEffect(() => {
+		if (biometricSessionOnly) void refreshBiometric();
+	}, [biometricSessionOnly, refreshBiometric]);
 
 	const [busy, setBusy] = useState(false);
 	const [showRecovery, setShowRecovery] = useState(false);
@@ -140,9 +145,10 @@ export function Auth() {
 	// Touch ID can only ever use the passcode, whatever the preference says.
 	const allowPasscode = effectiveAllowPasscode(biometryEnrolled, prefs.biometricPasscodeFallback);
 
+	const sessionGate = biometricSessionOnly && prefs.biometricSessionGate;
 	const rearm = useCallback(() => {
-		void rearmBiometric(allowPasscode).catch(() => {});
-	}, [rearmBiometric, allowPasscode]);
+		void rearmBiometric(allowPasscode, sessionGate).catch(() => {});
+	}, [rearmBiometric, allowPasscode, sessionGate]);
 
 	const onSubmit = async ({ masterPassword }: FormValues) => {
 		if (keyMode) return unlockWithPin(masterPassword);
@@ -443,6 +449,7 @@ export function Auth() {
 			appleWatch: t`Unlock with Apple Watch`,
 			touchIdOrWatch: t`Unlock with Touch ID or Apple Watch`,
 			windowsHello: t`Unlock with Windows Hello`,
+			fingerprint: t`Unlock with fingerprint`,
 			passcode: t`Unlock with passcode`,
 			biometric: t`Unlock with biometrics`,
 		} satisfies Record<BiometryType, string>

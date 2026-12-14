@@ -87,6 +87,9 @@ export const PREF_BIOMETRIC_AUTO_PROMPT = "pref.biometricAutoPrompt";
 // Off by default, so "Face ID" means Face ID. Changing it re-arms the cached VEK with a
 // different Keychain access control; see docs/auth-and-unlock.md.
 export const PREF_BIOMETRIC_PASSCODE_FALLBACK = "pref.biometricPasscodeFallback";
+// Desktop on Linux: the switch of a gate that keeps the key in memory only (fprintd), so it
+// cannot be read back from the gate after a restart. See docs/desktop-biometric-unlock.md.
+export const PREF_BIOMETRIC_SESSION_GATE = "pref.biometricSessionGate";
 // Mobile (iOS) only: populate the OS QuickType bar with usernames+domains so logins
 // surface inline in the keyboard. Off by default since it exposes usernames before auth.
 export const PREF_AUTOFILL_QUICKTYPE = "pref.autofillQuickType";
@@ -158,6 +161,7 @@ export const DEFAULT_AUTOFILL_ENABLED = true;
 const DEFAULT_NEVER_SAVE_SITES: string[] = [];
 const DEFAULT_BIOMETRIC_AUTO_PROMPT = false;
 const DEFAULT_BIOMETRIC_PASSCODE_FALLBACK = false;
+const DEFAULT_BIOMETRIC_SESSION_GATE = false;
 const DEFAULT_AUTOFILL_QUICKTYPE = false;
 const DEFAULT_COPY_TOTP_ON_FILL = false;
 export const DEFAULT_PASSKEY_PROVIDER = false;
@@ -192,6 +196,7 @@ export interface Prefs {
 	// Mobile: fire the biometric prompt when the unlock screen appears, with no tap.
 	biometricAutoPrompt: boolean;
 	biometricPasscodeFallback: boolean;
+	biometricSessionGate: boolean;
 	// iOS QuickType: surface usernames inline in the keyboard (exposes them before auth).
 	autofillQuickType: boolean;
 	// Android: copy a login's 2FA code to the clipboard when filling it.
@@ -252,6 +257,7 @@ const META_KEYS: Record<keyof Prefs, string> = {
 	neverSaveSites: PREF_NEVER_SAVE_SITES,
 	biometricAutoPrompt: PREF_BIOMETRIC_AUTO_PROMPT,
 	biometricPasscodeFallback: PREF_BIOMETRIC_PASSCODE_FALLBACK,
+	biometricSessionGate: PREF_BIOMETRIC_SESSION_GATE,
 	autofillQuickType: PREF_AUTOFILL_QUICKTYPE,
 	copyTotpOnFill: PREF_COPY_TOTP_ON_FILL,
 	passkeyProviderEnabled: PREF_PASSKEY_PROVIDER,
@@ -320,6 +326,7 @@ const PREF_SCOPE: Record<keyof Prefs, PrefScope> = {
 	autostartPromptDismissed: "device",
 	defaultManagerPromptDismissed: "device",
 	biometricPasscodeFallback: "vault",
+	biometricSessionGate: "vault",
 	generator: "device",
 	// Not device-local: an alias provider is an account-level fact about the person, not about
 	// this browser, and only ever used behind an unlock. See docs/synced-settings.md.
@@ -401,6 +408,7 @@ const DEFAULT_PREFS: Prefs = {
 	neverSaveSites: DEFAULT_NEVER_SAVE_SITES,
 	biometricAutoPrompt: DEFAULT_BIOMETRIC_AUTO_PROMPT,
 	biometricPasscodeFallback: DEFAULT_BIOMETRIC_PASSCODE_FALLBACK,
+	biometricSessionGate: DEFAULT_BIOMETRIC_SESSION_GATE,
 	autofillQuickType: DEFAULT_AUTOFILL_QUICKTYPE,
 	copyTotpOnFill: DEFAULT_COPY_TOTP_ON_FILL,
 	passkeyProviderEnabled: DEFAULT_PASSKEY_PROVIDER,
@@ -553,6 +561,7 @@ export function PrefsProvider({ children }: { children: ReactNode }) {
 				sc,
 				aa,
 				ab,
+				ac,
 			] = await Promise.all([
 				storage.getMeta<number>(PREF_AUTOLOCK_MINUTES),
 				storage.getMeta<boolean>(PREF_BREACH_CHECK),
@@ -593,6 +602,12 @@ export function PrefsProvider({ children }: { children: ReactNode }) {
 				storage.getMeta<boolean>(PREF_SCREEN_CAPTURE_BLOCKED),
 				storage.getMeta<unknown>(PREF_AUTOFILL_TRIGGER),
 				storage.getMeta<unknown>(PREF_AUTOFILL_DENSITY),
+				readVaultPref<boolean>(
+					storage,
+					PREF_BIOMETRIC_SESSION_GATE,
+					keyFor("biometricSessionGate"),
+					false,
+				),
 			]);
 			if (cancelled) return;
 			// One `now` for the read: a fresh install's clock starts here rather than at whichever
@@ -621,6 +636,7 @@ export function PrefsProvider({ children }: { children: ReactNode }) {
 				vaultSort: isSortKey(v) ? v : DEFAULT_SEARCH.sort,
 				autostartPromptDismissed: typeof l === "boolean" ? l : DEFAULT_AUTOSTART_PROMPT_DISMISSED,
 				biometricPasscodeFallback: typeof m === "boolean" ? m : DEFAULT_BIOMETRIC_PASSCODE_FALLBACK,
+				biometricSessionGate: typeof ac === "boolean" ? ac : DEFAULT_BIOMETRIC_SESSION_GATE,
 				// Field by field: a stored object written by an older or hand-edited build is not
 				// trusted to still match GeneratorSettings.
 				generator: normalizeGeneratorSettings(n),

@@ -2970,6 +2970,7 @@ msgid "Filter by type"
 msgstr "ধরন অনুযায়ী ফিল্টার করুন"
 
 #: packages/core/src/app/entry-modes/ssh-key.tsx
+#: packages/core/src/app/screens/Settings/components/BiometricSection.tsx
 msgid "Fingerprint"
 msgstr "ফিঙ্গারপ্রিন্ট"
 
@@ -6396,6 +6397,10 @@ msgstr "ডেস্কটপের ভল্টে আগে থেকেই �
 msgid "The desktop's vault has its own email alias provider, so this vault's wasn't brought over."
 msgstr "ডেস্কটপের ভল্টের নিজস্ব বিকল্প ইমেইল প্রোভাইডার আছে, তাই এই ভল্টেরটি আনা হয়নি।"
 
+#: packages/core/src/app/screens/Settings/components/BiometricSection.tsx
+msgid "The key stays in memory while the vault is locked. After a restart, use your master password."
+msgstr "ভল্ট লক থাকা অবস্থায় কী মেমরিতে থাকে। রিস্টার্টের পরে আপনার মাস্টার পাসওয়ার্ড ব্যবহার করুন।"
+
 #: packages/core/src/app/screens/Settings/components/MailboxAccount.tsx
 #: packages/core/src/app/screens/Settings/sync/mailbox-status.tsx
 msgid "The mailbox doesn't recognize this account number"
@@ -7231,6 +7236,10 @@ msgstr "জরুরি কোড দিয়ে আনলক করুন"
 #: packages/core/src/app/screens/Auth/Auth.tsx
 msgid "Unlock with Face ID"
 msgstr "Face ID দিয়ে আনলক করুন"
+
+#: packages/core/src/app/screens/Auth/Auth.tsx
+msgid "Unlock with fingerprint"
+msgstr "ফিঙ্গারপ্রিন্ট দিয়ে আনলক করুন"
 
 #: packages/core/src/app/screens/Auth/Auth.tsx
 msgid "Unlock with master password"

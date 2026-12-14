@@ -2970,6 +2970,7 @@ msgid "Filter by type"
 msgstr "Filtrar por tipo"
 
 #: packages/core/src/app/entry-modes/ssh-key.tsx
+#: packages/core/src/app/screens/Settings/components/BiometricSection.tsx
 msgid "Fingerprint"
 msgstr "Impressão digital"
 
@@ -6400,6 +6401,10 @@ msgstr "O cofre do desktop já possui um destino de backup, portanto os deste co
 msgid "The desktop's vault has its own email alias provider, so this vault's wasn't brought over."
 msgstr "O cofre do desktop tem seu próprio provedor de alias de e-mail, portanto o deste cofre não foi importado."
 
+#: packages/core/src/app/screens/Settings/components/BiometricSection.tsx
+msgid "The key stays in memory while the vault is locked. After a restart, use your master password."
+msgstr "A chave fica na memória enquanto o cofre está bloqueado. Depois de reiniciar, use sua Senha Mestra."
+
 #: packages/core/src/app/screens/Settings/components/MailboxAccount.tsx
 #: packages/core/src/app/screens/Settings/sync/mailbox-status.tsx
 msgid "The mailbox doesn't recognize this account number"
@@ -7243,6 +7248,10 @@ msgstr "Desbloquear com código de emergência"
 #: packages/core/src/app/screens/Auth/Auth.tsx
 msgid "Unlock with Face ID"
 msgstr "Desbloquear com Face ID"
+
+#: packages/core/src/app/screens/Auth/Auth.tsx
+msgid "Unlock with fingerprint"
+msgstr "Desbloquear com impressão digital"
 
 #: packages/core/src/app/screens/Auth/Auth.tsx
 msgid "Unlock with master password"
