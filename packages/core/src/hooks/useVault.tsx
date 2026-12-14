@@ -2476,9 +2476,9 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 				for (const id of done.removed) delete next[id];
 				await storage.setMeta(WEBAUTHN_KEY_LABELS_PREF, next);
 			}
-			if (labelIds.length > 0 || done.removed.length > 0 || done.added.length > 0) {
-				await refreshSlotMetadata();
-			}
+			// Whatever this run wrote: another window of the vault may have written the same keys first,
+			// leaving this one's list behind the file with nothing left for it to write.
+			await refreshSlotMetadata();
 		};
 		const next = unlockKeysRunRef.current.then(run).catch((e: unknown) => {
 			console.warn(
