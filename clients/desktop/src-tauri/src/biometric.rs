@@ -1,5 +1,5 @@
-//! Touch ID or Apple Watch / Windows Hello unlock: each vault's VEK cached on this device behind an
-//! OS gate.
+//! Touch ID or Apple Watch / Windows Hello / fprintd unlock: each vault's VEK cached on this device
+//! behind an OS gate.
 //!
 //! The key never enters the webview. Arming reads it from the crypto session and unlocking
 //! installs it there, so these commands carry a vault id and a verdict, nothing else. The core
@@ -29,9 +29,11 @@ fn is_credential_ui(image: &str, system_dir: &str) -> bool {
     })
 }
 
-/// Linux has no hardware-backed equivalent: fprintd behind polkit is a yes/no answer, not
-/// something that protects the key.
-#[cfg(not(any(target_os = "macos", windows)))]
+#[cfg(target_os = "linux")]
+#[path = "biometric_linux.rs"]
+mod os;
+
+#[cfg(not(any(target_os = "macos", windows, target_os = "linux")))]
 mod os {
     use super::{BioError, BioResult, Status};
 
@@ -57,8 +59,8 @@ mod os {
 #[serde(rename_all = "camelCase")]
 pub struct Status {
     pub available: bool,
-    /// `touchId`, `appleWatch`, `touchIdOrWatch` or `windowsHello`; empty where the build can't
-    /// offer the gate at all.
+    /// `touchId`, `appleWatch`, `touchIdOrWatch`, `windowsHello` or `fingerprint`; empty where the
+    /// build can't offer the gate at all.
     pub biometry_type: &'static str,
     pub biometry_enrolled: bool,
 }
@@ -79,7 +81,7 @@ impl BioError {
         }
     }
 
-    /// Only the Linux stub answers this way; the others report unavailability through `status`.
+    /// Only Linux answers this way; the others report unavailability through `status`.
     #[cfg_attr(any(target_os = "macos", windows), allow(dead_code))]
     pub fn unavailable() -> Self {
         Self::new(
