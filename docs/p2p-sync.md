@@ -545,6 +545,10 @@ change, not a check moved around.
   device 2026-09-01: a webauthn key registered on one browser is absent from a vault joined from
   it.
 
+  Security keys are the exception since 2026-12: each travels as a record in the synced settings
+  and each device writes it into its own file ([security-key-sync.md](security-key-sync.md)). The
+  rest of this note still holds for every other slot.
+
   What actually happens: **each device mints its own slots and they never travel.** A joining
   device rebuilds its vault (`enroll-host.ts` via `buildVaultBytes`) with the slot it just made,
   plus the inviter's forwarded `recoverySlots`. So the master password works everywhere because

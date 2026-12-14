@@ -1,6 +1,8 @@
 # Security keys on every device
 
-Status: design, not built (2026-12-14).
+Status: built (2026-12-14), not yet measured on a real key (see "Measure first"). Code:
+`packages/core/src/vault/unlock-keys.ts`, the merge rule in `sync/unlock-key-merge.ts`, wired in
+`hooks/useVault.tsx`.
 
 Today a security key is added on each device separately. A key added in Firefox does not
 unlock the phone, and one added in Chrome never works anywhere but Chrome. This design adds a
@@ -137,15 +139,19 @@ or, once removed, `{ removed: true }`.
 - **Removal is final.** Slot ids are random and never reused.
 - A removal from a device whose clock is more than 5 minutes fast is dropped by its peers, like any
   record it writes, until the clock-skew warning gets the clock fixed (`isFutureStamp`).
-- `addedBy` lets the list say "Added on Firefox on Mac" from the synced device names, which also
-  tells apart two slots made for one key (below).
+- `addedBy` (the roster id) lets the list say "Added on Firefox on Mac" from the synced device
+  names, and `addedOn` is what the adding device called itself then, for one with no given name.
+  It also tells apart two slots made for one key (below).
 - Names live only in the encrypted payload, never in the file's clear slots.
 
 ### 4. Each device writes its own slots
 
-One shared function, `reconcileUnlockKeys(blob, settings)`, puts the records into the file. It runs
-only in writes that keep the slot mark: `useVault`'s storage (`makeSlotGuard`), on unlock, after the
-open vault reloads from a merge, and in the join's `buildVaultBytes`.
+One shared function, `reconcileUnlockKeys(blob, settings, labels)`, puts the records into the file.
+It runs only in writes that keep the slot mark: `useVault`'s storage (`makeSlotGuard`), from an
+effect on the open vault, so on unlock and whenever its settings, slots or labels change (a merge
+reloading it, a key added or removed here). `unlockKeysPending` says from memory whether there is
+anything to do, so nearly every open reads nothing more. The same slots, labels and records are
+tried once per open, so a write that changed nothing on disk can't loop.
 
 - An open add whose slot is not in the file is added. A removal whose slot is in the file is
   dropped. Slots with no record (password, emergency code, platform keys, Chrome's older keys)
@@ -171,8 +177,9 @@ biometrics, another key) after the record arrives. A joining device has it at on
 
 The file holds 16 slots, and older builds refuse a file with more, so the limit stays.
 
-- At most **8 keys travel**. Adding a ninth is refused on the adding device. That leaves 8 slots
-  per device for its password, its emergency code and its own platform keys.
+- At most **8 keys travel**. A ninth is still added, and stays on the device that added it ("this
+  device only" in its list). That leaves 8 slots per device for its password, its emergency code and
+  its own platform keys.
 - A device with no room for a key (more than 8 of its own) leaves it out, keeps its own slots, and
   lists the key as not available on this device.
 
@@ -194,9 +201,10 @@ user can remove one.
 ### 7. Chrome's older keys
 
 They stay in the file, unlock in Chrome as before, and never travel. Their row in Tap to unlock says
-so, with an action to add the key again (two taps and the PIN, as for any new key). The new slot and
-the removal of the old one go in one write, after the new key's secret is read. The old credential
-is under the other rpID, so `excludeCredentials` does not block adding the same key again.
+"this browser only", with an action to add the key again (two taps and the PIN, as for any new key).
+The old one is removed only once the new one is in, so a cancelled add leaves the old key working.
+The old credential is under the other rpID, so `excludeCredentials` does not block adding the same
+key again. The same action shows on a key read without its PIN.
 
 Until that is done, a Chrome vault with both kinds costs two prompts at unlock, as a vault with a
 platform key and a security key does today (`getPrfSecretAcrossRpIds`). The labels now record each
@@ -223,9 +231,9 @@ already delete every entry, so removing keys gives it nothing new.
 
 ### 10. Joining
 
-The bundle's entries payload already carries the settings map, so a joining device builds its file
-with its password slot, the emergency code, and every open key record. No wire field changes. The
-user taps their key on the new device right after the password.
+The bundle's entries payload already carries the settings map, so a joining device has every key
+record from the start. No wire field changes. It writes the keys into its file on its first open,
+which follows the join, so the user can tap their key on the new device the next time it locks.
 
 ### 11. Older builds in the group
 
@@ -308,11 +316,22 @@ None of this is measured yet; it needs a YubiKey (the 5C NFC from the spikes) be
 - The comments at `rpIdFor` in `webauthn-ceremony.ts` and in the extension's `shell.ts`.
 - The help center articles on Tap to unlock and security keys.
 
-## Left to the builder
+## As built
 
-- UI copy: the "travels" note in the key list, the Chrome re-add row, the removal confirmation, the
-  "not on this device" and "kept on this device" rows.
-- Whether publishing on update waits for a group to exist (it can: without one there is nowhere to
-  send).
-- Whether the desktop's and phones' background merges get the slot guard, so keys arrive without
-  waiting for an unlock.
+- The key list says where each key works: "all your devices", "this device only" or "this browser
+  only" (Chrome's older keys). A key that travels is removed with "Remove from all devices". A key
+  added elsewhere says "Added on ...", and one kept as the last way in says so.
+- Keys are published whether or not the vault is in a group yet: the records then ride the first
+  pairing's bundle.
+- The desktop's and phones' background merges still don't write slots; keys arrive at the next
+  open. Giving those writers the slot guard is left for later.
+- The error for a key that matched nothing no longer says keys are per browser: it says a key from
+  another device works once this one has synced while unlocked.
+- The Chrome message for a refused rpID names both causes: Chrome before 122, and Bramble's site
+  access cut back.
+- A reconcile run always reads the key list back from the file, even when it wrote nothing: another
+  window of the same vault may have written the keys first (found by the sync e2e, 4 runs in 20).
+- `e2e/sync/security-keys.spec.ts` pairs two browsers: a key added on one is listed on the other,
+  asked for at its unlock, and removed from both. Chrome's virtual authenticator can't carry a
+  credential's PRF secret to a second authenticator, so the e2e checks the key signed for the second
+  browser's unlock, not that the vault opened.
