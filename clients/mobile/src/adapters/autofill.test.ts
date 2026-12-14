@@ -225,6 +225,20 @@ describe("setIndex vault", () => {
 		await personal().setIndex([login()]);
 		expect(bridge.opened).not.toHaveBeenCalled();
 	});
+
+	// The web build (the sync e2e's phone) has no AutofillBridge: calling it throws, failing the save.
+	it("leaves the bridge alone in the web build, which has none", async () => {
+		platform.value = "web";
+		vi.resetModules();
+		try {
+			const { mobileAutofill: web } = await import("./autofill");
+			await web.withVault?.("v2").setIndex([login()]);
+			expect(bridge.opened).not.toHaveBeenCalled();
+			expect(bridge.sync).not.toHaveBeenCalled();
+		} finally {
+			platform.value = "ios";
+		}
+	});
 });
 
 describe("setIndex login bundle", () => {

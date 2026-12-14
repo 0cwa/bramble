@@ -79,6 +79,7 @@ interface AutofillBridgePlugin {
 // (lowercase, drop a leading "www."), mirroring the extension's normalizeHost.
 const Bridge = registerPlugin<AutofillBridgePlugin>("AutofillBridge");
 const isIos = Capacitor.getPlatform() === "ios";
+const isAndroid = Capacitor.getPlatform() === "android";
 
 // The password slot from the bundle's vault, so the extension can run Argon2id and unwrap the
 // VEK from the master password. Must be the same vault as the entries (encrypted under its VEK),
@@ -105,7 +106,7 @@ function mobileAutofillFor(vaultId?: string): AutofillAdapter {
 		async setIndex(entries) {
 			if (!vaultId) return;
 			if (isIos) await syncBundle(entries, vaultId);
-			else await Bridge.opened({ vaultId });
+			else if (isAndroid) await Bridge.opened({ vaultId });
 		},
 		async clearProviderData() {
 			// The vault is gone, so its copy must go with it: bundle, slot, passkeys and the OS
