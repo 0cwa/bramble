@@ -8,6 +8,8 @@ const h = vi.hoisted(() => ({
 	calls: [] as { cmd: string; args: unknown }[],
 	replies: {} as Record<string, unknown>,
 	streamed: [] as unknown[],
+	focused: false,
+	focus: null as ((event: { payload: boolean }) => void) | null,
 }));
 
 vi.mock("@tauri-apps/api/app", () => ({ getVersion: async () => "0.0.0" }));
@@ -18,6 +20,17 @@ vi.mock("@tauri-apps/api/core", () => ({
 	},
 }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: async () => () => {} }));
+vi.mock("@tauri-apps/api/window", () => ({
+	getCurrentWindow: () => ({
+		isFocused: async () => h.focused,
+		onFocusChanged: async (handler: (event: { payload: boolean }) => void) => {
+			h.focus = handler;
+			return () => {
+				h.focus = null;
+			};
+		},
+	}),
+}));
 vi.mock("../sync/bus", () => ({ onSyncEvent: () => () => {}, onSyncStatus: () => () => {} }));
 vi.mock("../sync/keys", () => ({
 	signRoster: vi.fn(),
@@ -73,7 +86,7 @@ vi.mock("../sync/mailbox", () => ({
 	},
 }));
 
-const { desktopShell } = await import("./shell");
+const { desktopShell, onWindowFocus } = await import("./shell");
 
 beforeEach(() => {
 	h.order.length = 0;
@@ -130,5 +143,27 @@ describe("the desktop shell and the mailbox", () => {
 		expect(await desktopShell.mailboxMembers?.()).toEqual([
 			{ sigKey: "K", status: "active", lastCheckedDay: 1 },
 		]);
+	});
+});
+
+// fprintd scans only for the focused window, so the unlock screen's own prompt waits for focus.
+describe("window focus as the app's active state", () => {
+	it("reports the focus now, then each change, until unsubscribed", async () => {
+		const seen: boolean[] = [];
+		const off = onWindowFocus((active) => seen.push(active));
+		await vi.waitFor(() => expect(seen).toEqual([false]));
+		h.focus?.({ payload: true });
+		expect(seen).toEqual([false, true]);
+		off();
+		await vi.waitFor(() => expect(h.focus).toBeNull());
+	});
+
+	it("drops the first report when unsubscribed before it arrives", async () => {
+		h.focused = true;
+		const seen: boolean[] = [];
+		onWindowFocus((active) => seen.push(active))();
+		await new Promise((r) => setTimeout(r, 0));
+		expect(seen).toEqual([]);
+		h.focused = false;
 	});
 });

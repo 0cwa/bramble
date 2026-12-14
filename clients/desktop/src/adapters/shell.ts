@@ -7,6 +7,7 @@ import { desktopDeviceLabel } from "@core/util/device-label";
 import { getVersion } from "@tauri-apps/api/app";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import { onSyncEvent, onSyncStatus } from "../sync/bus";
 import {
 	signRoster,
@@ -59,6 +60,23 @@ export function registerOpenSetup(fn: (screen?: OptionsScreen) => void): void {
 	openSetupScreen = fn;
 }
 
+/** Window focus as the app's "active", reported now and on every change. */
+export function onWindowFocus(cb: (active: boolean) => void): () => void {
+	const win = getCurrentWindow();
+	let disposed = false;
+	void win
+		.isFocused()
+		.then((focused) => {
+			if (!disposed) cb(focused);
+		})
+		.catch(() => {});
+	const stop = win.onFocusChanged(({ payload: focused }) => cb(focused));
+	return () => {
+		disposed = true;
+		void stop.then((off) => off());
+	};
+}
+
 export const desktopShell: ShellAdapter = {
 	appName: "Bramble",
 
@@ -82,6 +100,9 @@ export const desktopShell: ShellAdapter = {
 
 	// Only macOS has the AutoFill extension that leaves passkeys behind.
 	...(/Macintosh|Mac OS X/.test(navigator.userAgent) ? { consumePendingPasskeys } : {}),
+
+	// fprintd scans only for the focused window, so "Unlock on open" waits for focus on Linux.
+	...(/Linux/.test(navigator.userAgent) ? { onAppStateChange: onWindowFocus } : {}),
 
 	// The shell asks where in its own save dialog and keeps the path, handing back a grant to
 	// write it once. The bytes go through our own commands rather than the fs plugin, so there is
