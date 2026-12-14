@@ -1,5 +1,12 @@
 O que há de novo nesta versão:
 
+- No iOS 26.2 ou posterior, o AutoFill sugere uma senha forte em formulários de cadastro e salva os logins com os quais você se cadastra ou que você altera. No iOS 18 ou posterior, ele pode inserir texto em qualquer campo.
+- Com mais de um cofre, o AutoFill inicia no último cofre que você abriu, e você pode alternar a partir das telas dele.
+- Os logins de sites comuns mostram o ícone do site, e os cartões mostram o ícone da bandeira. Para dar a um item seu próprio ícone, edite-o e toque no ícone ao lado do nome.
+- Dê um nome ao destino de backup, e cada cartão de backup informa para onde ele faz backup.
+- Uma exportação do KeePass abre no KeePassXC mesmo quando um valor contém um caractere de controle.
+- O texto esmaecido do modo escuro está mais legível, e os menus suspensos seguem o tema Escuro ou Claro que você escolheu.
+- A opção Backups na nuvem volta a aparecer em Ajustes em versões mais antigas do iOS.
 - O Bramble tem um novo visual, com novas cores, tipografia e telas mais espaçosas. Para manter o antigo, escolha Legado em Cores, em Configurações → Aparência.
 - Desbloqueie com uma chave de segurança, como uma YubiKey, em todos os apps da Bramble: nas extensões de navegador, no app para desktop, no iPhone (iOS 26.4 ou posterior) e no Android.
 - O pareamento e a sincronização estão protegidos contra futuros computadores quânticos: o ML-KEM-768 sela o código de pareamento completo, e a sincronização entre dispositivos nesta versão usa Noise KKpsk2 com uma chave obtida da chave de grupo do seu cofre.

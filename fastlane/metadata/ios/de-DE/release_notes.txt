@@ -1,5 +1,12 @@
 Neu in dieser Version:
 
+- Unter iOS 26.2 und neuer schlägt AutoFill bei Registrierungsformularen ein sicheres Passwort vor und speichert die Logins, mit denen Sie sich registrieren oder die Sie ändern. Unter iOS 18 und neuer kann es Text in beliebige Felder einfügen.
+- Bei mehr als einem Tresor startet AutoFill mit dem zuletzt geöffneten Tresor, und Sie können auf seinen Bildschirmen den Tresor wechseln.
+- Logins für häufige Websites zeigen das Symbol der Website, und Karten zeigen das Symbol ihres Netzwerks. Um einem Eintrag ein eigenes Symbol zu geben, bearbeiten Sie ihn und tippen Sie auf das Symbol neben seinem Namen.
+- Geben Sie einem Sicherungsziel einen Namen, und jede Sicherungskarte gibt an, wohin sie sichert.
+- Ein KeePass-Export lässt sich auch dann in KeePassXC öffnen, wenn ein Wert ein Steuerzeichen enthält.
+- Der dunklere Text im Dunkelmodus ist besser lesbar, und Dropdowns übernehmen das von Ihnen gewählte dunkle oder helle Theme.
+- Cloud-Backups werden in den Einstellungen auf älteren iOS-Versionen wieder angezeigt.
 - Bramble hat ein neues Erscheinungsbild mit neuen Farben, einer neuen Schriftart und großzügigeren Bildschirmen. Um das alte beizubehalten, wählen Sie in Einstellungen → Darstellung unter Farben die Option „Legacy“.
 - Entsperren Sie mit einem Sicherheitsschlüssel wie einem YubiKey in jeder Bramble-App: in den Browser-Erweiterungen, in der Desktop-App, auf dem iPhone (iOS 26.4 oder neuer) und auf Android.
 - Kopplung und Synchronisierung sind gegen zukünftige Quantencomputer geschützt: ML-KEM-768 versiegelt den vollständigen Kopplungscode, und die Synchronisierung zwischen Geräten mit dieser Version läuft mit Noise KKpsk2 und einem Schlüssel aus dem Gruppenschlüssel Ihres Tresors.
