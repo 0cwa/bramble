@@ -1,14 +1,13 @@
 ---
-version: 1.48.0
+version: 1.49.0
 ---
 
-Bramble has a new look, and every Bramble app can now unlock with a security key.
+Logins and cards show their site's or card network's icon, and you can pick your own.
 
-- Bramble has a new look, with new colors, type and roomier screens. To keep the old one, choose Legacy under Colors in Settings → Appearance.
-- The autofill menu and the save and passkey cards on web pages have the new look too.
-- Unlock with a security key, like a YubiKey, in every Bramble app: the browser extensions, the desktop app, iPhone (iOS 26.4 or later) and Android.
-- Add a computer by typing the 16-digit code shown under the QR code.
-- Pairing and sync are protected against future quantum computers: ML-KEM-768 seals the full pairing code, and sync between devices on this version runs Noise KKpsk2 with a key from your vault's group key.
-- Exporting your vault, sending items or adding a new way to unlock now asks for your master password first.
-- The save card only offers to update a login for the same account, instead of listing every login on a busy site.
-- Security fixes throughout, such as keeping the vault key away from the app's screens and clearing it from memory when you lock.
+- Logins for common sites show the site's icon, and cards show their network's. To give an item its own icon, edit it and choose the icon beside its name.
+- The autofill menu shows icons too. To get one from a site Bramble has none for, turn on Fetch site icons in Settings → General. It's off by default.
+- Give a backup destination a name, and each backup card says where it backs up to.
+- In the Search browser, the Bramble mark in a login field unlocks in the toolbar popup.
+- A KeePass export opens in KeePassXC even when a value holds a control character.
+- Dark mode's dimmer text is easier to read, and dropdowns follow the Dark or Light theme you picked.
+- Security fixes.
