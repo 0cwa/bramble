@@ -396,6 +396,35 @@ describe("unlock failures across browsers", () => {
 	});
 });
 
+// #364: Search refuses WebAuthn in a pop-out window, which is one of its tabs.
+describe("a browser that refuses passkeys in this window", () => {
+	const refused = () => new DOMException("Passkeys need a secure page.", "NotAllowedError");
+	const IN_TOOLBAR = /only allows Tap to unlock from the Bramble icon/;
+
+	it("says so on unlock, without asking under the other rpID", async () => {
+		const get = vi.fn(async () => {
+			throw refused();
+		});
+		stubCredentials({ get });
+		const error = await getPrfSecretAcrossRpIds(
+			[{ credentialId: new Uint8Array([9]) }],
+			new Uint8Array(32),
+			[undefined, "bramble.sh"],
+		).catch((e) => e);
+		expect(error.message).toMatch(IN_TOOLBAR);
+		expect((error.cause as { name?: string })?.name).toBe("NotAllowedError");
+		expect(get).toHaveBeenCalledOnce();
+	});
+
+	it("says so when adding a key", async () => {
+		const create = vi.fn(async () => {
+			throw refused();
+		});
+		stubCredentials({ create });
+		await expect(createPrfCredential("Key", { kind: "securityKey" })).rejects.toThrow(IN_TOOLBAR);
+	});
+});
+
 describe("rpID selection", () => {
 	it("routes platform keys to the shared rpID and security keys to the implicit one", () => {
 		setWebauthnRpId("bramble.sh");

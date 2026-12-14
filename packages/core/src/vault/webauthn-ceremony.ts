@@ -23,6 +23,27 @@ export function setWebauthnInterceptionPauser(pauser: WebauthnPauser): void {
 	pauseHostInterception = pauser;
 }
 
+// Search, a WebKit browser that runs Chrome extensions, handles passkeys itself in its tabs and
+// refuses any page that isn't a website, with these words. A pop-out window is one of its tabs;
+// the toolbar popup is not, and works (#364). As a bare NotAllowedError it would read as a dismissed
+// prompt or a key from another browser.
+const HOST_REFUSED = "Passkeys need a secure page.";
+
+/** One navigator.credentials call, with the host's interception paused around it. */
+async function ceremony<T>(call: () => Promise<T>): Promise<T> {
+	try {
+		return await pauseHostInterception(call);
+	} catch (e) {
+		const { name, message } = (e ?? {}) as { name?: string; message?: string };
+		if (name === "NotAllowedError" && message === HOST_REFUSED) {
+			throw new Error("This browser only allows Tap to unlock from the Bramble icon.", {
+				cause: e,
+			});
+		}
+		throw e;
+	}
+}
+
 // Platform authenticators register under a SHARED explicit rpID on both browsers, so a key made
 // in Chrome unlocks in Firefox: Apple Passwords syncs the credential and Windows Hello is an OS
 // store both browsers reach, so a matching rpID is all that is missing. Chrome M122+ and Firefox
@@ -207,7 +228,7 @@ function randomBytes(n: number): Uint8Array {
 
 export const browserBackend: WebauthnBackend = {
 	async create({ rpId, userName, userId, salt, selection, exclude = [] }) {
-		const created = (await pauseHostInterception(() =>
+		const created = (await ceremony(() =>
 			navigator.credentials.create({
 				publicKey: {
 					challenge: randomBytes(32) as BufferSource,
@@ -274,7 +295,7 @@ export const browserBackend: WebauthnBackend = {
 				},
 			},
 		} as unknown as PublicKeyCredentialRequestOptions;
-		const credential = (await pauseHostInterception(() =>
+		const credential = (await ceremony(() =>
 			navigator.credentials.get({ publicKey }),
 		)) as PublicKeyCredential | null;
 		// With an allow list a browser rejects rather than resolving null, so a null is the same

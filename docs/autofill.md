@@ -301,7 +301,8 @@ Bramble behavior of its own: Enter is the form's submit unless the open menu's h
 takes it, and the mark is the quiet mode's only affordance. A locked vault is
 the
 one branch: the mark opens the unlock pop-out directly instead of drawing the locked row, which is
-the focus-mode path. `pointer-events: none`
+the focus-mode path. On WebKit it opens the toolbar popup instead, where a key can unlock
+(docs/security-keys.md). `pointer-events: none`
 on the host and `auto` on the button keeps the rest of the field clickable.
 
 The mark's size follows the field (`markMetrics` in `content/mark.ts`): the icon is 58% of the
