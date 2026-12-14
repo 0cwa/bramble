@@ -147,6 +147,25 @@ describe("explicit rpID (Firefox)", () => {
 		);
 	});
 
+	it("points Firefox at its site access, since a Firefox too old for the rpID never gets here (#361)", async () => {
+		// Firefox before 150 is given no rpID, so the section hides. From 150 a refusal means the
+		// extension's access to bramble.sh is switched off in about:addons or blocked by policy.
+		const create = vi.fn(async () => {
+			throw Object.assign(new Error("The operation is insecure."), { name: "SecurityError" });
+		});
+		vi.stubGlobal("navigator", {
+			credentials: { create, get: vi.fn() },
+			userAgent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:162.0) Gecko/20100101 Firefox/162.0",
+		});
+		setWebauthnRpId("bramble.sh", { implicitUsable: false });
+
+		for (const kind of ["securityKey", "platform"] as const) {
+			await expect(createPrfCredential("Key", { kind })).rejects.toThrow(
+				/Firefox didn't let Bramble register a key\. In about:addons/,
+			);
+		}
+	});
+
 	it("lets a SecurityError through untranslated on Chromium, where no rpID is in play", async () => {
 		const create = vi.fn(async () => {
 			throw Object.assign(new Error("The operation is insecure."), { name: "SecurityError" });

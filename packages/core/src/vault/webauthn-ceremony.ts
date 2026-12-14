@@ -327,10 +327,23 @@ function noPrfError(kind: WebauthnKeyKind): Error {
 	);
 }
 
-function firefoxOnMac(): boolean {
-	const ua = globalThis.navigator?.userAgent ?? "";
-	return /Firefox\//.test(ua) && /Macintosh/.test(ua);
+function firefox(): boolean {
+	return /Firefox\//.test(globalThis.navigator?.userAgent ?? "");
 }
+
+function firefoxOnMac(): boolean {
+	return firefox() && /Macintosh/.test(globalThis.navigator?.userAgent ?? "");
+}
+
+// Claiming an rpID needs Chrome M122+ or Firefox 150+, and access to that domain right now.
+// Firefox before 150 never gets this far: the shell installs no rpID there and the section hides.
+// So on Firefox a refusal is about access. Firefox checks the host permissions the user has
+// granted, not the manifest, and about:addons can switch them off; an enterprise policy can also
+// restrict the domain (#361). Chrome 116-121, which the manifest still allows, is too old.
+const RP_ID_REFUSED_FIREFOX =
+	"Firefox didn't let Bramble register a key. In about:addons, choose Bramble, open Permissions, and turn on “Access your data for all websites”. If your organization manages Firefox, its policy may block this.";
+const RP_ID_REFUSED =
+	"This browser is too old to register a key for Bramble. Chrome 122 or Firefox 150 and newer are supported.";
 
 /**
  * A key registered in one browser cannot unlock in the other, because the two use different
@@ -490,15 +503,9 @@ export async function createPrfCredential(
 			uv: read.uv,
 		};
 	} catch (e) {
-		// Claiming an rpID from a host_permissions domain needs Chrome M122+ or Firefox 150+.
-		// Older builds refuse the ceremony outright, as does any browser where the domain is not
-		// in host_permissions. Now that BOTH browsers use the shared rpID for platform keys, this
-		// message cannot name just one of them.
+		// The browser would not let this origin claim the rpID; see RP_ID_REFUSED_FIREFOX.
 		if (rpId && (e as { name?: string })?.name === "SecurityError") {
-			throw new Error(
-				"This browser is too old to register a key for Bramble. Chrome 122 or Firefox 150 and newer are supported.",
-				{ cause: e },
-			);
+			throw new Error(firefox() ? RP_ID_REFUSED_FIREFOX : RP_ID_REFUSED, { cause: e });
 		}
 		// The key holds a credential from excludeCredentials: it already unlocks this vault.
 		if ((e as { name?: string })?.name === "InvalidStateError") {
