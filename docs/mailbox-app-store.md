@@ -340,7 +340,8 @@ In App Store Connect:
 
 1. The Paid Applications agreement, tax and banking.
 2. The Small Business Program.
-3. The subscription group and both products: prices, names, descriptions, review screenshot.
+3. The subscription group and both products: prices, levels, review screenshot. Their names and
+   descriptions, in every language, come from `fastlane/subscriptions/` with `fastlane subscriptions`.
 4. Server notification URLs (version 2): Production `https://billing.bramble.sh/v1/webhooks/app-store`,
    Sandbox `https://billing-sandbox.bramble.sh/v1/webhooks/app-store`.
 5. An In-App Purchase key for the catch-up: the `.p8`, its key id and the issuer id, put in as
