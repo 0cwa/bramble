@@ -218,6 +218,8 @@ keyring = { version = "3.6.3", features = [
 # The GNOME text size through the desktop portal, for Settings' Text size (src/display.rs).
 # Already in the tree via tauri-plugin-single-instance.
 zbus = "5.9"
+# The executor zbus runs on, for the fingerprint scan's timeout (src/biometric_linux.rs).
+async-io = "2"
 
 # The native-messaging host Chrome spawns. Its own bin rather than a mode of the app binary:
 # the browser starts it on every launch, so it must not carry Tauri's startup cost, and

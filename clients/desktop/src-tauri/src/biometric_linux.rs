@@ -2,12 +2,28 @@
 //! answer; see docs/desktop-biometric-unlock.md.
 
 use super::{install_vek, session_vek, BioError, BioResult, Status};
+use async_io::Timer;
+use futures_util::{
+    future::{select, Either},
+    StreamExt,
+};
 use sha2::{Digest, Sha256};
-use std::sync::{Mutex, MutexGuard, OnceLock};
-use zbus::{blocking::Connection, zvariant::OwnedObjectPath};
+use std::{
+    pin::pin,
+    sync::{Mutex, MutexGuard, OnceLock},
+    time::{Duration, Instant},
+};
+use zbus::{
+    blocking::Connection, names::OwnedUniqueName, zvariant::OwnedObjectPath, MatchRule,
+    MessageStream,
+};
 use zeroize::{Zeroize, Zeroizing};
 
 const FPRINT: &str = "net.reactivated.Fprint";
+const DEVICE: &str = "net.reactivated.Fprint.Device";
+/// A scan nobody answers gives the reader back after this.
+const SCAN_TIMEOUT: Duration = Duration::from_secs(30);
+const FOCUS_POLL: Duration = Duration::from_millis(250);
 const NO_ENROLLED_PRINTS: &str = "net.reactivated.Fprint.Error.NoEnrolledPrints";
 
 fn system_bus() -> Option<&'static Connection> {
@@ -57,7 +73,7 @@ fn reader() -> Reader {
     let reply = bus.call_method(
         Some(FPRINT),
         device.as_ref(),
-        Some("net.reactivated.Fprint.Device"),
+        Some(DEVICE),
         "ListEnrolledFingers",
         &("",),
     );
@@ -144,6 +160,10 @@ struct Cache {
     cached: Option<Cached>,
 }
 
+fn nothing_cached() -> BioError {
+    BioError::new("invalidated", "Unlock with your master password")
+}
+
 fn digest(key: &str) -> [u8; 32] {
     Sha256::digest(key.as_bytes()).into()
 }
@@ -210,10 +230,7 @@ impl Cache {
         now_ms: u64,
     ) -> BioResult<Zeroizing<String>> {
         if !self.holds(vault_id, now_ms) {
-            return Err(BioError::new(
-                "invalidated",
-                "Unlock with your master password",
-            ));
+            return Err(nothing_cached());
         }
         if matched {
             let c = self.cached.take().expect("held");
@@ -261,13 +278,139 @@ pub fn arm(vault_id: &str, _allow_passcode: bool) -> BioResult<()> {
     Ok(())
 }
 
-/// Whether an enrolled finger matched. Not wired to fprintd yet.
-fn verify() -> BioResult<bool> {
-    Err(BioError::unavailable())
+#[derive(Debug, PartialEq, Eq)]
+enum Scan {
+    Match,
+    NoMatch,
+    Again,
+    Broken,
 }
 
-pub fn unlock(vault_id: &str, _allow_passcode: bool) -> BioResult<()> {
-    let matched = verify()?;
+/// fprintd's `VerifyStatus`: a retry result (finger too short, off centre) comes with `done`
+/// false and the scan goes on.
+fn scan_from(result: &str, done: bool) -> Scan {
+    match result {
+        "verify-match" => Scan::Match,
+        "verify-no-match" => Scan::NoMatch,
+        _ if !done => Scan::Again,
+        _ => Scan::Broken,
+    }
+}
+
+fn failed(e: zbus::Error) -> BioError {
+    BioError::new("failed", e.to_string())
+}
+
+fn claim_failed(e: zbus::Error) -> BioError {
+    match &e {
+        zbus::Error::MethodError(name, _, _)
+            if name.as_str() == "net.reactivated.Fprint.Error.AlreadyInUse" =>
+        {
+            BioError::new("interrupted", "The fingerprint reader is busy")
+        }
+        _ => failed(e),
+    }
+}
+
+async fn device_call<B>(
+    bus: &zbus::Connection,
+    device: &OwnedObjectPath,
+    method: &str,
+    body: &B,
+) -> zbus::Result<()>
+where
+    B: serde::Serialize + zbus::zvariant::DynamicType,
+{
+    bus.call_method(Some(FPRINT), device.as_ref(), Some(DEVICE), method, body)
+        .await
+        .map(drop)
+}
+
+async fn scan(
+    bus: &zbus::Connection,
+    device: &OwnedObjectPath,
+    focused: &dyn Fn() -> bool,
+) -> BioResult<bool> {
+    let owner: OwnedUniqueName = bus
+        .call_method(
+            Some("org.freedesktop.DBus"),
+            "/org/freedesktop/DBus",
+            Some("org.freedesktop.DBus"),
+            "GetNameOwner",
+            &(FPRINT,),
+        )
+        .await
+        .map_err(failed)?
+        .body()
+        .deserialize()
+        .map_err(failed)?;
+    // Any peer on the system bus can signal us; only fprintd's word about our device counts.
+    let rule = MatchRule::builder()
+        .msg_type(zbus::message::Type::Signal)
+        .sender(owner.as_ref())
+        .and_then(|r| r.path(device.as_ref()))
+        .and_then(|r| r.interface(DEVICE))
+        .and_then(|r| r.member("VerifyStatus"))
+        .map_err(failed)?
+        .build();
+    let statuses = MessageStream::for_match_rule(rule, bus, Some(8))
+        .await
+        .map_err(failed)?;
+    let mut statuses = pin!(statuses);
+    device_call(bus, device, "VerifyStart", &("any",))
+        .await
+        .map_err(failed)?;
+    let deadline = Instant::now() + SCAN_TIMEOUT;
+    loop {
+        if !focused() || Instant::now() >= deadline {
+            return Err(BioError::new("cancelled", "Fingerprint scan stopped"));
+        }
+        let msg = match select(statuses.next(), Timer::after(FOCUS_POLL)).await {
+            Either::Right(_) => continue,
+            Either::Left((Some(Ok(msg)), _)) => msg,
+            Either::Left(_) => return Err(BioError::new("failed", "Lost the fingerprint reader")),
+        };
+        let Ok((result, done)) = msg.body().deserialize::<(String, bool)>() else {
+            continue;
+        };
+        match scan_from(&result, done) {
+            Scan::Match => return Ok(true),
+            Scan::NoMatch => return Ok(false),
+            Scan::Again => continue,
+            Scan::Broken => return Err(BioError::new("failed", result)),
+        }
+    }
+}
+
+/// One scan of any enrolled finger, run only while `focused` holds so the reader stays free for
+/// the lock screen and sudo.
+fn verify(focused: &dyn Fn() -> bool) -> BioResult<bool> {
+    if !focused() {
+        return Err(BioError::new(
+            "interrupted",
+            "Bramble's window isn't focused",
+        ));
+    }
+    let bus = system_bus().ok_or_else(BioError::unavailable)?;
+    let device = default_device(bus).ok_or_else(BioError::unavailable)?;
+    let bus = bus.inner();
+    async_io::block_on(async {
+        device_call(bus, &device, "Claim", &("",))
+            .await
+            .map_err(claim_failed)?;
+        let verdict = scan(bus, &device, focused).await;
+        // Fails harmlessly when no scan is running.
+        let _ = device_call(bus, &device, "VerifyStop", &()).await;
+        let _ = device_call(bus, &device, "Release", &()).await;
+        verdict
+    })
+}
+
+pub fn unlock(vault_id: &str, focused: impl Fn() -> bool) -> BioResult<()> {
+    if !has(vault_id) {
+        return Err(nothing_cached());
+    }
+    let matched = verify(&focused)?;
     let key = cache().settle(vault_id, matched, crate::autolock::now_ms())?;
     install_vek(key)
 }
@@ -398,6 +541,27 @@ mod tests {
         assert!(LockedKey::new(&"x".repeat(KEY_CAP + 1)).is_none());
     }
 
+    #[test]
+    fn only_match_and_no_match_end_a_scan_with_a_verdict() {
+        assert_eq!(scan_from("verify-match", true), Scan::Match);
+        assert_eq!(scan_from("verify-no-match", true), Scan::NoMatch);
+        assert_eq!(scan_from("verify-swipe-too-short", false), Scan::Again);
+        assert_eq!(scan_from("verify-finger-not-centered", false), Scan::Again);
+        assert_eq!(scan_from("verify-disconnected", true), Scan::Broken);
+        assert_eq!(scan_from("verify-unknown-error", true), Scan::Broken);
+    }
+
+    #[test]
+    fn unlock_with_nothing_cached_never_touches_the_reader() {
+        let err = unlock("never-armed", || panic!("scanned")).unwrap_err();
+        assert_eq!(err.code, "invalidated");
+    }
+
+    #[test]
+    fn no_scan_without_focus() {
+        assert_eq!(verify(&|| false).unwrap_err().code, "interrupted");
+    }
+
     // Reads this machine's fprintd and logind: run by hand (`-- --ignored`) at a desk.
     #[test]
     #[ignore]
@@ -407,5 +571,13 @@ mod tests {
         println!("reader {r:?} status {s:?}");
         assert_ne!(r, Reader::Missing);
         assert_eq!(s.biometry_type, "fingerprint");
+    }
+
+    // Touch the reader within 30 s: `-- --ignored --nocapture scans_this_reader`.
+    #[test]
+    #[ignore]
+    fn scans_this_reader() {
+        println!("touch the reader");
+        println!("verdict {:?}", verify(&|| true));
     }
 }

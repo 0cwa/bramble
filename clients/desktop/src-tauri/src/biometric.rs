@@ -128,8 +128,21 @@ pub fn biometric_enable(vault_id: String, allow_passcode: bool) -> BioResult<()>
 /// Prompt, then install the cached VEK in the crypto session. Whether that key still opens the
 /// vault is the caller's next step (loading entries), as it is on mobile.
 #[tauri::command(async)]
-pub fn biometric_unlock(vault_id: String, allow_passcode: bool) -> BioResult<()> {
-    os::unlock(checked(&vault_id)?, allow_passcode)
+pub fn biometric_unlock(
+    window: tauri::Window,
+    vault_id: String,
+    allow_passcode: bool,
+) -> BioResult<()> {
+    #[cfg(target_os = "linux")]
+    {
+        let _ = allow_passcode;
+        os::unlock(checked(&vault_id)?, || window.is_focused().unwrap_or(false))
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = window;
+        os::unlock(checked(&vault_id)?, allow_passcode)
+    }
 }
 
 /// The open vault's VEK, for a gate that stores it whole (macOS, Linux).
