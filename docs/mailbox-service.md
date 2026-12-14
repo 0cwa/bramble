@@ -96,8 +96,9 @@ Any of these is a failure even if everything else works:
 | $2 per month, 1 GB of held data per account | owner |
 | Sold by the month, at least 6 and at most 36 at a time | owner |
 | No free trial | owner |
-| Purchases on the website only; no in-app purchase or purchase flow in the iOS app | owner |
-| ...and accounts are created there too: no app creates an account number | owner |
+| Purchases on the website only; no in-app purchase or purchase flow in the iOS app | owner, replaced 2026-12-11 |
+| ...and accounts are created there too: no app creates an account number | owner, replaced 2026-12-11 |
+| The iOS app sells an auto-renewing App Store subscription, and creates the account itself ([mailbox-app-store.md](mailbox-app-store.md)) | owner (2026-12-11) |
 | Auto-renew as an opt-in on the account page, off by default (2026-12-04) | owner |
 | ...a card saved at Stripe and charged from billing's daily cron, no Stripe Billing subscription | owner |
 | ...tax from the location saved with the card | owner |
@@ -862,6 +863,10 @@ it and this account until you turn it off."
   province) the buyer picks, calculated by Stripe Tax; no US tax without a state registration.
 
 ### Buying from the apps
+
+The iOS part of this section is replaced by [mailbox-app-store.md](mailbox-app-store.md): the iOS
+app sells an auto-renewing App Store subscription through StoreKit and creates the account itself.
+It is built and waits on its App Store Connect setup; until then the iOS app behaves as below.
 
 Purchases happen **only on the website** (`website/`, a checkout page that posts to the billing
 Worker and hands off to Stripe or BTCPay). No app sells anything in-app.

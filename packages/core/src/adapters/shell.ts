@@ -4,6 +4,7 @@ import type { PasskeyCredential } from "../hooks/useVault";
 import type { EntriesPayload, RosterEntry, RosterPayload, WireRecoverySlot } from "../sync";
 import type { AdmissionRecord } from "../sync/admission";
 import type { MailboxStatusRecord, MembersResponse } from "../sync/mailbox";
+import type { AppStorePort } from "../sync/mailbox/app-store";
 import type { ShortCode } from "../sync/short-code";
 import type { InviteAdmission } from "../sync/transport/enroll-judge";
 import type { AutofillDensity } from "../util/autofill-density";
@@ -369,6 +370,12 @@ export interface ShellAdapter {
 	 * extension and desktop, where there is no such API and the nudge is a link instead.
 	 */
 	requestStoreReview?(): Promise<void>;
+	/**
+	 * The hosted mailbox's App Store subscription, through StoreKit (docs/mailbox-app-store.md).
+	 *
+	 * iOS only. Everywhere else the website sells the mailbox, and this is absent.
+	 */
+	appStore?: AppStorePort;
 	/**
 	 * Start the app when the user signs in.
 	 *

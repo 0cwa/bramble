@@ -364,6 +364,10 @@ msgstr "{label} desidera sincronizzarsi"
 msgid "{label}, switch vault"
 msgstr "{label}, passa alla cassaforte"
 
+#: packages/core/src/app/screens/Settings/components/MailboxAppStore.tsx
+msgid "{months} months"
+msgstr "{months} mesi"
+
 #: packages/core/src/app/bulk-actions/archive.tsx
 msgid "{moving, plural, one {Archive # entry?} other {Archive # entries?}}"
 msgstr "{moving, plural, one {Archiviare # elemento?} other {Archiviare # elementi?}}"
@@ -496,6 +500,10 @@ msgstr "1 ora"
 #: packages/core/src/app/screens/Settings/components/GeneralSection.tsx
 msgid "1 minute"
 msgstr "1 minuto"
+
+#: packages/core/src/app/screens/Settings/components/MailboxAppStore.tsx
+msgid "1 year"
+msgstr "1 anno"
 
 #: packages/core/src/app/screens/Settings/components/GeneralSection.tsx
 msgid "15 minutes"
@@ -935,6 +943,10 @@ msgstr "Consentire il fallback con codice dispositivo"
 #: packages/core/src/app/components/SshAgentRequests.tsx
 msgid "Allow this use of {keyName}?"
 msgstr "Consentire questo utilizzo di {keyName}?"
+
+#: packages/core/src/app/screens/Settings/components/MailboxAccount.tsx
+msgid "Already have an account number?"
+msgstr "Ha già un numero di account?"
 
 #: packages/core/src/app/screens/Settings/components/MailboxAccount.tsx
 msgid "Already using it on your other devices?"
@@ -1502,6 +1514,10 @@ msgstr "Cactus"
 #: packages/core/src/app/components/SasDisplay.tsx
 msgid "Cake"
 msgstr "Torta"
+
+#: packages/core/src/app/screens/Settings/components/MailboxAppStore.tsx
+msgid "Can't reach Bramble right now."
+msgstr "Impossibile raggiungere Bramble al momento."
 
 #: packages/core/src/app/screens/Settings/sync/mailbox-status.tsx
 msgid "Can't reach the mailbox; trying again soon"
@@ -2381,6 +2397,7 @@ msgstr "Gestore di password predefinito"
 #: packages/core/src/app/bulk-actions/delete.tsx
 #: packages/core/src/app/components/EntryRow.tsx
 #: packages/core/src/app/screens/EntryDetail/EntryDetail.tsx
+#: packages/core/src/app/screens/Settings/components/MailboxAppStore.tsx
 msgid "Delete"
 msgstr "Eliminare"
 
@@ -2396,6 +2413,10 @@ msgstr "Eliminare {label}"
 #: packages/core/src/app/screens/VaultPicker/VaultPicker.tsx
 msgid "Delete a vault"
 msgstr "Eliminare una cassaforte"
+
+#: packages/core/src/app/screens/Settings/components/MailboxAppStore.tsx
+msgid "Delete account"
+msgstr "Eliminare l'account"
 
 #: packages/core/src/app/screens/EntryDetail/EntryDetail.tsx
 msgid "Delete entry"
@@ -2416,6 +2437,10 @@ msgstr "Elimini il file di esportazione al termine."
 #: packages/core/src/app/screens/Settings/components/CombineResult.tsx
 #~ msgid "Delete the old vault?"
 #~ msgstr "Eliminare la vecchia cassaforte?"
+
+#: packages/core/src/app/screens/Settings/components/MailboxAppStore.tsx
+msgid "Delete this account? The time left on it is lost, and your devices stop syncing through the mailbox. This can't be undone."
+msgstr "Eliminare questo account? Il tempo rimanente va perso e i suoi dispositivi smettono di sincronizzarsi tramite la casella. L'operazione non può essere annullata."
 
 #: packages/core/src/app/screens/EntryDetail/EntryDetail.tsx
 msgid "Delete this entry permanently?"
@@ -2446,6 +2471,7 @@ msgstr "Elimina la cassaforte solo da questo dispositivo. L'operazione non può 
 #: packages/core/src/app/components/EntryRow.tsx
 #: packages/core/src/app/screens/EntryDetail/EntryDetail.tsx
 #: packages/core/src/app/screens/Settings/components/DeleteVaultSection.tsx
+#: packages/core/src/app/screens/Settings/components/MailboxAppStore.tsx
 #: packages/core/src/app/screens/VaultPicker/VaultPicker.tsx
 msgid "Deleting…"
 msgstr "Eliminazione in corso..."
@@ -2530,6 +2556,10 @@ msgstr "Disconnetta questo dispositivo dalla sincronizzazione prima di disattiva
 #: packages/core/src/app/components/WhatsNewCard.tsx
 msgid "Dismiss"
 msgstr "Ignorare"
+
+#: packages/core/src/app/screens/Settings/components/MailboxAppStore.tsx
+msgid "Doesn't renew"
+msgstr "Non si rinnova"
 
 #: packages/core/src/app/components/SasDisplay.tsx
 msgid "Dog"
@@ -3940,6 +3970,11 @@ msgstr "Impostare come predefinito"
 msgid "Manage auto-renew"
 msgstr "Gestire rinnovo automatico"
 
+#: packages/core/src/app/components/MailboxExpiryCard.tsx
+#: packages/core/src/app/screens/Settings/components/MailboxAppStore.tsx
+msgid "Manage subscription"
+msgstr "Gestire l'abbonamento"
+
 #: packages/core/src/app/screens/Settings/components/AppearanceSection.tsx
 msgid "Manage the look and feel of this vault"
 msgstr "Gestire l'aspetto e lo stile di questo vault"
@@ -4219,6 +4254,10 @@ msgstr "Nessuna proposta di salvataggio su questo sito"
 #: packages/core/src/hooks/useVault.tsx
 msgid "No security key registered on this vault."
 msgstr "Nessuna chiave di sicurezza registrata su questo vault."
+
+#: packages/core/src/app/screens/Settings/components/MailboxAppStore.tsx
+msgid "No subscription found for this Apple Account."
+msgstr "Nessun abbonamento trovato per questo Apple Account."
 
 #. placeholder {0}: shell.appName
 #: packages/core/src/app/screens/Import/ImportShell.tsx
@@ -4953,6 +4992,10 @@ msgstr "Premere la nuova scorciatoia"
 msgid "Preview"
 msgstr "Anteprima"
 
+#: packages/core/src/app/screens/Settings/components/MailboxAppStore.tsx
+msgid "Privacy Policy"
+msgstr "Informativa sulla privacy"
+
 #: packages/core/src/app/entry-modes/ssh-key.tsx
 msgid "private key"
 msgstr "Chiave privata"
@@ -5183,6 +5226,14 @@ msgstr "Rinominare"
 #~ msgid "Rename {0}"
 #~ msgstr "Rinomina {0}"
 
+#: packages/core/src/app/screens/Settings/components/MailboxAppStore.tsx
+msgid "Renews {date}"
+msgstr "Si rinnova il {date}"
+
+#: packages/core/src/app/screens/Settings/components/MailboxAppStore.tsx
+msgid "Renews automatically until you cancel."
+msgstr "Si rinnova automaticamente fino alla disdetta."
+
 #: packages/core/src/app/components/MailboxExpiryCard.tsx
 msgid "Renews on {on} for {amount} plus tax"
 msgstr "Si rinnova il {on} per {amount} più imposte"
@@ -5287,6 +5338,10 @@ msgstr "Ripristinare elemento"
 msgid "Restore from backup"
 msgstr "Ripristina da backup"
 
+#: packages/core/src/app/screens/Settings/components/MailboxAppStore.tsx
+msgid "Restore purchase"
+msgstr "Ripristinare l'acquisto"
+
 #: packages/core/src/app/screens/Restore/RestoreShell.tsx
 msgid "Restore vault"
 msgstr "Ripristina vault"
@@ -5297,6 +5352,7 @@ msgstr "Ripristinata"
 
 #: packages/core/src/app/bulk-actions/archive.tsx
 #: packages/core/src/app/screens/Restore/RestoreShell.tsx
+#: packages/core/src/app/screens/Settings/components/MailboxAppStore.tsx
 msgid "Restoring…"
 msgstr "Ripristino in corso…"
 
@@ -5965,6 +6021,10 @@ msgstr "Qualcosa è andato storto dopo il collegamento."
 msgid "Something went wrong. Please try again."
 msgstr "Si è verificato un errore. La preghiamo di riprovare."
 
+#: packages/core/src/app/screens/Settings/components/MailboxAppStore.tsx
+msgid "Something went wrong. Try again."
+msgstr "Si è verificato un errore. Riprovi."
+
 #: packages/core/src/app/screens/VaultHome/VaultSearchBar.tsx
 msgid "Sort"
 msgstr "Ordina"
@@ -6111,6 +6171,19 @@ msgstr "Corrispondenza sottodominio"
 #: packages/core/src/app/entry-modes/login.tsx
 msgid "Submit the form right after filling."
 msgstr "Invia il modulo subito dopo la compilazione."
+
+#: packages/core/src/app/components/MailboxExpiryCard.tsx
+#: packages/core/src/app/screens/Settings/components/MailboxAppStore.tsx
+msgid "Subscribe"
+msgstr "Abbonarsi"
+
+#: packages/core/src/app/screens/Settings/components/MailboxAccount.tsx
+msgid "Subscribed. The mailbox turns on once you add another device."
+msgstr "Abbonamento attivato. La casella si attiva dopo aver aggiunto un altro dispositivo."
+
+#: packages/core/src/app/screens/Settings/components/MailboxAppStore.tsx
+msgid "Subscribing…"
+msgstr "Abbonamento in corso…"
 
 #: packages/core/src/app/screens/TotpSetup/TotpSetup.tsx
 msgid "Suggested"
@@ -6294,6 +6367,10 @@ msgstr "Verde acqua"
 msgid "Telephone"
 msgstr "Telefono"
 
+#: packages/core/src/app/screens/Settings/components/MailboxAppStore.tsx
+msgid "Terms of Use"
+msgstr "Condizioni d'uso"
+
 #: packages/core/src/app/screens/Settings/components/DesktopLinkSection.tsx
 #~ msgid "Test"
 #~ msgstr "Provare"
@@ -6434,6 +6511,10 @@ msgstr "Quell'anno non rientra nell'intervallo accettato dalle carte."
 #: packages/core/src/app/screens/Import/ImportShell.tsx
 #~ msgid "That's a full vault backup. Restore it instead: it's added as a new vault, and nothing here is changed."
 #~ msgstr "Si tratta di un backup completo della cassaforte. Lo ripristini invece: viene aggiunto come nuova cassaforte e qui non viene modificato nulla."
+
+#: packages/core/src/app/screens/Settings/components/MailboxAppStore.tsx
+msgid "The App Store couldn't renew it. Check your payment method."
+msgstr "L'App Store non è riuscito a rinnovarlo. Controlli il suo metodo di pagamento."
 
 #: packages/core/src/app/screens/Settings/components/BrowserPairingSection.tsx
 msgid "The browser was not linked."
@@ -7104,6 +7185,10 @@ msgstr "Troppi tentativi non riusciti. Sblocchi prima il dispositivo con il rela
 #: packages/core/src/hooks/useVault.tsx
 msgid "Too many tries. Try again {0}."
 msgstr "Troppi tentativi. Riprovi {0}."
+
+#: packages/core/src/app/screens/Settings/components/MailboxAppStore.tsx
+msgid "Too many tries. Wait a minute and try again."
+msgstr "Troppi tentativi. Attenda un minuto e riprovi."
 
 #: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
 msgid "Too many wrong tries. Scan the QR code, or generate a new code."
@@ -7780,6 +7865,10 @@ msgstr "In attesa che un dispositivo si unisca..."
 msgid "Waiting for another device to add this one"
 msgstr "In attesa che un altro dispositivo lo aggiunga"
 
+#: packages/core/src/app/screens/Settings/components/MailboxAppStore.tsx
+msgid "Waiting for approval. The time is added once it's approved."
+msgstr "In attesa di approvazione. Il tempo viene aggiunto una volta approvato."
+
 #: packages/core/src/app/screens/Settings/components/DesktopLinkSection.tsx
 #: packages/core/src/app/screens/VaultSetup/components/DesktopLinkCard.tsx
 msgid "Waiting for the desktop app…"
@@ -7978,6 +8067,14 @@ msgstr "Il suo account rimane. Per eliminarlo, usi la pagina dell'account."
 msgid "Your app store keeps Bramble up to date."
 msgstr "Il suo app store mantiene Bramble aggiornato."
 
+#: packages/core/src/app/screens/Settings/components/MailboxAppStore.tsx
+msgid "Your App Store subscription keeps charging until you cancel it."
+msgstr "L'abbonamento all'App Store continua a essere addebitato finché non viene annullato."
+
+#: packages/core/src/app/screens/Settings/components/MailboxAppStore.tsx
+msgid "Your App Store subscription pays for another account. Sign in with its number to use it here."
+msgstr "Il suo abbonamento all'App Store paga per un altro account. Acceda con il numero di quell'account per utilizzarlo qui."
+
 #: packages/core/src/hooks/useVault.tsx
 msgid "Your attachments weren't sent. They're still here, and in your backups."
 msgstr "I Suoi allegati non sono stati inviati. Sono ancora qui e nei Suoi backup."
@@ -8139,6 +8236,10 @@ msgstr "Gli altri dispositivi utilizzano ancora la vecchia password principale. 
 #: packages/core/src/app/screens/Settings/components/RotateSecretSection.tsx
 #~ msgid "Your recovery code stops working. A new one is shown once, right after, and you will need to save it."
 #~ msgstr "Il suo codice di recupero smetterà di funzionare. Subito dopo ne verrà mostrato uno nuovo, una sola volta, e dovrà salvarlo."
+
+#: packages/core/src/app/screens/Settings/components/MailboxAppStore.tsx
+msgid "Your subscription is on this account."
+msgstr "Il suo abbonamento è su questo account."
 
 #: packages/core/src/app/screens/VaultHome/EmptyVault.tsx
 msgid "Your vault is empty"

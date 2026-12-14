@@ -364,6 +364,10 @@ msgstr "{label} সিঙ্ক করতে চায়"
 msgid "{label}, switch vault"
 msgstr "{label}, ভল্ট বদলান"
 
+#: packages/core/src/app/screens/Settings/components/MailboxAppStore.tsx
+msgid "{months} months"
+msgstr "{months} মাস"
+
 #: packages/core/src/app/bulk-actions/archive.tsx
 msgid "{moving, plural, one {Archive # entry?} other {Archive # entries?}}"
 msgstr "{moving, plural, one {#টি এন্ট্রি আর্কাইভ করবেন?} other {#টি এন্ট্রি আর্কাইভ করবেন?}}"
@@ -496,6 +500,10 @@ msgstr "১ ঘণ্টা"
 #: packages/core/src/app/screens/Settings/components/GeneralSection.tsx
 msgid "1 minute"
 msgstr "১ মিনিট"
+
+#: packages/core/src/app/screens/Settings/components/MailboxAppStore.tsx
+msgid "1 year"
+msgstr "১ বছর"
 
 #: packages/core/src/app/screens/Settings/components/GeneralSection.tsx
 msgid "15 minutes"
@@ -935,6 +943,10 @@ msgstr "বিকল্প হিসেবে পাসকোড ব্যবহ
 #: packages/core/src/app/components/SshAgentRequests.tsx
 msgid "Allow this use of {keyName}?"
 msgstr "{keyName}-এর এই ব্যবহারের অনুমতি দেবেন?"
+
+#: packages/core/src/app/screens/Settings/components/MailboxAccount.tsx
+msgid "Already have an account number?"
+msgstr "ইতিমধ্যে কি আপনার একটি অ্যাকাউন্ট নম্বর আছে?"
 
 #: packages/core/src/app/screens/Settings/components/MailboxAccount.tsx
 msgid "Already using it on your other devices?"
@@ -1498,6 +1510,10 @@ msgstr "ক্যাকটাস"
 #: packages/core/src/app/components/SasDisplay.tsx
 msgid "Cake"
 msgstr "কেক"
+
+#: packages/core/src/app/screens/Settings/components/MailboxAppStore.tsx
+msgid "Can't reach Bramble right now."
+msgstr "Bramble-এ এখনই পৌঁছানো যাচ্ছে না।"
 
 #: packages/core/src/app/screens/Settings/sync/mailbox-status.tsx
 msgid "Can't reach the mailbox; trying again soon"
@@ -2377,6 +2393,7 @@ msgstr "ডিফল্ট পাসওয়ার্ড ম্যানেজ�
 #: packages/core/src/app/bulk-actions/delete.tsx
 #: packages/core/src/app/components/EntryRow.tsx
 #: packages/core/src/app/screens/EntryDetail/EntryDetail.tsx
+#: packages/core/src/app/screens/Settings/components/MailboxAppStore.tsx
 msgid "Delete"
 msgstr "মুছুন"
 
@@ -2392,6 +2409,10 @@ msgstr "{label} মুছুন"
 #: packages/core/src/app/screens/VaultPicker/VaultPicker.tsx
 msgid "Delete a vault"
 msgstr "একটি ভল্ট মুছুন"
+
+#: packages/core/src/app/screens/Settings/components/MailboxAppStore.tsx
+msgid "Delete account"
+msgstr "অ্যাকাউন্ট মুছে ফেলুন"
 
 #: packages/core/src/app/screens/EntryDetail/EntryDetail.tsx
 msgid "Delete entry"
@@ -2412,6 +2433,10 @@ msgstr "আপনার কাজ শেষ হলে এক্সপোর্�
 #: packages/core/src/app/screens/Settings/components/CombineResult.tsx
 #~ msgid "Delete the old vault?"
 #~ msgstr "Delete the old vault?"
+
+#: packages/core/src/app/screens/Settings/components/MailboxAppStore.tsx
+msgid "Delete this account? The time left on it is lost, and your devices stop syncing through the mailbox. This can't be undone."
+msgstr "এই অ্যাকাউন্টটি মুছবেন? এতে থাকা বাকি সময় হারিয়ে যাবে এবং আপনার ডিভাইসগুলো মেইলবক্সের মাধ্যমে সিঙ্ক করা বন্ধ হয়ে যাবে। এটি ফেরানো যাবে না।"
 
 #: packages/core/src/app/screens/EntryDetail/EntryDetail.tsx
 msgid "Delete this entry permanently?"
@@ -2442,6 +2467,7 @@ msgstr "শুধুমাত্র এই ডিভাইস থেকে ভ�
 #: packages/core/src/app/components/EntryRow.tsx
 #: packages/core/src/app/screens/EntryDetail/EntryDetail.tsx
 #: packages/core/src/app/screens/Settings/components/DeleteVaultSection.tsx
+#: packages/core/src/app/screens/Settings/components/MailboxAppStore.tsx
 #: packages/core/src/app/screens/VaultPicker/VaultPicker.tsx
 msgid "Deleting…"
 msgstr "মোছা হচ্ছে…"
@@ -2526,6 +2552,10 @@ msgstr "মাস্টার পাসওয়ার্ড বন্ধ কর
 #: packages/core/src/app/components/WhatsNewCard.tsx
 msgid "Dismiss"
 msgstr "সরিয়ে দিন"
+
+#: packages/core/src/app/screens/Settings/components/MailboxAppStore.tsx
+msgid "Doesn't renew"
+msgstr "নবায়ন হয় না"
 
 #: packages/core/src/app/components/SasDisplay.tsx
 msgid "Dog"
@@ -3936,6 +3966,11 @@ msgstr "ডিফল্ট করুন"
 msgid "Manage auto-renew"
 msgstr "অটো-রিনিউ পরিচালনা করুন"
 
+#: packages/core/src/app/components/MailboxExpiryCard.tsx
+#: packages/core/src/app/screens/Settings/components/MailboxAppStore.tsx
+msgid "Manage subscription"
+msgstr "সাবস্ক্রিপশন পরিচালনা করুন"
+
 #: packages/core/src/app/screens/Settings/components/AppearanceSection.tsx
 msgid "Manage the look and feel of this vault"
 msgstr "এই ভল্টের চেহারা পরিচালনা করুন"
@@ -4219,6 +4254,10 @@ msgstr "এই সাইটে সেভ করার পপআপ দেখা�
 #: packages/core/src/hooks/useVault.tsx
 msgid "No security key registered on this vault."
 msgstr "এই ভল্টে কোনো সিকিউরিটি কি রেজিস্টার করা নেই।"
+
+#: packages/core/src/app/screens/Settings/components/MailboxAppStore.tsx
+msgid "No subscription found for this Apple Account."
+msgstr "এই Apple অ্যাকাউন্টের জন্য কোনো সাবস্ক্রিপশন পাওয়া যায়নি।"
 
 #. placeholder {0}: shell.appName
 #: packages/core/src/app/screens/Import/ImportShell.tsx
@@ -4953,6 +4992,10 @@ msgstr "নতুন শর্টকাটটি চাপুন"
 msgid "Preview"
 msgstr "প্রিভিউ"
 
+#: packages/core/src/app/screens/Settings/components/MailboxAppStore.tsx
+msgid "Privacy Policy"
+msgstr "গোপনীয়তা নীতি"
+
 #: packages/core/src/app/entry-modes/ssh-key.tsx
 msgid "private key"
 msgstr "প্রাইভেট কি"
@@ -5183,6 +5226,14 @@ msgstr "নাম পরিবর্তন করুন"
 #~ msgid "Rename {0}"
 #~ msgstr "{0}-এর নাম পরিবর্তন করুন"
 
+#: packages/core/src/app/screens/Settings/components/MailboxAppStore.tsx
+msgid "Renews {date}"
+msgstr "{date} তারিখে নবায়ন হবে"
+
+#: packages/core/src/app/screens/Settings/components/MailboxAppStore.tsx
+msgid "Renews automatically until you cancel."
+msgstr "আপনি বাতিল না করা পর্যন্ত স্বয়ংক্রিয়ভাবে নবায়ন হবে।"
+
 #: packages/core/src/app/components/MailboxExpiryCard.tsx
 msgid "Renews on {on} for {amount} plus tax"
 msgstr "{on} তারিখে {amount} এবং কর যোগে নবায়ন হবে"
@@ -5287,6 +5338,10 @@ msgstr "এন্ট্রি রিস্টোর করুন"
 msgid "Restore from backup"
 msgstr "ব্যাকআপ থেকে রিস্টোর করুন"
 
+#: packages/core/src/app/screens/Settings/components/MailboxAppStore.tsx
+msgid "Restore purchase"
+msgstr "ক্রয় পুনরুদ্ধার করুন"
+
 #: packages/core/src/app/screens/Restore/RestoreShell.tsx
 msgid "Restore vault"
 msgstr "ভল্ট রিস্টোর করুন"
@@ -5297,6 +5352,7 @@ msgstr "পুনরুদ্ধার করা হয়েছে"
 
 #: packages/core/src/app/bulk-actions/archive.tsx
 #: packages/core/src/app/screens/Restore/RestoreShell.tsx
+#: packages/core/src/app/screens/Settings/components/MailboxAppStore.tsx
 msgid "Restoring…"
 msgstr "রিস্টোর হচ্ছে…"
 
@@ -5957,6 +6013,10 @@ msgstr "লিংক করার পর কোনো সমস্যা হয�
 msgid "Something went wrong. Please try again."
 msgstr "কোনো সমস্যা হয়েছে। দয়া করে আবার চেষ্টা করুন।"
 
+#: packages/core/src/app/screens/Settings/components/MailboxAppStore.tsx
+msgid "Something went wrong. Try again."
+msgstr "কিছু একটা ভুল হয়েছে। আবার চেষ্টা করুন।"
+
 #: packages/core/src/app/screens/VaultHome/VaultSearchBar.tsx
 msgid "Sort"
 msgstr "সাজান"
@@ -6103,6 +6163,19 @@ msgstr "সাবডোমেইন মিল"
 #: packages/core/src/app/entry-modes/login.tsx
 msgid "Submit the form right after filling."
 msgstr "পূরণ করার পরপরই ফর্ম জমা দেয়।"
+
+#: packages/core/src/app/components/MailboxExpiryCard.tsx
+#: packages/core/src/app/screens/Settings/components/MailboxAppStore.tsx
+msgid "Subscribe"
+msgstr "সাবস্ক্রাইব করুন"
+
+#: packages/core/src/app/screens/Settings/components/MailboxAccount.tsx
+msgid "Subscribed. The mailbox turns on once you add another device."
+msgstr "সাবস্ক্রাইব করা হয়েছে। আপনি অন্য একটি ডিভাইস যোগ করলেই মেইলবক্সটি চালু হবে।"
+
+#: packages/core/src/app/screens/Settings/components/MailboxAppStore.tsx
+msgid "Subscribing…"
+msgstr "সাবস্ক্রাইব করা হচ্ছে…"
 
 #: packages/core/src/app/screens/TotpSetup/TotpSetup.tsx
 msgid "Suggested"
@@ -6286,6 +6359,10 @@ msgstr "টিল"
 msgid "Telephone"
 msgstr "টেলিফোন"
 
+#: packages/core/src/app/screens/Settings/components/MailboxAppStore.tsx
+msgid "Terms of Use"
+msgstr "ব্যবহারের শর্তাবলি"
+
 #: packages/core/src/app/screens/Settings/components/DesktopLinkSection.tsx
 #~ msgid "Test"
 #~ msgstr "Test"
@@ -6426,6 +6503,10 @@ msgstr "এই বছরটি কার্ডের মেয়াদের �
 #: packages/core/src/app/screens/Import/ImportShell.tsx
 #~ msgid "That's a full vault backup. Restore it instead: it's added as a new vault, and nothing here is changed."
 #~ msgstr "এটি পুরো ভল্টের ব্যাকআপ। এর বদলে এটি রিস্টোর করুন: এটি নতুন ভল্ট হিসেবে যোগ হবে, এখানকার কিছুই বদলাবে না।"
+
+#: packages/core/src/app/screens/Settings/components/MailboxAppStore.tsx
+msgid "The App Store couldn't renew it. Check your payment method."
+msgstr "App Store এটি নবায়ন করতে পারেনি। আপনার পেমেন্ট পদ্ধতি পরীক্ষা করুন।"
 
 #: packages/core/src/app/screens/Settings/components/BrowserPairingSection.tsx
 msgid "The browser was not linked."
@@ -7101,6 +7182,10 @@ msgstr "অনেকবার ভুল চেষ্টা হয়েছে।
 msgid "Too many tries. Try again {0}."
 msgstr "অনেকবার চেষ্টা করা হয়েছে। {0} আবার চেষ্টা করুন।"
 
+#: packages/core/src/app/screens/Settings/components/MailboxAppStore.tsx
+msgid "Too many tries. Wait a minute and try again."
+msgstr "অনেকবার চেষ্টা করা হয়েছে। এক মিনিট অপেক্ষা করে আবার চেষ্টা করুন।"
+
 #: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
 msgid "Too many wrong tries. Scan the QR code, or generate a new code."
 msgstr "অনেকবার ভুল চেষ্টা হয়েছে। QR কোডটি স্ক্যান করুন, অথবা একটি নতুন কোড তৈরি করুন।"
@@ -7768,6 +7853,10 @@ msgstr "ডিভাইস যুক্ত হওয়ার অপেক্ষ
 msgid "Waiting for another device to add this one"
 msgstr "অন্য একটি ডিভাইসের মাধ্যমে এটি যোগ করার জন্য অপেক্ষা করা হচ্ছে"
 
+#: packages/core/src/app/screens/Settings/components/MailboxAppStore.tsx
+msgid "Waiting for approval. The time is added once it's approved."
+msgstr "অনুমোদনের জন্য অপেক্ষা করা হচ্ছে। অনুমোদন হলে সময় যোগ করা হবে।"
+
 #: packages/core/src/app/screens/Settings/components/DesktopLinkSection.tsx
 #: packages/core/src/app/screens/VaultSetup/components/DesktopLinkCard.tsx
 msgid "Waiting for the desktop app…"
@@ -7966,6 +8055,14 @@ msgstr "আপনার অ্যাকাউন্টটি থাকবে। 
 msgid "Your app store keeps Bramble up to date."
 msgstr "আপনার অ্যাপ স্টোর Bramble-কে আপ টু ডেট রাখে।"
 
+#: packages/core/src/app/screens/Settings/components/MailboxAppStore.tsx
+msgid "Your App Store subscription keeps charging until you cancel it."
+msgstr "আপনার App Store সাবস্ক্রিপশনটি বাতিল না করা পর্যন্ত চার্জ চলতে থাকবে।"
+
+#: packages/core/src/app/screens/Settings/components/MailboxAppStore.tsx
+msgid "Your App Store subscription pays for another account. Sign in with its number to use it here."
+msgstr "আপনার App Store সাবস্ক্রিপশনটি অন্য একটি অ্যাকাউন্টের জন্য অর্থ প্রদান করছে। এখানে এটি ব্যবহার করতে সেই অ্যাকাউন্টের নম্বর দিয়ে সাইন ইন করুন।"
+
 #: packages/core/src/hooks/useVault.tsx
 msgid "Your attachments weren't sent. They're still here, and in your backups."
 msgstr "আপনার সংযুক্তিগুলো পাঠানো হয়নি। সেগুলো এখনো এখানে আর আপনার ব্যাকআপে আছে।"
@@ -8127,6 +8224,10 @@ msgstr "আপনার অন্যান্য ডিভাইসগুলো 
 #: packages/core/src/app/screens/Settings/components/RotateSecretSection.tsx
 #~ msgid "Your recovery code stops working. A new one is shown once, right after, and you will need to save it."
 #~ msgstr "আপনার রিকভারি কোড আর কাজ করবে না। ঠিক এরপরই একটি নতুন কোড একবার দেখানো হবে, সেটি আপনাকে সেভ করে রাখতে হবে।"
+
+#: packages/core/src/app/screens/Settings/components/MailboxAppStore.tsx
+msgid "Your subscription is on this account."
+msgstr "আপনার সাবস্ক্রিপশনটি এই অ্যাকাউন্টে রয়েছে।"
 
 #: packages/core/src/app/screens/VaultHome/EmptyVault.tsx
 msgid "Your vault is empty"

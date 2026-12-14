@@ -7,7 +7,7 @@ import {
 	type AccountStatusResponse,
 	formatAccountNumber,
 	parseAccountNumber,
-	type Renewal,
+	type RenewalInput,
 	RenewalSchema,
 } from "@vault/core/src/sync/mailbox/protocol.ts";
 import { and, eq, inArray, sql } from "drizzle-orm";
@@ -230,7 +230,7 @@ export async function accountStanding(
 export async function setRenewal(
 	db: Db,
 	accountId: string,
-	renewal: Renewal | null,
+	renewal: RenewalInput | null,
 ): Promise<void> {
 	const value = renewal === null ? null : JSON.stringify(RenewalSchema.parse(renewal));
 	await db.update(accounts).set({ renewal: value }).where(eq(accounts.id, accountId));

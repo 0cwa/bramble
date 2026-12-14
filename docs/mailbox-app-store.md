@@ -1,6 +1,8 @@
 # Mailbox: subscribing in the iOS app
 
-Status: design, nothing built.
+Status: built (billing, the mailbox Worker, the website and the iOS app), not launched. It waits on
+the App Store Connect setup below, then a sandbox test on a device. Until App Store Connect offers
+the plans, the iOS app shows none and nothing changes for its users.
 
 The iOS app sells the hosted mailbox as an auto-renewing App Store subscription, through StoreKit.
 Apple becomes a third way to pay, next to cards (Stripe) and crypto (BTCPay), and the account's
@@ -193,8 +195,8 @@ needs an In-App Purchase key from App Store Connect, kept as billing secrets.
 
 App Review buys with sandbox accounts in the real build, and TestFlight uses the sandbox too, so
 live billing has to accept sandbox transactions or review fails. On live billing a sandbox
-transaction only credits, up to one day of paid time from now, so test purchases can't stack into
-free time. It writes no purchase and no ledger row, leaves its token row `pending` (it goes after 7
+transaction only credits: one day, and only to an account with no paid time left, so test purchases
+can't stack into free time. It writes no purchase and no ledger row, leaves its token row `pending` (it goes after 7
 days), and never touches renewal: no `setRenewal`, no `stopRenewal`. Apple sends sandbox
 notifications to the sandbox Worker only, so live billing would never hear that one ended, and a
 tester's real card auto-renew must not stop for a test purchase. The reviewer still sees the
@@ -276,9 +278,11 @@ cancels it in Manage subscription, and once it ends they can subscribe again for
 ### Deleting the account
 
 Apple requires deletion in the app once the app creates accounts (5.1.1(v)). The Mailbox card gains
-"Delete account" on every platform, from the same core component, asking first as the website does.
-With an App Store subscription live it also says the App Store keeps charging until it's cancelled,
-with Manage subscription on iOS. Billing deletes the account's App Store rows with it.
+"Delete account" on every platform, from the same core component. On iOS it deletes in the app,
+asking first as the website does; with an App Store subscription renewing it also says the App Store
+keeps charging until it's cancelled, with Manage subscription. Elsewhere it opens the account page,
+where buying is too, and the page says the same when the App Store renews the account. Billing
+deletes the account's App Store rows with it.
 
 ### Native side
 
@@ -292,6 +296,22 @@ A Capacitor plugin beside AppReview.swift, `MailboxStore.swift`:
 
 A new capability, `mailboxAppStore`, is on for iOS only. `mailboxPurchase` (the website links) stays
 off there.
+
+### As built
+
+- **Billing** (private repo): `src/app-store.ts` (tokens, crediting, notifications, refunds, the
+  catch-up), `src/apple-jws.ts` (Apple's signatures on WebCrypto, against Apple Root CA - G3 in
+  `src/apple-root.ts`), `src/app-store-api.ts` (notification history), migration `0005_app_store`.
+  Routes `/v1/app-store/token`, `/v1/app-store/transactions` and `/v1/webhooks/app-store`;
+  `/v1/renewal` answers `appStore: true` while the App Store renews the account, and refuses card
+  auto-renew then (`app_store_renews`).
+- **Mailbox Worker**: `Renewal.via`, kept by `setRenewal`.
+- **Website**: the account page says "Renews through the App Store" in place of the switch, offers
+  no card renewal, and warns before deleting.
+- **Apps**: `MailboxStore.swift` and `clients/mobile/src/mailbox-store.ts` (StoreKit), core's
+  `sync/mailbox/app-store.ts` (the flow) and `sync/mailbox/billing.ts` (billing's calls), the
+  Mailbox card's `MailboxAppStore.tsx`, `useAppStoreTransactions` on the vault list, and the
+  paid-time card's Subscribe.
 
 ### New dependency
 

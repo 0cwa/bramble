@@ -1,6 +1,7 @@
 // The hosted mailbox's account on the Mailbox card (docs/mailbox-service.md, "Buying from the
-// apps"): signing in with a number, its paid time and storage, and everywhere but iOS, where to
-// get a number and add time. iOS shows no price and no link to the website.
+// apps"): signing in with a number, its paid time and storage, and where to get a number and add
+// time: the website everywhere but iOS, which subscribes through the App Store instead and links to
+// no website (docs/mailbox-app-store.md).
 
 import { i18n } from "@lingui/core";
 import { Trans, useLingui } from "@lingui/react/macro";
@@ -16,6 +17,7 @@ import { Notice } from "../../../components/ui/notice";
 import { TextField } from "../../../components/ui/text-field";
 import { useAccountFor } from "../../../hooks/useMailboxStatus";
 import { EXPIRY_NOTICE_DAYS, paidDate } from "../../../mailbox-expiry";
+import { AppStorePlans, AppStoreRenewal, DeleteAccount, RestorePurchase } from "./MailboxAppStore";
 
 const DAY_MS = 86_400_000;
 
@@ -84,8 +86,10 @@ function Step({ n, children }: { n: number; children: ReactNode }) {
  * in for.
  */
 export function HostedSignIn({ disabledReason }: { disabledReason?: ReactNode }) {
-	const { update } = usePrefs();
+	const { shell } = usePlatform();
+	const { prefs, update } = usePrefs();
 	const purchase = useCan("mailboxPurchase");
+	const appStore = useCan("mailboxAppStore") && !!shell.appStore;
 	const signIn = async (number: string) => {
 		await update("mailboxAccount", number);
 		await update("mailbox", { kind: "hosted" });
@@ -97,6 +101,30 @@ export function HostedSignIn({ disabledReason }: { disabledReason?: ReactNode })
 			disabled={!!disabledReason}
 		/>
 	);
+	// Subscribed on a device in no group yet: the mailbox waits for one.
+	if (appStore && disabledReason && prefs.mailbox?.kind === "hosted" && prefs.mailboxAccount)
+		return (
+			<div className="space-y-2">
+				<p className="text-sm">
+					<Trans>Subscribed. The mailbox turns on once you add another device.</Trans>
+				</p>
+				<p className="text-xs text-muted-foreground">{disabledReason}</p>
+			</div>
+		);
+	if (appStore)
+		return (
+			<div className="space-y-4">
+				<AppStorePlans />
+				<div className="space-y-2">
+					<p className="text-sm font-semibold">
+						<Trans>Already have an account number?</Trans>
+					</p>
+					{form}
+					{disabledReason && <p className="text-xs text-muted-foreground">{disabledReason}</p>}
+				</div>
+				<RestorePurchase />
+			</div>
+		);
 	return (
 		<div className="space-y-2">
 			{purchase ? (
@@ -204,9 +232,10 @@ function PaidLines({
 
 /** The group's account: its paid time and storage, its number, and changing the number. */
 export function HostedAccount({ record }: { record: AccountRecord | undefined }) {
-	const { clipboard } = usePlatform();
+	const { clipboard, shell } = usePlatform();
 	const { prefs, update } = usePrefs();
 	const purchase = useCan("mailboxPurchase");
+	const appStore = useCan("mailboxAppStore") && !!shell.appStore;
 	const [shown, setShown] = useState(false);
 	const [changing, setChanging] = useState(false);
 	const number = prefs.mailboxAccount;
@@ -217,6 +246,10 @@ export function HostedAccount({ record }: { record: AccountRecord | undefined })
 	};
 	if (!number || changing) return <NumberForm submitLabel={<Trans>Save</Trans>} onSave={save} />;
 	const active = current && !("unknown" in current) && current.paidThrough > Date.now();
+	const renewal = current && !("unknown" in current) ? current.renewal : null;
+	const cardRenews =
+		renewal?.via === "card" &&
+		(renewal.state === "on" || renewal.state === "retrying" || renewal.state === "needs_card");
 	const buy = purchase && (
 		<a
 			href={accountPageUrl(number)}
@@ -256,13 +289,20 @@ export function HostedAccount({ record }: { record: AccountRecord | undefined })
 					</button>
 				</div>
 			</div>
-			<button
-				type="button"
-				onClick={() => setChanging(true)}
-				className="text-xs font-medium text-muted-foreground hover:text-foreground"
-			>
-				<Trans>Change account number</Trans>
-			</button>
+			{appStore && current && !("unknown" in current) && (
+				<AppStoreRenewal cardRenews={cardRenews} />
+			)}
+			<div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+				<button
+					type="button"
+					onClick={() => setChanging(true)}
+					className="text-xs font-medium text-muted-foreground hover:text-foreground"
+				>
+					<Trans>Change account number</Trans>
+				</button>
+				{appStore && <RestorePurchase />}
+				<DeleteAccount number={number} />
+			</div>
 		</div>
 	);
 }

@@ -11,6 +11,7 @@ import { peekPendingLogins, removePendingLogins } from "../autofill-pending-logi
 import { consumePendingPasskeys as drainPendingPasskeys } from "../autofill-pending-passkeys";
 import { onDisplaySettings, shareTextSize } from "../display-settings";
 import { installedByUpdater } from "../install-source";
+import { mailboxStore } from "../mailbox-store";
 import { pendingNativeCalls } from "../native-calls";
 import { scanQr } from "../qr-scanner";
 import { screenCapture } from "../screen-capture";
@@ -99,6 +100,8 @@ export const mobileShell: ShellAdapter = {
 	// iOS only. Android ships as a GitHub APK with no store listing to review, so the method is
 	// absent there and the nudge, which keys off that same fact, never goes looking for it.
 	...(mobileTarget === "ios" ? { requestStoreReview } : {}),
+	// The mailbox's App Store subscription: iOS only, where the App Store is how apps sell.
+	...(mobileTarget === "ios" ? { appStore: mailboxStore } : {}),
 	// A native file picker backgrounds the app; without this the "Immediately" auto-lock
 	// would fire and drop the in-progress import. See ./auto-lock.ts.
 	notifyFilePickerOpening: armFilePickGrace,

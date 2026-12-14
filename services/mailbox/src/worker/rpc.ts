@@ -4,7 +4,7 @@
 // account id, never the number, and this Worker never sees payment data.
 
 import { WorkerEntrypoint } from "cloudflare:workers";
-import type { Renewal } from "@vault/core/src/sync/mailbox/protocol.ts";
+import type { RenewalInput } from "@vault/core/src/sync/mailbox/protocol.ts";
 import { drizzle } from "drizzle-orm/d1";
 import { rootMessage } from "../core/errors.ts";
 import * as schema from "../core/schema.ts";
@@ -47,7 +47,7 @@ export interface AccountsRpc {
 	/** What auto-renew charges against, or null for no such account. */
 	status(accountId: string): Promise<{ paidThrough: number; frozen: boolean } | null>;
 	/** Auto-renew's state for the apps to show (`Renewal`), or null when it's off. */
-	setRenewal(accountId: string, renewal: Renewal | null): Promise<void>;
+	setRenewal(accountId: string, renewal: RenewalInput | null): Promise<void>;
 }
 
 // Outside the class: anything on its prototype, a private getter included, is callable over RPC.
@@ -86,7 +86,7 @@ export class Accounts extends WorkerEntrypoint<Env> implements AccountsRpc {
 		return flat(() => accountStanding(database(this.env), accountId));
 	}
 
-	setRenewal(accountId: string, renewal: Renewal | null): Promise<void> {
+	setRenewal(accountId: string, renewal: RenewalInput | null): Promise<void> {
 		return flat(() => setRenewal(database(this.env), accountId, renewal));
 	}
 }

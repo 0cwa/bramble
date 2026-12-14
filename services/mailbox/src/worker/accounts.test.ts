@@ -226,9 +226,11 @@ describe("auto-renew's state", () => {
 			).renewal;
 		expect(await read()).toBeNull();
 		await rpc.setRenewal(accountId, { months: 12, state: "on" });
-		expect(await read()).toEqual({ months: 12, state: "on" });
+		expect(await read()).toEqual({ months: 12, state: "on", via: "card" });
 		await rpc.setRenewal(accountId, { months: 12, state: "needs_card" });
-		expect(await read()).toEqual({ months: 12, state: "needs_card" });
+		expect(await read()).toEqual({ months: 12, state: "needs_card", via: "card" });
+		await rpc.setRenewal(accountId, { months: 6, state: "retrying", via: "app_store" });
+		expect(await read()).toEqual({ months: 6, state: "retrying", via: "app_store" });
 		await rpc.setRenewal(accountId, null);
 		expect(await read()).toBeNull();
 	});
@@ -245,6 +247,7 @@ describe("auto-renew's state", () => {
 		expect((await accountStatus(db(), on.accountId, 1)).renewal).toEqual({
 			months: 12,
 			state: "on",
+			via: "card",
 		});
 	});
 
@@ -255,6 +258,9 @@ describe("auto-renew's state", () => {
 			rpc.setRenewal(accountId, { months: 12, state: "card 4242" } as never),
 		).rejects.toThrow();
 		await expect(rpc.setRenewal(accountId, { months: 5, state: "on" })).rejects.toThrow();
+		await expect(
+			rpc.setRenewal(accountId, { months: 12, state: "on", via: "paypal" } as never),
+		).rejects.toThrow();
 	});
 
 	it("billing reads the paid time and freeze it renews against, and null for no account", async () => {

@@ -191,6 +191,9 @@ export const CAPABILITIES = {
 	// The hosted mailbox's price and every link to the website's account page. Never on iOS, which
 	// shows no price and no purchase path (docs/mailbox-service.md, "Buying from the apps").
 	mailboxPurchase: { chromium: true, firefox: true, android: true, ios: false, desktop: true },
+	// Subscribing in the app through the App Store, and deleting the account there
+	// (docs/mailbox-app-store.md). iOS only: the other apps link to the website for both.
+	mailboxAppStore: { chromium: false, firefox: false, android: false, ios: true, desktop: false },
 	// Ctrl/Cmd with plus, minus and 0 step Settings' Text size. Desktop only: the extension popup
 	// keeps the browser's own zoom, and phones have no keyboard to speak of.
 	textSizeKeys: { extension: false, mobile: false, desktop: true },
