@@ -225,6 +225,14 @@ pub fn run() {
             // Both windows start protected (tauri.conf.json); this lifts it if Settings said so.
             screen_capture::apply(app.handle());
             display::watch(app.handle());
+            // After the portal read above, before any unlock: no same-user ptrace or
+            // /proc/<pid>/mem, no core dump. The WebKit processes are not covered.
+            #[cfg(target_os = "linux")]
+            if let Err(e) = rustix::process::set_dumpable_behavior(
+                rustix::process::DumpableBehavior::NotDumpable,
+            ) {
+                log::warn!("could not make the process non-dumpable: {e}");
+            }
             lifetime::install_tray(app.handle())?;
             // Logged, not fatal: another app holding the keys must not stop Bramble starting.
             if let Err(e) =
