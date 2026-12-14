@@ -1,9 +1,11 @@
 //! Fingerprint through fprintd on the system bus. Offered only when fprintd and logind both
 //! answer; see docs/desktop-biometric-unlock.md.
 
-use super::{BioError, BioResult, Status};
-use std::sync::OnceLock;
+use super::{install_vek, session_vek, BioError, BioResult, Status};
+use sha2::{Digest, Sha256};
+use std::sync::{Mutex, MutexGuard, OnceLock};
 use zbus::{blocking::Connection, zvariant::OwnedObjectPath};
+use zeroize::{Zeroize, Zeroizing};
 
 const FPRINT: &str = "net.reactivated.Fprint";
 const NO_ENROLLED_PRINTS: &str = "net.reactivated.Fprint.Error.NoEnrolledPrints";
@@ -80,19 +82,198 @@ pub fn status() -> Status {
     status_from(reader(), logind)
 }
 
-pub fn has(_vault_id: &str) -> bool {
-    false
+/// Failed scans in a row that wipe the cached key.
+const SCAN_LIMIT: u8 = 3;
+/// How long a cached key outlives the auto-lock that cached it.
+const CACHE_CAP_MS: u64 = 8 * 60 * 60 * 1000;
+/// Longer than any base64 VEK, so the cache never reallocates out of its locked page.
+const KEY_CAP: usize = 64;
+
+/// A key's bytes in memory of their own, kept out of swap and wiped on drop.
+struct LockedKey {
+    buf: Box<[u8; KEY_CAP]>,
+    len: usize,
 }
 
-pub fn arm(_vault_id: &str, _allow_passcode: bool) -> BioResult<()> {
+impl LockedKey {
+    fn new(key: &str) -> Option<Self> {
+        if key.len() > KEY_CAP {
+            return None;
+        }
+        let mut buf = Box::new([0u8; KEY_CAP]);
+        // Unprivileged RLIMIT_MEMLOCK can refuse; the key is then cached without it.
+        if unsafe { libc::mlock(buf.as_ptr().cast(), KEY_CAP) } != 0 {
+            log::warn!("biometric: mlock refused, cached key may reach swap");
+        }
+        buf[..key.len()].copy_from_slice(key.as_bytes());
+        Some(Self {
+            buf,
+            len: key.len(),
+        })
+    }
+
+    fn reveal(&self) -> Zeroizing<String> {
+        Zeroizing::new(String::from_utf8_lossy(&self.buf[..self.len]).into_owned())
+    }
+}
+
+impl Drop for LockedKey {
+    fn drop(&mut self) {
+        self.buf.zeroize();
+        unsafe { libc::munlock(self.buf.as_ptr().cast(), KEY_CAP) };
+    }
+}
+
+struct Armed {
+    vault_id: String,
+    digest: [u8; 32],
+}
+
+struct Cached {
+    vault_id: String,
+    key: LockedKey,
+    at_ms: u64,
+    failed: u8,
+}
+
+/// Arming lives only in memory: after a start the master password opens the vault, and the core
+/// arms again.
+#[derive(Default)]
+struct Cache {
+    armed: Option<Armed>,
+    cached: Option<Cached>,
+}
+
+fn digest(key: &str) -> [u8; 32] {
+    Sha256::digest(key.as_bytes()).into()
+}
+
+impl Cache {
+    fn arm(&mut self, vault_id: &str, session_key: &str) {
+        self.cached = None;
+        self.armed = Some(Armed {
+            vault_id: vault_id.into(),
+            digest: digest(session_key),
+        });
+    }
+
+    fn disarm(&mut self, vault_id: &str) {
+        if self.armed.as_ref().is_some_and(|a| a.vault_id == vault_id) {
+            self.armed = None;
+        }
+        if self.cached.as_ref().is_some_and(|c| c.vault_id == vault_id) {
+            self.cached = None;
+        }
+    }
+
+    /// The idle auto-lock is about to drop `session_key`. Kept only when it is the key the armed
+    /// vault was open with, so another vault's key never lands under this vault's id.
+    fn keep(&mut self, session_key: &str, now_ms: u64) {
+        self.cached = self
+            .armed
+            .as_ref()
+            .filter(|a| a.digest == digest(session_key))
+            .and_then(|a| {
+                Some(Cached {
+                    vault_id: a.vault_id.clone(),
+                    key: LockedKey::new(session_key)?,
+                    at_ms: now_ms,
+                    failed: 0,
+                })
+            });
+    }
+
+    fn forget(&mut self) {
+        self.cached = None;
+    }
+
+    fn expire(&mut self, now_ms: u64) {
+        if self
+            .cached
+            .as_ref()
+            .is_some_and(|c| now_ms.saturating_sub(c.at_ms) >= CACHE_CAP_MS || now_ms < c.at_ms)
+        {
+            self.cached = None;
+        }
+    }
+
+    fn holds(&mut self, vault_id: &str, now_ms: u64) -> bool {
+        self.expire(now_ms);
+        self.cached.as_ref().is_some_and(|c| c.vault_id == vault_id)
+    }
+
+    /// A scan's verdict for `vault_id`: the key, taken out of the cache, on a match.
+    fn settle(
+        &mut self,
+        vault_id: &str,
+        matched: bool,
+        now_ms: u64,
+    ) -> BioResult<Zeroizing<String>> {
+        if !self.holds(vault_id, now_ms) {
+            return Err(BioError::new(
+                "invalidated",
+                "Unlock with your master password",
+            ));
+        }
+        if matched {
+            let c = self.cached.take().expect("held");
+            return Ok(c.key.reveal());
+        }
+        let c = self.cached.as_mut().expect("held");
+        c.failed += 1;
+        if c.failed >= SCAN_LIMIT {
+            self.cached = None;
+            return Err(BioError::new("lockout", "Too many failed scans"));
+        }
+        Err(BioError::new("failed", "Fingerprint not recognised"))
+    }
+}
+
+fn cache() -> MutexGuard<'static, Cache> {
+    static CACHE: OnceLock<Mutex<Cache>> = OnceLock::new();
+    CACHE
+        .get_or_init(Mutex::default)
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+}
+
+pub fn keep_for_idle() {
+    if let Ok(key) = session_vek() {
+        cache().keep(&key, crate::autolock::now_ms());
+    }
+}
+
+pub fn forget() {
+    cache().forget();
+}
+
+pub fn expire() {
+    cache().expire(crate::autolock::now_ms());
+}
+
+pub fn has(vault_id: &str) -> bool {
+    cache().holds(vault_id, crate::autolock::now_ms())
+}
+
+pub fn arm(vault_id: &str, _allow_passcode: bool) -> BioResult<()> {
+    let key = session_vek()?;
+    cache().arm(vault_id, &key);
+    Ok(())
+}
+
+/// Whether an enrolled finger matched. Not wired to fprintd yet.
+fn verify() -> BioResult<bool> {
     Err(BioError::unavailable())
 }
 
-pub fn unlock(_vault_id: &str, _allow_passcode: bool) -> BioResult<()> {
-    Err(BioError::unavailable())
+pub fn unlock(vault_id: &str, _allow_passcode: bool) -> BioResult<()> {
+    let matched = verify()?;
+    let key = cache().settle(vault_id, matched, crate::autolock::now_ms())?;
+    install_vek(key)
 }
 
-pub fn delete(_vault_id: &str) -> BioResult<()> {
+pub fn delete(vault_id: &str) -> BioResult<()> {
+    cache().disarm(vault_id);
     Ok(())
 }
 
@@ -141,6 +322,80 @@ mod tests {
             assert!(!s.available && !s.biometry_enrolled);
             assert_eq!(s.biometry_type, "", "{reader:?} {logind}");
         }
+    }
+
+    const V: &str = "0f8c2a6e-5b1d-4c7e-9a3f-2d6b8e1c4a90";
+    const KEY: &str = "MzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzM=";
+
+    fn armed_and_idle() -> Cache {
+        let mut c = Cache::default();
+        c.arm(V, KEY);
+        c.keep(KEY, 1_000);
+        c
+    }
+
+    #[test]
+    fn an_idle_lock_keeps_the_armed_vaults_key_until_a_match() {
+        let mut c = armed_and_idle();
+        assert!(c.holds(V, 2_000));
+        assert_eq!(c.settle(V, true, 2_000).unwrap().as_str(), KEY);
+        assert!(!c.holds(V, 2_000));
+        assert_eq!(c.settle(V, true, 2_000).unwrap_err().code, "invalidated");
+    }
+
+    #[test]
+    fn nothing_is_kept_unarmed_or_for_another_vaults_key() {
+        let mut c = Cache::default();
+        c.keep(KEY, 1_000);
+        assert!(!c.holds(V, 1_000));
+        c.arm(V, KEY);
+        c.keep("b3RoZXIgdmF1bHQncyBrZXk=", 1_000);
+        assert!(!c.holds(V, 1_000));
+        assert!(!armed_and_idle().holds("another-vault", 1_000));
+    }
+
+    #[test]
+    fn any_other_lock_or_disarm_wipes_it() {
+        let mut c = armed_and_idle();
+        c.forget();
+        assert!(!c.holds(V, 1_000));
+        // Armed still: the next idle lock caches again.
+        c.keep(KEY, 1_000);
+        assert!(c.holds(V, 1_000));
+        c.disarm(V);
+        c.keep(KEY, 1_000);
+        assert!(!c.holds(V, 1_000));
+    }
+
+    #[test]
+    fn three_failed_scans_wipe_it() {
+        let mut c = armed_and_idle();
+        assert_eq!(c.settle(V, false, 1_000).unwrap_err().code, "failed");
+        assert_eq!(c.settle(V, false, 1_000).unwrap_err().code, "failed");
+        assert_eq!(c.settle(V, false, 1_000).unwrap_err().code, "lockout");
+        assert!(!c.holds(V, 1_000));
+    }
+
+    #[test]
+    fn the_time_cap_or_a_clock_set_back_wipes_it() {
+        let mut c = armed_and_idle();
+        assert!(c.holds(V, 1_000 + CACHE_CAP_MS - 1));
+        assert!(!c.holds(V, 1_000 + CACHE_CAP_MS));
+        let mut c = armed_and_idle();
+        assert!(!c.holds(V, 999));
+    }
+
+    #[test]
+    fn rearming_drops_a_key_cached_before() {
+        let mut c = armed_and_idle();
+        c.arm(V, KEY);
+        assert!(!c.holds(V, 1_000));
+    }
+
+    #[test]
+    fn the_locked_buffer_hands_back_what_it_took() {
+        assert_eq!(LockedKey::new(KEY).unwrap().reveal().as_str(), KEY);
+        assert!(LockedKey::new(&"x".repeat(KEY_CAP + 1)).is_none());
     }
 
     // Reads this machine's fprintd and logind: run by hand (`-- --ignored`) at a desk.

@@ -269,6 +269,7 @@ pub fn autolock_touch() {
 }
 
 fn lock_now(app: &AppHandle, why: Why) {
+    crate::biometric::before_lock(why == Why::Idle);
     vault_crypto::lock();
     index_store::clear();
     crate::ssh_agent::forget_keys();
@@ -306,8 +307,12 @@ pub fn start(app: AppHandle) {
             let left = session_left(session, now_session, slept(clocks, now_clocks));
             (session, clocks) = (now_session, now_clocks);
             let idle = idle(last_activity_ms(), now_ms());
+            crate::biometric::expire();
             match step(was_locked, vault_crypto::is_locked(), prefs(), idle, left) {
-                Step::Restart => restart(),
+                Step::Restart => {
+                    crate::biometric::forget();
+                    restart();
+                }
                 Step::Lock(why) => lock_now(&app, why),
                 Step::Nothing => {}
             }
