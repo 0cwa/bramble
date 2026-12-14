@@ -4070,6 +4070,10 @@ msgstr "nombre"
 msgid "Name"
 msgstr "Nombre"
 
+#: packages/core/src/app/screens/Settings/components/BackupSection.tsx
+msgid "Name (optional)"
+msgstr "Nombre (opcional)"
+
 #: packages/core/src/app/screens/VaultHome/VaultSearchBar.tsx
 msgid "Name A-Z"
 msgstr "Nombre A-Z"

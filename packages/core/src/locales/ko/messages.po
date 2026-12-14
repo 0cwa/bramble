@@ -3841,6 +3841,10 @@ msgstr "이름"
 msgid "Name"
 msgstr "이름"
 
+#: packages/core/src/app/screens/Settings/components/BackupSection.tsx
+msgid "Name (optional)"
+msgstr "이름(선택 사항)"
+
 #: packages/core/src/app/screens/VaultHome/VaultSearchBar.tsx
 msgid "Name A-Z"
 msgstr "이름 A-Z"
