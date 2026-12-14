@@ -11,7 +11,7 @@ use sha2::{Digest, Sha256};
 use std::{
     pin::pin,
     sync::{Mutex, MutexGuard, OnceLock},
-    time::{Duration, Instant},
+    time::Duration,
 };
 use zbus::{
     blocking::Connection, names::OwnedUniqueName, zvariant::OwnedObjectPath, MatchRule,
@@ -21,8 +21,6 @@ use zeroize::{Zeroize, Zeroizing};
 
 const FPRINT: &str = "net.reactivated.Fprint";
 const DEVICE: &str = "net.reactivated.Fprint.Device";
-/// A scan nobody answers gives the reader back after this.
-const SCAN_TIMEOUT: Duration = Duration::from_secs(30);
 const FOCUS_POLL: Duration = Duration::from_millis(250);
 const NO_ENROLLED_PRINTS: &str = "net.reactivated.Fprint.Error.NoEnrolledPrints";
 
@@ -242,7 +240,7 @@ impl Cache {
             self.cached = None;
             return Err(BioError::new("lockout", "Too many failed scans"));
         }
-        Err(BioError::new("failed", "Fingerprint not recognised"))
+        Err(BioError::new("no-match", "Fingerprint not recognised"))
     }
 }
 
@@ -360,9 +358,8 @@ async fn scan(
     device_call(bus, device, "VerifyStart", &("any",))
         .await
         .map_err(failed)?;
-    let deadline = Instant::now() + SCAN_TIMEOUT;
     loop {
-        if !focused() || Instant::now() >= deadline {
+        if !focused() {
             return Err(BioError::new("cancelled", "Fingerprint scan stopped"));
         }
         let msg = match select(statuses.next(), Timer::after(FOCUS_POLL)).await {
@@ -382,8 +379,8 @@ async fn scan(
     }
 }
 
-/// One scan of any enrolled finger, run only while `focused` holds so the reader stays free for
-/// the lock screen and sudo.
+/// One scan of any enrolled finger, held while `focused` holds and given back the moment it
+/// doesn't, so the reader stays free for the lock screen and sudo.
 fn verify(focused: &dyn Fn() -> bool) -> BioResult<bool> {
     if !focused() {
         return Err(BioError::new(
@@ -410,7 +407,8 @@ pub fn unlock(vault_id: &str, focused: impl Fn() -> bool) -> BioResult<()> {
     if !has(vault_id) {
         return Err(nothing_cached());
     }
-    let matched = verify(&focused)?;
+    // A password unlock or the time cap drops the key, which ends the wait too.
+    let matched = verify(&|| focused() && has(vault_id))?;
     let key = cache().settle(vault_id, matched, crate::autolock::now_ms())?;
     install_vek(key)
 }
@@ -599,8 +597,8 @@ mod tests {
     #[test]
     fn three_failed_scans_wipe_it() {
         let mut c = armed_and_idle();
-        assert_eq!(c.settle(V, false, 1_000).unwrap_err().code, "failed");
-        assert_eq!(c.settle(V, false, 1_000).unwrap_err().code, "failed");
+        assert_eq!(c.settle(V, false, 1_000).unwrap_err().code, "no-match");
+        assert_eq!(c.settle(V, false, 1_000).unwrap_err().code, "no-match");
         assert_eq!(c.settle(V, false, 1_000).unwrap_err().code, "lockout");
         assert!(!c.holds(V, 1_000));
     }
@@ -707,7 +705,7 @@ mod tests {
         assert_eq!(s.biometry_type, "fingerprint");
     }
 
-    // Touch the reader within 30 s: `-- --ignored --nocapture scans_this_reader`.
+    // Touch the reader: `-- --ignored --nocapture scans_this_reader`.
     #[test]
     #[ignore]
     fn scans_this_reader() {

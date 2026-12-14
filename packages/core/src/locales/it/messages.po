@@ -2974,6 +2974,10 @@ msgstr "Filtra per tipo"
 msgid "Fingerprint"
 msgstr "Impronta digitale"
 
+#: packages/core/src/app/screens/Auth/Auth.tsx
+msgid "Fingerprint not recognised. Try again."
+msgstr "{'bn': 'ফিঙ্গারপ্রিন্ট চেনা যায়নি। আবার চেষ্টা করুন।', 'de': 'Fingerabdruck nicht erkannt. Erneut versuchen.', 'es': 'Huella dactilar no reconocida. Inténtelo de nuevo.', 'fr': 'Empreinte digitale non reconnue. Réessayez.', 'it': 'Impronta digitale non riconosciuta. Riprovi.', 'ko': '지문을 인식하지 못했습니다. 다시 시도하세요.', 'pt-BR': 'Impressão digital não reconhecida. Tente novamente.'}"
+
 #: packages/core/src/app/components/SasDisplay.tsx
 msgid "Fire"
 msgstr "Fuoco"
@@ -7009,6 +7013,10 @@ msgstr "Troppi tentativi non riusciti. Sblocchi prima il dispositivo con il rela
 msgid "Too many tries. Try again {0}."
 msgstr "Troppi tentativi. Riprovi {0}."
 
+#: packages/core/src/app/screens/Auth/Auth.tsx
+msgid "Too many tries. Use your master password."
+msgstr "{'bn': 'অনেকবার চেষ্টা করা হয়েছে। আপনার মাস্টার পাসওয়ার্ড ব্যবহার করুন।', 'de': 'Zu viele Versuche. Verwenden Sie Ihr Master-Passwort.', 'es': 'Demasiados intentos. Use su contraseña maestra.', 'fr': 'Trop de tentatives. Utilisez votre mot de passe principal.', 'it': 'Troppi tentativi. Usi la password principale.', 'ko': '시도 횟수가 너무 많습니다. 마스터 비밀번호를 사용하세요.', 'pt-BR': 'Tentativas demais. Use sua senha mestra.'}"
+
 #: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
 msgid "Too many wrong tries. Scan the QR code, or generate a new code."
 msgstr "Troppi tentativi errati. Scansioni il codice QR o generi un nuovo codice."
@@ -7053,6 +7061,10 @@ msgstr "Touch ID o Apple Watch"
 #: packages/core/src/hooks/useVault.tsx
 #~ msgid "Touch ID was cancelled."
 #~ msgstr "Touch ID è stato annullato."
+
+#: packages/core/src/app/screens/Auth/Auth.tsx
+msgid "Touch the fingerprint reader"
+msgstr "{'bn': 'ফিঙ্গারপ্রিন্ট রিডার স্পর্শ করুন', 'de': 'Berühren Sie den Fingerabdrucksensor', 'es': 'Toque el lector de huellas dactilares', 'fr': "Touchez le lecteur d'empreintes digitales", 'it': 'Tocchi il lettore di impronte digitali', 'ko': '지문 인식기를 터치하세요', 'pt-BR': 'Toque no leitor de impressão digital'}"
 
 #: packages/core/src/app/components/KeyStatusLine.tsx
 #: packages/core/src/app/screens/Settings/components/SecurityKeyAddForm.tsx

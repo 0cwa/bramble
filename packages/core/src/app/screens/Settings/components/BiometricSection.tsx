@@ -237,8 +237,9 @@ export function BiometricSection() {
 					/>
 				</Row>
 			)}
-			{/* Only once the gate is set up: a switch for a prompt that cannot happen is a puzzle. */}
-			{biometricAvailable && gateOn && (
+			{/* Only once the gate is set up: a switch for a prompt that cannot happen is a puzzle.
+			    A session-only gate listens on the unlock screen by itself, with no prompt to open. */}
+			{biometricAvailable && gateOn && !biometricSessionOnly && (
 				<Row
 					icon={<Zap className="w-4 h-4 text-primary" />}
 					title={t`Unlock on open`}

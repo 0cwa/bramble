@@ -281,6 +281,7 @@ describe("BiometricSection with a session-only gate", () => {
 		expect(screen.getByLabelText("Fingerprint").getAttribute("aria-pressed")).toBe("true");
 		expect(screen.queryByLabelText(/toggle passcode fallback/i)).toBeNull();
 		expect(screen.getByText(/key stays in memory/i)).toBeTruthy();
+		expect(screen.queryByLabelText(/toggle unlock on open/i)).toBeNull();
 	});
 
 	it("stores the switch once the master password arms it", async () => {

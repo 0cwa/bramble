@@ -2986,6 +2986,10 @@ msgstr "Filter by type"
 msgid "Fingerprint"
 msgstr "Fingerprint"
 
+#: packages/core/src/app/screens/Auth/Auth.tsx
+msgid "Fingerprint not recognised. Try again."
+msgstr "Fingerprint not recognised. Try again."
+
 #: packages/core/src/app/components/SasDisplay.tsx
 msgid "Fire"
 msgstr "Fire"
@@ -7033,6 +7037,10 @@ msgstr "Too many failed attempts. Unlock your device with its passcode first, or
 msgid "Too many tries. Try again {0}."
 msgstr "Too many tries. Try again {0}."
 
+#: packages/core/src/app/screens/Auth/Auth.tsx
+msgid "Too many tries. Use your master password."
+msgstr "Too many tries. Use your master password."
+
 #: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
 msgid "Too many wrong tries. Scan the QR code, or generate a new code."
 msgstr "Too many wrong tries. Scan the QR code, or generate a new code."
@@ -7077,6 +7085,10 @@ msgstr "Touch ID or Apple Watch"
 #: packages/core/src/hooks/useVault.tsx
 #~ msgid "Touch ID was cancelled."
 #~ msgstr "Touch ID was cancelled."
+
+#: packages/core/src/app/screens/Auth/Auth.tsx
+msgid "Touch the fingerprint reader"
+msgstr "Touch the fingerprint reader"
 
 #: packages/core/src/app/components/KeyStatusLine.tsx
 #: packages/core/src/app/screens/Settings/components/SecurityKeyAddForm.tsx

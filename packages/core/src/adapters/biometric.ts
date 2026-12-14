@@ -104,3 +104,8 @@ export function isBiometricInvalidated(error: unknown): boolean {
 export function isBiometricLockout(error: unknown): boolean {
 	return hasCode(error, BIOMETRIC_LOCKOUT);
 }
+
+/** A scan that read a finger it does not know. The gate stays open for another try (fprintd). */
+export function isBiometricNoMatch(error: unknown): boolean {
+	return hasCode(error, "no-match");
+}
