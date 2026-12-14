@@ -411,6 +411,8 @@ export { entryDataSchema };
 
 // Renaming this VALUE would orphan every existing user's key labels; only the constant moved.
 const WEBAUTHN_KEY_LABELS_PREF = "pref.securityKeyLabels";
+/** Set when a vault's damaged file was replaced by the copy saved before it, until dismissed. */
+const RESTORED_COPY_KEY = (vaultId: string) => `vault.restoredCopy:${vaultId}`;
 
 /** A key's secret did not open its slot: the wrong secret, not a refused or missing key. */
 export class VerifierMismatchError extends Error {}
@@ -881,14 +883,43 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 	const [vaultError, setVaultError] = useState<string | null>(null);
 	// Both belong to the vault they were seen in, so another vault shows neither.
 	const [olderSeen, setOlderSeen] = useState<{ vault?: string; copy: OlderCopy } | null>(null);
-	const [restoredSeen, setRestoredSeen] = useState<{ vault?: string } | null>(null);
 	const olderVaultFile = olderSeen && olderSeen.vault === activeId ? olderSeen.copy : null;
-	const restoredCopy = restoredSeen !== null && restoredSeen.vault === activeId;
 	const sawOlderFile = useCallback(
 		(copy: OlderCopy | null) => setOlderSeen(copy && { vault: activeId, copy }),
 		[activeId],
 	);
-	const sawRestoredCopy = useCallback(() => setRestoredSeen({ vault: activeId }), [activeId]);
+	// A restored copy is kept in the device's settings until dismissed, not in this window: two
+	// windows read a damaged file at once, and the one that restores it may not be the one the
+	// user unlocks in.
+	const [restoredCopy, setRestoredCopy] = useState(false);
+	const restoredKey = activeId ? RESTORED_COPY_KEY(activeId) : null;
+	// Bumped by this window's own change, so a read that started before it can't undo it.
+	const restoredChange = useRef(0);
+	useEffect(() => {
+		setRestoredCopy(false);
+		if (!restoredKey) return;
+		let live = true;
+		const read = () => {
+			const change = restoredChange.current;
+			void storage
+				.getMeta<boolean>(restoredKey)
+				.then((value) => {
+					if (live && change === restoredChange.current) setRestoredCopy(value === true);
+				})
+				.catch(() => {});
+		};
+		read();
+		const off = storage.subscribeMeta?.(restoredKey, read);
+		return () => {
+			live = false;
+			off?.();
+		};
+	}, [storage, restoredKey]);
+	const sawRestoredCopy = useCallback(() => {
+		restoredChange.current++;
+		setRestoredCopy(true);
+		if (restoredKey) void storage.setMeta(restoredKey, true).catch(() => {});
+	}, [storage, restoredKey]);
 	const [webauthnKeyLabels, setWebauthnKeyLabels] = useState<Record<string, StoredKeyLabel>>({});
 
 	// Latest render's reactive state, mirrored to a ref so action callbacks can read
@@ -1061,7 +1092,11 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 		await refreshSlotMetadata();
 	}, [slotGuard, sawOlderFile, sawRestoredCopy, refreshSlotMetadata]);
 
-	const dismissRestoredCopy = useCallback(() => setRestoredSeen(null), []);
+	const dismissRestoredCopy = useCallback(() => {
+		restoredChange.current++;
+		setRestoredCopy(false);
+		if (restoredKey) void storage.removeMeta(restoredKey).catch(() => {});
+	}, [storage, restoredKey]);
 
 	/**
 	 * Publish the autofill index, best-effort.
@@ -3452,6 +3487,7 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 			// What it had moving out to another vault: those entries stay where they landed.
 			await storage.removeMeta(TRANSFER_OUT_KEY(id)).catch(() => {});
 			await storage.removeMeta(TRANSFER_LANDED_KEY(id)).catch(() => {});
+			await storage.removeMeta(RESTORED_COPY_KEY(id)).catch(() => {});
 			// Its backup targets, and the credentials they name. The list itself is VEK-wrapped
 			// state that nothing can read once the vek is gone, but where the platform keeps
 			// credentials OUTSIDE the vault (the desktop's OS credential store) they are plaintext

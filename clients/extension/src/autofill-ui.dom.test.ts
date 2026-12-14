@@ -2,6 +2,7 @@
  * @vitest-environment jsdom
  */
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { VOUCH_DELAY_MS } from "./content/visibility-vouch";
 
 // The picker document sits in the page's DOM, so `window.parent` is the page and anything
 // arriving on it may be the page's own script (GHSA-mvjj-4qqq-xr7h). Only the port the content
@@ -134,7 +135,8 @@ describe("autofill-ui: clicks need the browser to vouch the picker is visible", 
 
 	it("asks the browser to track visibility", () => {
 		expect(observerInit).toMatchObject({ trackVisibility: true });
-		expect(observerInit.delay).toBeGreaterThanOrEqual(100);
+		// The e2e click guards are sized from the content script's delay.
+		expect(observerInit.delay).toBe(VOUCH_DELAY_MS);
 	});
 
 	it("keeps the badge and the open action in one trailing slot", async () => {

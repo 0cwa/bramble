@@ -101,12 +101,38 @@ appears, the pending capture is still there, a message count stays put), then do
 should work and check that it did. A sleep before checking for absence only tells you something
 if it is longer than the thing it is ruling out takes, and that comes from the code, not a guess.
 
+What `helpers.ts` has for it:
+
+- `browserSees` / `extensionSees`: the browser's own visibility check on the picker or the card,
+  covered or shown. A new observer's first report can be wrong while a reopened menu animates in,
+  so a view counts once it has held for one report period.
+- `pickerStillUp`: a taken pick starts the menu's collapse in the same event, so right after a key
+  or click this says whether it was taken. A taken save card click removes the card the same way.
+- `countBackgroundMessages`: messages of a type that reach the background. One tab's messages
+  arrive in order, so once a later one has, any sent before it has too: do the positive, then
+  check the count is one.
+- `watchContentScript` / `contentScriptCaughtUp`: the content script's own questions to the
+  background, counted in its world through CDP. Once each has been answered and handled, a picker
+  it called for is up. In focus mode nothing else on the page shows that an answer came back.
+- `framesPass` / `framesFor`: animation frames in the page, for anything the extension does once a
+  frame (the picker's tracking, its hit test every `HIT_TEST_MS`).
+
+And `sync/fixtures.ts`, which records the phone's sync traffic from before its page loads:
+
+- `syncSettled`: the phone and its peer have nothing left to tell each other, shown by two
+  heartbeats each way since the last message that carried something.
+- `phoneTicks`: a number of the phone's sync ticks (`REBROADCAST_MS`), counted in the heartbeats
+  it sent, for a window the app measures in its own ticks.
+- `phoneEvents` / `relayFanout`: the events the phone published, and how many sockets the relay
+  passed each one to. Zero for every one shows nobody was listening.
+
 ### Before it lands
 
 1. It fails without the change it covers. Check by reverting that change from a backup (not
    `git checkout --`), then restore it.
 2. It still passes under load: `CI=true npx playwright test <spec>:<line> --repeat-each=20
-   --workers=6 --retries=0`.
+   --workers=6 --retries=0`. The sync suite shares one relay and fixed ports, so it runs on one
+   worker: the same command without `--workers`, with `-c playwright.sync.config.ts`.
 3. Every wait was checked: shorten each one and watch the test fail for the reason you expect. A
    wait you can shorten without a failure isn't needed. A wait whose shortened failure surprises
    you is guarding something you haven't named.
