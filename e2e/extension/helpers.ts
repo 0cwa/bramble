@@ -488,8 +488,9 @@ export async function cornerSpills(page: Page): Promise<string[]> {
 }
 
 // The card ignores these clicks in its first 500 ms on screen, and in the 500 ms after the browser
-// first sees it fully drawn, since a page could put it under a click already in flight. The
-// passkey ones retry instead (actOnPasskeyCard).
+// first sees it fully drawn, since a page could put it under a click already in flight. Keys get
+// the first wait too, which starts over when the card's layout changes (the keyboard hint a
+// refused click adds). The passkey ones retry instead (actOnPasskeyCard).
 const CARD_CONSENT = new Set(["save", "save-new", "update", "save-unlock-first"]);
 
 /** Click a corner-prompt button by its `data-tp-action`. */
@@ -500,6 +501,7 @@ export async function clickCornerAction(page: Page, action: string) {
 
 /** Focus a corner-prompt button and press Enter on it, as a keyboard user would. */
 export async function pressCornerAction(page: Page, action: string) {
+	if (CARD_CONSENT.has(action)) await page.waitForTimeout(1100);
 	await withCornerNode(page, `[data-tp-action="${action}"]`, async (cdp, nodeId) => {
 		if (!nodeId) throw new Error(`corner prompt has no ${action}`);
 		await cdp.send("DOM.focus", { nodeId });
