@@ -74,7 +74,7 @@ export function VaultOverview() {
 	return (
 		<main className="flex-1 min-h-0 overflow-y-auto">
 			<div className="max-w-[34rem] mx-auto px-8 pt-16 pb-10">
-				<BrambleGlyph className="size-14 text-foreground" />
+				<BrambleGlyph className="size-14 text-tint-ink" />
 				<h2 className="font-heading text-3xl mt-4">{vault ? displayLabel(vault, index) : null}</h2>
 				<p className="mt-1 text-sm text-muted-foreground">
 					<Plural value={count} one="# item" other="# items" />

@@ -172,14 +172,7 @@ function IdentityFields() {
 					{...register("postalCode")}
 				/>
 			</div>
-			<TextField
-				label={t`Birthday`}
-				type="date"
-				autoComplete="off"
-				// The native calendar button follows color-scheme, which the app doesn't set for dark.
-				className="dark:[color-scheme:dark]"
-				{...register("birthday")}
-			/>
+			<TextField label={t`Birthday`} type="date" autoComplete="off" {...register("birthday")} />
 			<NotesField label={t`Notes (optional)`} rows={2} autoGrow {...register("notes")} />
 		</>
 	);

@@ -44,6 +44,13 @@ test("picks a built-in icon in the popup, which sends uploads to the window", as
 		await expect(dialog.getByRole("button", { name: "Set" })).toBeInViewport({ ratio: 1 });
 		await expect(dialog.getByRole("button", { name: "Cancel" })).toBeInViewport({ ratio: 1 });
 		expect(await axeViolations(popup)).toEqual([]);
+		// Dark mode too: the search field's label is muted text on the field, on the dialog's card.
+		await popup.emulateMedia({ colorScheme: "dark" });
+		await expect(popup.locator("html.dark")).toHaveCount(1);
+		// Text colours ease over; axe would read them halfway.
+		await popup.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)));
+		expect(await axeViolations(popup)).toEqual([]);
+		await popup.emulateMedia({ colorScheme: "light" });
 
 		// The icons are one Tab stop, and Down moves a whole row of the grid.
 		const radios = dialog.getByRole("radio");
