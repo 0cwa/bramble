@@ -69,6 +69,12 @@ export interface StoredKeyLabel {
 	 * a different secret without it, so unlock asks the same way. Absent on labels written before
 	 * this was recorded. See docs/security-keys-desktop-firefox.md, "Keys use their PIN". */
 	uv?: boolean;
+	/** The rpID the key was added under. Absent on labels from before it was recorded; see
+	 * `slotRpId`. */
+	rpId?: string;
+	/** A roaming authenticator answered and nothing backs the credential up, so the slot can travel
+	 * to the vault's other devices. Absent until known. See docs/security-key-sync.md. */
+	roaming?: boolean;
 }
 
 export interface WebauthnKeyMeta {
@@ -81,6 +87,15 @@ export interface WebauthnKeyMeta {
 	heldByBramble?: true;
 	/** As recorded on its label; absent when unknown. */
 	uv?: boolean;
+	/** It unlocks on every device of the sync group (docs/security-key-sync.md). */
+	travels?: true;
+	/** Added on another device: its roster id, and what it called itself then. */
+	addedBy?: string;
+	addedOn?: string;
+	/** Removed on another device, but kept here as this device's last way in. */
+	keptHere?: true;
+	/** A Chrome security key from before the shared rpID: it unlocks in Chrome only. */
+	browserOnly?: true;
 }
 
 /**

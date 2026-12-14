@@ -714,6 +714,14 @@ msgstr "Ajouter une étiquette"
 msgid "Add a vault"
 msgstr "Ajouter un coffre"
 
+#: packages/core/src/app/screens/Settings/components/TapToUnlockSection.tsx
+msgid "Add again"
+msgstr "Ajouter à nouveau"
+
+#: packages/core/src/app/screens/Settings/components/TapToUnlockSection.tsx
+msgid "Add again to use it on all your devices"
+msgstr "Ajouter à nouveau pour l’utiliser sur tous vos appareils"
+
 #: packages/core/src/app/screens/Settings/sync/mailbox-status.tsx
 msgid "Add an account number to start the mailbox"
 msgstr "Ajouter un numéro de compte pour activer la boîte aux lettres"
@@ -828,6 +836,19 @@ msgstr "Ajouté {added}"
 #: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
 msgid "Added from a device using a different master password. Make the passwords match."
 msgstr "Ajouté depuis un appareil utilisant un mot de passe principal différent. Faites correspondre les mots de passe."
+
+#. placeholder {0}: addedOnName(k.addedBy, k.addedOn)
+#: packages/core/src/app/screens/Settings/components/TapToUnlockSection.tsx
+#~ msgid "Added on {0}"
+#~ msgstr "Ajouté sur {0}"
+
+#: packages/core/src/app/screens/Settings/components/TapToUnlockSection.tsx
+msgid "Added on {name}"
+msgstr "Ajouté sur {name}"
+
+#: packages/core/src/app/screens/Settings/components/TapToUnlockSection.tsx
+msgid "Added on another device"
+msgstr "Ajouté sur un autre appareil"
 
 #. placeholder {0}: next.length
 #: packages/core/src/app/entry-modes/tags.tsx
@@ -996,6 +1017,10 @@ msgstr "L’entrée à laquelle ces pièces jointes sont associées a été supp
 #: packages/core/src/app/components/SasDisplay.tsx
 msgid "Anchor"
 msgstr "Ancre"
+
+#: packages/core/src/app/screens/Settings/components/TapToUnlockSection.tsx
+#~ msgid "another device"
+#~ msgstr "un autre appareil"
 
 #: packages/core/src/app/components/EntryRow.tsx
 msgid "Another item uses this password"
@@ -5164,6 +5189,10 @@ msgstr "Supprimer la pièce jointe"
 msgid "Remove field"
 msgstr "Supprimer le champ"
 
+#: packages/core/src/app/screens/Settings/components/TapToUnlockSection.tsx
+msgid "Remove from all devices"
+msgstr "Supprimer de tous les appareils"
+
 #: packages/core/src/app/entry-modes/ssh-key.tsx
 msgid "Remove host"
 msgstr "Supprimer l’hôte"
@@ -5195,6 +5224,10 @@ msgstr "Supprimer la clé ajoutée {added}"
 #: packages/core/src/app/entry-modes/login.tsx
 msgid "Remove URL"
 msgstr "Supprimer l'URL"
+
+#: packages/core/src/app/screens/Settings/components/TapToUnlockSection.tsx
+msgid "Removed on another device, but kept here as your only way in. Turn on a master password to remove it."
+msgstr "Supprimé sur un autre appareil, mais conservé ici comme votre seul moyen d’accès. Activez un mot de passe principal pour le supprimer."
 
 #. placeholder {0}: tags.length - 1
 #: packages/core/src/app/entry-modes/tags.tsx
@@ -6805,6 +6838,10 @@ msgstr "Ce navigateur contient {browserName} ({browserEntries} entrées). L'appl
 #: packages/core/src/app/screens/Settings/components/TwoVaultsPrompt.tsx
 msgid "This browser has {browserName} ({browserEntries} entries). The desktop app has {desktopName}."
 msgstr "Ce navigateur contient {browserName} ({browserEntries} entrées). L'application de bureau contient {desktopName}."
+
+#: packages/core/src/app/screens/Settings/components/TapToUnlockSection.tsx
+msgid "this browser only"
+msgstr "ce navigateur uniquement"
 
 #: packages/core/src/app/screens/Settings/components/DesktopLinkSection.tsx
 msgid "This browser stops filling and unlocking through the desktop app. The vault keeps syncing."

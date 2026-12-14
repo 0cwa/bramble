@@ -55,13 +55,19 @@ let keys: {
 	synced: boolean;
 	heldByBramble?: true;
 	uv?: boolean;
+	travels?: true;
+	addedBy?: string;
+	addedOn?: string;
+	keptHere?: true;
+	browserOnly?: true;
 }[] = [];
+const revokeWebauthnKey = vi.fn(async (_slotIdB64: string) => {});
 
 vi.mock("../../../../hooks/useVault", () => ({
 	useVault: () => ({
 		webauthnKeys: keys,
 		registerWebauthnKey,
-		revokeWebauthnKey: vi.fn(),
+		revokeWebauthnKey,
 		hasPasswordSlot: vault.hasPasswordSlot,
 		hasRecoveryCode: true,
 		unlockedWithRecoveryCode: false,
@@ -92,6 +98,7 @@ afterEach(() => {
 	handoff.mustHandOff = false;
 	handoff.handOff = () => {};
 	registerWebauthnKey.mockReset();
+	revokeWebauthnKey.mockReset();
 });
 
 beforeAll(() => {
@@ -219,6 +226,101 @@ describe("TapToUnlockSection, a key that skips its PIN", () => {
 		];
 		await mount();
 		expect(screen.queryByText(/PIN not used/)).toBeNull();
+	});
+});
+
+// A security key that travels unlocks on every device of the group (docs/security-key-sync.md).
+describe("TapToUnlockSection, keys on every device", () => {
+	const yubikey = (over: Partial<(typeof keys)[number]> = {}) => ({
+		slotIdB64: "AA==",
+		label: "YubiKey",
+		addedAt: 1,
+		kind: "securityKey",
+		synced: false,
+		uv: true,
+		...over,
+	});
+
+	it("says a key that travels works on all your devices, and removing it removes it everywhere", async () => {
+		keys = [yubikey({ travels: true })];
+		await mount();
+		expect(screen.getByText("all your devices")).toBeTruthy();
+		fireEvent.click(screen.getByRole("button", { name: "Remove YubiKey" }));
+		expect(screen.getByRole("button", { name: "Remove from all devices" })).toBeTruthy();
+	});
+
+	it("says a key that doesn't travel works on this device only", async () => {
+		keys = [yubikey()];
+		await mount();
+		expect(screen.getByText("this device only")).toBeTruthy();
+		fireEvent.click(screen.getByRole("button", { name: "Remove YubiKey" }));
+		expect(screen.getByRole("button", { name: "Remove" })).toBeTruthy();
+	});
+
+	it("says which device added a key", async () => {
+		keys = [yubikey({ travels: true, addedBy: "laptop", addedOn: "Firefox on Mac" })];
+		await mount();
+		expect(screen.getByText("Added on Firefox on Mac")).toBeTruthy();
+	});
+
+	it("says why a key removed elsewhere is still here", async () => {
+		keys = [yubikey({ keptHere: true })];
+		await mount();
+		expect(screen.getByText(/kept here as your only way in/)).toBeTruthy();
+	});
+
+	it("adds Chrome's older key again, then removes the old one", async () => {
+		keys = [yubikey({ browserOnly: true })];
+		await mount();
+		expect(screen.getByText("this browser only")).toBeTruthy();
+		await act(async () => {
+			fireEvent.click(
+				screen.getByRole("button", { name: "Add again to use it on all your devices" }),
+			);
+		});
+		expect((screen.getByLabelText("Name this key (optional)") as HTMLInputElement).value).toBe(
+			"YubiKey",
+		);
+		await act(async () => {
+			fireEvent.click(screen.getByRole("button", { name: "Security key" }));
+		});
+		expect(registerWebauthnKey).toHaveBeenCalledWith("YubiKey", "securityKey", KEY);
+		expect(revokeWebauthnKey).toHaveBeenCalledWith("AA==");
+	});
+
+	it("keeps the old key when adding it again fails", async () => {
+		keys = [yubikey({ browserOnly: true })];
+		registerWebauthnKey.mockRejectedValueOnce(new Error("cancelled"));
+		await mount();
+		await act(async () => {
+			fireEvent.click(
+				screen.getByRole("button", { name: "Add again to use it on all your devices" }),
+			);
+		});
+		await act(async () => {
+			fireEvent.click(screen.getByRole("button", { name: "Security key" }));
+		});
+		expect(revokeWebauthnKey).not.toHaveBeenCalled();
+	});
+
+	it("removes nothing when a plain Add follows a cancelled Add again", async () => {
+		keys = [yubikey({ browserOnly: true })];
+		await mount();
+		await act(async () => {
+			fireEvent.click(
+				screen.getByRole("button", { name: "Add again to use it on all your devices" }),
+			);
+		});
+		await act(async () => {
+			fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+		});
+		await act(async () => {
+			fireEvent.click(screen.getByRole("button", { name: "Add" }));
+		});
+		await act(async () => {
+			fireEvent.click(screen.getByRole("button", { name: "Security key" }));
+		});
+		expect(revokeWebauthnKey).not.toHaveBeenCalled();
 	});
 });
 

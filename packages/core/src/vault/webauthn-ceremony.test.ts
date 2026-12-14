@@ -9,6 +9,7 @@ import {
 	setWebauthnBackend,
 	setWebauthnInterceptionPauser,
 	setWebauthnRpId,
+	slotRpId,
 	unlockRpIdOrder,
 	type WebauthnBackend,
 	webauthnUnlockPossible,
@@ -31,9 +32,10 @@ function authData(flags: number): ArrayBuffer {
 type ExtResults = { prf?: { enabled?: boolean; results?: { first?: ArrayBuffer } } };
 
 /** create() answers through getAuthenticatorData(), get() through authenticatorData. */
-function credential(ext: ExtResults, flags = UP_UV) {
+function credential(ext: ExtResults, flags = UP_UV, authenticatorAttachment?: string) {
 	return {
 		rawId: RAW_ID,
+		authenticatorAttachment,
 		response: { getAuthenticatorData: () => authData(flags), authenticatorData: authData(flags) },
 		getClientExtensionResults: () => ext,
 	};
@@ -87,7 +89,40 @@ describe("createPrfCredential ceremony options", () => {
 
 		const selection = publicKeyArg(api.create).authenticatorSelection;
 		expect(selection.residentKey).toBe("discouraged");
-		expect(selection.authenticatorAttachment).toBeUndefined();
+	});
+
+	it("asks for a roaming authenticator, so this machine's own can't answer for a security key", async () => {
+		const api = stubCredentials();
+		await createPrfCredential("YubiKey", { kind: "securityKey" });
+		expect(publicKeyArg(api.create).authenticatorSelection.authenticatorAttachment).toBe(
+			"cross-platform",
+		);
+	});
+
+	it("reports a key as roaming only when a roaming authenticator answered and nothing backs it up", async () => {
+		const made = (attachment: string | undefined, flags = UP_UV) => {
+			stubCredentials({
+				create: vi.fn(async () =>
+					credential({ prf: { results: { first: SECRET } } }, flags, attachment),
+				),
+			});
+			return createPrfCredential("YubiKey", { kind: "securityKey" });
+		};
+		expect((await made("cross-platform")).roaming).toBe(true);
+		expect((await made("platform")).roaming).toBe(false);
+		expect((await made(undefined)).roaming).toBe(false);
+		// The backup flag: a passkey store answered, so the credential lives in an account.
+		expect((await made("cross-platform", UP_UV | 0x10)).roaming).toBe(false);
+	});
+
+	it("reports what answered an unlock, for a key whose label never recorded it", async () => {
+		stubCredentials({
+			get: vi.fn(async () =>
+				credential({ prf: { results: { first: SECRET } } }, UP_UV, "cross-platform"),
+			),
+		});
+		const got = await getPrfSecret([{ credentialId: new Uint8Array([1]) }], new Uint8Array(32));
+		expect(got.roaming).toBe(true);
 	});
 
 	it("defaults to the security-key options, so existing callers are unchanged", async () => {
@@ -125,14 +160,14 @@ describe("explicit rpID (Firefox)", () => {
 		expect(publicKeyArg(api.create).rp).toEqual({ name: "Vault", id: "bramble.sh" });
 	});
 
-	it("leaves security keys on the implicit rpID even once a shared one is installed", async () => {
-		// Moving them would invalidate every already-registered key, and buys nothing: Firefox
-		// has no PRF for external keys, so there is no roaming to gain.
+	it("registers security keys under the shared rpID too, so their slots can travel", async () => {
+		// Chrome's older keys stay under the implicit rpID and keep unlocking there; new ones go
+		// where every other device asks (docs/security-key-sync.md).
 		const api = stubCredentials();
 		setWebauthnRpId("bramble.sh");
 		await createPrfCredential("YubiKey", { kind: "securityKey" });
 
-		expect(publicKeyArg(api.create).rp).toEqual({ name: "Vault" });
+		expect(publicKeyArg(api.create).rp).toEqual({ name: "Vault", id: "bramble.sh" });
 	});
 
 	it("translates an old browser's refusal without naming only one of them", async () => {
@@ -143,7 +178,7 @@ describe("explicit rpID (Firefox)", () => {
 		setWebauthnRpId("bramble.sh");
 
 		await expect(createPrfCredential("Touch ID", { kind: "platform" })).rejects.toThrow(
-			/Chrome 122 or Firefox 150/,
+			/Chrome 122 or later, with Bramble allowed on all sites/,
 		);
 	});
 
@@ -356,7 +391,7 @@ describe("unlock failures across browsers", () => {
 			getPrfSecret([{ credentialId: new Uint8Array([9]) }], new Uint8Array(32), {
 				forUnlock: true,
 			}),
-		).rejects.toThrow(/registered per browser/);
+		).rejects.toThrow(/synced while unlocked/);
 	});
 
 	it("points at Bramble Desktop when it holds the key, since a key removed there fails the same way", async () => {
@@ -392,7 +427,7 @@ describe("unlock failures across browsers", () => {
 			getPrfSecret([{ credentialId: new Uint8Array([9]) }], new Uint8Array(32), {
 				forUnlock: true,
 			}),
-		).rejects.toThrow(/registered per browser/);
+		).rejects.toThrow(/synced while unlocked/);
 	});
 });
 
@@ -426,20 +461,40 @@ describe("a browser that refuses passkeys in this window", () => {
 });
 
 describe("rpID selection", () => {
-	it("routes platform keys to the shared rpID and security keys to the implicit one", () => {
+	it("routes every new key to the shared rpID, Chrome's security keys included", () => {
 		setWebauthnRpId("bramble.sh");
 		expect(rpIdFor("platform")).toBe("bramble.sh");
-		expect(rpIdFor("securityKey")).toBeUndefined();
+		expect(rpIdFor("securityKey")).toBe("bramble.sh");
 	});
 
-	it("tries the platform rpID first when this device registered a platform key", () => {
+	it("reads a slot's rpID off its label, and Chrome's older security keys as the implicit one", () => {
 		setWebauthnRpId("bramble.sh");
-		expect(unlockRpIdOrder(true)).toEqual(["bramble.sh", undefined]);
+		expect(slotRpId({ kind: "securityKey", rpId: "bramble.sh" })).toBe("bramble.sh");
+		expect(slotRpId({ kind: "platform" })).toBe("bramble.sh");
+		expect(slotRpId({ kind: "securityKey" })).toBeUndefined();
+		expect(slotRpId({})).toBeUndefined();
+		expect(slotRpId(undefined)).toBeNull();
 	});
 
-	it("tries the implicit rpID first otherwise, so existing security-key users keep one prompt", () => {
+	it("reads older security keys as the shared rpID where the implicit one never worked", () => {
+		setWebauthnRpId("bramble.sh", { implicitUsable: false });
+		expect(slotRpId({ kind: "securityKey" })).toBe("bramble.sh");
+	});
+
+	it("asks once when every slot says where it lives", () => {
 		setWebauthnRpId("bramble.sh");
-		expect(unlockRpIdOrder(false)).toEqual([undefined, "bramble.sh"]);
+		expect(unlockRpIdOrder(["bramble.sh", "bramble.sh"])).toEqual(["bramble.sh"]);
+		expect(unlockRpIdOrder([undefined])).toEqual([undefined]);
+	});
+
+	it("tries the shared rpID first in a vault holding both, then Chrome's older keys", () => {
+		setWebauthnRpId("bramble.sh");
+		expect(unlockRpIdOrder([undefined, "bramble.sh"])).toEqual(["bramble.sh", undefined]);
+	});
+
+	it("tries both for a slot nothing describes", () => {
+		setWebauthnRpId("bramble.sh");
+		expect(unlockRpIdOrder([null])).toEqual(["bramble.sh", undefined]);
 	});
 
 	it("never offers Firefox an rpID it is refused outright", () => {
@@ -447,27 +502,21 @@ describe("rpID selection", () => {
 		// refusal, not a miss - so offering it is not a cheap wrong guess. It has no security keys
 		// registered under an implicit rpID either, so there is nothing to lose by dropping it.
 		setWebauthnRpId("bramble.sh", { implicitUsable: false });
-		expect(unlockRpIdOrder(true)).toEqual(["bramble.sh"]);
-		expect(unlockRpIdOrder(false)).toEqual(["bramble.sh"]);
-	});
-
-	it("still offers the implicit rpID where it works, for existing security keys", () => {
-		setWebauthnRpId("bramble.sh", { implicitUsable: true });
-		expect(unlockRpIdOrder(false)).toEqual([undefined, "bramble.sh"]);
+		expect(unlockRpIdOrder([null])).toEqual(["bramble.sh"]);
+		expect(unlockRpIdOrder(["bramble.sh"])).toEqual(["bramble.sh"]);
 	});
 
 	it("falls back to the implicit rpID when no explicit one is installed", () => {
 		// Otherwise a platform that installs nothing would be left with an empty candidate list
 		// and could never unlock at all.
 		setWebauthnRpId(undefined, { implicitUsable: false });
-		expect(unlockRpIdOrder(true)).toEqual([undefined]);
+		expect(unlockRpIdOrder([null])).toEqual([undefined]);
 	});
 
 	it("never prompts twice for the same rpID when none is installed", () => {
-		// Mobile and desktop install nothing; both entries would collapse to undefined.
 		setWebauthnRpId(undefined);
-		expect(unlockRpIdOrder(true)).toEqual([undefined]);
-		expect(unlockRpIdOrder(false)).toEqual([undefined]);
+		expect(unlockRpIdOrder([null])).toEqual([undefined]);
+		expect(unlockRpIdOrder([undefined, null])).toEqual([undefined]);
 	});
 });
 
@@ -520,7 +569,7 @@ describe("unlocking across both rpIDs", () => {
 		stubCredentials({ get });
 
 		await expect(getPrfSecretAcrossRpIds(ALLOW, SALT, [undefined, "bramble.sh"])).rejects.toThrow(
-			/registered per browser/,
+			/synced while unlocked/,
 		);
 		expect(get).toHaveBeenCalledTimes(2);
 	});
@@ -584,6 +633,7 @@ describe("new security keys use their PIN", () => {
 		await createPrfCredential("YubiKey", { kind: "securityKey" });
 
 		expect(publicKeyArg(api.create).authenticatorSelection).toEqual({
+			authenticatorAttachment: "cross-platform",
 			residentKey: "discouraged",
 			userVerification: "required",
 		});
@@ -626,7 +676,7 @@ describe("new security keys use their PIN", () => {
 		);
 	});
 
-	it("registers a security key under the shared rpID where the implicit one is unusable", async () => {
+	it("registers a security key under the shared rpID whether or not the implicit one works", async () => {
 		setWebauthnRpId("bramble.sh", { implicitUsable: false });
 		const firefox = twoTaps();
 		await createPrfCredential("YubiKey", { kind: "securityKey" });
@@ -636,7 +686,8 @@ describe("new security keys use their PIN", () => {
 		setWebauthnRpId("bramble.sh", { implicitUsable: true });
 		const chromium = twoTaps();
 		await createPrfCredential("YubiKey", { kind: "securityKey" });
-		expect(publicKeyArg(chromium.create).rp.id).toBeUndefined();
+		expect(publicKeyArg(chromium.create).rp.id).toBe("bramble.sh");
+		expect(publicKeyArg(chromium.get).rpId).toBe("bramble.sh");
 	});
 
 	it("tells the browser which keys the vault already has", async () => {
@@ -699,7 +750,11 @@ describe("new security keys use their PIN", () => {
 		expect(fake.create).toHaveBeenCalledWith(
 			expect.objectContaining({
 				userName: "YubiKey",
-				selection: { residentKey: "discouraged", userVerification: "required" },
+				selection: {
+					authenticatorAttachment: "cross-platform",
+					residentKey: "discouraged",
+					userVerification: "required",
+				},
 			}),
 		);
 		expect(fake.get).toHaveBeenCalledOnce();

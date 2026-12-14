@@ -87,6 +87,7 @@ describe("desktopWebauthnBackend", () => {
 			prfFirst: new Uint8Array([5]),
 			uv: true,
 			synced: false,
+			attachment: "cross-platform",
 		});
 	});
 
@@ -175,7 +176,12 @@ describe("desktopWebauthnBackend", () => {
 				pin: "1234",
 			},
 		});
-		expect(got).toEqual({ rawId: new Uint8Array([7]), prfFirst: new Uint8Array([5, 5]), uv: true });
+		expect(got).toEqual({
+			rawId: new Uint8Array([7]),
+			prfFirst: new Uint8Array([5, 5]),
+			uv: true,
+			attachment: "cross-platform",
+		});
 	});
 
 	it("adds security keys only, never Touch ID as a slot", async () => {
