@@ -184,6 +184,12 @@ describe("points", () => {
 		assert.deepEqual(points(`${SUPPORT_BANNER}\n\nLead.\n\n- One.\n`), ["Lead.", "One."]);
 	});
 
+	it("leaves out a hand-edited banner", () => {
+		assert.deepEqual(points("Chip in: [Ko-fi](https://ko-fi.com/bramble_sh)\n\n---\n\nLead.\n"), [
+			"Lead.",
+		]);
+	});
+
 	it("keeps a body with a rule but no banner", () => {
 		assert.deepEqual(points("Lead.\n\n---\n\nMore.\n"), ["Lead.", "---", "More."]);
 	});

@@ -147,6 +147,25 @@ describe("explicit rpID (Firefox)", () => {
 		);
 	});
 
+	it("points Firefox at its site access, since a Firefox too old for the rpID never gets here (#361)", async () => {
+		// Firefox before 150 is given no rpID, so the section hides. From 150 a refusal means the
+		// extension's access to bramble.sh is switched off in about:addons or blocked by policy.
+		const create = vi.fn(async () => {
+			throw Object.assign(new Error("The operation is insecure."), { name: "SecurityError" });
+		});
+		vi.stubGlobal("navigator", {
+			credentials: { create, get: vi.fn() },
+			userAgent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:162.0) Gecko/20100101 Firefox/162.0",
+		});
+		setWebauthnRpId("bramble.sh", { implicitUsable: false });
+
+		for (const kind of ["securityKey", "platform"] as const) {
+			await expect(createPrfCredential("Key", { kind })).rejects.toThrow(
+				/Firefox didn't let Bramble register a key\. In about:addons/,
+			);
+		}
+	});
+
 	it("lets a SecurityError through untranslated on Chromium, where no rpID is in play", async () => {
 		const create = vi.fn(async () => {
 			throw Object.assign(new Error("The operation is insecure."), { name: "SecurityError" });
@@ -374,6 +393,35 @@ describe("unlock failures across browsers", () => {
 				forUnlock: true,
 			}),
 		).rejects.toThrow(/registered per browser/);
+	});
+});
+
+// #364: Search refuses WebAuthn in a pop-out window, which is one of its tabs.
+describe("a browser that refuses passkeys in this window", () => {
+	const refused = () => new DOMException("Passkeys need a secure page.", "NotAllowedError");
+	const IN_TOOLBAR = /only allows Tap to unlock from the Bramble icon/;
+
+	it("says so on unlock, without asking under the other rpID", async () => {
+		const get = vi.fn(async () => {
+			throw refused();
+		});
+		stubCredentials({ get });
+		const error = await getPrfSecretAcrossRpIds(
+			[{ credentialId: new Uint8Array([9]) }],
+			new Uint8Array(32),
+			[undefined, "bramble.sh"],
+		).catch((e) => e);
+		expect(error.message).toMatch(IN_TOOLBAR);
+		expect((error.cause as { name?: string })?.name).toBe("NotAllowedError");
+		expect(get).toHaveBeenCalledOnce();
+	});
+
+	it("says so when adding a key", async () => {
+		const create = vi.fn(async () => {
+			throw refused();
+		});
+		stubCredentials({ create });
+		await expect(createPrfCredential("Key", { kind: "securityKey" })).rejects.toThrow(IN_TOOLBAR);
 	});
 });
 

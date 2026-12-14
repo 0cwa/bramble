@@ -1,13 +1,13 @@
 ---
-version: 1.45.0
+version: 1.46.0
 ---
 
-Bramble ha un nuovo aspetto e tutte le app Bramble ora possono essere sbloccate con una chiave di sicurezza.
+Gli accessi e le carte mostrano l'icona del sito o della rete della carta e si può scegliere un'icona personalizzata.
 
-- Bramble ha un nuovo aspetto, con nuovi colori, un nuovo carattere e schermate più ampie. Per mantenere quello precedente, scelga Legacy alla voce Colori in Impostazioni → Aspetto.
-- Anche il menu di riempimento automatico e le schede di salvataggio e passkey sulle pagine web hanno il nuovo aspetto.
-- Sbloccare con una chiave di sicurezza, come una YubiKey, in ogni app Bramble: le estensioni per browser, l'app desktop, iPhone (iOS 26.4 o versioni successive) e Android.
-- Aggiungere un computer digitando il codice di 16 cifre mostrato sotto il codice QR.
-- L'abbinamento e la sincronizzazione sono protetti contro i futuri computer quantistici: ML-KEM-768 sigilla l'intero codice di abbinamento e la sincronizzazione tra i dispositivi con questa versione usa Noise KKpsk2 con una chiave derivata dalla chiave di gruppo della cassaforte.
-- Esportare la cassaforte, inviare elementi o aggiungere un nuovo metodo di sblocco ora richiede prima la password principale.
-- Correzioni di sicurezza in tutta l'app, come mantenere la chiave della cassaforte lontana dalle schermate dell'app e cancellarla dalla memoria quando viene bloccata.
+- Gli accessi per i siti comuni mostrano l'icona del sito e le carte mostrano quella della rete. Per assegnare un'icona personalizzata a un elemento, modificarlo e scegliere l'icona accanto al nome.
+- Anche il menu di riempimento automatico mostra le icone. Per ottenere un'icona da un sito per cui Bramble non dispone di icone, attivare Recuperare le icone dei siti in Impostazioni → Generale. L'opzione è disattivata per impostazione predefinita.
+- Assegnare un nome a una destinazione di backup: ogni scheda di backup indica dove viene eseguito il backup.
+- Se Firefox non consente a Bramble di registrare una chiave di sicurezza, Bramble ora indica quale impostazione di Firefox modificare.
+- Un'esportazione KeePass si apre in KeePassXC anche quando un valore contiene un carattere di controllo.
+- Il testo attenuato della modalità scura è più leggibile e i menu a discesa seguono il tema scuro o chiaro selezionato.
+- Correzioni di sicurezza.

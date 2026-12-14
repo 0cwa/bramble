@@ -23,7 +23,8 @@
 				"center": true,
 				"resizable": true,
 				"fullscreen": false,
-				"contentProtected": true
+				"contentProtected": true,
+				"dragDropEnabled": false
 			},
 			{
 				"label": "spotlight",

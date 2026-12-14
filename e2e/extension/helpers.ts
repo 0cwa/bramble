@@ -55,6 +55,8 @@ export async function createVault(page: Page, extensionId: string, password = ST
 /** The size the extension opens its pop-out window at (background/popout.ts). A test page is a
  * 1280px tab, and at that width the pop-out shows two panes, which is not where it starts. */
 export const POPOUT_SIZE = { width: 500, height: 600 };
+/** The attached popup's own size (popup.html), shorter than a test page or the pop-out. */
+export const POPUP_SIZE = { width: 500, height: 550 };
 
 export async function openPopup(
 	page: Page,
@@ -187,6 +189,18 @@ export async function openExampleLogin(
 	await popup.getByText("Example Login").click();
 	await expect(popup.getByRole("button", { name: "Edit entry" })).toBeVisible();
 	return popup;
+}
+
+/** A list row's tile: what it draws, as the unit tests name it. */
+export async function rowTile(popup: Page, name = "Example Login"): Promise<string> {
+	const tile = entryRow(popup, name).locator("[aria-hidden]").first();
+	return tile.evaluate((el) =>
+		el.tagName === "IMG"
+			? `image ${(el as HTMLImageElement).src.split(",")[0]}`
+			: el.classList.contains("site-icon")
+				? "pack"
+				: "letter",
+	);
 }
 
 /** Add a login for example.com carrying an authenticator key, through the popup's own UI. */

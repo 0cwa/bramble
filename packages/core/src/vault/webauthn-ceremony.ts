@@ -23,6 +23,27 @@ export function setWebauthnInterceptionPauser(pauser: WebauthnPauser): void {
 	pauseHostInterception = pauser;
 }
 
+// Search, a WebKit browser that runs Chrome extensions, handles passkeys itself in its tabs and
+// refuses any page that isn't a website, with these words. A pop-out window is one of its tabs;
+// the toolbar popup is not, and works (#364). As a bare NotAllowedError it would read as a dismissed
+// prompt or a key from another browser.
+const HOST_REFUSED = "Passkeys need a secure page.";
+
+/** One navigator.credentials call, with the host's interception paused around it. */
+async function ceremony<T>(call: () => Promise<T>): Promise<T> {
+	try {
+		return await pauseHostInterception(call);
+	} catch (e) {
+		const { name, message } = (e ?? {}) as { name?: string; message?: string };
+		if (name === "NotAllowedError" && message === HOST_REFUSED) {
+			throw new Error("This browser only allows Tap to unlock from the Bramble icon.", {
+				cause: e,
+			});
+		}
+		throw e;
+	}
+}
+
 // Platform authenticators register under a SHARED explicit rpID on both browsers, so a key made
 // in Chrome unlocks in Firefox: Apple Passwords syncs the credential and Windows Hello is an OS
 // store both browsers reach, so a matching rpID is all that is missing. Chrome M122+ and Firefox
@@ -207,7 +228,7 @@ function randomBytes(n: number): Uint8Array {
 
 export const browserBackend: WebauthnBackend = {
 	async create({ rpId, userName, userId, salt, selection, exclude = [] }) {
-		const created = (await pauseHostInterception(() =>
+		const created = (await ceremony(() =>
 			navigator.credentials.create({
 				publicKey: {
 					challenge: randomBytes(32) as BufferSource,
@@ -274,7 +295,7 @@ export const browserBackend: WebauthnBackend = {
 				},
 			},
 		} as unknown as PublicKeyCredentialRequestOptions;
-		const credential = (await pauseHostInterception(() =>
+		const credential = (await ceremony(() =>
 			navigator.credentials.get({ publicKey }),
 		)) as PublicKeyCredential | null;
 		// With an allow list a browser rejects rather than resolving null, so a null is the same
@@ -327,10 +348,23 @@ function noPrfError(kind: WebauthnKeyKind): Error {
 	);
 }
 
-function firefoxOnMac(): boolean {
-	const ua = globalThis.navigator?.userAgent ?? "";
-	return /Firefox\//.test(ua) && /Macintosh/.test(ua);
+function firefox(): boolean {
+	return /Firefox\//.test(globalThis.navigator?.userAgent ?? "");
 }
+
+function firefoxOnMac(): boolean {
+	return firefox() && /Macintosh/.test(globalThis.navigator?.userAgent ?? "");
+}
+
+// Claiming an rpID needs Chrome M122+ or Firefox 150+, and access to that domain right now.
+// Firefox before 150 never gets this far: the shell installs no rpID there and the section hides.
+// So on Firefox a refusal is about access. Firefox checks the host permissions the user has
+// granted, not the manifest, and about:addons can switch them off; an enterprise policy can also
+// restrict the domain (#361). Chrome 116-121, which the manifest still allows, is too old.
+const RP_ID_REFUSED_FIREFOX =
+	"Firefox didn't let Bramble register a key. In about:addons, choose Bramble, open Permissions, and turn on “Access your data for all websites”. If your organization manages Firefox, its policy may block this.";
+const RP_ID_REFUSED =
+	"This browser is too old to register a key for Bramble. Chrome 122 or Firefox 150 and newer are supported.";
 
 /**
  * A key registered in one browser cannot unlock in the other, because the two use different
@@ -490,15 +524,9 @@ export async function createPrfCredential(
 			uv: read.uv,
 		};
 	} catch (e) {
-		// Claiming an rpID from a host_permissions domain needs Chrome M122+ or Firefox 150+.
-		// Older builds refuse the ceremony outright, as does any browser where the domain is not
-		// in host_permissions. Now that BOTH browsers use the shared rpID for platform keys, this
-		// message cannot name just one of them.
+		// The browser would not let this origin claim the rpID; see RP_ID_REFUSED_FIREFOX.
 		if (rpId && (e as { name?: string })?.name === "SecurityError") {
-			throw new Error(
-				"This browser is too old to register a key for Bramble. Chrome 122 or Firefox 150 and newer are supported.",
-				{ cause: e },
-			);
+			throw new Error(firefox() ? RP_ID_REFUSED_FIREFOX : RP_ID_REFUSED, { cause: e });
 		}
 		// The key holds a credential from excludeCredentials: it already unlocks this vault.
 		if ((e as { name?: string })?.name === "InvalidStateError") {

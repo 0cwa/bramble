@@ -8,6 +8,6 @@ export const SUPPORT_BANNER = `Bramble is a free and open source project that pu
 /** The body without the banner, matched loosely so a hand-edited one still comes off. */
 export function stripSupportBanner(body: string): string {
 	const rule = /^\s*-{3,}\s*$/m.exec(body);
-	if (!rule || !body.slice(0, rule.index).includes("ko-fi.com")) return body;
+	if (!rule || !body.slice(0, rule.index).includes("ko-fi")) return body;
 	return body.slice(rule.index + rule[0].length).replace(/^\s+/, "");
 }

@@ -688,9 +688,10 @@ offline-only). Source of truth is the persisted `sync.group` roster.
   `device.name:<id>` instead, so any device names any device and the name rides the entries payload.
   The roster `label` stays the device's own default and shows whenever no name was given. See
   docs/synced-settings.md ("Device names").
-- **Secure storage, done.** The device keypair (and group key) now live in Keychain/Keystore on
-  mobile and `chrome.storage` on the extension (the earlier plaintext-`Preferences` note is
-  resolved).
+- **Secure storage, done.** The device keypair lives in Keychain/Keystore on mobile, and in
+  `chrome.storage` on the extension with its private half sealed under the vault's key. The
+  group key stays in Preferences and `chrome.storage`. The earlier plaintext-`Preferences` note
+  is resolved.
 
 ## Build / packaging notes
 

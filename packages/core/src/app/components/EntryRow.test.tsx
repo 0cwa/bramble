@@ -436,3 +436,33 @@ describe("EntryRow without an edit action", () => {
 		expect(screen.queryByRole("button", { name: "Edit" })).toBeNull();
 	});
 });
+
+// docs/entry-icons.md: a login for a site in the built-in pack shows that site's icon instead of
+// the coloured tile; any other keeps the tile and its initials.
+describe("EntryRow site icon", () => {
+	const tile = () =>
+		document.querySelector<HTMLElement>("[data-entry-row] [aria-hidden].icon-sized");
+
+	it("shows the pack's icon for a known site", () => {
+		renderRow({ initials: "GI", site: "github.com" });
+		expect(tile()?.classList.contains("site-icon")).toBe(true);
+		expect(tile()?.textContent).toBe("");
+		expect(tile()?.style.getPropertyValue("--si-img")).toMatch(/sprite/);
+	});
+
+	it("marks an icon that has a dark version", () => {
+		renderRow({ initials: "GI", site: "github.com" });
+		expect(tile()?.dataset.dark).toBe("true");
+	});
+
+	it("keeps the coloured tile for a site the pack doesn't have", () => {
+		renderRow({ initials: "EX", site: "example.org" });
+		expect(tile()?.classList.contains("entry-icon")).toBe(true);
+		expect(tile()?.textContent).toBe("EX");
+	});
+
+	it("keeps the coloured tile for an entry with no site", () => {
+		renderRow({ initials: "GI" });
+		expect(tile()?.classList.contains("entry-icon")).toBe(true);
+	});
+});

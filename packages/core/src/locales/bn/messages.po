@@ -78,6 +78,11 @@ msgstr "{0, plural, one {#টি ডিভাইস এখনও নিজেক
 msgid "{0, plural, one {# entry goes into the file, with its passkeys and history.} other {# entries go into the file, with their passkeys and history.}}"
 msgstr "{0, plural, one {পাসকি ও ইতিহাসসহ #টি এন্ট্রি ফাইলে থাকবে।} other {পাসকি ও ইতিহাসসহ #টি এন্ট্রি ফাইলে থাকবে।}}"
 
+#. placeholder {0}: results.length
+#: packages/core/src/app/entry-modes/icon.tsx
+msgid "{0, plural, one {# icon} other {# icons}}"
+msgstr "{0, plural, one {# আইকন} other {# আইকন}}"
+
 #. placeholder {0}: result.leftOut.items
 #: packages/core/src/app/screens/Import/ImportShell.tsx
 msgid "{0, plural, one {# item in this backup can't be read, so it's left out.} other {# items in this backup can't be read, so they're left out.}}"
@@ -97,6 +102,11 @@ msgstr "{0, plural, one {#টি সংযুক্তি যোগ করুন
 #: packages/core/src/app/bulk-actions/delete.tsx
 msgid "{0, plural, one {Delete # entry?} other {Delete # entries?}}"
 msgstr "{0, plural, one {#টি এন্ট্রি মুছবেন?} other {#টি এন্ট্রি মুছবেন?}}"
+
+#. placeholder {0}: ids.length
+#: packages/core/src/app/screens/Settings/components/IconFetchRow.tsx
+msgid "{0, plural, one {Fetching an icon for # login.} other {Fetching icons for # logins.}}"
+msgstr "{0, plural, one {#টি লগইনের জন্য একটি আইকন আনা হচ্ছে।} other {#টি লগইনের জন্য আইকন আনা হচ্ছে।}}"
 
 #. placeholder {0}: blocked.count
 #: packages/core/src/app/components/backup-blocked.tsx
@@ -1180,6 +1190,10 @@ msgstr "ওয়েব পেজে অটোফিল"
 msgid "AutoFill suggestions"
 msgstr "AutoFill সাজেশন"
 
+#: packages/core/src/app/entry-modes/icon.tsx
+#~ msgid "Automatic"
+#~ msgstr "স্বয়ংক্রিয়"
+
 #: packages/core/src/app/components/PasswordGenerator.tsx
 msgid "Avoid look-alike characters (0 O l 1)"
 msgstr "দেখতে একই রকম অক্ষর বাদ দিন (0 O l 1)"
@@ -1331,8 +1345,12 @@ msgid "Bramble couldn't open this vault right now. Please report this error in o
 msgstr "Bramble এই মুহূর্তে এই ভল্ট খুলতে পারেনি। দয়া করে আমাদের ইস্যু ট্র্যাকারে এই সমস্যার কথা জানান।"
 
 #: packages/core/src/hooks/useCryptoErrorMessage.tsx
-msgid "Bramble couldn't safely update this device's key storage, so the vault stayed locked. Try again."
-msgstr "Bramble এই ডিভাইসের কি স্টোরেজ নিরাপদে আপডেট করতে পারেনি, তাই ভল্ট লক অবস্থাতেই আছে। আবার চেষ্টা করুন।"
+#~ msgid "Bramble couldn't safely update this device's key storage, so the vault stayed locked. Try again."
+#~ msgstr "Bramble এই ডিভাইসের কি স্টোরেজ নিরাপদে আপডেট করতে পারেনি, তাই ভল্ট লক অবস্থাতেই আছে। আবার চেষ্টা করুন।"
+
+#: packages/core/src/hooks/useCryptoErrorMessage.tsx
+msgid "Bramble couldn't safely update this device's key storage. Try again."
+msgstr "Bramble এই ডিভাইসের কি স্টোরেজ নিরাপদে আপডেট করতে পারেনি। আবার চেষ্টা করুন।"
 
 #: packages/core/src/app/screens/Settings/components/SshAgentSection.tsx
 msgid "Bramble couldn't write its files in ~/.ssh/bramble."
@@ -1453,6 +1471,14 @@ msgstr "ব্রাউজার"
 msgid "Bucket"
 msgstr "বাকেট"
 
+#: packages/core/src/app/entry-modes/icon.tsx
+msgid "Built-in"
+msgstr "বিল্ট-ইন"
+
+#: packages/core/src/app/entry-modes/icon.tsx
+msgid "Built-in icons"
+msgstr "বিল্ট-ইন আইকন"
+
 #: packages/core/src/app/components/ui/notes-field.tsx
 msgid "Bulleted list"
 msgstr "বুলেটেড তালিকা"
@@ -1497,6 +1523,7 @@ msgstr "{0} ব্যবহার করা যাবে না: {1}"
 #: packages/core/src/app/components/ui/confirm-dialog.tsx
 #: packages/core/src/app/components/ui/file-password-dialog.tsx
 #: packages/core/src/app/components/ui/inline-confirm.tsx
+#: packages/core/src/app/entry-modes/icon.tsx
 #: packages/core/src/app/routes/PasskeyVerifyRoute.tsx
 #: packages/core/src/app/screens/Auth/Auth.tsx
 #: packages/core/src/app/screens/CreateEntry/EntryForm.tsx
@@ -1549,6 +1576,10 @@ msgstr "পরিবর্তন করুন"
 #: packages/core/src/app/screens/Settings/components/MailboxAccount.tsx
 msgid "Change account number"
 msgstr "অ্যাকাউন্ট নম্বর পরিবর্তন করুন"
+
+#: packages/core/src/app/entry-modes/icon.tsx
+msgid "Change icon"
+msgstr "আইকন পরিবর্তন করুন"
 
 #: packages/core/src/app/entry-modes/login.tsx
 #~ msgid "Change it on the site to keep your account safe."
@@ -1683,6 +1714,10 @@ msgstr "আনলক করতে ভল্ট বেছে নিন"
 #: packages/core/src/app/screens/Restore/RestoreShell.tsx
 msgid "Choose another file"
 msgstr "অন্য একটি ফাইল বেছে নিন"
+
+#: packages/core/src/app/entry-modes/icon.tsx
+#~ msgid "Choose built-in"
+#~ msgstr "বিল্ট-ইন আইকন বেছে নিন"
 
 #: packages/core/src/app/screens/Import/ImportShell.tsx
 msgid "Choose the vault these items should go into"
@@ -2140,6 +2175,10 @@ msgstr "এই ডিভাইসে ট্রান্সফার সার্
 msgid "Couldn't reach your other device. Check the code, including anything after @, and that Add a device is still open there."
 msgstr "আপনার অন্য ডিভাইসে পৌঁছানো যায়নি। কোডটি পরীক্ষা করুন, @-এর পরে থাকা অংশসহ, এবং সেখানে 'ডিভাইস যোগ করুন' স্ক্রিনটি এখনও খোলা আছে কি না তা দেখুন।"
 
+#: packages/core/src/app/entry-modes/icon.tsx
+msgid "Couldn't read that image."
+msgstr "ছবিটি পড়া যায়নি।"
+
 #: packages/core/src/app/screens/Import/ImportShell.tsx
 msgid "Couldn't read that transfer."
 msgstr "ওই ট্রান্সফারটি পড়া যায়নি।"
@@ -2563,6 +2602,10 @@ msgstr "আপডেট ডাউনলোড করে এবং Bramble পু
 #~ msgid "Downloads and restarts Bramble. Your vault is untouched."
 #~ msgstr "আপডেট ডাউনলোড করে Bramble আবার চালু হবে। আপনার ভল্টে কোনো পরিবর্তন হবে না।"
 
+#: packages/core/src/app/entry-modes/icon.tsx
+msgid "Drop an image here, or choose one"
+msgstr "এখানে একটি ছবি ড্রপ করুন, অথবা একটি নির্বাচন করুন"
+
 #: packages/core/src/app/screens/Settings/components/SshAgentSection.tsx
 msgid "DSA keys aren't supported"
 msgstr "DSA কী সমর্থিত নয়"
@@ -2925,6 +2968,14 @@ msgstr "ব্যর্থ হয়েছে"
 msgid "Fair"
 msgstr "মোটামুটি"
 
+#: packages/core/src/app/screens/Settings/components/IconFetchRow.tsx
+msgid "Fetch for existing logins"
+msgstr "বিদ্যমান লগইনগুলির জন্য আইকন সংগ্রহ"
+
+#: packages/core/src/app/screens/Settings/components/IconFetchRow.tsx
+msgid "Fetch site icons"
+msgstr "সাইট আইকন সংগ্রহ"
+
 #: packages/core/src/app/screens/Settings/components/UpdatesSection.tsx
 msgid "Fetches the latest version number from bramble.sh"
 msgstr "bramble.sh থেকে সর্বশেষ সংস্করণ নম্বর আনে"
@@ -3247,6 +3298,10 @@ msgstr "সেভ করেছি"
 #: packages/core/src/app/components/RecoveryCodeDisplay.tsx
 msgid "I've saved it, continue"
 msgstr "সেভ করেছি, চালিয়ে যান"
+
+#: packages/core/src/app/entry-modes/icon.tsx
+msgid "Icon"
+msgstr "আইকন"
 
 #: packages/core/src/app/entry-modes/identity.tsx
 msgid "Identity"
@@ -4016,6 +4071,10 @@ msgstr "নাম"
 msgid "Name"
 msgstr "নাম"
 
+#: packages/core/src/app/screens/Settings/components/BackupSection.tsx
+msgid "Name (optional)"
+msgstr "নাম (ঐচ্ছিক)"
+
 #: packages/core/src/app/screens/VaultHome/VaultSearchBar.tsx
 msgid "Name A-Z"
 msgstr "নাম A-Z"
@@ -4081,6 +4140,10 @@ msgstr "সার্চের সাথে মেলে এমন কোনো �
 #~ msgid "No authenticator QR code found on the page. Make sure it's visible, then retry, or paste the setup key."
 #~ msgstr "No authenticator QR code found on the page. Make sure it's visible, then retry, or paste the setup key."
 
+#: packages/core/src/app/entry-modes/icon.tsx
+msgid "No built-in icon matches."
+msgstr "কোনো বিল্ট-ইন আইকন মিলছে না।"
+
 #: packages/core/src/app/components/ReviewNudgeCard.tsx
 #~ msgid "No company and no marketing budget, so reviews are most of how anyone hears about it. If something is broken instead, the issue tracker is faster than a star rating."
 #~ msgstr "No company and no marketing budget, so reviews are most of how anyone hears about it. If something is broken instead, the issue tracker is faster than a star rating."
@@ -4092,6 +4155,10 @@ msgstr "এখনও কোনো জরুরি কোড নেই।"
 #: packages/core/src/app/screens/Settings/components/RecoveryCodeSection.tsx
 #~ msgid "No emergency code yet. Generate one as a backup way in."
 #~ msgstr "এখনও কোনো জরুরি কোড নেই। প্রবেশের ব্যাকআপ উপায় হিসেবে একটি তৈরি করুন।"
+
+#: packages/core/src/app/entry-modes/icon.tsx
+msgid "No image"
+msgstr "কোনো ছবি নেই"
 
 #: packages/core/src/app/screens/Import/ImportShell.tsx
 msgid "No importable items were found in this database."
@@ -4116,6 +4183,10 @@ msgstr "কোনো লগইন ঝুঁকিতে নেই।"
 #: packages/core/src/app/screens/TotpSetup/TotpSetup.tsx
 msgid "No logins match."
 msgstr "কোনো লগইন মেলেনি।"
+
+#: packages/core/src/app/screens/Settings/components/IconFetchRow.tsx
+msgid "No logins need one."
+msgstr "কোনো লগইনের একটি আইকন প্রয়োজন নেই।"
 
 #: packages/core/src/app/screens/Settings/components/MailboxAccount.tsx
 #: packages/core/src/app/screens/Settings/sync/SyncOverview.tsx
@@ -4718,8 +4789,10 @@ msgstr "আগের কোনো ডেটা ফাঁসে এই পাস�
 msgid "Password strength"
 msgstr "পাসওয়ার্ডের শক্তি"
 
+#. placeholder {0}: entry.name
 #. placeholder {0}: info.hostname
 #: packages/core/src/app/components/CornerSavedToast.tsx
+#: packages/core/src/hooks/usePendingHandoffs.tsx
 msgid "Password updated for {0}"
 msgstr "{0}-এর পাসওয়ার্ড আপডেট করা হয়েছে"
 
@@ -4847,6 +4920,10 @@ msgstr "আপনার অন্য ডিভাইসের কোডের �
 #: packages/core/src/app/entry-modes/attachments.tsx
 msgid "Popout to window to attach files"
 msgstr "ফাইল সংযুক্ত করতে আলাদা উইন্ডোতে খুলুন"
+
+#: packages/core/src/app/entry-modes/icon.tsx
+msgid "Popout to window to upload"
+msgstr "আপলোড করতে উইন্ডোতে খুলুন"
 
 #: packages/core/src/app/entry-modes/identity.tsx
 msgid "Postal code"
@@ -5052,6 +5129,10 @@ msgstr "ফিল্ড বাদ দিন"
 #: packages/core/src/app/entry-modes/ssh-key.tsx
 msgid "Remove host"
 msgstr "হোস্ট সরান"
+
+#: packages/core/src/app/entry-modes/icon.tsx
+msgid "Remove image"
+msgstr "ছবি সরান"
 
 #: packages/core/src/app/entry-modes/login.tsx
 msgid "Remove passkey"
@@ -5495,6 +5576,10 @@ msgstr "এগুলো খুঁজে পেতে #{importedTag} লিখে
 msgid "Search for the login to add the code to."
 msgstr "কোড যোগ করার জন্য লগইনটি খুঁজুন।"
 
+#: packages/core/src/app/entry-modes/icon.tsx
+msgid "Search icons"
+msgstr "আইকন খুঁজুন"
+
 #: packages/core/src/app/screens/TotpSetup/TotpSetup.tsx
 #~ msgid "Search logins"
 #~ msgstr "লগইন খুঁজুন"
@@ -5625,6 +5710,10 @@ msgstr "সার্ভার URL"
 #: packages/core/src/app/screens/Settings/components/SshAgentSection.tsx
 #~ msgid "Servers not named on any key see none of your keys."
 #~ msgstr "কোনো কী-তে নাম নেই এমন সার্ভারগুলো আপনার কোনো কী দেখতে পায় না।"
+
+#: packages/core/src/app/entry-modes/icon.tsx
+msgid "Set"
+msgstr "সেট করুন"
 
 #: packages/core/src/app/screens/Settings/components/GeneralSection.tsx
 msgid "Set by a policy or another extension"
@@ -6249,6 +6338,14 @@ msgstr "এটি Bramble ব্যাকআপ (.bramble) ফাইল বল�
 #: packages/core/src/app/screens/Import/ImportShell.tsx
 msgid "That doesn't look like a Bramble export (.bramble) file."
 msgstr "এটি Bramble এক্সপোর্ট (.bramble) ফাইল বলে মনে হচ্ছে না।"
+
+#: packages/core/src/app/entry-modes/icon.tsx
+msgid "That image has too much detail for an icon. Try a simpler one."
+msgstr "ওই ছবিতে একটি আইকনের জন্য অত্যধিক বিশদ রয়েছে। সহজতর একটি ব্যবহার করে দেখুন।"
+
+#: packages/core/src/app/entry-modes/icon.tsx
+msgid "That image is over 10 MB."
+msgstr "ওই ছবিটি 10 MB-এর বেশি।"
 
 #: packages/core/src/app/entry-modes/card.tsx
 msgid "That isn't the right number of digits for this type of card."
@@ -6963,6 +7060,10 @@ msgstr "ফিল করার সময় 2FA কোডগুলো কপি 
 msgid "Toggle default password manager"
 msgstr "ডিফল্ট পাসওয়ার্ড ম্যানেজার চালু বা বন্ধ করুন"
 
+#: packages/core/src/app/screens/Settings/components/IconFetchRow.tsx
+msgid "Toggle fetching site icons"
+msgstr "সাইট আইকন সংগ্রহ টগল"
+
 #: packages/core/src/app/screens/Settings/components/GeneralSection.tsx
 msgid "Toggle keyboard suggestions"
 msgstr "কিবোর্ড সাজেশন চালু বা বন্ধ করুন"
@@ -7408,6 +7509,14 @@ msgstr "আপডেট হয়েছে {0}"
 msgid "Updates"
 msgstr "আপডেট"
 
+#: packages/core/src/app/entry-modes/icon.tsx
+msgid "Upload"
+msgstr "আপলোড করুন"
+
+#: packages/core/src/app/entry-modes/icon.tsx
+#~ msgid "Upload image"
+#~ msgstr "ছবি আপলোড করুন"
+
 #: packages/core/src/app/entry-modes/login.tsx
 msgid "Use {currentSite}"
 msgstr "{currentSite} ব্যবহার করুন"
@@ -7443,6 +7552,10 @@ msgstr "কমপক্ষে {MIN_PASSWORD_LENGTH} অক্ষর ব্যব
 #: packages/core/src/app/screens/Settings/components/SecurityKeyAddForm.tsx
 msgid "Use at least 4 characters."
 msgstr "অন্তত ৪টি অক্ষর ব্যবহার করুন।"
+
+#: packages/core/src/app/entry-modes/icon.tsx
+#~ msgid "Use automatic"
+#~ msgstr "স্বয়ংক্রিয় ব্যবহার করুন"
 
 #: packages/core/src/app/screens/Settings/components/SshAgentSection.tsx
 msgid "Use Bramble for every server"
@@ -7728,6 +7841,10 @@ msgstr "{appName}-এ স্বাগতম"
 msgid "What's new in {version}"
 msgstr "{version} সংস্করণে নতুন কী আছে"
 
+#: packages/core/src/app/screens/Settings/components/IconFetchRow.tsx
+msgid "When a login has no built-in icon, ask its site for one"
+msgstr "অন্তর্নির্মিত আইকন না থাকলে লগইনের সাইটের কাছে আইকন চায়"
+
 #: packages/core/src/app/screens/Settings/components/GeneralSection.tsx
 msgid "When you click a login field"
 msgstr "আপনি লগইন ফিল্ডে ক্লিক করলে"
@@ -7735,6 +7852,10 @@ msgstr "আপনি লগইন ফিল্ডে ক্লিক করল�
 #: packages/core/src/app/screens/Settings/components/SecurityKeyAddForm.tsx
 msgid "Windows asks for your key's PIN and a touch, twice."
 msgstr "Windows আপনার সিকিউরিটি কি-এর PIN এবং একটি স্পর্শ, দুবার চায়।"
+
+#: packages/core/src/app/screens/Settings/components/SecurityKeyAddForm.tsx
+msgid "Windows asks for your key's PIN in its own window."
+msgstr "Windows তার নিজস্ব উইন্ডোতে আপনার সিকিউরিটি কি-এর PIN চায়।"
 
 #: packages/core/src/app/screens/Settings/components/BiometricSection.tsx
 msgid "Windows Hello"
@@ -7954,6 +8075,10 @@ msgstr "আপনার ফেস বা ফিঙ্গারপ্রিন্
 #: packages/core/src/app/screens/Settings/components/SshAgentSection.tsx
 msgid "Your home folder's path is too long for the agent's socket."
 msgstr "আপনার হোম ফোল্ডারের পাথ এজেন্টের সকেটের জন্য খুব দীর্ঘ।"
+
+#: packages/core/src/app/entry-modes/icon.tsx
+msgid "Your image"
+msgstr "আপনার ছবি"
 
 #: packages/core/src/app/screens/Settings/components/SecurityKeyAddForm.tsx
 msgid "Your iPhone asks for your key's PIN and a tap, twice."

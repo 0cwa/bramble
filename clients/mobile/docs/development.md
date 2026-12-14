@@ -204,10 +204,10 @@ shipping build**. Hard-won setup notes:
 - **iOS 18+ requires a capability declaration** or the provider never appears: the Info.plist
   needs `NSExtension > NSExtensionAttributes > ASCredentialProviderExtensionCapabilities >
   ProvidesPasswords = true`.
-- **The simulator does NOT list third-party AutoFill providers in Settings.** Registration is
+- **Older simulators didn't list third-party AutoFill providers in Settings.** Registration is
   fine (`xcrun simctl spawn <udid> pluginkit -m -p com.apple.authentication-services-credential-provider-ui`
-  shows the extension bound to the AutoFill point), but the Settings UI and the live fill flow
-  are **device-only**. Don't chase the sim here — verify the toggle + fill on real hardware.
+  shows the extension bound to the AutoFill point), and `pluginkit` turns it on without Settings
+  (quirk 19). The live fill flow works in an iOS 27.2 simulator.
 - Verify it built into the app: `find <DerivedData>/Build/Products -name '*.appex'` and
   `ls App.app/PlugIns`. Confirm entitlements via the `*-Simulated.xcent` (the sim variant; the
   plain `.xcent` is the device one and reads empty on a sim build).
@@ -334,15 +334,15 @@ plutil -extract NSExtension.NSExtensionAttributes.ASCredentialProviderExtensionC
 
 ### 19. Enabling the credential provider on a simulator without the Settings UI
 
-Quirk 13 says the Settings AutoFill toggle is device-only. The registration half is reachable from
-the CLI:
+When Settings has no AutoFill toggle for Bramble (quirk 13), turn it on from the CLI:
 ```bash
 xcrun simctl spawn <udid> pluginkit -e use -i app.bramble.mobile.AutoFillProbe   # blank -> "+"
 xcrun simctl spawn <udid> pluginkit -m -vvv -i app.bramble.mobile.AutoFillProbe  # inspect the record
 ```
-Only the flag flip is verified, not that AuthenticationServices honours it for live fill or for the
-credential-exchange picker; `pluginkit` does not surface the extension's declared capabilities either.
-Treat end-to-end behaviour as device-only until proven otherwise.
+In an iOS 27.2 simulator AuthenticationServices honours it: Safari opens Bramble to fill, save and
+insert, as the `e2e/ios/maestro/autofill-*.yaml` flows show. On iOS 26.4 the field menu opened
+nothing. The credential-exchange picker is still unverified, and `pluginkit` does not surface the
+extension's declared capabilities.
 
 ### 20. Debug builds hide the app code in `App.debug.dylib`
 
@@ -471,6 +471,20 @@ which still evaluates in a frozen page. Leaving is `adb shell input keyevent KEY
 written are already buffered outside it, so an upload kept arriving at the server for 78 seconds
 after the app was frozen. Such a test shows whether the bytes arrived, not whether the app kept
 sending; watch `isFrozen` and the JS result for that.
+
+### 25. A number pad or the Passwords bar scrolls the page by 44pt
+
+Focusing a field that opens a number pad (a card's number, expiry or CVV), or one iOS puts its
+**Passwords** bar over the keyboard for (a password field), makes `window.innerHeight` 44pt
+shorter while the page keeps its height, and WebKit scrolls the page by the difference: `scrollY`
+goes to 44 with nothing to reveal. Overflow on `html` doesn't stop it, and neither does showing the
+form accessory bar (it scrolls 78 then). The shift lifts the lock screen's Face ID button above the
+Passwords bar, but on an entry form it slides the top bar under the status bar, where a tap on Save
+scrolls the page instead of saving: the first tap did nothing, the second saved.
+`src/page-top.ts` puts the page back only when the shift put a control under the status bar (or
+off the top, in landscape) and the focused field stays in view without it. The lock screen keeps
+the shift while nothing to tap sits near its top. To see it, measure `scrollY`, `innerHeight` and
+`visualViewport` over quirk 21 with the field focused.
 
 ## Reclaiming disk space
 

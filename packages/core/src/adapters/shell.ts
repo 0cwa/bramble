@@ -37,6 +37,8 @@ export interface PendingNewLogin {
 	url: string;
 	username: string;
 	password: string;
+	/** The login this is a new password for (iOS save), when it is not a new login. */
+	entryId?: string;
 }
 
 /** State carried from the originating popup into a freshly-opened detached window so the pop-out lands on the same route. */

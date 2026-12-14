@@ -439,8 +439,8 @@ without trusting them now. Edits that any honest member merged before the revoca
 spread, because that member's own deltas carry them.
 
 **One signing key per vault, per device.** If one key were a member of two mailboxes, the server
-could link them. The extension already stores the signing key per vault (`getStoredSigningKey`
-in `clients/extension/src/sync/sync-config.ts`); mobile and desktop store one per device
+could link them. The extension already stores the signing key per vault
+(`clients/extension/src/background/device-keys.ts`); mobile and desktop store one per device
 (`sync.signingKey` in `clients/mobile/src/sync/sync-manager.ts` and
 `clients/desktop/src/sync/keys.ts`). Both sync one vault at a time today (`perVaultSync` in
 `core/flags.ts`), but a user can still switch the mailbox on in two vaults. So on mobile and

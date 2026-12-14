@@ -199,6 +199,24 @@ instead of the unlock screen it was opened for. `PopOutHandoff.vaultId` seeds th
 window boots where the user was. Single-vault installs never saw this, because the registry
 auto-selects a lone vault.
 
+### Search cannot run a ceremony in a pop-out window
+
+Search, a WebKit browser that runs Chrome extensions, shows a pop-out window as one of its own tabs,
+and in its tabs it handles WebAuthn itself: a script replaces `navigator.credentials` and hands each
+request to AuthenticationServices, refusing any page that isn't a website with
+`NotAllowedError: Passkeys need a secure page.` The toolbar popup is WebKit's own view and keeps
+WebKit's WebAuthn, so the same tap works there (#364, Search 1.0.28; its source still does this in
+1.0.29).
+
+So on WebKit, an unlock asked for by the page (the in-field mark, the locked row) opens the toolbar
+popup instead of a pop-out (`unlocksInToolbarPopup` in `background/popout.ts`), and falls back to
+the pop-out where `action.openPopup` is missing. Search tells the add-on it runs in Chrome (vendor,
+`userAgentData` and user agent), so `runsOnWebKit` reads the engine off the user agent, which keeps
+WebKit's `AppleWebKit/605` where Chromium's says `537.36`. A ceremony started in a pop-out anyway,
+one the user opened or Settings there, reports the refusal in its own words rather than the
+per-browser message (`ceremony` in `webauthn-ceremony.ts`). It matches Search's message rather than
+detecting Search, so it stops firing once Search lets extension pages through.
+
 ### Testing it without hardware
 
 `e2e/extension/tap-to-unlock.spec.ts` drives the real Settings and unlock UI against a **CDP

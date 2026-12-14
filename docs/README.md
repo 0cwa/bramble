@@ -44,7 +44,7 @@ comments point here instead of repeating it.
 | [protonpass-import.md](protonpass-import.md) | The Proton Pass zip export: each website's autofill rule, Never websites kept out of autofill, and files named by a hash of their vault and file ids |
 | [roboform-import.md](roboform-import.md) | The RoboForm CSV export format: what it leaves out (identities, cards), the spilled fields column, the escaped leading quote |
 | [routing.md](routing.md) | Router guards, back navigation, pop-out handoff |
-| [multiple-vaults.md](multiple-vaults.md) | Plan: parallel vaults on one device (local-id registry, one active vault at a time, active-vault-only sync, switching from the header, vault colours, moving and copying entries between vaults) |
+| [multiple-vaults.md](multiple-vaults.md) | Plan: parallel vaults on one device (local-id registry, one active vault at a time, active-vault-only sync, switching from the header, vault colours, moving and copying entries between vaults, keeping several vaults open (planned, #356)) |
 | [multiple-passwords.md](multiple-passwords.md) | Design: several passwords for one vault, so a family shares a vault with a password each (synced password slots, one admission key per password, removal) |
 | [p2p-sync.md](p2p-sync.md) | Cross-device P2P sync: WebRTC transport, Nostr-subset relay, enrollment + roster-auth, the entry-level merge engine (HLC + tombstones) |
 | [sync-rebroadcast.md](sync-rebroadcast.md) | Entry sync sends the vault when it changes plus a heartbeat, instead of every 4 s, because over TURN the resend is what would use up the free tier; resend on a failed merge, a 10-minute backstop, and counting the ICE guard's answers |
@@ -63,6 +63,7 @@ comments point here instead of repeating it.
 | [email-aliases.md](email-aliases.md) | Plan: per-site email aliases from Addy.io, SimpleLogin and Fastmail (Forward Email deferred, paid-only), why plain `fetch` reaches them from every platform while Firefox Relay and DuckDuckGo cannot be, and why an alias suggestion cannot be pre-generated the way a password is , and a catch-all-domain provider that needs no account and makes the address locally |
 | [firefox-port.md](firefox-port.md) | Firefox MV3 port feasibility and the filesystem-sync gap P2P sync fills |
 | [mobile-port.md](mobile-port.md) | Capacitor mobile port feasibility; native autofill + biometric-unlock constraints |
+| [ios-generate-save-insert.md](ios-generate-save-insert.md) | iOS AutoFill beyond filling (#357): passwords made to a site's rules, saving and updating logins (sealed to the vault while it is locked), and Insert on any text field |
 | [screen-capture-blocking.md](screen-capture-blocking.md) | Keeping Bramble out of screenshots, recording and screen-reading assistants: on by default, a 10-minute pause, and what each OS can and can't do (FLAG_SECURE, the iOS layer redaction, WDA_EXCLUDEFROMCAPTURE, macOS's ScreenCaptureKit gap) |
 | [mobile-update-notice.md](mobile-update-notice.md) | The mobile apps' once-a-day version check: the vault-list card, App Store vs GitHub APK, and the Settings switch |
 | [whats-new.md](whats-new.md) | The card after an update: the per-target notes file that is also the GitHub release summary, when it shows, and the vault list's one-card-per-open rule |
@@ -82,6 +83,7 @@ comments point here instead of repeating it.
 | [apt-releases.md](apt-releases.md) | The Linux package channels end to end: the APT repository for Debian/Ubuntu and the RPM repository for dnf and zypper, R2 behind apt.bramble.sh, the container build, signing the indexes, and every failure hit getting there |
 | [display-accessibility.md](display-accessibility.md) | Plan: following the OS text size, contrast, bold text, motion and transparency settings on every surface, plus a Text size setting in Bramble; why text scales through the root with spacing pinned, the layout rules the spike found, and each platform's source |
 | [themes.md](themes.md) | Color palettes per vault (#48): the shareable JSON format, how a vault's palette syncs, applies and yields to Increase contrast, the WCAG AA pairs every built-in palette must pass, and how the Catppuccin flavors map |
+| [entry-icons.md](entry-icons.md) | Design: site icons on entries (#98): a built-in pack, an opt-in fetch straight from the site with no proxy, and picking one yourself; icons stored on the entry so they sync, and never cause a conflict |
 | [i18n.md](i18n.md) | Localization across core/iOS/Android/fastlane: Lingui macros, the LLM translation pipeline, commands, and CI/release gates |
 | [store-reviews.md](store-reviews.md) | The review ask: the one object holding every threshold, why iOS gets the OS prompt and no card while the browser gets a card and no API, and what to check before shipping a change |
 

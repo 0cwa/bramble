@@ -200,10 +200,21 @@ describe("installSecurityKeys", () => {
 	it("gives the screens a PIN field where Bramble asks for the PIN itself", async () => {
 		h.replies.security_key_support = "inline";
 		h.replies.security_key_present = true;
-		const pin = await installSecurityKeys();
+		const { securityKeyPin: pin, securityKeyAddPrompts } = await installSecurityKeys();
 		expect(pin).toBeDefined();
 		expect(await pin?.keyPresent()).toBe(true);
 		expect(h.calls.map((c) => c.cmd)).toContain("security_key_present");
+		expect(securityKeyAddPrompts).toBeUndefined();
+	});
+
+	it("says how many Windows dialogs adding a key takes, where Windows asks for the PIN", async () => {
+		h.replies.security_key_support = "system";
+		expect(await installSecurityKeys()).toEqual({ securityKeyAddPrompts: 2 });
+		expect(webauthnUnlockPossible()).toBe(true);
+		// webauthn.dll API 8 reads the secret in the dialog that adds the key.
+		h.replies.security_key_support = "system-once";
+		expect(await installSecurityKeys()).toEqual({ securityKeyAddPrompts: 1 });
+		expect(webauthnUnlockPossible()).toBe(true);
 	});
 
 	it("cancels a request when the vault locks", async () => {
@@ -215,7 +226,7 @@ describe("installSecurityKeys", () => {
 
 	it("installs nothing where this build cannot reach a key", async () => {
 		h.replies.security_key_support = "none";
-		expect(await installSecurityKeys()).toBeUndefined();
+		expect(await installSecurityKeys()).toEqual({});
 		expect(h.onState).toBeNull();
 	});
 

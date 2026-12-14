@@ -12,6 +12,8 @@ import {
 import type { SubdomainMatchMode } from "../adapters/autofill";
 import type { BiometryType } from "../adapters/biometric";
 import {
+	CRYPTO_PERSISTENCE_FAILED,
+	CRYPTO_SESSION_CHANGED,
 	type PasskeyPrfSecrets,
 	UnlockWaitError,
 	type UnwrapPasswordSlotInput,
@@ -21,6 +23,8 @@ import type { PickedAttachment } from "../adapters/files";
 import { buildBackup } from "../backup/archive";
 import type { RandomAccessSource } from "../backup/zip";
 import { usePlatform } from "../context/PlatformContext";
+import { type IconResult, queueIconFetch, savedWantsIcon } from "../entry-icons/fetch-queue";
+import type { EntryIcon } from "../entry-icons/saved";
 import { openBrambleFile, storeSealedAttachment } from "../import/bramble";
 import type { ImportResult, PlacedAttachment } from "../import/types";
 import { isVaultEmpty, readVaultContents } from "../vault/vault-empty";
@@ -145,6 +149,9 @@ interface BaseEntryData {
 	 * the vault and in exports, but leave the list and every autofill projection.
 	 */
 	archivedAt?: number;
+	/** An icon saved on the entry, shown in place of the letter tile (docs/entry-icons.md). Read it
+	 *  through `entryIcon`, which checks it. */
+	icon?: EntryIcon;
 	/** Which write last changed each part (docs/sync-conflicts.md, Phase B); vault/parts.ts writes it. */
 	partStamps?: Record<string, Hlc>;
 	/** Which write added each list item, by list and item key. */
@@ -641,6 +648,8 @@ export interface VaultActions {
 	touchEntry(id: string): Promise<void>;
 	/** Save breach check results in one write, without restamping (see `EntryMutations.setBreaches`). */
 	setEntriesBreach(results: readonly BreachResult[]): Promise<void>;
+	/** Save fetched icons in one write (see `EntryMutations.setIcons`). */
+	setEntriesIcon(results: readonly IconResult[]): Promise<void>;
 	/** The entry's sibling versions, decrypted, newest first. */
 	readConflictVersions(id: string): Promise<ConflictVersion[]>;
 	/** Resolve the entry's conflict; every version this device holds is superseded. */
@@ -2084,8 +2093,15 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 	}, []);
 
 	const addEntry = useCallback(
-		async (data: EntryData) => commitEntries(await mutations.add(snapshotEntries(), data)),
-		[mutations, snapshotEntries, commitEntries],
+		async (data: EntryData) => {
+			const before = snapshotEntries();
+			const next = await mutations.add(before, data);
+			commitEntries(next);
+			const held = new Set(before.entries.map((e) => e.id));
+			const added = next.entries.find((e) => !held.has(e.id));
+			if (added && savedWantsIcon(added)) void queueIconFetch(storage, [added.id]).catch(() => {});
+		},
+		[mutations, snapshotEntries, commitEntries, storage],
 	);
 	const canAttachFiles = fileMutations !== null;
 	const requireFiles = useCallback(() => {
@@ -2192,14 +2208,25 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 	}, []);
 	const updateEntry = useCallback(
 		async (id: string, data: EntryData, opened?: OpenedVersion) => {
-			const next = await mutations.update(snapshotEntries(), id, data, opened);
+			const before = snapshotEntries();
+			const next = await mutations.update(before, id, data, opened);
 			commitEntries(next);
+			const saved = next.entries.find((e) => e.id === id);
+			if (
+				saved &&
+				savedWantsIcon(
+					saved,
+					before.entries.find((e) => e.id === id),
+				)
+			) {
+				void queueIconFetch(storage, [id]).catch(() => {});
+			}
 			// A save that left siblings may combine with them: a load combines and writes it back.
 			if (COMBINE_CONCURRENT_EDITS && next.conflicts.some((e) => e.id === id)) {
 				await loadEntries();
 			}
 		},
-		[mutations, snapshotEntries, commitEntries, loadEntries],
+		[mutations, snapshotEntries, commitEntries, loadEntries, storage],
 	);
 	const deleteEntry = useCallback(
 		async (id: string) => commitEntries(await mutations.remove(snapshotEntries(), id)),
@@ -2242,6 +2269,11 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 	const setEntriesBreach = useCallback(
 		async (results: readonly BreachResult[]) =>
 			commitEntries(await mutations.setBreaches(snapshotEntries(), results)),
+		[mutations, snapshotEntries, commitEntries],
+	);
+	const setEntriesIcon = useCallback(
+		async (results: readonly IconResult[]) =>
+			commitEntries(await mutations.setIcons(snapshotEntries(), results)),
 		[mutations, snapshotEntries, commitEntries],
 	);
 	// Decrypted on demand only: siblings never reach the list, autofill or the index.
@@ -2538,6 +2570,18 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 		[crypto, readDecodedBlob],
 	);
 
+	/** Whether the key loaded now opens this file's entries. */
+	const opensWithLoadedKey = useCallback(
+		(blob: VaultBlob) =>
+			crypto
+				.decryptWithVek(bytesToBase64(blob.entriesIv), bytesToBase64(blob.entriesCiphertext))
+				.then(
+					() => true,
+					() => false,
+				),
+		[crypto],
+	);
+
 	/** After a key change: what this view holds under the old key gives way first, so a failed
 	 * reload can't let the next save write it back. */
 	const afterRekey = useCallback(
@@ -2619,7 +2663,19 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 				const conflictPlaintexts = await mutations.openConflicts(snapshot);
 				const filesOpened = await filesThatOpen(snapshot.manifest);
 
-				await crypto.rotateVek();
+				await crypto.rotateVek().catch(async (e) => {
+					// Loaded over the old file, the new key would seal the next save's entries where no
+					// slot opens them. A refusal can still come after it went in; any other failure (a
+					// timeout) may yet put it in, which the lock refuses.
+					const message = e instanceof Error ? e.message : String(e);
+					const refused = [CRYPTO_SESSION_CHANGED, CRYPTO_PERSISTENCE_FAILED].some((code) =>
+						message.startsWith(code),
+					);
+					if (refused && (await opensWithLoadedKey(blob))) throw e;
+					await crypto.lock().catch(() => {});
+					setIsLocked(true);
+					throw new Error(t`Rotation failed and nothing was changed. Unlock and try again.`);
+				});
 				// From here the old key is gone. Everything below re-derives from plaintext held in
 				// memory, and any failure has to end in a restore.
 				try {
@@ -2694,6 +2750,7 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 			afterRekey,
 			loadEntries,
 			slotGuard,
+			opensWithLoadedKey,
 		],
 	);
 
@@ -2993,6 +3050,7 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 							wrapIvB64: bytesToBase64(slot.wrapIv),
 							wrappedVekB64: bytesToBase64(slot.wrappedVek),
 							magicVersion: verifierPrefix(),
+							replacesKey: true,
 						}));
 					if (!loaded) throw new Error("the group's vault didn't open with this password");
 					try {
@@ -3051,17 +3109,7 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 				}
 				// The host may hold the group's key now: locking makes the next unlock load this vault's.
 				const { before } = run;
-				const ownKeyLoaded =
-					before === undefined ||
-					(await crypto
-						.decryptWithVek(
-							bytesToBase64(before.entriesIv),
-							bytesToBase64(before.entriesCiphertext),
-						)
-						.then(
-							() => true,
-							() => false,
-						));
+				const ownKeyLoaded = before === undefined || (await opensWithLoadedKey(before));
 				if (run.joined || !ownKeyLoaded) {
 					await crypto.lock().catch(() => {});
 					setIsLocked(true);
@@ -3114,6 +3162,7 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 			resolvePairingInput,
 			unwrapPassword,
 			slotGuard,
+			opensWithLoadedKey,
 		],
 	);
 	const confirmSyncPassword = useCallback(
@@ -3576,6 +3625,7 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 			setEntriesTags,
 			touchEntry,
 			setEntriesBreach,
+			setEntriesIcon,
 			readConflictVersions,
 			resolveConflict,
 			readEntries,
@@ -3644,6 +3694,7 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 			setEntriesTags,
 			touchEntry,
 			setEntriesBreach,
+			setEntriesIcon,
 			readConflictVersions,
 			resolveConflict,
 			readEntries,

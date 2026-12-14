@@ -1,13 +1,13 @@
 ---
-version: 1.45.0
+version: 1.46.0
 ---
 
-O Bramble tem uma nova aparência, e todos os aplicativos do Bramble agora podem ser desbloqueados com uma chave de segurança.
+Logins e cartões mostram o ícone do site ou da bandeira do cartão, e você pode escolher um ícone próprio.
 
-- O Bramble tem uma nova aparência, com novas cores, tipografia e telas mais espaçosas. Para manter a antiga, escolha Legado em Cores, em Configurações → Aparência.
-- O menu de preenchimento automático e os cartões de salvar e de chave de acesso nas páginas da web também estão com a nova aparência.
-- Desbloquear com uma chave de segurança, como uma YubiKey, em todos os aplicativos do Bramble: nas extensões de navegador, no aplicativo para desktop, no iPhone (iOS 26.4 ou posterior) e no Android.
-- Adicionar um computador digitando o código de 16 dígitos exibido abaixo do código QR.
-- O emparelhamento e a sincronização estão protegidos contra futuros computadores quânticos: o ML-KEM-768 sela o código de emparelhamento completo, e a sincronização entre dispositivos nesta versão usa Noise KKpsk2 com uma chave derivada da chave de grupo do seu cofre.
-- Exportar o seu cofre, enviar itens ou adicionar uma nova forma de desbloqueio agora solicita a sua senha mestra primeiro.
-- Correções de segurança em todo o aplicativo, como manter a chave do cofre longe das telas do aplicativo e removê-la da memória ao bloquear.
+- Logins de sites comuns mostram o ícone do site, e cartões mostram o ícone da bandeira. Para dar a um item seu próprio ícone, edite-o e escolha o ícone ao lado do nome.
+- O menu de preenchimento automático também mostra ícones. Para obter um ícone de um site para o qual o Bramble não tem nenhum, ative Buscar ícones de sites em Configurações → Geral. Por padrão, está desativado.
+- Atribua um nome ao destino do backup e cada cartão de backup indica para onde faz backup.
+- Se o Firefox não permitir que o Bramble registre uma chave de segurança, o Bramble agora informa qual configuração do Firefox alterar.
+- Uma exportação KeePass abre no KeePassXC mesmo quando um valor contém um caractere de controle.
+- O texto menos brilhante do modo escuro é mais fácil de ler, e os menus suspensos seguem o tema Escuro ou Claro que você escolheu.
+- Correções de segurança.
