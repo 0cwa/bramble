@@ -247,7 +247,7 @@ html[data-reduce-motion] :is(*, ::before, ::after) {
 
 /* A hairline between list rows, from where the text starts to near the end, as on a phone's own
    lists. The rows are positioned one by one (virtualized), so each draws the line above itself.
-   It gives way beside a row with a fill (selected, matched, hovered), whose own shape is enough. */
+   It gives way beside a hovered row, and between a filled row (selected, matched) and a plain one. */
 .list-row + .list-row::before {
   content: "";
   position: absolute;
@@ -261,4 +261,18 @@ html[data-reduce-motion] :is(*, ::before, ::after) {
 .list-row:is(:hover, :has([data-filled]))::before,
 .list-row:is(:hover, :has([data-filled])) + .list-row::before {
   opacity: 0;
+}
+/* Filled rows in a run (the matches for the open site) join into one rounded band, with the
+   hairline back between them, drawn over the fill. */
+.list-row:has([data-filled]) + .list-row:has([data-filled]) [data-entry-row] {
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
+}
+.list-row:has([data-filled]):has(+ .list-row [data-filled]) [data-entry-row] {
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+}
+.list-row:has([data-filled]):not(:hover) + .list-row:has([data-filled]):not(:hover)::before {
+  opacity: 1;
+  z-index: 1;
 }
