@@ -1,8 +1,35 @@
 # Security keys on every device
 
-Status: built (2026-12-14), not yet measured on a real key (see "Measure first"). Code:
+Status: built (2026-12-14), behind the `securityKeySync` flag, **off** (`packages/core/src/flags.json`),
+until it has been measured on a real key (see "Measure first"). Code:
 `packages/core/src/vault/unlock-keys.ts`, the merge rule in `sync/unlock-key-merge.ts`, wired in
 `hooks/useVault.tsx`.
+
+## While the flag is off
+
+Everything behaves as before: nothing is published or brought in, Chrome adds security keys under
+its implicit rpID, the key list says nothing new, and a key that matched nothing gets the old
+"Keys are registered per browser" message. What stays on, because it is right either way:
+
+- Settings stamps are witnessed (a fix for every synced setting).
+- Adding a security key asks for a roaming authenticator, and labels record its rpID and what
+  answered, so keys added now can travel once the flag is on, Chrome's apart (below).
+- A key from another device is untried until it unlocks here (there are none while it is off).
+- Rotate secret's removals and Pair again's rule, which have nothing to act on while it is off.
+
+The flags panel turns it on for one install (`dev.flagOverrides`), which is how the measurements and
+the e2e run with a built extension (`enableSecurityKeySync` in `e2e/extension/helpers.ts`).
+
+## Turning it on
+
+1. Do the measurements in "Measure first" with a real key.
+2. Set `securityKeySync` to true in `flags.json`.
+3. Bring the help text back from 6b354479f (`unlock-methods.mdx`, `rotate-vault-key.mdx`), gated on
+   the commit that turns the flag on, and run `pnpm docs:gates`.
+4. Add a line to each app's release notes.
+
+Chrome keys added while the flag is off are under the implicit rpID: once it is on they show as
+"this browser only" and need **Add again** to travel.
 
 Today a security key is added on each device separately. A key added in Firefox does not
 unlock the phone, and one added in Chrome never works anywhere but Chrome. This design adds a

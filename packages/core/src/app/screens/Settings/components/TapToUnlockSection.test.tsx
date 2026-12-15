@@ -9,6 +9,7 @@ import {
 	type SecurityKeyStatus,
 } from "../../../../adapters/security-key";
 import { type Platform, PlatformProvider } from "../../../../context/PlatformContext";
+import { clearOverrides, setOverride } from "../../../../dev-flags";
 import type { CapabilityKey } from "../../../../flags";
 import { ReauthFailedError, type VaultReauth } from "../../../../vault/reauth";
 import type { WebauthnHandoff } from "../../../hooks/useWebauthnHandoff";
@@ -231,6 +232,13 @@ describe("TapToUnlockSection, a key that skips its PIN", () => {
 
 // A security key that travels unlocks on every device of the group (docs/security-key-sync.md).
 describe("TapToUnlockSection, keys on every device", () => {
+	beforeEach(() => {
+		setOverride("securityKeySync", true);
+	});
+	afterEach(() => {
+		clearOverrides();
+	});
+
 	const yubikey = (over: Partial<(typeof keys)[number]> = {}) => ({
 		slotIdB64: "AA==",
 		label: "YubiKey",
@@ -324,6 +332,24 @@ describe("TapToUnlockSection, keys on every device", () => {
 			fireEvent.click(screen.getByRole("button", { name: "Security key" }));
 		});
 		expect(revokeWebauthnKey).not.toHaveBeenCalled();
+	});
+});
+
+describe("TapToUnlockSection, while keys don't travel", () => {
+	it("says nothing of where a security key works, as before", async () => {
+		keys = [
+			{
+				slotIdB64: "AA==",
+				label: "YubiKey",
+				addedAt: 1,
+				kind: "securityKey",
+				synced: false,
+				uv: true,
+			},
+		];
+		await mount();
+		expect(screen.getByText("YubiKey")).toBeTruthy();
+		expect(screen.queryByText("this device only")).toBeNull();
 	});
 });
 

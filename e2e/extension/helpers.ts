@@ -408,6 +408,16 @@ export async function seedExampleCard(popup: Page) {
 	await expect(popup.getByText("Personal Visa")).toBeVisible();
 }
 
+/** Turn security keys that travel between devices on for this install (the securityKeySync flag
+ *  ships off), from any extension page. Windows opened after this read it. */
+export async function enableSecurityKeySync(page: Page) {
+	await page.evaluate(async () => {
+		const key = "dev.flagOverrides";
+		const held = ((await chrome.storage.local.get(key))[key] ?? {}) as Record<string, boolean>;
+		await chrome.storage.local.set({ [key]: { ...held, securityKeySync: true } });
+	});
+}
+
 /** Turn entry icons on for this install (the entryIcons flag ships off) from any extension page.
  *  Pages opened after this show them, and the autofill menu does at once. */
 export async function enableEntryIcons(page: Page) {

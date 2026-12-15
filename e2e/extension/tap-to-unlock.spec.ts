@@ -4,6 +4,7 @@ import {
 	addVirtualAuthenticator,
 	backgroundWorker,
 	createVault,
+	enableSecurityKeySync,
 	expectUnlocked,
 	gotoSync,
 	lock,
@@ -59,35 +60,41 @@ test("a provider without PRF is refused, and leaves no key behind", async ({
 	await expect(popup.getByText("Doomed key")).toHaveCount(0);
 });
 
-test("a security key registers under the shared rpID and unlocks with it", async ({
-	context,
-	extensionId,
-}) => {
-	// Security keys moved from Chrome's implicit extension-id rpID to bramble.sh, where every other
-	// device asks, so their slots can travel (docs/security-key-sync.md). The label records the
-	// rpID and that a roaming authenticator answered, which is what unlock and travel read.
-	const setup = await context.newPage();
-	await createVault(setup, extensionId);
+for (const travels of [false, true]) {
+	test(`a security key registers and unlocks, ${travels ? "under the shared rpID once keys travel" : "under the implicit rpID while keys don't travel"}`, async ({
+		context,
+		extensionId,
+	}) => {
+		// With securityKeySync on, security keys move from Chrome's implicit extension-id rpID to
+		// bramble.sh, where every other device asks, so their slots can travel; off, they stay where
+		// they were (docs/security-key-sync.md). The label records the rpID where there is one, and
+		// whether a roaming authenticator answered.
+		const setup = await context.newPage();
+		await createVault(setup, extensionId);
+		if (travels) await enableSecurityKeySync(setup);
 
-	const popup = await context.newPage();
-	await addVirtualAuthenticator(popup, { hasPrf: true, transport: "usb" });
-	await openPopup(popup, extensionId, { detached: true });
-	await expectUnlocked(popup);
+		const popup = await context.newPage();
+		await addVirtualAuthenticator(popup, { hasPrf: true, transport: "usb" });
+		await openPopup(popup, extensionId, { detached: true });
+		await expectUnlocked(popup);
 
-	await addTapToUnlockKey(popup, "Security key", "Test YubiKey");
-	await expect(popup.getByText("Test YubiKey")).toBeVisible();
-	const labels = await popup.evaluate(
-		async () =>
-			(await chrome.storage.local.get("pref.securityKeyLabels"))["pref.securityKeyLabels"],
-	);
-	expect(Object.values(labels as object)).toEqual([
-		expect.objectContaining({ rpId: "bramble.sh", roaming: true }),
-	]);
+		await addTapToUnlockKey(popup, "Security key", "Test YubiKey");
+		await expect(popup.getByText("Test YubiKey")).toBeVisible();
+		const labels = (await popup.evaluate(
+			async () =>
+				(
+					await chrome.storage.local.get("pref.securityKeyLabels")
+				)["pref.securityKeyLabels"],
+		)) as Record<string, { rpId?: string; roaming?: boolean }>;
+		const [label] = Object.values(labels);
+		expect(label?.roaming).toBe(true);
+		expect(label?.rpId).toBe(travels ? "bramble.sh" : undefined);
 
-	await lock(popup);
-	await popup.getByRole("button", { name: /Tap to unlock/i }).click();
-	await expectUnlocked(popup);
-});
+		await lock(popup);
+		await popup.getByRole("button", { name: /Tap to unlock/i }).click();
+		await expectUnlocked(popup);
+	});
+}
 
 test("a security key is added with its PIN and unlocks asking for it again", async ({
 	context,

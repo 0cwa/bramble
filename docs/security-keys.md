@@ -120,7 +120,8 @@ Measured accepted on Chromium from a `chrome-extension://` origin, with PRF, 202
 is supported behaviour on both engines, not a trick: Chrome M122+ and Firefox 150+ both let an
 extension claim an rpID that a domain in its `host_permissions` could claim.
 
-**Security keys moved too, in 2026-12**, so a key added once can unlock every device of a sync group
+**Security keys move too, with the `securityKeySync` flag (built 2026-12, off until measured)**, so
+a key added once can unlock every device of a sync group
 ([security-key-sync.md](security-key-sync.md)). Chromium's security keys added before then stay
 under its implicit extension-id rpID and keep unlocking there; their row offers to add the key again
 under the shared one. Each key's label now records its rpID (`slotRpId()`), so unlock asks under

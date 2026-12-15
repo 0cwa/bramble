@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SecurityKeyError } from "../adapters/security-key";
+import { clearOverrides, setOverride } from "../dev-flags";
 import {
 	browserBackend,
 	createPrfCredential,
@@ -55,6 +56,7 @@ function publicKeyArg(fn: ReturnType<typeof vi.fn>, call = 0) {
 }
 
 afterEach(() => {
+	clearOverrides();
 	vi.unstubAllGlobals();
 	setWebauthnInterceptionPauser((run) => run());
 	setWebauthnRpId(undefined);
@@ -167,9 +169,18 @@ describe("explicit rpID (Firefox)", () => {
 		expect(publicKeyArg(api.create).rp).toEqual({ name: "Vault", id: "bramble.sh" });
 	});
 
+	it("keeps Chromium's security keys on the implicit rpID while keys don't travel", async () => {
+		const api = stubCredentials();
+		setWebauthnRpId("bramble.sh");
+		await createPrfCredential("YubiKey", { kind: "securityKey" });
+
+		expect(publicKeyArg(api.create).rp).toEqual({ name: "Vault" });
+	});
+
 	it("registers security keys under the shared rpID too, so their slots can travel", async () => {
 		// Chrome's older keys stay under the implicit rpID and keep unlocking there; new ones go
 		// where every other device asks (docs/security-key-sync.md).
+		setOverride("securityKeySync", true);
 		const api = stubCredentials();
 		setWebauthnRpId("bramble.sh");
 		await createPrfCredential("YubiKey", { kind: "securityKey" });
@@ -398,6 +409,21 @@ describe("unlock failures across browsers", () => {
 			getPrfSecret([{ credentialId: new Uint8Array([9]) }], new Uint8Array(32), {
 				forUnlock: true,
 			}),
+		).rejects.toThrow(/registered per browser/);
+	});
+
+	it("says a key from another device works once this one has synced, when keys travel", async () => {
+		setOverride("securityKeySync", true);
+		stubCredentials({
+			get: vi.fn(async () => {
+				throw Object.assign(new Error(""), { name: "NotAllowedError" });
+			}),
+		});
+
+		await expect(
+			getPrfSecret([{ credentialId: new Uint8Array([9]) }], new Uint8Array(32), {
+				forUnlock: true,
+			}),
 		).rejects.toThrow(/synced while unlocked/);
 	});
 
@@ -434,7 +460,7 @@ describe("unlock failures across browsers", () => {
 			getPrfSecret([{ credentialId: new Uint8Array([9]) }], new Uint8Array(32), {
 				forUnlock: true,
 			}),
-		).rejects.toThrow(/synced while unlocked/);
+		).rejects.toThrow(/registered per browser/);
 	});
 });
 
@@ -468,7 +494,14 @@ describe("a browser that refuses passkeys in this window", () => {
 });
 
 describe("rpID selection", () => {
+	it("routes platform keys to the shared rpID and security keys to the implicit one, keys not travelling", () => {
+		setWebauthnRpId("bramble.sh");
+		expect(rpIdFor("platform")).toBe("bramble.sh");
+		expect(rpIdFor("securityKey")).toBeUndefined();
+	});
+
 	it("routes every new key to the shared rpID, Chrome's security keys included", () => {
+		setOverride("securityKeySync", true);
 		setWebauthnRpId("bramble.sh");
 		expect(rpIdFor("platform")).toBe("bramble.sh");
 		expect(rpIdFor("securityKey")).toBe("bramble.sh");
@@ -576,7 +609,7 @@ describe("unlocking across both rpIDs", () => {
 		stubCredentials({ get });
 
 		await expect(getPrfSecretAcrossRpIds(ALLOW, SALT, [undefined, "bramble.sh"])).rejects.toThrow(
-			/synced while unlocked/,
+			/registered per browser/,
 		);
 		expect(get).toHaveBeenCalledTimes(2);
 	});
@@ -684,6 +717,7 @@ describe("new security keys use their PIN", () => {
 	});
 
 	it("registers a security key under the shared rpID whether or not the implicit one works", async () => {
+		setOverride("securityKeySync", true);
 		setWebauthnRpId("bramble.sh", { implicitUsable: false });
 		const firefox = twoTaps();
 		await createPrfCredential("YubiKey", { kind: "securityKey" });

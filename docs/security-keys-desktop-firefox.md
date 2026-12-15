@@ -45,7 +45,8 @@ Non-goals:
 
 - **Keys roaming between devices.** Slots never traveled between devices
   ([p2p-sync.md](p2p-sync.md), "Slots: NOT merged"), so each browser and each desktop app added its
-  own key. Since 2026-12 a key does travel: [security-key-sync.md](security-key-sync.md).
+  own key. With the `securityKeySync` flag on (built 2026-12, off) a key travels:
+  [security-key-sync.md](security-key-sync.md).
 - **Touch ID or Windows Hello as a slot on desktop.** The desktop app keeps its own OS-gated unlock
   ([desktop-biometric-unlock.md](desktop-biometric-unlock.md)). Its Tap to unlock list offers
   security keys only.

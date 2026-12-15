@@ -1,7 +1,8 @@
 /** @vitest-environment happy-dom */
 import { act, cleanup, waitFor } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Platform } from "../context/PlatformContext";
+import { clearOverrides, setOverride } from "../dev-flags";
 import { DEVICE_ID_KEY } from "../sync/device-clock";
 import {
 	type EntriesPayload,
@@ -83,8 +84,13 @@ const addRecord = (slot: WebauthnSlot, wall = 10): SyncedSettings => ({
 	},
 });
 
+beforeEach(() => {
+	setOverride("securityKeySync", true);
+});
+
 afterEach(() => {
 	cleanup();
+	clearOverrides();
 	setWebauthnRpId(undefined);
 	setWebauthnBackend(browserBackend);
 });
@@ -522,5 +528,36 @@ describe("removing a key this device hasn't published yet", () => {
 
 		expect(d.slotIds()).toEqual([]);
 		expect(d.settings()[unlockKeySetting(id(KEY))]?.value).toEqual(REMOVED);
+	});
+});
+
+describe("while keys don't travel (the flag off)", () => {
+	it("publishes nothing and brings nothing in", async () => {
+		clearOverrides();
+		setWebauthnRpId("bramble.sh");
+		installKey();
+		const d = device({ slots: [passwordSlot()], settings: addRecord(KEY) });
+		const vault = await open(d);
+
+		await act(() => vault.actions().registerWebauthnKey("YubiKey", "securityKey", MASTER));
+
+		expect(d.slotIds()).toEqual([NEW_SLOT_ID]);
+		expect(d.settings()[unlockKeySetting(NEW_SLOT_ID)]).toBeUndefined();
+		// The record from another device stays a record: no slot for it here.
+		expect(d.slotIds()).not.toContain(id(KEY));
+		expect(vault.state().webauthnKeys[0]?.travels).toBeUndefined();
+	});
+
+	it("doesn't mark Chrome's keys as working in this browser only", async () => {
+		clearOverrides();
+		setWebauthnRpId("bramble.sh");
+		const d = device({
+			slots: [passwordSlot(), KEY],
+			labels: { [id(KEY)]: travelling({ rpId: undefined }) },
+		});
+		const vault = await open(d);
+
+		await waitFor(() => expect(vault.state().webauthnKeys).toHaveLength(1));
+		expect(vault.state().webauthnKeys[0]?.browserOnly).toBeUndefined();
 	});
 });

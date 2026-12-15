@@ -280,6 +280,7 @@ export type DeleteVaultAuth = { password: string } | { webauthnKey: true };
 
 import { aliasConfigKeyFor, aliasConfiguredHintKeyFor, aliasHintValue } from "../aliases/config";
 import { backupTargetsKeyFor } from "../backup/config";
+import { flagValue } from "../dev-flags";
 import { exportToOs } from "../exchange";
 import { toKdbxExport } from "../export/kdbx";
 import { sealPortableVaultFile } from "../export/portable-vault";
@@ -417,6 +418,7 @@ import {
 } from "../vault/webauthn-ceremony";
 import { vaultWriteLockHeldHere, withVaultWriteLock } from "../vault/write-lock";
 import { type SyncedSettingsAccess, SyncedSettingsContext } from "./synced-settings";
+import { useFlag } from "./useFlag";
 import { PER_VAULT_PREF_KEYS, PREF_ALIAS_PROVIDER } from "./usePrefs";
 import {
 	type GroupAdmission,
@@ -2544,7 +2546,10 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 			const slot = findWebauthnSlots((await readDecodedBlob()).blob).find(
 				(s) => bytesToBase64(s.slotId) === slotIdB64,
 			);
-			const wouldTravel = slot ? keyTravels(slot, (await readKeyLabels())[slotIdB64]) : false;
+			const wouldTravel =
+				flagValue("securityKeySync") && slot
+					? keyTravels(slot, (await readKeyLabels())[slotIdB64])
+					: false;
 			if (!travelling && !wouldTravel) return;
 			await writeSetting(unlockKeySetting(slotIdB64), REMOVED);
 		},
@@ -3582,8 +3587,10 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 	// The same slots, labels and records are tried once per open: a write that changed nothing on
 	// disk would otherwise refresh into the same state and try again for ever.
 	const unlockKeysTriedRef = useRef<string | null>(null);
+	// Off, keys stay on the device that added them: nothing is published or brought in.
+	const keySync = useFlag("securityKeySync");
 	useEffect(() => {
-		if (!vaultOpen) {
+		if (!vaultOpen || !keySync) {
 			unlockKeysTriedRef.current = null;
 			return;
 		}
@@ -3599,6 +3606,7 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 		void syncUnlockKeys();
 	}, [
 		vaultOpen,
+		keySync,
 		webauthnSlots,
 		webauthnKeyLabels,
 		syncedSettings,
@@ -3623,16 +3631,10 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 	}, [vaultOpen, storage, syncKey]);
 
 	const hasWebauthnSlot = webauthnSlots.length > 0;
-	const webauthnKeys = useMemo<WebauthnKeyMeta[]>(
-		() =>
-			describeTravel(
-				describeWebauthnKeys(webauthnSlots, webauthnKeyLabels, bytesToBase64),
-				syncedSettings,
-				webauthnKeyLabels,
-				ownDeviceId,
-			),
-		[webauthnSlots, webauthnKeyLabels, syncedSettings, ownDeviceId],
-	);
+	const webauthnKeys = useMemo<WebauthnKeyMeta[]>(() => {
+		const keys = describeWebauthnKeys(webauthnSlots, webauthnKeyLabels, bytesToBase64);
+		return keySync ? describeTravel(keys, syncedSettings, webauthnKeyLabels, ownDeviceId) : keys;
+	}, [keySync, webauthnSlots, webauthnKeyLabels, syncedSettings, ownDeviceId]);
 
 	const state = useMemo<VaultState>(
 		() => ({

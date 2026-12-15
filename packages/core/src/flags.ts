@@ -24,6 +24,10 @@ export interface Flags {
 	 * Off, every tile is the coloured letter, and a saved icon still syncs and survives an edit.
 	 * See docs/entry-icons.md. */
 	entryIcons: boolean;
+	/** A security key added once unlocks every device of the sync group, and Chrome adds security
+	 * keys under the shared rpID. Off, keys stay on the device that added them, as before, and
+	 * Chrome keeps its implicit rpID for new ones. See docs/security-key-sync.md. */
+	securityKeySync: boolean;
 }
 
 export const flags: Flags = flagsJson;

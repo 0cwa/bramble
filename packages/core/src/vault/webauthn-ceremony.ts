@@ -3,6 +3,7 @@
 // so the option objects are cast. See docs/security-keys.md, docs/p2p-sync.md.
 
 import { SecurityKeyError } from "../adapters/security-key";
+import { flagValue } from "../dev-flags";
 import { bytesToBase64Url } from "../util/bytes";
 import { LEN_HMAC_SECRET_SALT } from "../vault-format";
 import { isHeldByBramble } from "./slot-policy";
@@ -50,9 +51,9 @@ async function ceremony<T>(call: () => Promise<T>): Promise<T> {
 // Chrome M122+ and Firefox 150+ both let an extension claim an rpID that a host_permissions origin
 // could claim, so this is supported on both, not a trick.
 //
-// Chromium's security keys used the implicit extension-id rpID until 2026-12. Those keys stay
-// registered under it, so unlock still tries it there (`implicitUsable`); nothing new uses it. The
-// platform installs the value, the same way it installs the pauser above.
+// Chromium's security keys use the implicit extension-id rpID until the securityKeySync flag is on.
+// Those already added stay registered under it, so unlock still tries it there (`implicitUsable`).
+// The platform installs the value, the same way it installs the pauser above.
 let platformRpId: string | undefined;
 // Whether the implicit rpID (the extension's own origin) can be used at all. Firefox rejects a
 // moz-extension:// origin as an RP outright - it does not miss, it throws SecurityError - so
@@ -80,10 +81,12 @@ export function webauthnUnlockPossible(): boolean {
 	return platformRpId !== undefined || implicitRpIdUsable;
 }
 
-/** The rpID a new key registers under; undefined means the implicit extension origin, which only
- * a platform with no explicit rpID installed falls back to. Both kinds share it. */
-export function rpIdFor(_kind: WebauthnKeyKind): string | undefined {
-	return platformRpId;
+/** The rpID a new key registers under; undefined means the implicit extension origin. Both kinds
+ * share the explicit one, except Chromium's security keys while `securityKeySync` is off, which
+ * keep the implicit one as before (docs/security-key-sync.md). */
+export function rpIdFor(kind: WebauthnKeyKind): string | undefined {
+	if (kind === "platform" || flagValue("securityKeySync")) return platformRpId;
+	return implicitRpIdUsable ? undefined : platformRpId;
 }
 
 /**
@@ -436,6 +439,10 @@ const RP_ID_REFUSED =
 const UNLOCK_FAILED =
 	"No key was used to unlock. If you dismissed the prompt, try again. A key added on another device works here once this device has synced while unlocked, so use your master password this time.";
 
+// The same, while keys don't travel (`securityKeySync` off).
+const UNLOCK_FAILED_PER_BROWSER =
+	"No key was used to unlock. If you dismissed the prompt, try again. Keys are registered per browser, so one added in a different browser won't work here - add a key in this browser, or use your master password.";
+
 // The secret came from a read that skipped the PIN, which a later unlock asking for the PIN could
 // not reproduce. "required" should prevent it; this is the guard for an authenticator that ignores it.
 const NO_PIN =
@@ -452,7 +459,8 @@ export interface PrfAllow {
 }
 
 function unlockFailed(allow: PrfAllow[]): string {
-	return allow.some((a) => isHeldByBramble(a.credentialId)) ? UNLOCK_FAILED_HELD : UNLOCK_FAILED;
+	if (allow.some((a) => isHeldByBramble(a.credentialId))) return UNLOCK_FAILED_HELD;
+	return flagValue("securityKeySync") ? UNLOCK_FAILED : UNLOCK_FAILED_PER_BROWSER;
 }
 
 /**

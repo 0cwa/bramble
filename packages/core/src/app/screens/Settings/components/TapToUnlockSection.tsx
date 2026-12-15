@@ -4,6 +4,7 @@ import { useCallback, useState } from "react";
 import { SecurityKeyError } from "../../../../adapters/security-key";
 import { useCan } from "../../../../context/PlatformContext";
 import { useSyncedSettings } from "../../../../hooks/synced-settings";
+import { useFlag } from "../../../../hooks/useFlag";
 import { usePrefs } from "../../../../hooks/usePrefs";
 import { useVault } from "../../../../hooks/useVault";
 import { useVaultRegistry } from "../../../../hooks/useVaultRegistry";
@@ -46,6 +47,8 @@ export function TapToUnlockSection() {
 	const { prefs, update } = usePrefs();
 	const { vaults, activeId } = useVaultRegistry();
 	const { settings } = useSyncedSettings();
+	// Off, a security key stays on the device that added it and its row says nothing of where.
+	const keySync = useFlag("securityKeySync");
 	const { t } = useLingui();
 	const [adding, setAdding] = useState(false);
 	const [label, setLabel] = useState("");
@@ -190,7 +193,7 @@ export function TapToUnlockSection() {
 								{/* Where this key actually works. Apple Passwords syncs across the account, so
 								    one registration covers every Mac; Windows Hello is bound to the machine. A
 								    security key travels with the vault, except Chrome's older ones. */}
-								{removingId !== k.slotIdB64 && (
+								{removingId !== k.slotIdB64 && (k.kind === "platform" || keySync) && (
 									<span className="text-muted-foreground shrink-0">
 										{k.heldByBramble
 											? t`in Bramble Desktop`
