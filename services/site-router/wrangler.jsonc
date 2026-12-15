@@ -13,11 +13,12 @@
 		"MARKETING_ORIGIN": "https://bramble-marketing.pages.dev"
 	},
 	"env": {
-		// The rehearsal on a spare hostname (step 3), set up as bramble.sh is.
+		// The rehearsal on a spare hostname (step 3), against a preview of the app side
+		// (`pnpm run deploy --branch split-test` in website/), so production stays as it is.
 		"test": {
 			"routes": [{ "pattern": "site-test.bramble.sh", "custom_domain": true }],
 			"vars": {
-				"APP_ORIGIN": "https://bramble-website-chc.pages.dev",
+				"APP_ORIGIN": "https://split-test.bramble-website-chc.pages.dev",
 				"MARKETING_ORIGIN": "https://bramble-marketing.pages.dev"
 			}
 		}
