@@ -76,7 +76,8 @@ keywords:
   - unlock with my face
   - Face ID stopped working
   - Touch ID not working
-updatedDate: 2026-12-09
+  - Too many failed attempts
+updatedDate: 2026-12-14
 ---
 
 Every vault has a master password, and it unlocks your vault on any device. Each device can add a faster way in, and <Since commit="c579d420">an emergency code</Since><Until commit="c579d420">a recovery code</Until> gets you back in if you forget the password.
@@ -136,6 +137,8 @@ It works on that computer only.
 <Since commit="aa09fc41" on="desktop">
 To use your Apple Watch, turn it on in your Mac's System Settings first, under **Apple Watch**. See Apple's [Unlock your Mac and approve requests with Apple Watch](https://support.apple.com/guide/mac-help/unlock-your-mac-with-apple-watch-mchl4f800a42/mac). When Bramble asks, double-click the side button on your watch. Set up Touch ID before this update and your watch isn't asked? Turn **Touch ID** off and on again.
 </Since>
+
+If Touch ID stops working, or Bramble says **Too many failed attempts. Unlock your device with its passcode first, or use your master password.**, macOS may want your Mac's password before Touch ID works again. Lock your Mac and log back in with your password.
 
 - **Allow passcode fallback** lets your Mac's login password unlock your vault too. It's off by default.<Since commit="2a11fa0e" on="desktop"> Turning it on asks for your master password.</Since>
 - On Windows, Windows Hello also accepts your Windows Hello PIN.
