@@ -5,7 +5,7 @@ Status: design, nothing built.
 ## Why
 
 This repo should be about the app. The marketing pages (home, /mailbox, /donate, /ethos and the
-blog) move to a private repo, `bramble-sh/bramble-website`. Everything the apps depend on stays
+blog) move to a private repo, `bramble-sh/website`. Everything the apps depend on stays
 here: the help center, the account page, the legal pages, and the endpoints that shipped apps call.
 
 ## Goals
@@ -147,7 +147,7 @@ started by the same `deploy-website.yml` run, so a few minutes after the manifes
 ## Blog and release notes
 
 The blog goes private.
-- `scripts/publish-release-notes.ts` commits the post to `bramble-sh/bramble-website` instead of
+- `scripts/publish-release-notes.ts` commits the post to `bramble-sh/website` instead of
   here, at `src/content/blog/whats-new-<day>.md`, with a release App token for that repo (see
   "The release App").
 - `/whats-new` (here) reads `/blog/releases.json` from the private project's `pages.dev` host
@@ -155,7 +155,7 @@ The blog goes private.
 
 ## The release App
 
-`bramble-release-bot` (owner's choice) is installed on `bramble-website` too, with the same
+`bramble-release-bot` (owner's choice) is installed on `bramble-sh/website` too, with the same
 single permission, contents write. It commits the release-notes post there, and
 `deploy-website.yml` starts the private deploy with `repository_dispatch`, which needs only
 contents write. The private repo's deploy workflow listens for that event. `docs/ci-releases.md`
@@ -201,7 +201,7 @@ own sandbox branch for flagged marketing pages.
 
 ## What only the owner can do
 
-- Create the private GitHub repo and push it.
+- Say when to push the private repo (`bramble-sh/website`, created 2026-12-15).
 - Install `bramble-release-bot` on it (see "The release App").
 - Add `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` to its secrets.
 - `wrangler login` as the Flythenimbus account, if the cached login has expired.
