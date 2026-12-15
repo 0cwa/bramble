@@ -2,7 +2,6 @@ Novità di questa versione:
 
 - Su iOS 26.2 e versioni successive, la Compilazione automatica suggerisce una password sicura nei moduli di registrazione e salva le credenziali create al momento della registrazione o modificate. Su iOS 18 e versioni successive può inserire testo in qualsiasi campo.
 - Con più di una cassaforte, la Compilazione automatica si avvia sull'ultima cassaforte aperta ed è possibile cambiare cassaforte dalle relative schermate.
-- Per i siti più comuni, gli accessi mostrano l'icona del sito e le carte mostrano quella del circuito. È possibile assegnare a un elemento un'icona personalizzata modificandolo e toccando l'icona accanto al nome.
 - È possibile assegnare un nome a una destinazione di backup e ogni scheda di backup indica dove viene eseguito il backup.
 - Un'esportazione KeePass si apre in KeePassXC anche quando un valore contiene un carattere di controllo.
 - Nella modalità scura, il testo attenuato è più leggibile e i menu a discesa seguono il tema scuro o chiaro scelto.

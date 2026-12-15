@@ -367,7 +367,7 @@ iOS needs `ios-webkit-debug-proxy` (`brew install`), and three things differ:
 (`CAPInstanceDescriptor.swift`), and the App scheme's LaunchAction is pinned to Release (quirk 18).
 A Release build reports zero pages, which looks exactly like "the plugin is not registered". Build
 `-configuration Debug` explicitly. Do **not** reach for `ios.webContentsDebuggingEnabled` in
-`capacitor.config.ts` or `CAPACITOR_DEBUG` in the Info.plist: both are committed changes that would
+`capacitor.config.json` or `CAPACITOR_DEBUG` in the Info.plist: both are committed changes that would
 ship web inspection in a password manager.
 
 **WebKit is Target-based and has no `awaitPromise`.** Every command must be wrapped in
@@ -458,7 +458,7 @@ crypto and storage calls waited behind a backup. Enqueue and resolve from the ca
 calls `call.getData().toString()` for its verbose log). A ~1.9 MB upload body took ~14 seconds of
 CPU there and the app was killed for an ANR the moment "Back up now" was tapped; it also writes
 Basic-auth headers into logcat. Release builds are unaffected, since `loggingBehavior` defaults to
-debug-only. For large-body tests, build once with `loggingBehavior: "none"` in `capacitor.config.ts`
+debug-only. For large-body tests, build once with `loggingBehavior: "none"` in `capacitor.config.json`
 and revert it, then `npx cap sync android` again so the gitignored generated config follows.
 
 **Measuring what leaving the app does.** `adb shell dumpsys activity p app.bramble.mobile` shows each
@@ -485,6 +485,16 @@ scrolls the page instead of saving: the first tap did nothing, the second saved.
 off the top, in landscape) and the focused field stays in view without it. The lock screen keeps
 the shift while nothing to tap sits near its top. To see it, measure `scrollY`, `innerHeight` and
 `visualViewport` over quirk 21 with the field focused.
+
+### 26. `capacitor.config.json`, not `.ts`
+
+The Capacitor config is JSON because F-Droid builds with Debian's Node, which is compiled without
+TypeScript support (`ERR_NO_TYPESCRIPT`), and TypeScript 7 no longer has the compiler API Capacitor
+fell back on, so `cap sync` there could not read a `.ts` config at all ([F-Droid](../../../docs/fdroid.md)).
+The splash settings in it: boot is async (storage, version, locale), so `launchAutoHide: false`
+keeps the native splash up until `main.tsx` calls `SplashScreen.hide()` after the first paint;
+without it a blank WebView flashed white. It sets no background colour, because the splash follows
+the system's light or dark and one colour would be wrong for the other.
 
 ## Reclaiming disk space
 

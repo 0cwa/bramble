@@ -364,6 +364,10 @@ msgstr "{label} quiere sincronizar"
 msgid "{label}, switch vault"
 msgstr "{label}, cambiar de caja fuerte"
 
+#: packages/core/src/app/screens/Settings/components/MailboxAppStore.tsx
+msgid "{months} months"
+msgstr "{months} meses"
+
 #: packages/core/src/app/bulk-actions/archive.tsx
 msgid "{moving, plural, one {Archive # entry?} other {Archive # entries?}}"
 msgstr "{moving, plural, one {¿Archivar # entrada?} other {¿Archivar # entradas?}}"
@@ -496,6 +500,10 @@ msgstr "1 hora"
 #: packages/core/src/app/screens/Settings/components/GeneralSection.tsx
 msgid "1 minute"
 msgstr "1 minuto"
+
+#: packages/core/src/app/screens/Settings/components/MailboxAppStore.tsx
+msgid "1 year"
+msgstr "1 año"
 
 #: packages/core/src/app/screens/Settings/components/GeneralSection.tsx
 msgid "15 minutes"
@@ -706,6 +714,14 @@ msgstr "Añadir una etiqueta"
 msgid "Add a vault"
 msgstr "Añadir una caja fuerte"
 
+#: packages/core/src/app/screens/Settings/components/TapToUnlockSection.tsx
+msgid "Add again"
+msgstr "Añadir de nuevo"
+
+#: packages/core/src/app/screens/Settings/components/TapToUnlockSection.tsx
+msgid "Add again to use it on all your devices"
+msgstr "Añádala de nuevo para usarla en todos sus dispositivos"
+
 #: packages/core/src/app/screens/Settings/sync/mailbox-status.tsx
 msgid "Add an account number to start the mailbox"
 msgstr "Agregar un número de cuenta para iniciar el buzón"
@@ -820,6 +836,19 @@ msgstr "Añadido {added}"
 #: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
 msgid "Added from a device using a different master password. Make the passwords match."
 msgstr "Añadido desde un dispositivo con una contraseña maestra diferente. Haga que las contraseñas coincidan."
+
+#. placeholder {0}: addedOnName(k.addedBy, k.addedOn)
+#: packages/core/src/app/screens/Settings/components/TapToUnlockSection.tsx
+#~ msgid "Added on {0}"
+#~ msgstr "Añadido el {0}"
+
+#: packages/core/src/app/screens/Settings/components/TapToUnlockSection.tsx
+msgid "Added on {name}"
+msgstr "Añadido en {name}"
+
+#: packages/core/src/app/screens/Settings/components/TapToUnlockSection.tsx
+msgid "Added on another device"
+msgstr "Añadido en otro dispositivo"
 
 #. placeholder {0}: next.length
 #: packages/core/src/app/entry-modes/tags.tsx
@@ -937,6 +966,10 @@ msgid "Allow this use of {keyName}?"
 msgstr "¿Desea permitir este uso de {keyName}?"
 
 #: packages/core/src/app/screens/Settings/components/MailboxAccount.tsx
+msgid "Already have an account number?"
+msgstr "¿Ya tiene un número de cuenta?"
+
+#: packages/core/src/app/screens/Settings/components/MailboxAccount.tsx
 msgid "Already using it on your other devices?"
 msgstr "¿Ya lo está usando en sus otros dispositivos?"
 
@@ -984,6 +1017,10 @@ msgstr "La entrada a la que están asociados estos adjuntos se eliminó en otro 
 #: packages/core/src/app/components/SasDisplay.tsx
 msgid "Anchor"
 msgstr "Ancla"
+
+#: packages/core/src/app/screens/Settings/components/TapToUnlockSection.tsx
+#~ msgid "another device"
+#~ msgstr "otro dispositivo"
 
 #: packages/core/src/app/components/EntryRow.tsx
 msgid "Another item uses this password"
@@ -1502,6 +1539,10 @@ msgstr "Cactus"
 #: packages/core/src/app/components/SasDisplay.tsx
 msgid "Cake"
 msgstr "Pastel"
+
+#: packages/core/src/app/screens/Settings/components/MailboxAppStore.tsx
+msgid "Can't reach Bramble right now."
+msgstr "No se puede contactar con Bramble ahora mismo."
 
 #: packages/core/src/app/screens/Settings/sync/mailbox-status.tsx
 msgid "Can't reach the mailbox; trying again soon"
@@ -2381,6 +2422,7 @@ msgstr "Gestor de contraseñas predeterminado"
 #: packages/core/src/app/bulk-actions/delete.tsx
 #: packages/core/src/app/components/EntryRow.tsx
 #: packages/core/src/app/screens/EntryDetail/EntryDetail.tsx
+#: packages/core/src/app/screens/Settings/components/MailboxAppStore.tsx
 msgid "Delete"
 msgstr "Eliminar"
 
@@ -2396,6 +2438,10 @@ msgstr "Eliminar {label}"
 #: packages/core/src/app/screens/VaultPicker/VaultPicker.tsx
 msgid "Delete a vault"
 msgstr "Eliminar una caja fuerte"
+
+#: packages/core/src/app/screens/Settings/components/MailboxAppStore.tsx
+msgid "Delete account"
+msgstr "Eliminar cuenta"
 
 #: packages/core/src/app/screens/EntryDetail/EntryDetail.tsx
 msgid "Delete entry"
@@ -2416,6 +2462,10 @@ msgstr "Elimine el archivo de exportación cuando haya terminado."
 #: packages/core/src/app/screens/Settings/components/CombineResult.tsx
 #~ msgid "Delete the old vault?"
 #~ msgstr "¿Eliminar la caja fuerte antigua?"
+
+#: packages/core/src/app/screens/Settings/components/MailboxAppStore.tsx
+msgid "Delete this account? The time left on it is lost, and your devices stop syncing through the mailbox. This can't be undone."
+msgstr "¿Eliminar esta cuenta? El tiempo restante se pierde y sus dispositivos dejan de sincronizarse a través del buzón. No se puede deshacer."
 
 #: packages/core/src/app/screens/EntryDetail/EntryDetail.tsx
 msgid "Delete this entry permanently?"
@@ -2446,6 +2496,7 @@ msgstr "Elimina la caja fuerte solo de este dispositivo. Esta acción no se pued
 #: packages/core/src/app/components/EntryRow.tsx
 #: packages/core/src/app/screens/EntryDetail/EntryDetail.tsx
 #: packages/core/src/app/screens/Settings/components/DeleteVaultSection.tsx
+#: packages/core/src/app/screens/Settings/components/MailboxAppStore.tsx
 #: packages/core/src/app/screens/VaultPicker/VaultPicker.tsx
 msgid "Deleting…"
 msgstr "Eliminando..."
@@ -2530,6 +2581,10 @@ msgstr "Desconecte este dispositivo de la sincronización antes de desactivar la
 #: packages/core/src/app/components/WhatsNewCard.tsx
 msgid "Dismiss"
 msgstr "Descartar"
+
+#: packages/core/src/app/screens/Settings/components/MailboxAppStore.tsx
+msgid "Doesn't renew"
+msgstr "No se renueva"
 
 #: packages/core/src/app/components/SasDisplay.tsx
 msgid "Dog"
@@ -3027,7 +3082,7 @@ msgstr "Huella dactilar"
 
 #: packages/core/src/app/screens/Auth/Auth.tsx
 msgid "Fingerprint not recognised. Try again."
-msgstr "{'bn': 'ফিঙ্গারপ্রিন্ট চেনা যায়নি। আবার চেষ্টা করুন।', 'de': 'Fingerabdruck nicht erkannt. Erneut versuchen.', 'es': 'Huella dactilar no reconocida. Inténtelo de nuevo.', 'fr': 'Empreinte digitale non reconnue. Réessayez.', 'it': 'Impronta digitale non riconosciuta. Riprovi.', 'ko': '지문을 인식하지 못했습니다. 다시 시도하세요.', 'pt-BR': 'Impressão digital não reconhecida. Tente novamente.'}"
+msgstr "Huella dactilar no reconocida. Inténtelo de nuevo."
 
 #: packages/core/src/app/components/SasDisplay.tsx
 msgid "Fire"
@@ -3945,6 +4000,11 @@ msgstr "Establecer como predeterminado"
 msgid "Manage auto-renew"
 msgstr "Gestionar la renovación automática"
 
+#: packages/core/src/app/components/MailboxExpiryCard.tsx
+#: packages/core/src/app/screens/Settings/components/MailboxAppStore.tsx
+msgid "Manage subscription"
+msgstr "Gestionar suscripción"
+
 #: packages/core/src/app/screens/Settings/components/AppearanceSection.tsx
 msgid "Manage the look and feel of this vault"
 msgstr "Gestionar el aspecto de esta caja fuerte"
@@ -4224,6 +4284,10 @@ msgstr "No se ofrece guardar en este sitio"
 #: packages/core/src/hooks/useVault.tsx
 msgid "No security key registered on this vault."
 msgstr "No hay ninguna llave de seguridad registrada en esta caja fuerte."
+
+#: packages/core/src/app/screens/Settings/components/MailboxAppStore.tsx
+msgid "No subscription found for this Apple Account."
+msgstr "No se ha encontrado ninguna suscripción para esta cuenta de Apple."
 
 #. placeholder {0}: shell.appName
 #: packages/core/src/app/screens/Import/ImportShell.tsx
@@ -4958,6 +5022,10 @@ msgstr "Pulsar el nuevo atajo"
 msgid "Preview"
 msgstr "Vista previa"
 
+#: packages/core/src/app/screens/Settings/components/MailboxAppStore.tsx
+msgid "Privacy Policy"
+msgstr "Política de privacidad"
+
 #: packages/core/src/app/entry-modes/ssh-key.tsx
 msgid "private key"
 msgstr "Clave privada"
@@ -5126,6 +5194,10 @@ msgstr "Eliminar archivo adjunto"
 msgid "Remove field"
 msgstr "Eliminar campo"
 
+#: packages/core/src/app/screens/Settings/components/TapToUnlockSection.tsx
+msgid "Remove from all devices"
+msgstr "Eliminar de todos los dispositivos"
+
 #: packages/core/src/app/entry-modes/ssh-key.tsx
 msgid "Remove host"
 msgstr "Quitar host"
@@ -5158,6 +5230,10 @@ msgstr "Eliminar la clave añadida {added}"
 msgid "Remove URL"
 msgstr "Eliminar URL"
 
+#: packages/core/src/app/screens/Settings/components/TapToUnlockSection.tsx
+msgid "Removed on another device, but kept here as your only way in. Turn on a master password to remove it."
+msgstr "Se eliminó en otro dispositivo, pero se mantiene aquí como su única forma de acceso. Active una contraseña maestra para eliminarla."
+
 #. placeholder {0}: tags.length - 1
 #: packages/core/src/app/entry-modes/tags.tsx
 msgid "Removed tag {removed}. {0} tags."
@@ -5187,6 +5263,14 @@ msgstr "Renombrar"
 #: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
 #~ msgid "Rename {0}"
 #~ msgstr "Renombrar {0}"
+
+#: packages/core/src/app/screens/Settings/components/MailboxAppStore.tsx
+msgid "Renews {date}"
+msgstr "Se renueva el {date}"
+
+#: packages/core/src/app/screens/Settings/components/MailboxAppStore.tsx
+msgid "Renews automatically until you cancel."
+msgstr "Se renueva automáticamente hasta que se cancele."
 
 #: packages/core/src/app/components/MailboxExpiryCard.tsx
 msgid "Renews on {on} for {amount} plus tax"
@@ -5292,6 +5376,10 @@ msgstr "Restaurar entrada"
 msgid "Restore from backup"
 msgstr "Restaurar desde la copia de seguridad"
 
+#: packages/core/src/app/screens/Settings/components/MailboxAppStore.tsx
+msgid "Restore purchase"
+msgstr "Restaurar compra"
+
 #: packages/core/src/app/screens/Restore/RestoreShell.tsx
 msgid "Restore vault"
 msgstr "Restaurar caja fuerte"
@@ -5302,6 +5390,7 @@ msgstr "Restaurada"
 
 #: packages/core/src/app/bulk-actions/archive.tsx
 #: packages/core/src/app/screens/Restore/RestoreShell.tsx
+#: packages/core/src/app/screens/Settings/components/MailboxAppStore.tsx
 msgid "Restoring…"
 msgstr "Restaurando…"
 
@@ -5970,6 +6059,10 @@ msgstr "Algo salió mal después de la vinculación."
 msgid "Something went wrong. Please try again."
 msgstr "Algo salió mal. Inténtelo de nuevo."
 
+#: packages/core/src/app/screens/Settings/components/MailboxAppStore.tsx
+msgid "Something went wrong. Try again."
+msgstr "Algo salió mal. Inténtelo de nuevo."
+
 #: packages/core/src/app/screens/VaultHome/VaultSearchBar.tsx
 msgid "Sort"
 msgstr "Ordenar"
@@ -6116,6 +6209,19 @@ msgstr "Coincidencia de subdominio"
 #: packages/core/src/app/entry-modes/login.tsx
 msgid "Submit the form right after filling."
 msgstr "Enviar el formulario justo después de rellenarlo."
+
+#: packages/core/src/app/components/MailboxExpiryCard.tsx
+#: packages/core/src/app/screens/Settings/components/MailboxAppStore.tsx
+msgid "Subscribe"
+msgstr "Suscribirse"
+
+#: packages/core/src/app/screens/Settings/components/MailboxAccount.tsx
+msgid "Subscribed. The mailbox turns on once you add another device."
+msgstr "Suscripción activada. El buzón se activa una vez que añada otro dispositivo."
+
+#: packages/core/src/app/screens/Settings/components/MailboxAppStore.tsx
+msgid "Subscribing…"
+msgstr "Suscribiendo…"
 
 #: packages/core/src/app/screens/TotpSetup/TotpSetup.tsx
 msgid "Suggested"
@@ -6299,6 +6405,10 @@ msgstr "Turquesa"
 msgid "Telephone"
 msgstr "Teléfono"
 
+#: packages/core/src/app/screens/Settings/components/MailboxAppStore.tsx
+msgid "Terms of Use"
+msgstr "Términos de uso"
+
 #: packages/core/src/app/screens/Settings/components/DesktopLinkSection.tsx
 #~ msgid "Test"
 #~ msgstr "Probar"
@@ -6439,6 +6549,10 @@ msgstr "Ese año está fuera del rango que utilizan las tarjetas."
 #: packages/core/src/app/screens/Import/ImportShell.tsx
 #~ msgid "That's a full vault backup. Restore it instead: it's added as a new vault, and nothing here is changed."
 #~ msgstr "Es una copia de seguridad completa de la caja fuerte. Restáurela en su lugar: se añade como una caja fuerte nueva y no se cambia nada de aquí."
+
+#: packages/core/src/app/screens/Settings/components/MailboxAppStore.tsx
+msgid "The App Store couldn't renew it. Check your payment method."
+msgstr "La App Store no pudo renovarla. Compruebe su método de pago."
 
 #: packages/core/src/app/screens/Settings/components/BrowserPairingSection.tsx
 msgid "The browser was not linked."
@@ -6733,6 +6847,10 @@ msgstr "Este navegador tiene {browserName} ({browserEntries} entradas). La aplic
 #: packages/core/src/app/screens/Settings/components/TwoVaultsPrompt.tsx
 msgid "This browser has {browserName} ({browserEntries} entries). The desktop app has {desktopName}."
 msgstr "Este navegador tiene {browserName} ({browserEntries} entradas). La aplicación de escritorio tiene {desktopName}."
+
+#: packages/core/src/app/screens/Settings/components/TapToUnlockSection.tsx
+msgid "this browser only"
+msgstr "solo este navegador"
 
 #: packages/core/src/app/screens/Settings/components/DesktopLinkSection.tsx
 msgid "This browser stops filling and unlocking through the desktop app. The vault keeps syncing."
@@ -7116,7 +7234,11 @@ msgstr "Demasiados intentos. Inténtelo de nuevo {0}."
 
 #: packages/core/src/app/screens/Auth/Auth.tsx
 msgid "Too many tries. Use your master password."
-msgstr "{'bn': 'অনেকবার চেষ্টা করা হয়েছে। আপনার মাস্টার পাসওয়ার্ড ব্যবহার করুন।', 'de': 'Zu viele Versuche. Verwenden Sie Ihr Master-Passwort.', 'es': 'Demasiados intentos. Use su contraseña maestra.', 'fr': 'Trop de tentatives. Utilisez votre mot de passe principal.', 'it': 'Troppi tentativi. Usi la password principale.', 'ko': '시도 횟수가 너무 많습니다. 마스터 비밀번호를 사용하세요.', 'pt-BR': 'Tentativas demais. Use sua senha mestra.'}"
+msgstr "Demasiados intentos. Use su contraseña maestra."
+
+#: packages/core/src/app/screens/Settings/components/MailboxAppStore.tsx
+msgid "Too many tries. Wait a minute and try again."
+msgstr "Demasiados intentos. Espere un minuto e inténtelo de nuevo."
 
 #: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
 msgid "Too many wrong tries. Scan the QR code, or generate a new code."
@@ -7165,7 +7287,7 @@ msgstr "Touch ID o Apple Watch"
 
 #: packages/core/src/app/screens/Auth/Auth.tsx
 msgid "Touch the fingerprint reader"
-msgstr "{'bn': 'ফিঙ্গারপ্রিন্ট রিডার স্পর্শ করুন', 'de': 'Berühren Sie den Fingerabdrucksensor', 'es': 'Toque el lector de huellas dactilares', 'fr': "Touchez le lecteur d'empreintes digitales", 'it': 'Tocchi il lettore di impronte digitali', 'ko': '지문 인식기를 터치하세요', 'pt-BR': 'Toque no leitor de impressão digital'}"
+msgstr "Toque el lector de huellas dactilares"
 
 #: packages/core/src/app/components/KeyStatusLine.tsx
 #: packages/core/src/app/screens/Settings/components/SecurityKeyAddForm.tsx
@@ -7369,6 +7491,11 @@ msgstr "Desbloquear con huella digital"
 #: packages/core/src/app/screens/Auth/Auth.tsx
 msgid "Unlock with master password"
 msgstr "Desbloquear con contraseña maestra"
+
+#: packages/core/src/app/screens/Settings/components/MasterPasswordSection.tsx
+#: packages/core/src/hooks/useVault.tsx
+msgid "Unlock with one of your keys on this device once before you can turn off the master password."
+msgstr "Desbloquee con una de sus llaves de seguridad en este dispositivo una vez antes de poder desactivar la contraseña maestra."
 
 #: packages/core/src/app/screens/Auth/Auth.tsx
 msgid "Unlock with Optic ID"
@@ -7801,6 +7928,10 @@ msgstr "Esperando que un dispositivo se una..."
 msgid "Waiting for another device to add this one"
 msgstr "Esperando a que otro dispositivo añada este"
 
+#: packages/core/src/app/screens/Settings/components/MailboxAppStore.tsx
+msgid "Waiting for approval. The time is added once it's approved."
+msgstr "Pendiente de aprobación. El tiempo se añadirá una vez que se apruebe."
+
 #: packages/core/src/app/screens/Settings/components/DesktopLinkSection.tsx
 #: packages/core/src/app/screens/VaultSetup/components/DesktopLinkCard.tsx
 msgid "Waiting for the desktop app…"
@@ -7995,6 +8126,18 @@ msgstr "Solo podrá desbloquear esta caja fuerte con una llave. Si pierde todas 
 msgid "Your account stays. To delete it, use the account page."
 msgstr "Su cuenta permanece. Para eliminarla, utilice la página de la cuenta."
 
+#: packages/core/src/app/screens/Settings/components/UpdatesSection.tsx
+msgid "Your app store keeps Bramble up to date."
+msgstr "Su tienda de aplicaciones mantiene Bramble actualizado."
+
+#: packages/core/src/app/screens/Settings/components/MailboxAppStore.tsx
+msgid "Your App Store subscription keeps charging until you cancel it."
+msgstr "Su suscripción de la App Store se sigue cobrando hasta que la cancele."
+
+#: packages/core/src/app/screens/Settings/components/MailboxAppStore.tsx
+msgid "Your App Store subscription pays for another account. Sign in with its number to use it here."
+msgstr "Su suscripción de la App Store está pagando otra cuenta. Inicie sesión con el número de esa cuenta para usarla aquí."
+
 #: packages/core/src/hooks/useVault.tsx
 msgid "Your attachments weren't sent. They're still here, and in your backups."
 msgstr "Sus archivos adjuntos no se enviaron. Siguen aquí y en sus copias de seguridad."
@@ -8156,6 +8299,10 @@ msgstr "Sus otros dispositivos todavía usan la antigua contraseña maestra. Cá
 #: packages/core/src/app/screens/Settings/components/RotateSecretSection.tsx
 #~ msgid "Your recovery code stops working. A new one is shown once, right after, and you will need to save it."
 #~ msgstr "Su código de recuperación deja de funcionar. Se mostrará uno nuevo una sola vez, inmediatamente después, y deberá guardarlo."
+
+#: packages/core/src/app/screens/Settings/components/MailboxAppStore.tsx
+msgid "Your subscription is on this account."
+msgstr "Su suscripción está en esta cuenta."
 
 #: packages/core/src/app/screens/VaultHome/EmptyVault.tsx
 msgid "Your vault is empty"

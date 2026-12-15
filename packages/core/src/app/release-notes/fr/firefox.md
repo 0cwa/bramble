@@ -2,10 +2,8 @@
 version: 1.46.0
 ---
 
-Les identifiants affichent l’icône de leur site, les cartes celle de leur réseau, et vous pouvez choisir la vôtre.
+Donnez un nom à vos destinations de sauvegarde, et le texte atténué du mode sombre est plus lisible.
 
-- Les identifiants des sites courants affichent l’icône du site, et les cartes affichent celle de leur réseau. Pour attribuer sa propre icône à un élément, modifiez-le et choisissez l’icône à côté de son nom.
-- Le menu de remplissage automatique affiche aussi les icônes. Pour en obtenir une pour un site dont Bramble n’a pas d’icône, activez « Récupérer les icônes de site » dans Paramètres → Général. Cette option est désactivée par défaut.
 - Donnez un nom à une destination de sauvegarde, et chaque carte de sauvegarde indique sa destination.
 - Si Firefox ne laisse pas Bramble enregistrer une clé de sécurité, Bramble indique désormais quel paramètre de Firefox modifier.
 - Un export KeePass s’ouvre dans KeePassXC même lorsqu’une valeur contient un caractère de contrôle.

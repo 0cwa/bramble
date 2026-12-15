@@ -2,7 +2,6 @@ Neu in dieser Version:
 
 - Unter iOS 26.2 und neuer schlägt AutoFill bei Registrierungsformularen ein sicheres Passwort vor und speichert die Logins, mit denen Sie sich registrieren oder die Sie ändern. Unter iOS 18 und neuer kann es Text in beliebige Felder einfügen.
 - Bei mehr als einem Tresor startet AutoFill mit dem zuletzt geöffneten Tresor, und Sie können auf seinen Bildschirmen den Tresor wechseln.
-- Logins für häufige Websites zeigen das Symbol der Website, und Karten zeigen das Symbol ihres Netzwerks. Um einem Eintrag ein eigenes Symbol zu geben, bearbeiten Sie ihn und tippen Sie auf das Symbol neben seinem Namen.
 - Geben Sie einem Sicherungsziel einen Namen, und jede Sicherungskarte gibt an, wohin sie sichert.
 - Ein KeePass-Export lässt sich auch dann in KeePassXC öffnen, wenn ein Wert ein Steuerzeichen enthält.
 - Der dunklere Text im Dunkelmodus ist besser lesbar, und Dropdowns übernehmen das von Ihnen gewählte dunkle oder helle Theme.

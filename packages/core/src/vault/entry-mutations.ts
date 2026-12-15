@@ -879,6 +879,10 @@ export function createEntryMutations(deps: EntryMutationsDeps): EntryMutations {
 
 		setSetting: async (current, key, value) => {
 			const c = await clock();
+			// After the value it replaces, whatever this device's clock says (a key's removal after its
+			// add from a device whose clock is ahead).
+			const replaced = current.settings?.[key];
+			if (replaced) c.witness(replaced.hlc);
 			const settings: SyncedSettings = { ...current.settings, [key]: { hlc: c.send(), value } };
 			// Entries are untouched, so this rides the same single-write persist as any mutation
 			// rather than opening a second writer onto the blob.

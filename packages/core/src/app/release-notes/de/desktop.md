@@ -2,10 +2,9 @@
 version: 0.27.0
 ---
 
-Logins und Karten zeigen das Symbol der jeweiligen Website bzw. des Kartennetzwerks, und Sie können eigene Symbole auswählen.
+Der Schnellzugriff öffnet nicht mehr abgeschnitten, und unter Windows funktioniert das Hinzufügen eines Sicherheitsschlüssels wieder.
 
-- Logins für gängige Websites zeigen das Website-Symbol, und Karten zeigen das Symbol ihres Netzwerks. Um einem Eintrag ein eigenes Symbol zu geben, bearbeiten Sie ihn und wählen Sie das Symbol neben seinem Namen.
-- Der Schnellzugriff zeigt ebenfalls Symbole und öffnet bei größeren Textgrößen nicht mehr abgeschnitten.
+- Der Schnellzugriff öffnet bei größeren Textgrößen nicht mehr abgeschnitten.
 - Geben Sie einem Backup-Ziel einen Namen, und jede Backup-Karte zeigt das Sicherungsziel an.
 - Unter Windows funktioniert das Hinzufügen eines Sicherheitsschlüssels wieder, auf neueren Versionen in einem einzigen Dialog, und das Infobereichssymbol richtet sich nach der hellen oder dunklen Einstellung der Taskleiste.
 - Waterfox verbindet sich mit der Desktop-App, ohne dass Firefox installiert ist.

@@ -364,6 +364,10 @@ msgstr "{label} সিঙ্ক করতে চায়"
 msgid "{label}, switch vault"
 msgstr "{label}, ভল্ট বদলান"
 
+#: packages/core/src/app/screens/Settings/components/MailboxAppStore.tsx
+msgid "{months} months"
+msgstr "{months} মাস"
+
 #: packages/core/src/app/bulk-actions/archive.tsx
 msgid "{moving, plural, one {Archive # entry?} other {Archive # entries?}}"
 msgstr "{moving, plural, one {#টি এন্ট্রি আর্কাইভ করবেন?} other {#টি এন্ট্রি আর্কাইভ করবেন?}}"
@@ -496,6 +500,10 @@ msgstr "১ ঘণ্টা"
 #: packages/core/src/app/screens/Settings/components/GeneralSection.tsx
 msgid "1 minute"
 msgstr "১ মিনিট"
+
+#: packages/core/src/app/screens/Settings/components/MailboxAppStore.tsx
+msgid "1 year"
+msgstr "১ বছর"
 
 #: packages/core/src/app/screens/Settings/components/GeneralSection.tsx
 msgid "15 minutes"
@@ -706,6 +714,14 @@ msgstr "ট্যাগ যোগ করুন"
 msgid "Add a vault"
 msgstr "ভল্ট যোগ করুন"
 
+#: packages/core/src/app/screens/Settings/components/TapToUnlockSection.tsx
+msgid "Add again"
+msgstr "আবার যোগ করুন"
+
+#: packages/core/src/app/screens/Settings/components/TapToUnlockSection.tsx
+msgid "Add again to use it on all your devices"
+msgstr "আপনার সব ডিভাইসে এটি ব্যবহার করতে আবার যোগ করুন"
+
 #: packages/core/src/app/screens/Settings/sync/mailbox-status.tsx
 msgid "Add an account number to start the mailbox"
 msgstr "মেইলবক্স চালু করতে একটি অ্যাকাউন্ট নম্বর যোগ করুন"
@@ -820,6 +836,19 @@ msgstr "{added} যোগ করা হয়েছে"
 #: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
 msgid "Added from a device using a different master password. Make the passwords match."
 msgstr "ভিন্ন মাস্টার পাসওয়ার্ড ব্যবহার করে এমন একটি ডিভাইস থেকে যোগ করা হয়েছে। পাসওয়ার্ডগুলো মিলিয়ে নিন।"
+
+#. placeholder {0}: addedOnName(k.addedBy, k.addedOn)
+#: packages/core/src/app/screens/Settings/components/TapToUnlockSection.tsx
+#~ msgid "Added on {0}"
+#~ msgstr "{0} এ যোগ করা হয়েছে"
+
+#: packages/core/src/app/screens/Settings/components/TapToUnlockSection.tsx
+msgid "Added on {name}"
+msgstr "{name} থেকে যোগ করা হয়েছে"
+
+#: packages/core/src/app/screens/Settings/components/TapToUnlockSection.tsx
+msgid "Added on another device"
+msgstr "অন্য ডিভাইস থেকে যোগ করা হয়েছে"
 
 #. placeholder {0}: next.length
 #: packages/core/src/app/entry-modes/tags.tsx
@@ -937,6 +966,10 @@ msgid "Allow this use of {keyName}?"
 msgstr "{keyName}-এর এই ব্যবহারের অনুমতি দেবেন?"
 
 #: packages/core/src/app/screens/Settings/components/MailboxAccount.tsx
+msgid "Already have an account number?"
+msgstr "ইতিমধ্যে কি আপনার একটি অ্যাকাউন্ট নম্বর আছে?"
+
+#: packages/core/src/app/screens/Settings/components/MailboxAccount.tsx
 msgid "Already using it on your other devices?"
 msgstr "আপনার অন্যান্য ডিভাইসে ইতিমধ্যে এটি ব্যবহার করছেন?"
 
@@ -984,6 +1017,10 @@ msgstr "যে এন্ট্রিতে এই সংযুক্তিগু
 #: packages/core/src/app/components/SasDisplay.tsx
 msgid "Anchor"
 msgstr "নোঙর"
+
+#: packages/core/src/app/screens/Settings/components/TapToUnlockSection.tsx
+#~ msgid "another device"
+#~ msgstr "অন্য ডিভাইস"
 
 #: packages/core/src/app/components/EntryRow.tsx
 msgid "Another item uses this password"
@@ -1498,6 +1535,10 @@ msgstr "ক্যাকটাস"
 #: packages/core/src/app/components/SasDisplay.tsx
 msgid "Cake"
 msgstr "কেক"
+
+#: packages/core/src/app/screens/Settings/components/MailboxAppStore.tsx
+msgid "Can't reach Bramble right now."
+msgstr "Bramble-এ এখনই পৌঁছানো যাচ্ছে না।"
 
 #: packages/core/src/app/screens/Settings/sync/mailbox-status.tsx
 msgid "Can't reach the mailbox; trying again soon"
@@ -2377,6 +2418,7 @@ msgstr "ডিফল্ট পাসওয়ার্ড ম্যানেজ�
 #: packages/core/src/app/bulk-actions/delete.tsx
 #: packages/core/src/app/components/EntryRow.tsx
 #: packages/core/src/app/screens/EntryDetail/EntryDetail.tsx
+#: packages/core/src/app/screens/Settings/components/MailboxAppStore.tsx
 msgid "Delete"
 msgstr "মুছুন"
 
@@ -2392,6 +2434,10 @@ msgstr "{label} মুছুন"
 #: packages/core/src/app/screens/VaultPicker/VaultPicker.tsx
 msgid "Delete a vault"
 msgstr "একটি ভল্ট মুছুন"
+
+#: packages/core/src/app/screens/Settings/components/MailboxAppStore.tsx
+msgid "Delete account"
+msgstr "অ্যাকাউন্ট মুছে ফেলুন"
 
 #: packages/core/src/app/screens/EntryDetail/EntryDetail.tsx
 msgid "Delete entry"
@@ -2412,6 +2458,10 @@ msgstr "আপনার কাজ শেষ হলে এক্সপোর্�
 #: packages/core/src/app/screens/Settings/components/CombineResult.tsx
 #~ msgid "Delete the old vault?"
 #~ msgstr "Delete the old vault?"
+
+#: packages/core/src/app/screens/Settings/components/MailboxAppStore.tsx
+msgid "Delete this account? The time left on it is lost, and your devices stop syncing through the mailbox. This can't be undone."
+msgstr "এই অ্যাকাউন্টটি মুছবেন? এতে থাকা বাকি সময় হারিয়ে যাবে এবং আপনার ডিভাইসগুলো মেইলবক্সের মাধ্যমে সিঙ্ক করা বন্ধ হয়ে যাবে। এটি ফেরানো যাবে না।"
 
 #: packages/core/src/app/screens/EntryDetail/EntryDetail.tsx
 msgid "Delete this entry permanently?"
@@ -2442,6 +2492,7 @@ msgstr "শুধুমাত্র এই ডিভাইস থেকে ভ�
 #: packages/core/src/app/components/EntryRow.tsx
 #: packages/core/src/app/screens/EntryDetail/EntryDetail.tsx
 #: packages/core/src/app/screens/Settings/components/DeleteVaultSection.tsx
+#: packages/core/src/app/screens/Settings/components/MailboxAppStore.tsx
 #: packages/core/src/app/screens/VaultPicker/VaultPicker.tsx
 msgid "Deleting…"
 msgstr "মোছা হচ্ছে…"
@@ -2526,6 +2577,10 @@ msgstr "মাস্টার পাসওয়ার্ড বন্ধ কর
 #: packages/core/src/app/components/WhatsNewCard.tsx
 msgid "Dismiss"
 msgstr "সরিয়ে দিন"
+
+#: packages/core/src/app/screens/Settings/components/MailboxAppStore.tsx
+msgid "Doesn't renew"
+msgstr "নবায়ন হয় না"
 
 #: packages/core/src/app/components/SasDisplay.tsx
 msgid "Dog"
@@ -3027,7 +3082,7 @@ msgstr "ফিঙ্গারপ্রিন্ট"
 
 #: packages/core/src/app/screens/Auth/Auth.tsx
 msgid "Fingerprint not recognised. Try again."
-msgstr "{'bn': 'ফিঙ্গারপ্রিন্ট চেনা যায়নি। আবার চেষ্টা করুন।', 'de': 'Fingerabdruck nicht erkannt. Erneut versuchen.', 'es': 'Huella dactilar no reconocida. Inténtelo de nuevo.', 'fr': 'Empreinte digitale non reconnue. Réessayez.', 'it': 'Impronta digitale non riconosciuta. Riprovi.', 'ko': '지문을 인식하지 못했습니다. 다시 시도하세요.', 'pt-BR': 'Impressão digital não reconhecida. Tente novamente.'}"
+msgstr "ফিঙ্গারপ্রিন্ট চেনা যায়নি। আবার চেষ্টা করুন।"
 
 #: packages/core/src/app/components/SasDisplay.tsx
 msgid "Fire"
@@ -3941,6 +3996,11 @@ msgstr "ডিফল্ট করুন"
 msgid "Manage auto-renew"
 msgstr "অটো-রিনিউ পরিচালনা করুন"
 
+#: packages/core/src/app/components/MailboxExpiryCard.tsx
+#: packages/core/src/app/screens/Settings/components/MailboxAppStore.tsx
+msgid "Manage subscription"
+msgstr "সাবস্ক্রিপশন পরিচালনা করুন"
+
 #: packages/core/src/app/screens/Settings/components/AppearanceSection.tsx
 msgid "Manage the look and feel of this vault"
 msgstr "এই ভল্টের চেহারা পরিচালনা করুন"
@@ -4224,6 +4284,10 @@ msgstr "এই সাইটে সেভ করার পপআপ দেখা�
 #: packages/core/src/hooks/useVault.tsx
 msgid "No security key registered on this vault."
 msgstr "এই ভল্টে কোনো সিকিউরিটি কি রেজিস্টার করা নেই।"
+
+#: packages/core/src/app/screens/Settings/components/MailboxAppStore.tsx
+msgid "No subscription found for this Apple Account."
+msgstr "এই Apple অ্যাকাউন্টের জন্য কোনো সাবস্ক্রিপশন পাওয়া যায়নি।"
 
 #. placeholder {0}: shell.appName
 #: packages/core/src/app/screens/Import/ImportShell.tsx
@@ -4958,6 +5022,10 @@ msgstr "নতুন শর্টকাটটি চাপুন"
 msgid "Preview"
 msgstr "প্রিভিউ"
 
+#: packages/core/src/app/screens/Settings/components/MailboxAppStore.tsx
+msgid "Privacy Policy"
+msgstr "গোপনীয়তা নীতি"
+
 #: packages/core/src/app/entry-modes/ssh-key.tsx
 msgid "private key"
 msgstr "প্রাইভেট কি"
@@ -5126,6 +5194,10 @@ msgstr "সংযুক্তি সরান"
 msgid "Remove field"
 msgstr "ফিল্ড বাদ দিন"
 
+#: packages/core/src/app/screens/Settings/components/TapToUnlockSection.tsx
+msgid "Remove from all devices"
+msgstr "সব ডিভাইস থেকে সরান"
+
 #: packages/core/src/app/entry-modes/ssh-key.tsx
 msgid "Remove host"
 msgstr "হোস্ট সরান"
@@ -5158,6 +5230,10 @@ msgstr "{added} যোগ করা কীটি সরান"
 msgid "Remove URL"
 msgstr "URL সরান"
 
+#: packages/core/src/app/screens/Settings/components/TapToUnlockSection.tsx
+msgid "Removed on another device, but kept here as your only way in. Turn on a master password to remove it."
+msgstr "অন্য ডিভাইস থেকে সরানো হয়েছে, কিন্তু এখানে আপনার একমাত্র প্রবেশের উপায় হিসেবে রাখা হয়েছে। এটি সরাতে একটি মাস্টার পাসওয়ার্ড সক্রিয় করুন।"
+
 #. placeholder {0}: tags.length - 1
 #: packages/core/src/app/entry-modes/tags.tsx
 msgid "Removed tag {removed}. {0} tags."
@@ -5187,6 +5263,14 @@ msgstr "নাম পরিবর্তন করুন"
 #: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
 #~ msgid "Rename {0}"
 #~ msgstr "{0}-এর নাম পরিবর্তন করুন"
+
+#: packages/core/src/app/screens/Settings/components/MailboxAppStore.tsx
+msgid "Renews {date}"
+msgstr "{date} তারিখে নবায়ন হবে"
+
+#: packages/core/src/app/screens/Settings/components/MailboxAppStore.tsx
+msgid "Renews automatically until you cancel."
+msgstr "আপনি বাতিল না করা পর্যন্ত স্বয়ংক্রিয়ভাবে নবায়ন হবে।"
 
 #: packages/core/src/app/components/MailboxExpiryCard.tsx
 msgid "Renews on {on} for {amount} plus tax"
@@ -5292,6 +5376,10 @@ msgstr "এন্ট্রি রিস্টোর করুন"
 msgid "Restore from backup"
 msgstr "ব্যাকআপ থেকে রিস্টোর করুন"
 
+#: packages/core/src/app/screens/Settings/components/MailboxAppStore.tsx
+msgid "Restore purchase"
+msgstr "ক্রয় পুনরুদ্ধার করুন"
+
 #: packages/core/src/app/screens/Restore/RestoreShell.tsx
 msgid "Restore vault"
 msgstr "ভল্ট রিস্টোর করুন"
@@ -5302,6 +5390,7 @@ msgstr "পুনরুদ্ধার করা হয়েছে"
 
 #: packages/core/src/app/bulk-actions/archive.tsx
 #: packages/core/src/app/screens/Restore/RestoreShell.tsx
+#: packages/core/src/app/screens/Settings/components/MailboxAppStore.tsx
 msgid "Restoring…"
 msgstr "রিস্টোর হচ্ছে…"
 
@@ -5962,6 +6051,10 @@ msgstr "লিংক করার পর কোনো সমস্যা হয�
 msgid "Something went wrong. Please try again."
 msgstr "কোনো সমস্যা হয়েছে। দয়া করে আবার চেষ্টা করুন।"
 
+#: packages/core/src/app/screens/Settings/components/MailboxAppStore.tsx
+msgid "Something went wrong. Try again."
+msgstr "কিছু একটা ভুল হয়েছে। আবার চেষ্টা করুন।"
+
 #: packages/core/src/app/screens/VaultHome/VaultSearchBar.tsx
 msgid "Sort"
 msgstr "সাজান"
@@ -6108,6 +6201,19 @@ msgstr "সাবডোমেইন মিল"
 #: packages/core/src/app/entry-modes/login.tsx
 msgid "Submit the form right after filling."
 msgstr "পূরণ করার পরপরই ফর্ম জমা দেয়।"
+
+#: packages/core/src/app/components/MailboxExpiryCard.tsx
+#: packages/core/src/app/screens/Settings/components/MailboxAppStore.tsx
+msgid "Subscribe"
+msgstr "সাবস্ক্রাইব করুন"
+
+#: packages/core/src/app/screens/Settings/components/MailboxAccount.tsx
+msgid "Subscribed. The mailbox turns on once you add another device."
+msgstr "সাবস্ক্রাইব করা হয়েছে। আপনি অন্য একটি ডিভাইস যোগ করলেই মেইলবক্সটি চালু হবে।"
+
+#: packages/core/src/app/screens/Settings/components/MailboxAppStore.tsx
+msgid "Subscribing…"
+msgstr "সাবস্ক্রাইব করা হচ্ছে…"
 
 #: packages/core/src/app/screens/TotpSetup/TotpSetup.tsx
 msgid "Suggested"
@@ -6291,6 +6397,10 @@ msgstr "টিল"
 msgid "Telephone"
 msgstr "টেলিফোন"
 
+#: packages/core/src/app/screens/Settings/components/MailboxAppStore.tsx
+msgid "Terms of Use"
+msgstr "ব্যবহারের শর্তাবলি"
+
 #: packages/core/src/app/screens/Settings/components/DesktopLinkSection.tsx
 #~ msgid "Test"
 #~ msgstr "Test"
@@ -6431,6 +6541,10 @@ msgstr "এই বছরটি কার্ডের মেয়াদের �
 #: packages/core/src/app/screens/Import/ImportShell.tsx
 #~ msgid "That's a full vault backup. Restore it instead: it's added as a new vault, and nothing here is changed."
 #~ msgstr "এটি পুরো ভল্টের ব্যাকআপ। এর বদলে এটি রিস্টোর করুন: এটি নতুন ভল্ট হিসেবে যোগ হবে, এখানকার কিছুই বদলাবে না।"
+
+#: packages/core/src/app/screens/Settings/components/MailboxAppStore.tsx
+msgid "The App Store couldn't renew it. Check your payment method."
+msgstr "App Store এটি নবায়ন করতে পারেনি। আপনার পেমেন্ট পদ্ধতি পরীক্ষা করুন।"
 
 #: packages/core/src/app/screens/Settings/components/BrowserPairingSection.tsx
 msgid "The browser was not linked."
@@ -6729,6 +6843,10 @@ msgstr "এই ব্রাউজারে আছে {browserName} ({browserEntr
 #: packages/core/src/app/screens/Settings/components/TwoVaultsPrompt.tsx
 msgid "This browser has {browserName} ({browserEntries} entries). The desktop app has {desktopName}."
 msgstr "এই ব্রাউজারে আছে {browserName} ({browserEntries}টি এন্ট্রি)। ডেস্কটপ অ্যাপে আছে {desktopName}।"
+
+#: packages/core/src/app/screens/Settings/components/TapToUnlockSection.tsx
+msgid "this browser only"
+msgstr "শুধু এই ব্রাউজারে"
 
 #: packages/core/src/app/screens/Settings/components/DesktopLinkSection.tsx
 msgid "This browser stops filling and unlocking through the desktop app. The vault keeps syncing."
@@ -7112,7 +7230,11 @@ msgstr "অনেকবার চেষ্টা করা হয়েছে।
 
 #: packages/core/src/app/screens/Auth/Auth.tsx
 msgid "Too many tries. Use your master password."
-msgstr "{'bn': 'অনেকবার চেষ্টা করা হয়েছে। আপনার মাস্টার পাসওয়ার্ড ব্যবহার করুন।', 'de': 'Zu viele Versuche. Verwenden Sie Ihr Master-Passwort.', 'es': 'Demasiados intentos. Use su contraseña maestra.', 'fr': 'Trop de tentatives. Utilisez votre mot de passe principal.', 'it': 'Troppi tentativi. Usi la password principale.', 'ko': '시도 횟수가 너무 많습니다. 마스터 비밀번호를 사용하세요.', 'pt-BR': 'Tentativas demais. Use sua senha mestra.'}"
+msgstr "অনেকবার চেষ্টা করা হয়েছে। আপনার মাস্টার পাসওয়ার্ড ব্যবহার করুন।"
+
+#: packages/core/src/app/screens/Settings/components/MailboxAppStore.tsx
+msgid "Too many tries. Wait a minute and try again."
+msgstr "অনেকবার চেষ্টা করা হয়েছে। এক মিনিট অপেক্ষা করে আবার চেষ্টা করুন।"
 
 #: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
 msgid "Too many wrong tries. Scan the QR code, or generate a new code."
@@ -7153,7 +7275,7 @@ msgstr "Touch ID বা Apple Watch"
 
 #: packages/core/src/app/screens/Auth/Auth.tsx
 msgid "Touch the fingerprint reader"
-msgstr "{'bn': 'ফিঙ্গারপ্রিন্ট রিডার স্পর্শ করুন', 'de': 'Berühren Sie den Fingerabdrucksensor', 'es': 'Toque el lector de huellas dactilares', 'fr': "Touchez le lecteur d'empreintes digitales", 'it': 'Tocchi il lettore di impronte digitali', 'ko': '지문 인식기를 터치하세요', 'pt-BR': 'Toque no leitor de impressão digital'}"
+msgstr "ফিঙ্গারপ্রিন্ট রিডার স্পর্শ করুন"
 
 #: packages/core/src/app/components/KeyStatusLine.tsx
 #: packages/core/src/app/screens/Settings/components/SecurityKeyAddForm.tsx
@@ -7357,6 +7479,11 @@ msgstr "ফিঙ্গারপ্রিন্ট দিয়ে আনলক 
 #: packages/core/src/app/screens/Auth/Auth.tsx
 msgid "Unlock with master password"
 msgstr "মাস্টার পাসওয়ার্ড দিয়ে আনলক করুন"
+
+#: packages/core/src/app/screens/Settings/components/MasterPasswordSection.tsx
+#: packages/core/src/hooks/useVault.tsx
+msgid "Unlock with one of your keys on this device once before you can turn off the master password."
+msgstr "মাস্টার পাসওয়ার্ড বন্ধ করার আগে এই ডিভাইসে একবার আপনার একটি সিকিউরিটি কি দিয়ে আনলক করুন।"
 
 #: packages/core/src/app/screens/Auth/Auth.tsx
 msgid "Unlock with Optic ID"
@@ -7789,6 +7916,10 @@ msgstr "ডিভাইস যুক্ত হওয়ার অপেক্ষ
 msgid "Waiting for another device to add this one"
 msgstr "অন্য একটি ডিভাইসের মাধ্যমে এটি যোগ করার জন্য অপেক্ষা করা হচ্ছে"
 
+#: packages/core/src/app/screens/Settings/components/MailboxAppStore.tsx
+msgid "Waiting for approval. The time is added once it's approved."
+msgstr "অনুমোদনের জন্য অপেক্ষা করা হচ্ছে। অনুমোদন হলে সময় যোগ করা হবে।"
+
 #: packages/core/src/app/screens/Settings/components/DesktopLinkSection.tsx
 #: packages/core/src/app/screens/VaultSetup/components/DesktopLinkCard.tsx
 msgid "Waiting for the desktop app…"
@@ -7983,6 +8114,18 @@ msgstr "আপনি শুধুমাত্র একটি কী দিয�
 msgid "Your account stays. To delete it, use the account page."
 msgstr "আপনার অ্যাকাউন্টটি থাকবে। এটি মুছে ফেলতে অ্যাকাউন্ট পৃষ্ঠা ব্যবহার করুন।"
 
+#: packages/core/src/app/screens/Settings/components/UpdatesSection.tsx
+msgid "Your app store keeps Bramble up to date."
+msgstr "আপনার অ্যাপ স্টোর Bramble-কে আপ টু ডেট রাখে।"
+
+#: packages/core/src/app/screens/Settings/components/MailboxAppStore.tsx
+msgid "Your App Store subscription keeps charging until you cancel it."
+msgstr "আপনার App Store সাবস্ক্রিপশনটি বাতিল না করা পর্যন্ত চার্জ চলতে থাকবে।"
+
+#: packages/core/src/app/screens/Settings/components/MailboxAppStore.tsx
+msgid "Your App Store subscription pays for another account. Sign in with its number to use it here."
+msgstr "আপনার App Store সাবস্ক্রিপশনটি অন্য একটি অ্যাকাউন্টের জন্য অর্থ প্রদান করছে। এখানে এটি ব্যবহার করতে সেই অ্যাকাউন্টের নম্বর দিয়ে সাইন ইন করুন।"
+
 #: packages/core/src/hooks/useVault.tsx
 msgid "Your attachments weren't sent. They're still here, and in your backups."
 msgstr "আপনার সংযুক্তিগুলো পাঠানো হয়নি। সেগুলো এখনো এখানে আর আপনার ব্যাকআপে আছে।"
@@ -8144,6 +8287,10 @@ msgstr "আপনার অন্যান্য ডিভাইসগুলো 
 #: packages/core/src/app/screens/Settings/components/RotateSecretSection.tsx
 #~ msgid "Your recovery code stops working. A new one is shown once, right after, and you will need to save it."
 #~ msgstr "আপনার রিকভারি কোড আর কাজ করবে না। ঠিক এরপরই একটি নতুন কোড একবার দেখানো হবে, সেটি আপনাকে সেভ করে রাখতে হবে।"
+
+#: packages/core/src/app/screens/Settings/components/MailboxAppStore.tsx
+msgid "Your subscription is on this account."
+msgstr "আপনার সাবস্ক্রিপশনটি এই অ্যাকাউন্টে রয়েছে।"
 
 #: packages/core/src/app/screens/VaultHome/EmptyVault.tsx
 msgid "Your vault is empty"

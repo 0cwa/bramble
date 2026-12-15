@@ -1021,6 +1021,19 @@ describe("createEntryMutations: synced settings survive entry writes", () => {
 		expect(compareHlc(rec!.hlc, set.settings!["pref.aliasProvider"]!.hlc)).toBeGreaterThan(0);
 	});
 
+	// A security key's removal must outrank its add from a device whose clock is ahead, on every
+	// build, so the write is stamped after the value it replaces (docs/security-key-sync.md).
+	it("setSetting stamps after the value it replaces, even one from a clock far ahead", async () => {
+		const h = harness();
+		const ahead = { wall: 1000 + 4 * 60_000, counter: 0, node: "zzz-fast" };
+		const current = {
+			...empty(),
+			settings: { "unlockKey:x": { hlc: ahead, value: { slot: "s" } } },
+		};
+		const next = await h.mutations.setSetting(current, "unlockKey:x", { removed: true });
+		expect(compareHlc(next.settings!["unlockKey:x"]!.hlc, ahead)).toBeGreaterThan(0);
+	});
+
 	it("setSetting leaves entries untouched", async () => {
 		const h = harness();
 		const added = await h.mutations.add(empty(), login("a"));

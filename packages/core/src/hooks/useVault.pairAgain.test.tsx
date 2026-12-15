@@ -6,8 +6,11 @@ import { encodePairingCode, INVITE_TTL_MS } from "../sync/enrollment";
 import { groupFingerprint } from "../sync/former-groups";
 import { formatShortCode } from "../sync/short-code";
 import { mountVaultActions } from "../test/vault-harness";
+import { bytesToBase64 } from "../util/bytes";
 import { OlderVaultFileError } from "../vault/slot-mark";
+import { recordFor, unlockKeySetting } from "../vault/unlock-keys";
 import { VAULT_REGISTRY_KEY } from "../vault/vault-registry";
+import { SLOT_KIND_WEBAUTHN, type WebauthnSlot } from "../vault-format";
 
 afterEach(cleanup);
 
@@ -286,6 +289,36 @@ describe("pairAgain", () => {
 		expect(merged.entries.find((e) => e.id === "mine")?.ciphertext).toBe("sealed-under-group");
 		// The group's slots: this device's new password slot and the group's emergency code.
 		expect(encoded.at(-1)?.slots.map((s) => s.slotId[0])).toEqual([9]);
+	});
+
+	// Keys come from the group's vault only: one this device added after the group rotated wraps the
+	// key the group no longer uses, and no removal for it exists there (docs/security-key-sync.md).
+	it("brings none of this device's security key records into the merged vault", async () => {
+		const slot: WebauthnSlot = {
+			kind: SLOT_KIND_WEBAUTHN,
+			slotId: filled(16, 4),
+			credentialId: filled(20, 5),
+			salt: filled(32, 6),
+			verifier: filled(32, 7),
+			wrapIv: filled(12, 8),
+			wrappedVek: filled(48, 9),
+		};
+		const stamp = { wall: 3, counter: 0, node: "phone" };
+		const h = makePlatform({
+			ownSettings: {
+				[unlockKeySetting(bytesToBase64(slot.slotId))]: {
+					hlc: stamp,
+					value: recordFor(slot, { label: "YubiKey", addedAt: 1 }),
+				},
+				"vault.name": { hlc: stamp, value: "Personal" },
+			},
+		});
+		const get = await actions(h);
+		await act(async () => {
+			await get().pairAgain(await codeFor([await groupFingerprint(OLD_GROUP)]), "hunter2");
+		});
+		const merged = JSON.parse(h.sealed.at(-1) as string) as { settings?: Record<string, unknown> };
+		expect(Object.keys(merged.settings ?? {})).toEqual(["vault.name"]);
 	});
 
 	// A key load starts a host's sync with whatever group is stored: it must find none meanwhile,

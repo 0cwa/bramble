@@ -43,9 +43,10 @@ Goals:
 
 Non-goals:
 
-- **Keys roaming between devices.** Slots never travel between devices
-  ([p2p-sync.md](p2p-sync.md), "Slots: NOT merged"), so each browser and each desktop app adds its
-  own key. One physical key can serve all of them; it just gets one slot per place.
+- **Keys roaming between devices.** Slots never traveled between devices
+  ([p2p-sync.md](p2p-sync.md), "Slots: NOT merged"), so each browser and each desktop app added its
+  own key. With the `securityKeySync` flag on (built 2026-12, off) a key travels:
+  [security-key-sync.md](security-key-sync.md).
 - **Touch ID or Windows Hello as a slot on desktop.** The desktop app keeps its own OS-gated unlock
   ([desktop-biometric-unlock.md](desktop-biometric-unlock.md)). Its Tap to unlock list offers
   security keys only.
@@ -65,6 +66,8 @@ Non-goals:
 Anti-goals:
 
 - Changing Chrome's implicit extension-id rpID. Every existing Chrome key is registered under it.
+  (2026-12: new Chrome keys use the shared rpID instead, and the older ones keep unlocking under
+  the implicit one; see [security-key-sync.md](security-key-sync.md).)
 - A key that works today and silently stops working later.
 - The secret going anywhere but the local crypto that unwraps the vault key.
 

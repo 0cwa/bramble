@@ -6,7 +6,6 @@ O AutoFill sugere senhas fortes e salva os logins que você usa ao se cadastrar.
 
 - No iOS 26.2 ou posterior, o AutoFill sugere uma senha forte em formulários de cadastro e salva os logins que você usa ao se cadastrar ou que você altera. No iOS 18 ou posterior, ele pode inserir texto em qualquer campo.
 - Com mais de um cofre, o AutoFill inicia no cofre aberto por último, e você pode alternar a partir das telas dele.
-- Logins de sites comuns mostram o ícone do site, e cartões mostram o ícone da bandeira. Para dar a um item seu próprio ícone, edite-o e escolha o ícone ao lado do nome.
 - Atribua um nome ao destino do backup e cada cartão de backup indica para onde faz backup.
 - Uma exportação KeePass abre no KeePassXC mesmo quando um valor contém um caractere de controle.
 - O texto menos brilhante do modo escuro é mais fácil de ler, e os menus suspensos seguem o tema Escuro ou Claro que você escolheu.
