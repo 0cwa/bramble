@@ -96,7 +96,7 @@ Every vault has a master password, and it unlocks your vault on any device. Each
 | Security key | Chromium browsers<Since commit="dbdb5ea9" on="firefox">, Firefox</Since> | <Since commit="da08bdf2" on="android ios">iPhone (iOS 26.4 or later), Android</Since><Until commit="da08bdf2" on="android ios">No</Until> | <Since commit="d23c3d9d" on="desktop">Mac, Linux</Since><Since commit="ccf95a2d" on="desktop">, Windows</Since><Until commit="d23c3d9d" on="desktop">No</Until> |
 | <Since commit="c579d420">Emergency code</Since><Until commit="c579d420">Recovery code</Until> | Yes | Yes | Yes |
 
-All of them are under **Settings → Security**, and each is set up on one device at a time.<Since commit="45c862cd"> A security key is the exception: add it once and it works on every device your vault syncs with.</Since>
+All of them are under **Settings → Security**, and each is set up on one device at a time.<Since commit="39e417cd"> A security key is the exception: add it once and it works on every device your vault syncs with.</Since>
 
 ## Master password
 
@@ -161,11 +161,11 @@ In Firefox on a Mac, a security key needs macOS 26.4 or later.<Since commit="f5b
 A key marked **PIN not used** unlocks with a touch alone. Add it again so it asks for its PIN, then remove the old one.
 </Since>
 
-<Since commit="45c862cd">
+<Since commit="39e417cd">
 A security key you add works on every device your vault syncs with, marked **all your devices**. Each device can use it once it has synced while unlocked: unlock there with your master password once if the key isn't offered yet. Under the key, other devices show which device added it. **Remove from all devices** removes it everywhere. A device where the key is the only way in keeps it, and says so, until you turn on a master password there. Up to 8 keys work everywhere; more stay on the device that added them.
 </Since>
 
-<Since commit="45c862cd" on="chromium">
+<Since commit="39e417cd" on="chromium">
 A key you added in Chrome or another Chromium browser before this works only in that browser, marked **this browser only**. Choose **Add again to use it on all your devices** and tap the key twice: Bramble adds it again for every device, then removes the old one. A key marked **PIN not used** has an **Add again** button too.
 </Since>
 
