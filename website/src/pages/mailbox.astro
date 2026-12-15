@@ -2,7 +2,6 @@
 import "@/styles/airmail.css";
 import ArrowDown from "@tabler/icons/outline/arrow-down.svg";
 import ArrowRight from "@tabler/icons/outline/arrow-right.svg";
-import BrandGithub from "@tabler/icons/outline/brand-github.svg";
 import Footer from "@/components/Footer.astro";
 import Header from "@/components/Header.astro";
 import MailboxScene from "@/components/mailbox/MailboxScene.astro";
@@ -17,7 +16,6 @@ import {
 	AccordionTrigger,
 } from "@/components/starwind/accordion";
 import { Button } from "@/components/starwind/button";
-import { LINKS } from "@/consts";
 import type { WebsiteFlag } from "@/flags";
 import Layout from "@/layouts/Layout.astro";
 import { MAX_MONTHS, MIN_MONTHS, PRICE_PER_MONTH } from "@/scripts/account/pricing";
@@ -329,36 +327,6 @@ const faqs: {
 			</div>
 		</section>
 
-		<section class="mbx-section">
-			<div class="mx-auto max-w-6xl px-4 sm:px-6">
-				<div class="mbx-own">
-					<div>
-						<h2 class="text-2xl font-semibold tracking-tight">Or run your own, for free.</h2>
-						<p class="mt-3 max-w-2xl text-muted-foreground text-pretty">
-							The mailbox server is open source, under the AGPL. It runs on Node and keeps
-							everything it stores in one folder. Point Bramble at it under Settings, Sync, Mailbox,
-							Advanced. No account, no time limit.
-						</p>
-					</div>
-					<div class="flex flex-wrap gap-3">
-						<Button
-							href={`${LINKS.github}/tree/main/services/mailbox`}
-							target="_blank"
-							rel="noopener"
-							variant="outline"
-						>
-							<BrandGithub />
-							The server on GitHub
-						</Button>
-						<Button href={`${GUIDE}#use-your-own-server`} variant="ghost">
-							How to connect it
-							<ArrowRight />
-						</Button>
-					</div>
-				</div>
-			</div>
-		</section>
-
 		<section id="faq" class="mbx-section">
 			<div class="mx-auto max-w-3xl px-4 sm:px-6">
 				<h2 class="mbx-h2">Questions, answered.</h2>
@@ -596,18 +564,4 @@ const faqs: {
 		}
 	}
 
-	.mbx-own {
-		display: grid;
-		align-items: center;
-		gap: 1.5rem 3rem;
-		border: 1px dashed var(--input-border);
-		border-radius: 8px;
-		padding: 1.75rem;
-	}
-	@media (min-width: 1024px) {
-		.mbx-own {
-			grid-template-columns: minmax(0, 1fr) auto;
-			padding: 2.25rem 2.5rem;
-		}
-	}
 </style>

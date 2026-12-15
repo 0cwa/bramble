@@ -111,7 +111,7 @@ const yours = [
 ];
 
 const description = resolveGates(
-	`Bramble is a local-first password manager. It stores everything encrypted on your device. Its network use is limited to optional, off-by-default features you control (a password breach check, peer-to-peer sync between your own devices, a mailbox that holds encrypted changes for devices that are never online together, encrypted backups to a storage provider you choose, and email aliases from a provider you already use), plus an update check in the desktop and mobile apps that you can turn off.`,
+	`Bramble is a local-first password manager. It stores everything encrypted on your device. Its network use is limited to off-by-default features you control (a password breach check, peer-to-peer sync between your own devices, a mailbox that holds encrypted changes for devices that are never online together, encrypted backups to a storage provider you choose, and email aliases from a provider you already use), plus an update check in the desktop and mobile apps that you can turn off.`,
 	gateStatus,
 );
 // The policy changes when a release switches text that waits for it, so the date moves then.
@@ -131,7 +131,7 @@ const effective = switched && switched > POSTED ? switched : POSTED;
 		browser extension, as mobile apps, and as a desktop app. It does not collect, sell, or share any
 		of your data. There is no Bramble server that holds your vault, and no account unless you choose
 		Bramble's paid mailbox, whose account is just a number. Everything stays on your device,
-		encrypted. Bramble makes network connections only for a few optional features that are off by
+		encrypted. Bramble makes network connections only for a few features that are off by
 		default and that you turn on yourself: a password breach check, peer-to-peer sync between your
 		own devices, a mailbox that holds encrypted changes for devices that are never online together,
 		encrypted backups to a storage provider you choose, and email aliases from a provider you
@@ -162,7 +162,7 @@ const effective = switched && switched > POSTED ? switched : POSTED;
 		available (the macOS Keychain, the Windows Credential Manager, or the Secret Service or kernel
 		keyring on Linux), and never the key to your vault. Bramble has no vault server, so your data is not
 		stored off your devices unless you turn on cloud backups (below), which keep an encrypted copy
-		with a storage provider you choose. The optional mailbox (below) holds encrypted changes only
+		with a storage provider you choose. The mailbox (below) holds encrypted changes only
 		until your devices collect them, never your vault.
 	</p>
 
@@ -178,7 +178,7 @@ const effective = switched && switched > POSTED ? switched : POSTED;
 	<ul>
 		<li>No data collection, tracking, analytics, telemetry, or advertising.</li>
 		<li>
-			No accounts, sign-up, or login to any service, except the optional Bramble Mailbox account,
+			No accounts, sign-up, or login to any service, except the Bramble Mailbox account,
 			which is a number with no email, name, or password (see "The mailbox" below).
 		</li>
 		<li>
@@ -254,8 +254,8 @@ const effective = switched && switched > POSTED ? switched : POSTED;
 	<h2>Network connections, in full</h2>
 	<p>
 		The browser extension works entirely offline by default, and its updates come through the store
-		you installed it from. There are five features that make network connections, all optional and
-		all off until you turn them on: the password breach check, device sync, the mailbox, cloud
+		you installed it from. There are five features that make network connections, all
+		off until you turn them on: the password breach check, device sync, the mailbox, cloud
 		backups, and email aliases. The desktop and mobile apps add one more, on by default: a check for updates. They are
 		described next. Bramble makes no other network requests.
 	</p>
@@ -293,7 +293,7 @@ const effective = switched && switched > POSTED ? switched : POSTED;
 		</li>
 	</ul>
 
-	<h2>Password breach check (optional)</h2>
+	<h2>Password breach check</h2>
 	<p>
 		Bramble can tell you whether one of your saved passwords has appeared in a known data breach.
 		This feature is off by default; you turn it on in Settings.
@@ -312,10 +312,10 @@ const effective = switched && switched > POSTED ? switched : POSTED;
 		<a href="https://haveibeenpwned.com/Privacy">haveibeenpwned.com/Privacy</a>.
 	</p>
 
-	<h2>Syncing across your own devices (optional)</h2>
+	<h2>Syncing across your own devices</h2>
 	<p>
 		Bramble can sync one vault across your own devices (for example between two browsers, or between
-		a browser and a phone). This is optional and off until you set it up by linking a device, and
+		a browser and a phone). It is off until you set it up by linking a device, and
 		it is strictly personal: only your own devices, only your own vault. There is no shared network,
 		and no server ever stores your vault or can read it.
 	</p>
@@ -364,7 +364,7 @@ const effective = switched && switched > POSTED ? switched : POSTED;
 		</li>
 	</ul>
 
-	<h2>The mailbox (optional)</h2>
+	<h2>The mailbox</h2>
 	<p>
 		Devices that are never online at the same time can sync through a mailbox: a server that holds
 		your encrypted changes until each of your devices has collected them, and then deletes them. It
@@ -480,10 +480,10 @@ const effective = switched && switched > POSTED ? switched : POSTED;
 		</li>
 	</ul>
 
-	<h2>Cloud backups (optional)</h2>
+	<h2>Cloud backups</h2>
 	<p>
-		Bramble can keep an encrypted backup of your vault with a storage provider you choose. This is
-		optional and off until you set it up, and you can turn it off or remove your backups at any
+		Bramble can keep an encrypted backup of your vault with a storage provider you choose. It is
+		off until you set it up, and you can turn it off or remove your backups at any
 		time.
 	</p>
 	<p>What this does and does not expose:</p>
@@ -508,7 +508,7 @@ const effective = switched && switched > POSTED ? switched : POSTED;
 		</li>
 	</ul>
 
-	<h2>Google Drive backups (optional)</h2>
+	<h2>Google Drive backups</h2>
 	<p>
 		If you connect Google Drive as a backup destination, Bramble asks Google for one permission,
 		<code>drive.file</code>. It lets Bramble see and change only the files Bramble creates. Bramble
@@ -547,10 +547,10 @@ const effective = switched && switched > POSTED ? switched : POSTED;
 		>, including the Limited Use requirements.
 	</p>
 
-	<h2>Email aliases (optional)</h2>
+	<h2>Email aliases</h2>
 	<p>
 		Bramble can create a different email address for each site you sign up to, using an alias
-		provider you already have an account with. This is optional and off until you set it up, and
+		provider you already have an account with. It is off until you set it up, and
 		setting it up is what turns it on: until you enter an API key in Settings, Bramble never
 		contacts any alias provider and the feature does not appear anywhere in the app.
 	</p>
@@ -635,7 +635,7 @@ const effective = switched && switched > POSTED ? switched : POSTED;
 			it ever leaves the device.
 		</li>
 		<li>
-			<strong>Keyboard suggestions (iOS, off by default).</strong> On iOS you can optionally let
+			<strong>Keyboard suggestions (iOS, off by default).</strong> On iOS you can let
 			Bramble show matching logins as suggestions above the keyboard. Turning this on provides your
 			saved usernames and the websites they belong to (but never your passwords) to iOS, so the
 			system can show those suggestions even before you unlock Bramble. It is off by default
@@ -689,7 +689,7 @@ const effective = switched && switched > POSTED ? switched : POSTED;
 			Dropbox or Google Drive.
 		</li>
 		<li>
-			Native messaging (optional, Chromium browsers): to talk to the Bramble desktop app on the same
+			Native messaging (Chromium browsers): to talk to the Bramble desktop app on the same
 			computer. Your browser asks you for it only when you link the extension to the desktop app.
 		</li>
 	</ul>
@@ -729,7 +729,7 @@ const effective = switched && switched > POSTED ? switched : POSTED;
 			address, and it keeps the standard traffic statistics it keeps for every site it serves.
 		</li>
 		<li>
-			<strong>The newsletter (optional).</strong> If you subscribe, your email address goes to
+			<strong>The newsletter.</strong> If you subscribe, your email address goes to
 			Buttondown, which keeps the list and sends the newsletter under its own privacy policy:{" "}
 			<a href="https://buttondown.com/legal/privacy">buttondown.com/legal/privacy</a>. Subscribing
 			opens a Buttondown page to confirm your address, and every issue has a link to unsubscribe.
@@ -753,7 +753,7 @@ const effective = switched && switched > POSTED ? switched : POSTED;
 	<h2>Children</h2>
 	<p>
 		Bramble is a general-purpose tool, not directed at children, and collects no information from
-		anyone beyond what the optional mailbox and newsletter need, described above.
+		anyone beyond what the mailbox and newsletter need, described above.
 	</p>
 
 	<h2>Changes to this policy</h2>
