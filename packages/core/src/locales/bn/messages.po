@@ -7459,6 +7459,11 @@ msgstr "Face ID দিয়ে আনলক করুন"
 msgid "Unlock with master password"
 msgstr "মাস্টার পাসওয়ার্ড দিয়ে আনলক করুন"
 
+#: packages/core/src/app/screens/Settings/components/MasterPasswordSection.tsx
+#: packages/core/src/hooks/useVault.tsx
+msgid "Unlock with one of your keys on this device once before you can turn off the master password."
+msgstr "মাস্টার পাসওয়ার্ড বন্ধ করার আগে এই ডিভাইসে একবার আপনার একটি সিকিউরিটি কি দিয়ে আনলক করুন।"
+
 #: packages/core/src/app/screens/Auth/Auth.tsx
 msgid "Unlock with Optic ID"
 msgstr "Optic ID দিয়ে আনলক করুন"

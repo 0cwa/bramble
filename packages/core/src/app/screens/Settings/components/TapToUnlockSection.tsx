@@ -62,13 +62,15 @@ export function TapToUnlockSection() {
 			setError(null);
 			setBusy(kind);
 			try {
-				await registerWebauthnKey(named, kind, reauth.auth());
+				const replaces = kind === "securityKey" ? replacing : null;
+				if (replaces) await registerWebauthnKey(named, kind, reauth.auth(), { replaces });
+				else await registerWebauthnKey(named, kind, reauth.auth());
 				setLabel("");
 				reauth.reset();
 				setAdding(false);
-				if (replacing && kind === "securityKey") {
+				if (replaces) {
 					setReplacing(null);
-					await revokeWebauthnKey(replacing);
+					await revokeWebauthnKey(replaces);
 				}
 			} catch (err) {
 				if (reauth.takeError(err)) return;

@@ -26,6 +26,7 @@ import {
 import { z } from "../zod";
 import { UNLOCK_RP_ID } from "./reserved-rp";
 import {
+	hasTriedWayIn,
 	isHeldByBramble,
 	removeWebauthnSlot,
 	type StoredKeyLabel,
@@ -147,6 +148,7 @@ export function labelForRecord(record: UnlockKeyRecord): StoredKeyLabel {
 		uv: true,
 		rpId: record.rpId,
 		roaming: true,
+		untried: true,
 	};
 }
 
@@ -167,8 +169,9 @@ export interface ReconciledKeys {
 /**
  * Bring the file's slots in line with the records. A slot no record names (the password, the
  * emergency code, platform keys, keys that don't travel) is never touched. A removal that would
- * leave the device no way in but its emergency code, or only a key Bramble Desktop holds, is not
- * applied here: the key stays until another way in exists (`removeWebauthnSlot`'s refusals).
+ * leave the device no way in but its emergency code, only a key Bramble Desktop holds, or only keys
+ * from other devices that have never unlocked here, is not applied: the key stays until another way
+ * in exists (`removeWebauthnSlot`'s refusals, and `hasTriedWayIn`).
  */
 export function reconcileUnlockKeys(
 	blob: VaultBlob,
@@ -193,12 +196,19 @@ export function reconcileUnlockKeys(
 
 	for (const id of [...removed].sort()) {
 		if (!inFile().has(id)) continue;
+		let next: VaultBlob;
 		try {
-			out.blob = removeWebauthnSlot(out.blob, base64ToBytes(id));
-			out.removed.push(id);
+			next = removeWebauthnSlot(out.blob, base64ToBytes(id));
 		} catch {
 			out.kept.push(id);
+			continue;
 		}
+		if (!hasTriedWayIn(next, labels, bytesToBase64)) {
+			out.kept.push(id);
+			continue;
+		}
+		out.blob = next;
+		out.removed.push(id);
 	}
 
 	const adds = [...added].sort(([, a], [, b]) => a.record.addedAt - b.record.addedAt);
@@ -232,11 +242,13 @@ export function unlockKeysPending(
 	return keysToPublish(slots, labels, settings).length > 0;
 }
 
-/** What `unlockKeysPending` looked at, as one string: the slots, the labels and the key records. */
+/** What `unlockKeysPending` looked at, as one string: the slots, the labels, the key records, and
+ * whether a password slot is there (which lets a kept key go). */
 export function unlockKeysState(
 	slots: WebauthnSlot[],
 	labels: Record<string, StoredKeyLabel>,
 	settings: SyncedSettings | undefined,
+	hasPassword: boolean,
 ): string {
 	const records = Object.entries(settings ?? {})
 		.filter(([key]) => isUnlockKeySetting(key))
@@ -244,9 +256,10 @@ export function unlockKeysState(
 	return JSON.stringify([
 		slots.map((s) => bytesToBase64(s.slotId)).sort(),
 		Object.entries(labels)
-			.map(([id, l]) => [id, l.rpId, l.roaming, l.uv, l.kind])
+			.map(([id, l]) => [id, l.rpId, l.roaming, l.uv, l.kind, l.untried])
 			.sort(),
 		records.sort(),
+		hasPassword,
 	]);
 }
 

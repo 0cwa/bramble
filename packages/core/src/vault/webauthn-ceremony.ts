@@ -181,6 +181,15 @@ function isRoaming(attachment: string | null | undefined, synced: boolean): bool
 	return attachment === "cross-platform" && !synced;
 }
 
+/** As `isRoaming`, or undefined when the response doesn't say what answered: an unlock records
+ * only what it learned, so a later one that does say can still fill it in. */
+function roamingIfSaid(
+	attachment: string | null | undefined,
+	synced: boolean,
+): boolean | undefined {
+	return attachment == null ? undefined : isRoaming(attachment, synced);
+}
+
 function selectionFor(kind: WebauthnKeyKind): AuthenticatorSelectionCriteria {
 	return kind === "platform"
 		? {
@@ -461,7 +470,7 @@ export async function getPrfSecret(
 		pin?: string;
 		kind?: WebauthnKeyKind;
 	} = {},
-): Promise<{ rawId: Uint8Array; hmacSecret: Uint8Array; uv: boolean; roaming: boolean }> {
+): Promise<{ rawId: Uint8Array; hmacSecret: Uint8Array; uv: boolean; roaming?: boolean }> {
 	let got: BackendGetResult;
 	try {
 		got = await backend.get({
@@ -485,7 +494,10 @@ export async function getPrfSecret(
 		rawId: got.rawId,
 		hmacSecret: got.prfFirst,
 		uv: got.uv,
-		roaming: isRoaming(got.attachment, got.synced ?? false),
+		...(() => {
+			const roaming = roamingIfSaid(got.attachment, got.synced ?? false);
+			return roaming === undefined ? {} : { roaming };
+		})(),
 	};
 }
 
@@ -509,7 +521,7 @@ export async function getPrfSecretAcrossRpIds(
 	rawId: Uint8Array;
 	hmacSecret: Uint8Array;
 	uv: boolean;
-	roaming: boolean;
+	roaming?: boolean;
 	rpId: string | undefined;
 }> {
 	let lastError: unknown;

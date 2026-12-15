@@ -284,7 +284,10 @@ describe("TapToUnlockSection, keys on every device", () => {
 		await act(async () => {
 			fireEvent.click(screen.getByRole("button", { name: "Security key" }));
 		});
-		expect(registerWebauthnKey).toHaveBeenCalledWith("YubiKey", "securityKey", KEY);
+		// The old key's credential mustn't refuse the new one (the same key, perhaps the same rpID).
+		expect(registerWebauthnKey).toHaveBeenCalledWith("YubiKey", "securityKey", KEY, {
+			replaces: "AA==",
+		});
 		expect(revokeWebauthnKey).toHaveBeenCalledWith("AA==");
 	});
 

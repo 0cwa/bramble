@@ -125,6 +125,13 @@ describe("createPrfCredential ceremony options", () => {
 		expect(got.roaming).toBe(true);
 	});
 
+	it("says nothing of what answered an unlock whose browser didn't say", async () => {
+		// Recorded as false, the key could never travel, even once the browser starts saying.
+		stubCredentials();
+		const got = await getPrfSecret([{ credentialId: new Uint8Array([1]) }], new Uint8Array(32));
+		expect(got.roaming).toBeUndefined();
+	});
+
 	it("defaults to the security-key options, so existing callers are unchanged", async () => {
 		const api = stubCredentials();
 		await createPrfCredential("YubiKey");

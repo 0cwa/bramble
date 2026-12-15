@@ -7471,6 +7471,11 @@ msgstr "Desbloquear con Face ID"
 msgid "Unlock with master password"
 msgstr "Desbloquear con contraseña maestra"
 
+#: packages/core/src/app/screens/Settings/components/MasterPasswordSection.tsx
+#: packages/core/src/hooks/useVault.tsx
+msgid "Unlock with one of your keys on this device once before you can turn off the master password."
+msgstr "Desbloquee con una de sus llaves de seguridad en este dispositivo una vez antes de poder desactivar la contraseña maestra."
+
 #: packages/core/src/app/screens/Auth/Auth.tsx
 msgid "Unlock with Optic ID"
 msgstr "Desbloquear con Optic ID"

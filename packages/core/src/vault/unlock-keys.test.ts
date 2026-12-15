@@ -195,6 +195,8 @@ describe("reconcileUnlockKeys", () => {
 			uv: true,
 			rpId: "bramble.sh",
 			roaming: true,
+			// Not this device's way in until it has unlocked here.
+			untried: true,
 		});
 	});
 
@@ -217,6 +219,18 @@ describe("reconcileUnlockKeys", () => {
 		expect(ids(out.blob)).toEqual([id(a)]);
 		expect(out.kept).toEqual([id(a)]);
 		expect(out.removed).toEqual([]);
+	});
+
+	it("keeps a removed key when only keys from other devices that never unlocked here would be left", () => {
+		const [own, received] = [key(1), key(2)];
+		const labels = { [id(received)]: { label: "x", addedAt: 1, untried: true as const } };
+		const out = reconcileUnlockKeys(blob([own, received]), removed(own), labels);
+		expect(out.kept).toEqual([id(own)]);
+		// Once it has unlocked here, it counts.
+		const tried = { [id(received)]: { label: "x", addedAt: 1 } };
+		expect(reconcileUnlockKeys(blob([own, received]), removed(own), tried).removed).toEqual([
+			id(own),
+		]);
 	});
 
 	it("keeps a removed key when only a key Bramble Desktop holds would be left", () => {

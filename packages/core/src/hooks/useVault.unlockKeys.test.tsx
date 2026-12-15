@@ -96,6 +96,8 @@ function device(opts: {
 	labels?: Record<string, StoredKeyLabel>;
 	locked?: boolean;
 	deviceId?: string;
+	/** What the shell calls this device; a pending one holds a publish mid-run. */
+	deviceLabel?: () => string | Promise<string>;
 }) {
 	let locked = opts.locked ?? false;
 	const seal = (payload: EntriesPayload) => utf8.encode(encodeEntriesPayload(payload));
@@ -141,6 +143,12 @@ function device(opts: {
 				wrappedVek: bytesToBase64(fill(LEN_WRAPPED_VEK, 0)),
 			}),
 			generateSlotId: async () => NEW_SLOT_ID,
+			generateSalt: async () => bytesToBase64(fill(16, 7)),
+			wrapVekPassword: async () => ({
+				verifier: bytesToBase64(fill(LEN_VERIFIER, 1)),
+				wrapIv: bytesToBase64(fill(LEN_WRAP_IV, 1)),
+				wrappedVek: bytesToBase64(fill(LEN_WRAPPED_VEK, 1)),
+			}),
 			verifyPasswordSlot: async () => true,
 			lock: async () => {
 				locked = true;
@@ -151,7 +159,7 @@ function device(opts: {
 			setActiveVault: async () => {},
 			onSyncStatus: () => () => {},
 			flushPendingCornerCapture: async () => false,
-			deviceLabel: () => "Chrome on Mac",
+			deviceLabel: opts.deviceLabel ?? (() => "Chrome on Mac"),
 		},
 		clipboard: {},
 	} as unknown as Platform;
@@ -349,6 +357,27 @@ describe("removing a key that travels", () => {
 		await waitFor(() => expect(vault.state().webauthnKeys[0]?.keptHere).toBe(true));
 		expect(d.slotIds()).toEqual([id(KEY)]);
 	});
+
+	it("goes once a master password is turned on there", async () => {
+		setWebauthnRpId("bramble.sh");
+		installKey();
+		const d = device({
+			slots: [KEY],
+			settings: {
+				[unlockKeySetting(id(KEY))]: {
+					hlc: { wall: 20, counter: 0, node: "dev-a" },
+					value: REMOVED,
+				},
+			},
+			labels: { [id(KEY)]: travelling() },
+		});
+		const vault = await open(d);
+		await waitFor(() => expect(vault.state().webauthnKeys[0]?.keptHere).toBe(true));
+
+		await act(() => vault.actions().setMasterPassword("a new master pw", { webauthnKey: true }));
+
+		await waitFor(() => expect(d.slotIds()).toEqual([]));
+	});
 });
 
 describe("keys added before this", () => {
@@ -407,5 +436,91 @@ describe("keys added before this", () => {
 
 		expect(d.labels()[id(KEY)]?.roaming).toBe(true);
 		await waitFor(() => expect(d.settings()[unlockKeySetting(id(KEY))]).toBeDefined());
+	});
+});
+
+describe("a key from another device, until it has unlocked here", () => {
+	it("doesn't let the master password go", async () => {
+		setWebauthnRpId("bramble.sh");
+		const d = device({
+			slots: [passwordSlot(), KEY],
+			settings: addRecord(KEY),
+			labels: { [id(KEY)]: { ...travelling(), untried: true } },
+		});
+		const vault = await open(d);
+
+		await expect(act(() => vault.actions().disableMasterPassword())).rejects.toThrow(
+			/Unlock with one of your keys on this device once/,
+		);
+		expect(d.disk().slots).toHaveLength(2);
+	});
+
+	it("counts once it has unlocked here", async () => {
+		setWebauthnRpId("bramble.sh");
+		installKey();
+		const d = device({
+			slots: [passwordSlot(), KEY],
+			settings: addRecord(KEY),
+			labels: { [id(KEY)]: { ...travelling(), untried: true } },
+			locked: true,
+		});
+		const vault = await open(d);
+
+		await act(() => vault.actions().unlockWithWebauthnKey());
+
+		expect(d.labels()[id(KEY)]?.untried).toBeUndefined();
+	});
+});
+
+describe("adding a key again", () => {
+	it("doesn't let the old slot's credential refuse the same key", async () => {
+		setWebauthnRpId("bramble.sh");
+		const backend = installKey();
+		const d = device({
+			slots: [passwordSlot(), KEY],
+			labels: { [id(KEY)]: travelling({ uv: false }) },
+		});
+		const vault = await open(d);
+
+		await act(() =>
+			vault.actions().registerWebauthnKey("YubiKey", "securityKey", MASTER, { replaces: id(KEY) }),
+		);
+
+		expect(backend.create).toHaveBeenCalledWith(
+			expect.not.objectContaining({ exclude: expect.anything() }),
+		);
+	});
+});
+
+describe("removing a key this device hasn't published yet", () => {
+	it("records a removal, so the publish under way doesn't bring it back", async () => {
+		setWebauthnRpId("bramble.sh", { implicitUsable: false });
+		let release: (name: string) => void = () => {};
+		const held = new Promise<string>((resolve) => {
+			release = resolve;
+		});
+		let asked = false;
+		const d = device({
+			slots: [passwordSlot(), KEY],
+			labels: { [id(KEY)]: travelling({ rpId: undefined }) },
+			deviceLabel: () => {
+				asked = true;
+				return held;
+			},
+		});
+		const vault = await open(d);
+		// The open's publish has read the file and is waiting on this device's name.
+		await waitFor(() => expect(asked).toBe(true));
+
+		await act(() => vault.actions().revokeWebauthnKey(id(KEY)));
+		// The publish that read the file before the removal carries on.
+		await act(async () => {
+			release("Chrome on Mac");
+			await held;
+		});
+		await act(async () => {});
+
+		expect(d.slotIds()).toEqual([]);
+		expect(d.settings()[unlockKeySetting(id(KEY))]?.value).toEqual(REMOVED);
 	});
 });

@@ -7471,6 +7471,11 @@ msgstr "Sblocca con Face ID"
 msgid "Unlock with master password"
 msgstr "Sblocca con la password principale"
 
+#: packages/core/src/app/screens/Settings/components/MasterPasswordSection.tsx
+#: packages/core/src/hooks/useVault.tsx
+msgid "Unlock with one of your keys on this device once before you can turn off the master password."
+msgstr "Sblocchi una volta con una delle sue chiavi su questo dispositivo prima di poter disattivare la password principale."
+
 #: packages/core/src/app/screens/Auth/Auth.tsx
 msgid "Unlock with Optic ID"
 msgstr "Sblocca con Optic ID"

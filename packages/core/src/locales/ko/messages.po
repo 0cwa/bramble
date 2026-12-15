@@ -7065,6 +7065,11 @@ msgstr "Face ID로 잠금 해제"
 msgid "Unlock with master password"
 msgstr "마스터 비밀번호로 잠금 해제"
 
+#: packages/core/src/app/screens/Settings/components/MasterPasswordSection.tsx
+#: packages/core/src/hooks/useVault.tsx
+msgid "Unlock with one of your keys on this device once before you can turn off the master password."
+msgstr "마스터 비밀번호를 끄려면 먼저 이 기기에서 키 중 하나로 한 번 잠금을 해제해야 합니다."
+
 #: packages/core/src/app/screens/Auth/Auth.tsx
 msgid "Unlock with Optic ID"
 msgstr "Optic ID로 잠금 해제"
