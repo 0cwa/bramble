@@ -5,6 +5,7 @@ import { encodeIcon } from "../../entry-icons/encode";
 import { fetchSiteIcon } from "../../entry-icons/fetch";
 import { onIconQueue, runIconFetches } from "../../entry-icons/fetch-queue";
 import { useSyncedSettings } from "../../hooks/synced-settings";
+import { useFlag } from "../../hooks/useFlag";
 import { usePrefs } from "../../hooks/usePrefs";
 import { useVault } from "../../hooks/useVault";
 import { useVaultRegistry } from "../../hooks/useVaultRegistry";
@@ -28,7 +29,8 @@ export function useIconFetch(): void {
 	const { prefs, loaded } = usePrefs();
 	// Unlocked AND the open vault loaded, so a save can't land in the vault being switched away from.
 	const { ready: vaultOpen } = useSyncedSettings();
-	const can = useCan("iconFetch");
+	const iconsOn = useFlag("entryIcons");
+	const can = useCan("iconFetch") && iconsOn;
 	// A new key starts a session; locking, switching vaults or turning fetching off ends one.
 	const sessionKey = can && loaded && prefs.iconFetchEnabled && vaultOpen ? (activeId ?? "") : null;
 

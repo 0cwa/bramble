@@ -2,10 +2,9 @@
 version: 0.27.0
 ---
 
-Los inicios de sesión muestran el icono del sitio y las tarjetas el de la red de la tarjeta, y puede elegir uno propio.
+Acceso rápido ya no se corta al abrirse, y en Windows añadir una llave de seguridad vuelve a funcionar.
 
-- Los inicios de sesión de sitios habituales muestran el icono del sitio y las tarjetas muestran el de su red. Para dar a un elemento su propio icono, edítelo y elija el icono situado junto a su nombre.
-- Acceso rápido también muestra iconos y ya no se corta al abrirse con tamaños de texto más grandes.
+- Acceso rápido ya no se corta al abrirse con tamaños de texto más grandes.
 - Dé un nombre al destino de la copia de seguridad y cada tarjeta de copia de seguridad indica dónde se realiza la copia.
 - En Windows, añadir una llave de seguridad vuelve a funcionar, en un único cuadro de diálogo en las versiones recientes, y el icono de la bandeja sigue el ajuste claro u oscuro de la barra de tareas.
 - Waterfox enlaza con la aplicación de escritorio sin Firefox instalado.

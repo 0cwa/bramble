@@ -6,7 +6,6 @@ AutoFill suggère des mots de passe forts et enregistre les identifiants avec le
 
 - Sur iOS 26.2 et versions ultérieures, AutoFill suggère un mot de passe fort dans les formulaires d’inscription et enregistre les identifiants que vous créez ou modifiez. Sur iOS 18 et versions ultérieures, il peut insérer du texte dans n’importe quel champ.
 - Avec plusieurs coffres-forts, AutoFill démarre sur le dernier coffre-fort ouvert, et vous pouvez en changer depuis ses écrans.
-- Les identifiants des sites courants affichent l’icône du site, et les cartes affichent celle de leur réseau. Pour attribuer sa propre icône à un élément, modifiez-le et choisissez l’icône à côté de son nom.
 - Donnez un nom à une destination de sauvegarde, et chaque carte de sauvegarde indique sa destination.
 - Un export KeePass s’ouvre dans KeePassXC même lorsqu’une valeur contient un caractère de contrôle.
 - Le texte atténué du mode sombre est plus lisible, et les menus déroulants suivent le thème Sombre ou Clair que vous avez choisi.

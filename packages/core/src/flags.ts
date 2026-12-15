@@ -20,6 +20,10 @@ export interface Flags {
 	rotateVaultSecret: boolean;
 	/** Offer Identity entries: create, and import from other formats. See docs/identities.md. */
 	identityEntries: boolean;
+	/** Show entry icons: the built-in pack, card networks, the icon picker and Fetch site icons.
+	 * Off, every tile is the coloured letter, and a saved icon still syncs and survives an edit.
+	 * See docs/entry-icons.md. */
+	entryIcons: boolean;
 }
 
 export const flags: Flags = flagsJson;

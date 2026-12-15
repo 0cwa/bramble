@@ -2,10 +2,8 @@
 version: 1.49.0
 ---
 
-Gli accessi e le carte mostrano l'icona del sito o della rete della carta e si può scegliere un'icona personalizzata.
+Assegnare un nome alle destinazioni di backup, e il testo attenuato della modalità scura è più leggibile.
 
-- Gli accessi per i siti comuni mostrano l'icona del sito e le carte mostrano quella della rete. Per assegnare un'icona personalizzata a un elemento, modificarlo e scegliere l'icona accanto al nome.
-- Anche il menu di riempimento automatico mostra le icone. Per ottenere un'icona da un sito per cui Bramble non dispone di icone, attivare Recuperare le icone dei siti in Impostazioni → Generale. L'opzione è disattivata per impostazione predefinita.
 - Assegnare un nome a una destinazione di backup: ogni scheda di backup indica dove viene eseguito il backup.
 - Nel browser Search, il simbolo Bramble in un campo di accesso fa sbloccare nel popup della barra degli strumenti.
 - Un'esportazione KeePass si apre in KeePassXC anche quando un valore contiene un carattere di controllo.

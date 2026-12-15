@@ -2,10 +2,9 @@
 version: 0.40.0
 ---
 
-Gli elementi mostrano l'icona del sito e il riempimento automatico consente di passare da una cassaforte all'altra.
+Il riempimento automatico consente di passare da una cassaforte all'altra.
 
 - Con più di una cassaforte, il riempimento automatico si avvia sull'ultima cassaforte aperta e si può passare da una all'altra dalle relative schermate.
-- Gli accessi per i siti comuni mostrano l'icona del sito e le carte mostrano quella della rete. Per assegnare un'icona personalizzata a un elemento, modificarlo e scegliere l'icona accanto al nome.
 - Assegnare un nome a una destinazione di backup: ogni scheda di backup indica dove viene eseguito il backup.
 - Un'esportazione KeePass si apre in KeePassXC anche quando un valore contiene un carattere di controllo.
 - Il testo attenuato della modalità scura è più leggibile e i menu a discesa seguono il tema scuro o chiaro selezionato.

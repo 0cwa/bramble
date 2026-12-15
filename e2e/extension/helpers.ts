@@ -353,9 +353,11 @@ export async function seedExampleLogin(
 export async function openExampleLogin(
 	context: BrowserContext,
 	extensionId: string,
-	opts: { detached?: boolean } = {},
+	opts: { detached?: boolean; entryIcons?: boolean } = {},
 ): Promise<Page> {
-	await createVault(await context.newPage(), extensionId);
+	const setup = await context.newPage();
+	await createVault(setup, extensionId);
+	if (opts.entryIcons) await enableEntryIcons(setup);
 	const popup = await context.newPage();
 	if (opts.detached) await popup.setViewportSize(POPOUT_SIZE);
 	await popup.goto(`${popupUrl(extensionId)}${opts.detached ? "?detached=1" : ""}`);
@@ -404,6 +406,14 @@ export async function seedExampleCard(popup: Page) {
 	await popup.getByLabel("CVV", { exact: true }).fill("123");
 	await popup.getByRole("button", { name: /^Save/i }).click();
 	await expect(popup.getByText("Personal Visa")).toBeVisible();
+}
+
+/** Turn entry icons on for this install (the entryIcons flag ships off) from any extension page.
+ *  Pages opened after this show them, and the autofill menu does at once. */
+export async function enableEntryIcons(page: Page) {
+	await page.evaluate(() =>
+		chrome.storage.local.set({ "dev.flagOverrides": { entryIcons: true } }),
+	);
 }
 
 /** Turn identities on for this install (the identityEntries flag is off until its flip) and reload
