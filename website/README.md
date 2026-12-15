@@ -11,7 +11,9 @@ is visually identical to the product.
 
 `?ff=name` on any page turns a flag on for that browser tab, so a feature can be tried on the live
 site with nobody else seeing it. `?ff=a,b` sets several, and `?ff=` clears them. The tab keeps them
-until it closes, which is what carries a tester through Stripe and back.
+until it closes, which is what carries a tester through Stripe and back. A name this site doesn't
+know is kept too, because the marketing pages are built from another repository with their own
+list (docs/website-split.md).
 
 The names are in `src/flags.ts`, separate from `packages/core/src/flags.ts`, which is baked into the
 apps. `flag="name"` on a page's `Layout` hides that page: without the flag a visitor lands on the home
@@ -35,7 +37,7 @@ Nothing secret goes behind a flag.
 - `/audit`: the security audit fundraiser (`src/pages/audit.astro`); the
   amounts at the top of the file are updated by hand
 - `/mailbox`: the mailbox's pitch and price (`src/pages/mailbox.astro`, its drawings in
-  `src/components/mailbox/`); the months and price come from `src/scripts/account/pricing.ts`,
+  `src/components/mailbox/`); the months and price come from `packages/site/src/pricing.ts`,
   which the account page uses too
 - `/docs`: help articles and search (`src/pages/docs/`, articles in `src/content/docs/`)
 - `/transparency`: the latest result of each public check (`src/pages/transparency.astro`), read
@@ -145,12 +147,17 @@ pnpm --filter @vault/website typecheck
 
 ## Theming
 
-`src/styles/starwind.css` imports `@vault/theme/theme.css` (the source of truth
+The layout, header, footer, Starwind components, styles and release gates live in
+`packages/site`, imported as `@site/...`, because the marketing pages are built from another
+repository and use them too (docs/website-split.md). A page's own `src/flags.ts` stays here: the
+shared Layout imports `@/flags`, which each site provides.
+
+`packages/site/src/styles/starwind.css` imports `@vault/theme/theme.css` (the source of truth
 for colors, radius, and dark mode) and adds a small bridge for the extra tokens
 Starwind components reference (`--outline`, `--error`, `--primary-accent`, ...).
 Change a color in `@vault/theme` and it changes here and in the extension at once.
 
-Starwind components under `src/components/starwind/` are vendored source; add or
+Starwind components under `packages/site/src/components/starwind/` are vendored source; add or
 update them with `pnpm dlx starwind@latest add <name>`. They are excluded from
 Biome so `starwind update` stays clean.
 

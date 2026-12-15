@@ -8,15 +8,15 @@ import DocsHelp from "@/components/docs/DocsHelp.astro";
 import DocsNav from "@/components/docs/DocsNav.astro";
 import SearchDialog from "@/components/docs/SearchDialog.astro";
 import Toc from "@/components/docs/Toc.astro";
-import Footer from "@/components/Footer.astro";
-import Header from "@/components/Header.astro";
-import { Badge } from "@/components/starwind/badge";
-import { LINKS } from "@/consts";
+import Footer from "@site/components/Footer.astro";
+import Header from "@site/components/Header.astro";
+import { Badge } from "@site/components/starwind/badge";
+import { LINKS } from "@site/consts";
 import { type Doc, docHref, sectionOf, updatedOn } from "@/docs";
-import Layout from "@/layouts/Layout.astro";
-import { withHeadingLinks } from "@/heading-links";
-import { formatPostDate } from "@/posts";
-import "@/styles/prose.css";
+import Layout from "@site/layouts/Layout.astro";
+import { withHeadingLinks } from "@site/heading-links";
+import { formatPostDate } from "@site/post-date";
+import "@site/styles/prose.css";
 import "@/styles/docs.css";
 
 interface Props {

@@ -1,5 +1,6 @@
 packages:
   - packages/theme
+  - packages/site
   - packages/core
   - clients/extension
   - clients/mobile

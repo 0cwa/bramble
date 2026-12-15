@@ -1,8 +1,8 @@
 ---
-import LegalLayout from "@/layouts/LegalLayout.astro";
-import { SITE } from "@/consts";
-import { changedOn, gateStatus, resolveGates } from "@/doc-gates";
-import { formatPostDate } from "@/posts";
+import LegalLayout from "@site/layouts/LegalLayout.astro";
+import { SITE } from "@site/consts";
+import { changedOn, gateStatus, resolveGates } from "@site/doc-gates";
+import { formatPostDate } from "@site/post-date";
 import source from "./privacy.astro?raw";
 
 const CLOUDFLARE = "https://www.cloudflare.com/privacypolicy/";

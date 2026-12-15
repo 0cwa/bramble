@@ -1035,7 +1035,7 @@ exact file the updater fetches, which means it cannot be a download that does no
 release is cut from Linux there is no `linux-x86_64` entry, and the box offers the release page
 instead. The `.dmg` is the one URL built by hand, because the manifest names the `.app.tar.gz` and
 never the disk image; `scripts/release.ts` fails the release if the build produced a different
-filename. See `website/src/downloads.ts`.
+filename. See `packages/site/src/downloads.ts`.
 
 ### Windows
 

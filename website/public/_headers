@@ -16,3 +16,11 @@
 /desktop/*
   Content-Type: application/json
   Cache-Control: public, max-age=300, must-revalidate
+
+# Only bramble.sh is indexed. The router reaches this site at its pages.dev addresses and removes
+# this header from what it passes on (docs/website-split.md).
+https://:project.pages.dev/*
+  X-Robots-Tag: noindex
+
+https://:version.:project.pages.dev/*
+  X-Robots-Tag: noindex

@@ -1,5 +1,5 @@
 import { type CollectionEntry, getCollection } from "astro:content";
-import { changedOn, gateStatus, shows } from "@/doc-gates";
+import { changedOn, gateStatus, shows } from "@site/doc-gates";
 import { DOC_KINDS, DOC_SECTIONS, type DocSection } from "@/docs-sections";
 
 export { DOC_KINDS, DOC_SECTIONS, type DocSection };

@@ -1906,7 +1906,7 @@ function collectDesktopAssets(
 	if (withMacos && universal && !dmgs.includes(expectedDmg))
 		fail(
 			`expected ${expectedDmg}, built ${dmgs.join(", ")}.\n` +
-				"website/src/downloads.ts links to that exact name; update both together.",
+				"packages/site/src/downloads.ts links to that exact name; update both together.",
 		);
 
 	// dist-linux and the dmg directory are not cleaned between releases, and the bundlers put the

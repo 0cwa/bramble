@@ -1,0 +1,19 @@
+{
+	"name": "@vault/site",
+	"version": "0.0.0",
+	"private": true,
+	"type": "module",
+	"license": "GPL-3.0-only",
+	"author": "Webvana Inc.",
+	"description": "The layout, header, footer, Starwind components, styles and release gates both halves of bramble.sh share (docs/website-split.md). Imported as @site/* through each site's tsconfig paths.",
+	"dependencies": {
+		"@vault/theme": "workspace:*",
+		"@tabler/icons": "^3.46.0",
+		"@tailwindcss/forms": "^0.5.11",
+		"tailwind-variants": "^3.3.1"
+	},
+	"devDependencies": {
+		"tailwindcss": "^4.3.3",
+		"tw-animate-css": "^1.4.0"
+	}
+}

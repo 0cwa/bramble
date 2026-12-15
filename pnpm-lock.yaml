@@ -401,6 +401,28 @@ importers:
         specifier: ^4.1.12
         version: 4.1.12(@types/node@26.4.0)(happy-dom@21.0.4)(jsdom@29.1.1(@noble/hashes@2.2.0))(vite@8.3.8(@types/node@26.4.0)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
 
+  packages/site:
+    dependencies:
+      '@tabler/icons':
+        specifier: ^3.46.0
+        version: 3.46.0
+      '@tailwindcss/forms':
+        specifier: ^0.5.11
+        version: 0.5.11(tailwindcss@4.3.3)
+      '@vault/theme':
+        specifier: workspace:*
+        version: link:../theme
+      tailwind-variants:
+        specifier: ^3.3.1
+        version: 3.3.1(tailwind-merge@3.6.0)(tailwindcss@4.3.3)
+    devDependencies:
+      tailwindcss:
+        specifier: ^4.3.3
+        version: 4.3.3
+      tw-animate-css:
+        specifier: ^1.4.0
+        version: 1.4.0
+
   packages/theme: {}
 
   services/mailbox:

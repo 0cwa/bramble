@@ -1,6 +1,6 @@
 // node --test scripts/docs-gates.test.ts
 //
-// Help-article text that waits for a release: the gate logic in website/src/doc-gates.ts, and the
+// Help-article text that waits for a release: the gate logic in packages/site/src/doc-gates.ts, and the
 // status report in scripts/docs-gates.ts. The git lookup runs against a scratch repository with
 // real commits and tags, laid out the way releases tag this one.
 
@@ -14,6 +14,7 @@ import {
 	articleGate,
 	changedOn,
 	type GateStatus,
+	gateStatus,
 	parseGates,
 	parseOn,
 	parseReleaseTag,
@@ -25,7 +26,7 @@ import {
 	TARGETS,
 	type TaggedRelease,
 	type Target,
-} from "../website/src/doc-gates.ts";
+} from "../packages/site/src/doc-gates.ts";
 import { describeGates, filesAt, fixGates, prePush, unreachableGates } from "./docs-gates.ts";
 
 const COMMIT = "8edb1d72";
@@ -300,6 +301,16 @@ describe("releaseTagsContaining", () => {
 
 	it("refuses a commit the history doesn't have", () => {
 		assert.throws(() => releaseTagsContaining("0000000", repo), /history/);
+	});
+
+	it("reads another clone's tags when BRAMBLE_REPO_DIR names one", () => {
+		process.env.BRAMBLE_REPO_DIR = repo;
+		try {
+			assert.equal(gateStatus(second, "desktop").state, "all");
+			assert.equal(gateStatus(second, "desktop android").state, "partial");
+		} finally {
+			delete process.env.BRAMBLE_REPO_DIR;
+		}
 	});
 
 	// A shallow clone can't tell which tags contain a commit; reading it as "not shipped" would

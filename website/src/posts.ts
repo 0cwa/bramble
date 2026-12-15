@@ -1,5 +1,5 @@
 import { type CollectionEntry, getCollection } from "astro:content";
-import { gateStatus, shows } from "@/doc-gates";
+import { gateStatus, shows } from "@site/doc-gates";
 
 type Post = CollectionEntry<"blog">;
 
@@ -30,11 +30,4 @@ function datedByRelease(post: Post): Post {
 	return last ? { ...post, data: { ...post.data, pubDate: last } } : post;
 }
 
-export function formatPostDate(date: Date) {
-	return date.toLocaleDateString("en-GB", {
-		day: "numeric",
-		month: "long",
-		year: "numeric",
-		timeZone: "UTC",
-	});
-}
+export { formatPostDate } from "@site/post-date";

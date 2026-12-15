@@ -1,7 +1,7 @@
 ---
-// Text shown until a release containing `commit` is out on every target in `on`.
+// Text shown once a release containing `commit` is out on every target in `on`.
 // See src/doc-gates.ts.
-import { gateStatus, shows } from "@/doc-gates";
+import { gateStatus, shows } from "@site/doc-gates";
 
 interface Props {
 	commit: string;
@@ -12,4 +12,4 @@ interface Props {
 const { commit, on } = Astro.props;
 ---
 
-{shows("Until", gateStatus(commit, on).state) && <slot />}
+{shows("Since", gateStatus(commit, on).state) && <slot />}

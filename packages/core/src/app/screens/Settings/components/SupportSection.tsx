@@ -33,7 +33,7 @@ interface Wallet {
 // dropped, a wallet with no configured method is hidden, and the whole Support section
 // disappears if none remain, so a placeholder is never shown or donated to. The Lightning QR
 // encodes the LNURL for flythenimbus@cake.cash (verified live); regenerate it if it changes. The
-// same wallets are on bramble.sh/donate (WALLETS in website/src/consts.ts): change both together.
+// same wallets are on bramble.sh/donate (WALLETS in packages/site/src/consts.ts): change both together.
 const WALLETS: Wallet[] = [
 	{
 		name: "Monero",

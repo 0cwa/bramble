@@ -73,6 +73,15 @@ test("an empty value turns it off, and an unknown name does nothing", async ({ p
 	await cryptoHidden(page);
 });
 
+test("a name this site doesn't know is kept, for pages built from the other repository", async ({
+	page,
+}) => {
+	await page.goto("/?ff=crypto,elsewhere");
+	await openAccount(page);
+	await cryptoShown(page);
+	await expect(page.locator("html")).toHaveAttribute("data-ff-on", "crypto elsewhere");
+});
+
 test("a page with no flag is left alone, and asks to be indexed", async ({ page }) => {
 	await page.goto("/account/");
 	await expect(page).toHaveURL(/\/account\/$/);

@@ -6,6 +6,8 @@
 @import "@vault/theme/theme.css";
 @import "@vault/theme/fonts.css";
 @plugin "@tailwindcss/forms";
+/* This package sits outside each site's folder, so Tailwind is told to read its classes too. */
+@source "..";
 
 /* Accordion animation tokens Starwind's accordion expects. */
 @theme {
@@ -161,7 +163,7 @@ h2 {
    does. A mask, not an <img>, for that reason. */
 .glyph {
   background-color: currentColor;
-  mask: url("../../../packages/theme/bramble-glyph.png") center / contain no-repeat;
+  mask: url("../../../theme/bramble-glyph.png") center / contain no-repeat;
 }
 
 /* A link in running text is in the tint, as the apps' links are. */

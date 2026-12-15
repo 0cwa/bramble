@@ -1,0 +1,25 @@
+{
+	"$schema": "../nostr-relay/cf-worker/node_modules/wrangler/config-schema.json",
+	"name": "bramble-site-router",
+	"main": "src/index.ts",
+	"compatibility_date": "2026-06-18",
+	// No address of its own until the cutover (docs/website-split.md, step 4), when bramble.sh and
+	// www.bramble.sh move here from the Pages project. Until then a deploy can't touch the live site.
+	"workers_dev": false,
+	"preview_urls": false,
+	"vars": {
+		"APP_ORIGIN": "https://bramble-website-chc.pages.dev",
+		// Set once the marketing Pages project exists: Cloudflare may add a suffix to its name.
+		"MARKETING_ORIGIN": "https://bramble-marketing.pages.dev"
+	},
+	"env": {
+		// The rehearsal on a spare hostname (step 3), set up as bramble.sh is.
+		"test": {
+			"routes": [{ "pattern": "site-test.bramble.sh", "custom_domain": true }],
+			"vars": {
+				"APP_ORIGIN": "https://bramble-website-chc.pages.dev",
+				"MARKETING_ORIGIN": "https://bramble-marketing.pages.dev"
+			}
+		}
+	}
+}

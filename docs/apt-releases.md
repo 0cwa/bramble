@@ -20,7 +20,7 @@ without it, a key installed for Bramble could authenticate a package from anywhe
 system.
 
 Those same three commands are what the download box on the front page hands a Linux visitor, from
-`website/src/downloads.ts`. Change them here and change them there.
+`packages/site/src/downloads.ts`. Change them here and change them there.
 
 The first command only matters for the first install: the `bramble` package ships that same keyring
 and rewrites the file on every install and upgrade, which is what makes a signing key replaceable at
@@ -107,7 +107,7 @@ The first time, dnf asks to import each key in `keys.asc` and zypper asks to tru
 signed the index; that is the user's one trust decision, in place of `rpm --import`. `curl | tee`
 rather than `dnf config-manager`, whose syntax differs between dnf 4 and dnf 5.
 
-The download box on the front page hands out the same commands, from `website/src/downloads.ts`,
+The download box on the front page hands out the same commands, from `packages/site/src/downloads.ts`,
 and `e2e/dnf/install-test.sh` runs them. Change them here and change them there. The box offers
 them only once a desktop release has published the repository (a `<Since>` gate on 2391639d).
 

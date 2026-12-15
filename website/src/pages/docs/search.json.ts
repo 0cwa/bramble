@@ -1,5 +1,5 @@
+import { gateStatus, resolveGates } from "@site/doc-gates";
 import type { APIRoute } from "astro";
-import { gateStatus, resolveGates } from "@/doc-gates";
 import { DOC_KINDS, docHref, getDocs, sectionOf } from "@/docs";
 import type { SearchDoc } from "@/scripts/docs-search";
 

@@ -1,11 +1,11 @@
 {
 	"$schema": "https://starwind.dev/config-schema.json",
 	"tailwind": {
-		"css": "src/styles/starwind.css",
+		"css": "../packages/site/src/styles/starwind.css",
 		"baseColor": "neutral",
 		"cssVariables": true
 	},
-	"componentDir": "src/components",
+	"componentDir": "../packages/site/src/components",
 	"utilsDir": "src/lib/utils",
 	"components": [
 		{

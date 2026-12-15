@@ -1,6 +1,7 @@
 // The account page (src/pages/account/index.astro): open an account behind ALTCHA, or take a
 // number from an app's fragment or the field; then its status, and buying time through Stripe.
 
+import { MAX_MONTHS, MIN_MONTHS, PRICE_PER_MONTH } from "@site/pricing";
 import {
 	type AccountStatusResponse,
 	parseAccountNumber,
@@ -19,7 +20,6 @@ import {
 } from "./api";
 import { countries, PROVINCES } from "./countries";
 import { BILLING_URL, MAILBOX_URL } from "./endpoints";
-import { MAX_MONTHS, MIN_MONTHS, PRICE_PER_MONTH } from "./pricing";
 import { forget, PAID_THROUGH_KEY, remember, rememberedNumber, takeNumberFromUrl } from "./session";
 
 const MESSAGES: Record<AccountErrorCode, string> = {

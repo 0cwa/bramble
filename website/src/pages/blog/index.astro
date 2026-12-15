@@ -1,9 +1,9 @@
 ---
 import Rss from "@tabler/icons/outline/rss.svg";
-import Footer from "@/components/Footer.astro";
-import Header from "@/components/Header.astro";
-import { BLOG } from "@/consts";
-import Layout from "@/layouts/Layout.astro";
+import Footer from "@site/components/Footer.astro";
+import Header from "@site/components/Header.astro";
+import { BLOG } from "@site/consts";
+import Layout from "@site/layouts/Layout.astro";
 import { formatPostDate, getPosts } from "@/posts";
 
 const posts = await getPosts();

@@ -10,7 +10,9 @@ export default defineConfig({
 	// Cloudflare Pages serves these at the clean /privacy and /support paths (the
 	// canonical URLs; see the page `path` props and Footer links) and redirects the
 	// legacy .html URLs to them, so both keep working.
-	build: { format: "file" },
+	// "_app", not "_astro": the router tells this half's files from the marketing half's by
+	// folder (docs/website-split.md).
+	build: { format: "file", assets: "_app" },
 	// Astro 7's default ("jsx") drops the space where a line of text wraps onto a tag.
 	compressHTML: true,
 	integrations: [mdx()],

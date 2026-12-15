@@ -40,4 +40,4 @@ describes this install, and a phone's answer should not quiet a browser. iOS sto
 is fetched to show the card. **Donate** opens bramble.sh/donate in the browser: Bramble's own page,
 which lists Ko-fi, Monero, Bitcoin and bank transfer and loads nothing from a third party, so Ko-fi
 sees a visit only from someone who chose it there. Its wallets repeat the app's Settings → About →
-Support (`WALLETS` in `website/src/consts.ts`).
+Support (`WALLETS` in `packages/site/src/consts.ts`).

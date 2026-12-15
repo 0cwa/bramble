@@ -1,13 +1,13 @@
 ---
-import Footer from "@/components/Footer.astro";
-import Header from "@/components/Header.astro";
+import Footer from "@site/components/Footer.astro";
+import Header from "@site/components/Header.astro";
 import Switch from "@/components/Switch.astro";
 import CreditCard from "@tabler/icons/outline/credit-card.svg";
 import CurrencyBitcoin from "@tabler/icons/outline/currency-bitcoin.svg";
 import CurrencyMonero from "@tabler/icons/outline/currency-monero.svg";
-import { Button } from "@/components/starwind/button";
-import Layout from "@/layouts/Layout.astro";
-import { MAX_MONTHS, MIN_MONTHS, PRICE_PER_MONTH } from "@/scripts/account/pricing";
+import { Button } from "@site/components/starwind/button";
+import Layout from "@site/layouts/Layout.astro";
+import { MAX_MONTHS, MIN_MONTHS, PRICE_PER_MONTH } from "@site/pricing";
 
 // The account is its number; the mailbox is one thing it pays for, in a section of its own.
 const tint = "bg-tint-ink text-background hover:bg-tint-ink/90 dark:text-on-tint";

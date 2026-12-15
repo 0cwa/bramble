@@ -1,10 +1,10 @@
 ---
 import DocsHelp from "@/components/docs/DocsHelp.astro";
 import DocsSearch from "@/components/docs/DocsSearch.astro";
-import Footer from "@/components/Footer.astro";
-import Header from "@/components/Header.astro";
+import Footer from "@site/components/Footer.astro";
+import Header from "@site/components/Header.astro";
 import { docHref, getDocs, groupBySection, sectionOf } from "@/docs";
-import Layout from "@/layouts/Layout.astro";
+import Layout from "@site/layouts/Layout.astro";
 import "@/styles/docs.css";
 
 const docs = await getDocs();

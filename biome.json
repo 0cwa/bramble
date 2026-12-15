@@ -16,7 +16,7 @@
 			"!clients/extension/src/fixtures/imports",
 			"!services/mailbox/drizzle",
 			"!**/worker-configuration.d.ts",
-			"!website/src/components/starwind",
+			"!packages/site/src/components/starwind",
 			"!website/dist",
 			"!icon",
 			"!**/*.lockb",

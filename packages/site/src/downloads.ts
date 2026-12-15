@@ -6,7 +6,7 @@
  * (docs/desktop-port.md), so the two cannot drift, and a release never needs to remember the
  * website exists.
  */
-import manifest from "../public/desktop/latest.json";
+import manifest from "../../../website/public/desktop/latest.json";
 
 const REPO = "https://github.com/bramble-sh/bramble";
 

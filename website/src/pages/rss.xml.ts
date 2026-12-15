@@ -1,9 +1,9 @@
 import { loadRenderers } from "astro:container";
 import { render } from "astro:content";
 import { getContainerRenderer } from "@astrojs/mdx/container-renderer";
+import { BLOG, SITE } from "@site/consts";
 import type { APIRoute } from "astro";
 import { experimental_AstroContainer as AstroContainer } from "astro/container";
-import { BLOG, SITE } from "@/consts";
 import { getPosts } from "@/posts";
 
 function escapeXml(text: string): string {

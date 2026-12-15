@@ -23,10 +23,10 @@ import Packages from "@tabler/icons/outline/packages.svg";
 import Puzzle from "@tabler/icons/outline/puzzle.svg";
 import Snowflake from "@tabler/icons/outline/snowflake.svg";
 
-import Since from "@/components/docs/Since.astro";
+import Since from "@site/components/gates/Since.astro";
 import ShellCommand from "@/components/ShellCommand.astro";
-import { Button } from "@/components/starwind/button";
-import { LINKS } from "@/consts";
+import { Button } from "@site/components/starwind/button";
+import { LINKS } from "@site/consts";
 import {
 	APT_INSTALL,
 	BREW_INSTALL,
@@ -36,7 +36,7 @@ import {
 	DOWNLOADS,
 	NIX_INSTALL,
 	ZYPPER_INSTALL,
-} from "@/downloads";
+} from "@site/downloads";
 
 type Icon = typeof BrandApple;
 
@@ -376,7 +376,7 @@ const tab =
 </div>
 
 <script>
-	import { browserName, detect } from "@/scripts/platform";
+	import { browserName, detect } from "@site/scripts/platform";
 
 	const found = document.querySelector<HTMLElement>("[data-download]");
 

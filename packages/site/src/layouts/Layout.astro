@@ -1,6 +1,6 @@
 ---
-import "@/styles/starwind.css";
-import { BLOG, SITE } from "@/consts";
+import "@site/styles/starwind.css";
+import { BLOG, SITE } from "@site/consts";
 import { WEBSITE_FLAGS, type WebsiteFlag } from "@/flags";
 
 interface Props {
@@ -71,7 +71,7 @@ const ogImage = new URL("/icon-512.png", SITE.url).href;
 		{/* Website flags, before first paint so a flagged page never flashes. `?ff=a,b` on any page
 		    sets this tab's flags, and an empty value clears them. The tab keeps them, because
 		    coming back from Stripe carries no query. */}
-		<script is:inline define:vars={{ known: WEBSITE_FLAGS, required: gate ?? null }}>
+		<script is:inline define:vars={{ required: gate ?? null }}>
 			var key = "bramble.ff";
 			var on = [];
 			try {
@@ -79,8 +79,10 @@ const ogImage = new URL("/icon-512.png", SITE.url).href;
 			} catch (e) {}
 			var given = new URLSearchParams(location.search).get("ff");
 			if (given !== null) {
+				// Every name is kept, known here or not: the other half of the site, built from
+				// another repository, may know it.
 				on = given.split(",").filter(function (name) {
-					return known.indexOf(name) !== -1;
+					return /^[a-z0-9-]+$/.test(name);
 				});
 				try {
 					sessionStorage.setItem(key, JSON.stringify(on));
@@ -126,8 +128,8 @@ const ogImage = new URL("/icon-512.png", SITE.url).href;
 		    defaults to the Chrome Web Store and a generic label, so with JS off or an
 		    unknown browser (Safari, Arc) it degrades cleanly. */}
 		<script>
-			import { LINKS } from "@/consts";
-			import { browserName, detect } from "@/scripts/platform";
+			import { LINKS } from "@site/consts";
+			import { browserName, detect } from "@site/scripts/platform";
 
 			const href = detect().family === "gecko" ? LINKS.firefox : LINKS.chrome;
 			for (const el of document.querySelectorAll("[data-install-browser]")) {

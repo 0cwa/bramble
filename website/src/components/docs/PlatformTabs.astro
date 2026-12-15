@@ -9,7 +9,7 @@
  *
  * The reader's choice is remembered and applied to every switch on every page.
  */
-import { tabsList, tabsTrigger } from "@/components/starwind/tabs/variants";
+import { tabsList, tabsTrigger } from "@site/components/starwind/tabs/variants";
 
 const PLATFORMS = {
 	mobile: "Phone",
@@ -55,7 +55,7 @@ const panels = await Promise.all(present.map((p) => Astro.slots.render(p)));
 </div>
 
 <script>
-	import { detect } from "@/scripts/platform";
+	import { detect } from "@site/scripts/platform";
 
 	const KEY = "docs-platform";
 	const groups = [...document.querySelectorAll<HTMLElement>("[data-platform-tabs]")];

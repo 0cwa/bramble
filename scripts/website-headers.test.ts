@@ -30,4 +30,11 @@ describe("website headers", () => {
 		assert.equal(all?.get("x-frame-options"), "DENY");
 		assert.equal(all?.get("content-security-policy"), "frame-ancestors 'none'");
 	});
+
+	it("asks not to be indexed at its pages.dev addresses, which only the router should use", () => {
+		const file = rules(readFileSync("website/public/_headers", "utf8"));
+		for (const host of ["https://:project.pages.dev/*", "https://:version.:project.pages.dev/*"]) {
+			assert.equal(file.get(host)?.get("x-robots-tag"), "noindex", host);
+		}
+	});
 });

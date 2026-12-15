@@ -230,12 +230,16 @@ export function releaseTagsContaining(commit: string, cwd?: string): TaggedRelea
 
 const tagsByCommit = new Map<string, TaggedRelease[]>();
 
-/** Where `commit` stands on the targets in `on`, from this clone's release tags. */
+/**
+ * Where `commit` stands on the targets in `on`, from this clone's release tags, or from the clone
+ * at `BRAMBLE_REPO_DIR`: the marketing pages are built in another repository, and their gates name
+ * this one's commits (docs/website-split.md).
+ */
 export function gateStatus(commit: string, on: string | readonly Target[] | undefined): GateStatus {
 	const targets = typeof on === "string" || on === undefined ? parseOn(on) : on;
 	let tags = tagsByCommit.get(commit);
 	if (!tags) {
-		tags = releaseTagsContaining(commit);
+		tags = releaseTagsContaining(commit, process.env.BRAMBLE_REPO_DIR || undefined);
 		tagsByCommit.set(commit, tags);
 	}
 	return statusFrom(commit, targets, tags);

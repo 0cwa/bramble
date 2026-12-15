@@ -4,7 +4,7 @@
  * months it's set to. Without scripting it shows a year. The default slot is the copy above the
  * total, and `after` what follows the slider.
  */
-import { MAX_MONTHS, MIN_MONTHS, totalFor } from "@/scripts/account/pricing";
+import { MAX_MONTHS, MIN_MONTHS, totalFor } from "@site/pricing";
 import StampPicture from "./StampPicture.astro";
 
 const START = 12;
@@ -63,7 +63,7 @@ const cuts = [
 </div>
 
 <script>
-	import { MIN_MONTHS, totalFor } from "@/scripts/account/pricing";
+	import { MIN_MONTHS, totalFor } from "@site/pricing";
 
 	for (const sheet of document.querySelectorAll<HTMLElement>("[data-stamp-sheet]")) {
 		const range = sheet.querySelector<HTMLInputElement>("input[type=range]");

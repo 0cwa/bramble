@@ -2,8 +2,8 @@
 import "@/styles/airmail.css";
 import ArrowDown from "@tabler/icons/outline/arrow-down.svg";
 import ArrowRight from "@tabler/icons/outline/arrow-right.svg";
-import Footer from "@/components/Footer.astro";
-import Header from "@/components/Header.astro";
+import Footer from "@site/components/Footer.astro";
+import Header from "@site/components/Header.astro";
 import MailboxScene from "@/components/mailbox/MailboxScene.astro";
 import Overnight from "@/components/mailbox/Overnight.astro";
 import ProjectLetter from "@/components/mailbox/ProjectLetter.astro";
@@ -14,11 +14,11 @@ import {
 	AccordionContent,
 	AccordionItem,
 	AccordionTrigger,
-} from "@/components/starwind/accordion";
-import { Button } from "@/components/starwind/button";
+} from "@site/components/starwind/accordion";
+import { Button } from "@site/components/starwind/button";
 import type { WebsiteFlag } from "@/flags";
-import Layout from "@/layouts/Layout.astro";
-import { MAX_MONTHS, MIN_MONTHS, PRICE_PER_MONTH } from "@/scripts/account/pricing";
+import Layout from "@site/layouts/Layout.astro";
+import { MAX_MONTHS, MIN_MONTHS, PRICE_PER_MONTH } from "@site/pricing";
 
 const GUIDE = "/docs/sync-through-the-mailbox";
 const price = `$${PRICE_PER_MONTH}`;

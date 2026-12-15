@@ -23,7 +23,7 @@ import {
 	gateStatus,
 	parseGates,
 	type StatusLookup,
-} from "../website/src/doc-gates.ts";
+} from "../packages/site/src/doc-gates.ts";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const DOCS = "website/src/content/docs";
@@ -32,7 +32,13 @@ const DOCS = "website/src/content/docs";
  * components (the download box offers an install only once a release has it), and its pages (the
  * privacy policy describes a feature once a release has it).
  */
-const GATED = [DOCS, "website/src/content/blog", "website/src/components", "website/src/pages"];
+const GATED = [
+	DOCS,
+	"website/src/content/blog",
+	"website/src/components",
+	"website/src/pages",
+	"packages/site/src/components",
+];
 /** A file's name in what this prints: help articles keep their bare name, the rest say where. */
 const label = (dir: string, name: string) => {
 	const where = /(?:^|\/)(blog|components|pages)$/.exec(dir)?.[1];
