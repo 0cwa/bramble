@@ -271,7 +271,7 @@ export const EntryRow = memo(function EntryRow({
 						? // The fill, and a bar in the tint: a fill alone is too faint to see (1.2:1).
 							"bg-muted before:absolute before:left-0 before:top-2.5 before:bottom-2.5 before:w-[3px] before:rounded-full before:bg-tint-ink"
 						: highlighted
-							? "bg-muted/60 hover:bg-muted"
+							? "bg-tint/15 hover:bg-tint/25"
 							: "hover:bg-muted",
 				)}
 			>
