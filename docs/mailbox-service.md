@@ -552,8 +552,8 @@ node      self-host: Node + SQLite + disk or S3, Docker; Entitlement = none or a
 - **The sweep** runs on an hourly cron. Its orphan pass asks D1 about a mailbox's run of keys at
   a time.
 - **Limits and logs.**
-  - Workers Rate Limiting bindings limit each mailbox and each account's status, with thresholds
-    in `wrangler.jsonc`.
+  - Workers Rate Limiting bindings limit each mailbox, each account's status, and every mailbox
+    request per salted address hash, with thresholds in `wrangler.jsonc`.
   - Unexpected errors log only the database's own message, never Drizzle's, which quotes the
     parameters.
   - Invocation logs and traces are off.
@@ -667,7 +667,9 @@ The account number travels in a request header, never a URL, so it cannot land i
   environment. A post that would exceed it is refused with a clear error. Collection keeps
   working, the device keeps its data, and P2P is unaffected.
 - **Rate limits** per mailbox and per account, and per salted address hash on the unauthenticated
-  endpoints (new account, checkout).
+  endpoints (new account, checkout). Hosted, every mailbox request is also limited per salted
+  address hash before its signature is checked or anything is read, so naming made-up mailbox ids
+  can't get around the per-mailbox limit.
 - **ALTCHA** proof of work on new account and checkout: self-hosted, no cookies, no tracking, and
   verified in the Worker with spent challenges remembered in D1. Proof of work only raises a
   bot's cost, so it is paired with the rate limits, never relied on alone.
