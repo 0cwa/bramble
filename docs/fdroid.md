@@ -52,23 +52,24 @@ the scan fails.
 - `scanignore`: the Rust libraries and the WASM the app is built from, and `node_modules/.pnpm`,
   where npm packages keep their prebuilt binaries.
 - `scandelete`: Cargo's `target/`, the other generated copies, and the test fixtures (zips and one
-  `.bin`) that never reach the app. A new binary fixture anywhere in the repo needs adding here.
+  `.bin`) that never reach the app, and the entry-icons sources (`notion.so.png` reads as a shared
+  library). A new binary fixture anywhere in the repo, or a file whose name contains `.so.`, `.jar`
+  or `.apk`, needs adding here.
 
 ## Submitting
 
 The first merge request, [!43708](https://gitlab.com/fdroid/fdroiddata/-/merge_requests/43708), was
-closed on 2026-08-11. Its branch `app.bramble.mobile` on the fork still exists, so it can be
-reopened with the new recipe:
+closed on 2026-08-11 and reopened on 2026-12-15 with the recipe for 0.40.0. To send a new recipe:
 
-1. Cut an Android release with `--alignment-preserved` signing and the JSON Capacitor config (the
-   first after 0.39.1).
+1. Cut an Android release. 0.40.0 was the first with `--alignment-preserved` signing and the JSON
+   Capacitor config.
 2. Point the build entry and `CurrentVersion` at it: `versionName`, `versionCode`, and `commit`
    as the full hash of the `<version>-android` tag.
 3. In the fork: copy the recipe to `metadata/app.bramble.mobile.yml`, run `fdroid rewritemeta
    app.bramble.mobile` and `fdroid lint app.bramble.mobile` (both should change and report
    nothing), commit, push to `app.bramble.mobile`.
-4. Reopen the merge request. Its `fdroid build` job builds the tag and compares it with the GitHub
-   APK. A green pipeline that produced no APK means the build was skipped.
+4. Open or update the merge request. Its `fdroid build` job builds the tag and compares it with
+   the GitHub APK. A green pipeline that produced no APK means the build was skipped.
 
 After it's merged, F-Droid finds each new `<version>-android` tag by itself (`UpdateCheckMode:
 Tags`) and reads the version from `build.gradle`. Nothing else is needed per release.
@@ -95,9 +96,10 @@ F-Droid's unsigned APK lands in `fdroiddata/tmp/`. With `binary:` in the recipe,
 compares it with the release and fails with "compared built binary to supplied reference binary but
 failed" when they differ.
 
-Checked 2026-12-14 on 0.39.1, with its Capacitor config swapped for the JSON one: the scanner
-passed, and F-Droid's build matched the published APK byte for byte once padded the way `apksigner`
-padded it. 0.39.1 itself fails the check, since it predates `--alignment-preserved`.
+Checked 2026-12-15 on 0.40.0, the first release signed with `--alignment-preserved`: the scanner
+passed, and `fdroid build` reported "compared built binary to supplied reference binary
+successfully" with our signer. Before that, 0.39.1 matched byte for byte only once padded the way
+`apksigner` padded it.
 
 ## Things a reviewer may still ask about
 
