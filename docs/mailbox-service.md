@@ -501,7 +501,8 @@ node      self-host: Node + SQLite + disk or S3, Docker; Entitlement = none or a
 - **Billing is a separate Worker** in a private repo, not part of this package: accounts behind
   ALTCHA, checkout, the Stripe and BTCPay webhooks, the tax ledger. It holds the Stripe and BTCPay
   secrets and the link key, and talks to the mailbox Worker over a service binding through the
-  `Accounts` RPC (open, resolve, credit, freeze), the only contract between them. The mailbox
+  `Accounts` RPC (open, resolve, credit, freeze, and the calls listed under "Billing's way in"),
+  the only contract between them. The mailbox
   Worker never sees payment data, and a self-hoster never needs billing.
 - **Where it lives.** In this monorepo, as a pnpm workspace entry, deployed by its own workflow
   as the website is. One change can then move both ends of the wire (the client in
@@ -538,8 +539,12 @@ node      self-host: Node + SQLite + disk or S3, Docker; Entitlement = none or a
   - A number is 25 digits in groups of 5, stored as an HMAC under the `ACCOUNT_KEY` secret.
   - Status is `GET /v1/accounts/status` with the number in `x-bramble-account`.
   - An active member moves a mailbox with `PUT /v1/mailboxes/:id/account`.
-- **Billing's way in** is the `Accounts` RPC entrypoint (open, resolve, credit, freeze). Billing
-  keeps the account id, never the number.
+- **Billing's way in** is the `Accounts` RPC entrypoint (open, resolve, credit, freeze, remove,
+  status, setRenewal). Billing keeps the account id, never the number.
+  - For support and counts it can also read, never change: `list` pages through accounts (id,
+    created, paid through, frozen; never the key hash), `summary` gives one account the same way
+    with its stored bytes and mailbox count, and `stats` counts accounts (all, active, frozen, and
+    those opened or first paid for in a range), with no ids.
   - Its shape is stated as `AccountsRpc` and held by a type test, since billing lives in another
     repo and nothing here would fail if the RPC drifted.
   - An error crossing it carries only the innermost message, never Drizzle's, which quotes the
