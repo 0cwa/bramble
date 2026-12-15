@@ -1,5 +1,4 @@
 import { Trans, useLingui } from "@lingui/react/macro";
-import { CheckCircle2, ExternalLink, Monitor, TriangleAlert } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import type { DesktopLinkStatus } from "../../../../adapters/desktop-link";
 import { usePlatform } from "../../../../context/PlatformContext";
@@ -12,17 +11,12 @@ import { Button } from "../../../components/ui/button";
 import { InlineConfirm } from "../../../components/ui/inline-confirm";
 import { Modal } from "../../../components/ui/modal";
 import { PasswordField } from "../../../components/ui/password-field";
-import { TextField } from "../../../components/ui/text-field";
+import { cn } from "../../../components/ui/utils";
 import { useDesktopLink } from "../../../hooks/useDesktopLink";
 import { usePopOut } from "../../../hooks/usePopOut";
 import { CombineResult } from "./CombineResult";
-import { Row, Section } from "./primitives";
 import { shortKey } from "./sync-log";
 import { OtherDevicesWarning, type TwoVaultsChoice, TwoVaultsPrompt } from "./TwoVaultsPrompt";
-
-/** Codes are 8 characters from an alphabet with no lookalikes; see the desktop app's
- * pairing.rs. Anything longer is a paste that picked up whitespace. */
-const CODE_LENGTH = 8;
 
 /** Link this browser to the Bramble desktop app. Rendered only where the platform provides a
  * desktop-link adapter, which today is the extension. See docs/desktop-port.md. */
@@ -195,25 +189,33 @@ export function DesktopLinkSection() {
 		</div>
 	);
 
-	const continueInWindow = (
-		<Button variant="secondary" fullWidth onClick={() => popOut()}>
-			<ExternalLink className="w-4 h-4" />
-			<Trans>Continue in a window</Trans>
-		</Button>
+	const lead = (
+		<p className="text-sm">
+			<Trans>Sync this vault with the Bramble app on this computer.</Trans>
+		</p>
+	);
+	const dot = (ok: boolean) => (
+		<span
+			aria-hidden
+			className={cn("size-2 shrink-0 rounded-full", ok ? "bg-success" : "bg-warning")}
+		/>
 	);
 
 	return (
-		<Section icon={<Monitor className="w-4 h-4" />} title={t`Desktop app`}>
+		<div className="space-y-4 pt-4">
 			{status?.paired && status.permitted === false ? (
 				// Paired and unusable: the permission was taken away in the browser's own settings,
 				// which nothing in this UI would otherwise reveal. Only an explicit false, so a host
 				// that never reports it is never accused. The pairing keys are untouched, so this is
 				// one grant away from working and must not read as "disconnected".
-				<Row
-					icon={<TriangleAlert className="w-4 h-4 text-destructive" />}
-					title={t`Permission needed`}
-					subtitle={t`The desktop app is still linked, but this browser's permission to talk to it was turned off.`}
-				>
+				<>
+					<div className="flex items-center gap-2 text-sm">
+						{dot(false)}
+						<span>{t`Permission needed`}</span>
+					</div>
+					<p className="text-xs text-muted-foreground">
+						{t`The desktop app is still linked, but this browser's permission to talk to it was turned off.`}
+					</p>
 					<Button
 						variant="primary"
 						size="sm"
@@ -222,125 +224,95 @@ export function DesktopLinkSection() {
 					>
 						<Trans>Allow again</Trans>
 					</Button>
-				</Row>
+				</>
 			) : status?.paired ? (
 				<>
-					<Row
-						icon={<CheckCircle2 className="w-4 h-4 text-primary" />}
-						title={t`Connected`}
-						subtitle={
-							// Says what the link IS: a browser-wide connection. Whether this particular
-							// vault rides it is the separate fact underneath.
-							sharesThisVault === true
-								? t`This vault syncs with the desktop app.`
-								: status.pairedAt
-									? t`Linked ${formatDate(status.pairedAt)}`
-									: t`Linked to the Bramble desktop app.`
+					<div className="space-y-1">
+						<div className="flex items-center gap-2 text-sm">
+							{dot(true)}
+							<span>{status.pairedAt ? t`Linked ${formatDate(status.pairedAt)}` : t`Linked`}</span>
+						</div>
+						{/* Says what the link IS: a browser-wide connection. Whether this particular vault
+						    rides it is the separate fact underneath. */}
+						{sharesThisVault === true && (
+							<p className="text-xs text-muted-foreground">{t`This vault syncs with the desktop app.`}</p>
+						)}
+						{status.publicKey && (
+							<p className="text-xs text-muted-foreground">
+								<Trans>
+									The desktop app lists this browser as{" "}
+									<span className="font-mono">{shortKey(status.publicKey)}</span>.
+								</Trans>
+							</p>
+						)}
+					</div>
+					{/* Two different things can be meant by "disconnect", and only one of them is this one.
+					    Stopping the app link is local and reversible; REMOVING this browser from the vault
+					    is a roster change every device sees, and it lives with the devices. Saying which
+					    this is, and what it does not do, is the whole point of the confirmation. */}
+					<InlineConfirm
+						variant="destructiveOutline"
+						armed={confirmUnlink}
+						onArmedChange={setConfirmUnlink}
+						confirmLabel={<Trans>Stop using the app</Trans>}
+						onConfirm={unlink}
+						note={
+							<Trans>
+								This browser stops filling and unlocking through the desktop app. The vault keeps
+								syncing.
+							</Trans>
 						}
-					>
-						{/* Two different things can be meant by "disconnect", and only one of them is
-					    this one. Stopping the app link is local and reversible; REMOVING this
-					    browser from the vault is a roster change every device sees, and it lives
-					    with the devices under Device sync. Saying which this is, and what it does
-					    not do, is the whole point of the confirmation. */}
-						<InlineConfirm
-							variant="destructiveOutline"
-							armed={confirmUnlink}
-							onArmedChange={setConfirmUnlink}
-							confirmLabel={<Trans>Stop using the app</Trans>}
-							onConfirm={unlink}
-							trigger={(arm) => (
-								<Button variant="ghost" size="sm" disabled={busy} onClick={arm}>
-									<Trans>Disconnect</Trans>
-								</Button>
-							)}
-						/>
-					</Row>
-					{status.publicKey && (
-						<p className="text-xs text-muted-foreground">
-							<Trans>
-								The desktop app lists this browser as{" "}
-								<span className="font-mono">{shortKey(status.publicKey)}</span>.
-							</Trans>
-						</p>
-					)}
-					{confirmUnlink && (
-						<p className="text-xs text-muted-foreground">
-							<Trans>
-								Stops filling and unlocking through the desktop app on this browser. This vault
-								keeps syncing with it, and nothing is deleted anywhere. To take this browser out of
-								the vault entirely, remove it from the device list under Device sync.
-							</Trans>
-						</p>
-					)}
+						trigger={(arm) => (
+							<button
+								type="button"
+								disabled={busy}
+								onClick={arm}
+								className="text-sm font-medium text-destructive hover:underline underline-offset-2"
+							>
+								<Trans>Disconnect</Trans>
+							</button>
+						)}
+					/>
 				</>
 			) : canPopOut ? (
-				<div className="space-y-3">
-					<p className="text-sm text-muted-foreground">
-						<Trans>
-							Connecting continues in a window, which stays open while you switch to the desktop
-							app.
-						</Trans>
+				// The toolbar popup closes when the user switches to the desktop app, so linking runs
+				// in a window of its own.
+				<>
+					{lead}
+					<Button variant="primary" size="sm" onClick={() => popOut()}>
+						<Trans>Link</Trans>
+					</Button>
+					<p className="text-xs text-muted-foreground">
+						<Trans>Linking continues in a window.</Trans>
 					</p>
-					{continueInWindow}
-				</div>
+				</>
 			) : allowed === false ? (
 				// Declared but not held. Asked for here rather than at install, so the permission
 				// warning lands on people who actually use the desktop app instead of everyone.
-				<div className="space-y-3">
-					<p className="text-sm text-muted-foreground">
-						<Trans>
-							Bramble needs your permission to talk to the desktop app on this computer. Your
-							browser will ask you to confirm.
-						</Trans>
-					</p>
-					<Button variant="primary" fullWidth onClick={() => void requestPermission()}>
-						<Trans>Allow and continue</Trans>
-					</Button>
-				</div>
-			) : link.linking ? (
-				emojiConfirm
-			) : !link.legacy ? (
-				<div className="space-y-3">
-					<p className="text-sm text-muted-foreground">
-						<Trans>
-							Open Bramble on this computer, go to Settings and choose Connect a browser, then press
-							Link here. Both screens will show the same symbols.
-						</Trans>
-					</p>
-					<Button variant="primary" fullWidth disabled={busy} onClick={() => void link.start()}>
+				<>
+					{lead}
+					<Button variant="primary" size="sm" onClick={() => void requestPermission()}>
 						<Trans>Link</Trans>
 					</Button>
-				</div>
+					<p className="text-xs text-muted-foreground">
+						<Trans>Your browser asks for permission first.</Trans>
+					</p>
+				</>
+			) : link.linking ? (
+				emojiConfirm
 			) : (
-				<div className="space-y-3">
-					<p className="text-sm text-muted-foreground">
+				<>
+					{lead}
+					<Button variant="primary" size="sm" disabled={busy} onClick={() => void link.start()}>
+						<Trans>Link</Trans>
+					</Button>
+					<p className="text-xs text-muted-foreground">
 						<Trans>
-							This desktop app links with a code. Enter the one its Connect a browser screen shows.
+							In the desktop app, open Settings → Sync → Browsers, choose Connect a browser, then
+							press Link here.
 						</Trans>
 					</p>
-					<TextField
-						label={t`Code from the desktop app`}
-						value={link.code}
-						autoComplete="off"
-						spellCheck={false}
-						// The alphabet is uppercase; the app folds case anyway, but showing it the
-						// way it is displayed avoids a mismatch the user cannot see.
-						onChange={(e) => link.setCode(e.target.value.toUpperCase().trim())}
-						onKeyDown={(e) => {
-							if (e.key === "Enter" && link.code.length === CODE_LENGTH) void link.pairWithCode();
-						}}
-						className="font-mono tracking-widest"
-					/>
-					<Button
-						variant="primary"
-						fullWidth
-						disabled={busy || link.code.length !== CODE_LENGTH}
-						onClick={() => void link.pairWithCode()}
-					>
-						<Trans>Connect</Trans>
-					</Button>
-				</div>
+				</>
 			)}
 
 			{error && <p className="text-xs text-destructive">{error}</p>}
@@ -397,10 +369,7 @@ export function DesktopLinkSection() {
 							{link.sharedIsOpen ? (
 								<Trans>This vault already syncs with the desktop app.</Trans>
 							) : (
-								<Trans>
-									This browser already shares that vault with the desktop app. Opening it just
-									switches you to it; the vault you are in now stays exactly as it is.
-								</Trans>
+								<Trans>This browser already has that vault. Opening it switches you to it.</Trans>
 							)}
 						</p>
 					) : (
@@ -418,10 +387,7 @@ export function DesktopLinkSection() {
 							) : (
 								<p className="text-xs text-muted-foreground">
 									{outcome === "add" ? (
-										<Trans>
-											This adds the desktop's vault to this browser as a separate one. Your existing
-											vaults stay as they are.
-										</Trans>
+										<Trans>This adds the desktop's vault to this browser as a separate one.</Trans>
 									) : outcome === "again" ? (
 										<Trans>
 											This vault's key was changed in the desktop app. What changed here comes
@@ -454,10 +420,7 @@ export function DesktopLinkSection() {
 					{link.joinSas && (
 						<>
 							<p className="text-xs text-muted-foreground">
-								<Trans>
-									The desktop app is showing the same symbols and waiting for you to approve there.
-									Approve only if they match.
-								</Trans>
+								<Trans>Approve in the desktop app, only if it shows the same symbols.</Trans>
 							</p>
 							<SasDisplay digits={link.joinSas.digits} emoji={link.joinSas.emoji} />
 						</>
@@ -492,6 +455,6 @@ export function DesktopLinkSection() {
 					</div>
 				</form>
 			</Modal>
-		</Section>
+		</div>
 	);
 }

@@ -1,7 +1,9 @@
-import { readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { expect, test } from "./fixtures";
+import { expect, loadExtensionWasm, test } from "./fixtures";
 import {
 	createVault,
 	downloadAttachment,
@@ -9,8 +11,10 @@ import {
 	lock,
 	openPopup,
 	optionsUrl,
+	POPOUT_SIZE,
 	popupUrl,
 	STRONG_PW,
+	seedExampleLogin,
 } from "./helpers";
 
 const dir = path.dirname(fileURLToPath(import.meta.url));
@@ -25,11 +29,13 @@ const fixture = (name: string) =>
 // Fixture passwords are "123456" (see the fixtures commit that repassworded them).
 const PASSWORD = "123456";
 
-/** Pick a provider card on the import screen and hand it a file. */
+/** Pick a provider card on the import screen and hand it a file: a fixture name or a full path. */
 async function chooseProvider(page: import("@playwright/test").Page, label: RegExp, file: string) {
 	const card = page.locator("label").filter({ hasText: label }).first();
 	await expect(card).toBeVisible();
-	await card.locator('input[type="file"]').setInputFiles(fixture(file));
+	await card
+		.locator('input[type="file"]')
+		.setInputFiles(path.isAbsolute(file) ? file : fixture(file));
 	return card;
 }
 
@@ -101,6 +107,125 @@ test("imports a KDBX4 database that needs a key file as well", async ({ context,
 	await expect(importButton).toBeVisible({ timeout: 30_000 });
 	await importButton.click();
 	await expect(page.getByRole("heading", { name: /Imported \d+ items?/i })).toBeVisible();
+});
+
+test("imports folders as tags and leaves the Recycle Bin out", async ({ context, extensionId }) => {
+	// Written by kdbx.rs's emit_groups_fixture: Work/Servers holds "Build server"; Work holds a
+	// closed, empty Recycle Bin and then "Wiki"; the database's own Recycle Bin holds two entries,
+	// one in a folder; "Mail" sits at the top with thousands of attributes on one tag.
+	const page = await context.newPage();
+	await createVault(page, extensionId);
+	await page.goto(`${optionsUrl(extensionId)}?screen=import`);
+
+	await chooseProvider(page, /KeePass \(\.kdbx\)/, "kdbx4-groups.kdbx");
+	await page
+		.getByLabel(/password/i)
+		.first()
+		.fill(PASSWORD);
+	await page.getByRole("button", { name: /Open database/i }).click();
+
+	const importButton = page.getByRole("button", { name: /Import 3 items/i });
+	await expect(importButton).toBeVisible({ timeout: 30_000 });
+	await importButton.click();
+	await expect(page.getByRole("heading", { name: /Imported 3 items/i })).toBeVisible();
+
+	const popup = await context.newPage();
+	await openPopup(popup, extensionId);
+	await expectUnlocked(popup);
+	await expect(popup.getByText("Mail", { exact: true })).toBeVisible();
+	await expect(popup.getByText(/Deleted login|Trashed login/)).toHaveCount(0);
+	const search = popup.getByLabel(/Search vault/i);
+	await search.fill("#work");
+	await expect(popup.getByText("2 items", { exact: true })).toBeVisible();
+	await search.fill("#servers");
+	await expect(popup.getByText("1 item", { exact: true })).toBeVisible();
+	await expect(popup.getByText("Build server", { exact: true })).toBeVisible();
+});
+
+test("refuses a database that decompresses past 200 MB, and says so", async ({
+	context,
+	extensionId,
+}) => {
+	// Written by the WASM's own KdbxWriter: one attachment of zeros just past the ceiling, which
+	// gzip packs into a file far under the 50 MB import limit.
+	const wasm = await loadExtensionWasm();
+	const writer = new wasm.KdbxWriter(PASSWORD);
+	const parts: Uint8Array[] = [writer.take()];
+	const mb = new Uint8Array(1024 * 1024);
+	writer.begin_binary(201 * mb.length);
+	for (let i = 0; i < 201; i++) {
+		writer.write_binary(mb);
+		parts.push(writer.take());
+	}
+	parts.push(writer.finish([]));
+	const file = path.join(mkdtempSync(path.join(tmpdir(), "bramble-kdbx-")), "inflates.kdbx");
+	writeFileSync(file, Buffer.concat(parts));
+
+	const page = await context.newPage();
+	await createVault(page, extensionId);
+	await page.goto(`${optionsUrl(extensionId)}?screen=import`);
+	await chooseProvider(page, /KeePass \(\.kdbx\)/, file);
+	await page
+		.getByLabel(/password/i)
+		.first()
+		.fill(PASSWORD);
+	await page.getByRole("button", { name: /Open database/i }).click();
+
+	await expect(
+		page.getByText("This database decompresses to more than 200 MB, too large to import."),
+	).toBeVisible({ timeout: 30_000 });
+});
+
+/** `file` with its Argon2 memory and passes set, and its header hash redone to match, so a reader
+ * gets as far as the derivation. Nothing opens it: the key it derives isn't the file's. */
+function withKdf(file: Buffer, memBytes: number, passes: number): Buffer {
+	const out = Buffer.from(file);
+	const set = (key: string, value: number) => {
+		const tag = Buffer.from([0x05, 1, 0, 0, 0, key.charCodeAt(0), 8, 0, 0, 0]);
+		const at = out.indexOf(tag);
+		if (at < 0) throw new Error(`no KDF ${key}`);
+		out.writeBigUInt64LE(BigInt(value), at + tag.length);
+	};
+	set("M", memBytes);
+	set("I", passes);
+	let p = 12;
+	for (;;) {
+		const id = out[p];
+		p += 5 + out.readUInt32LE(p + 1);
+		if (id === 0) break;
+	}
+	createHash("sha256").update(out.subarray(0, p)).digest().copy(out, p);
+	return out;
+}
+
+test("the vault keeps saving while a database's key derivation runs", async ({
+	context,
+	extensionId,
+}) => {
+	// 256 MiB over 80 passes: well inside what the reader allows, and seconds of work.
+	const heavy = withKdf(readFileSync(fixture("kdbx4.kdbx")), 256 * 1024 * 1024, 80);
+	const file = path.join(mkdtempSync(path.join(tmpdir(), "bramble-kdbx-")), "heavy.kdbx");
+	writeFileSync(file, heavy);
+
+	const page = await context.newPage();
+	await createVault(page, extensionId);
+	const popup = await context.newPage();
+	await openPopup(popup, extensionId);
+	await expectUnlocked(popup);
+
+	await page.goto(`${optionsUrl(extensionId)}?screen=import`);
+	await chooseProvider(page, /KeePass \(\.kdbx\)/, file);
+	await page
+		.getByLabel(/password/i)
+		.first()
+		.fill("not-the-password");
+	await page.getByRole("button", { name: /Open database/i }).click();
+
+	// A save goes through the crypto host; the database's derivation must not hold it up.
+	await seedExampleLogin(popup);
+	const wrong = page.getByText(/Wrong master password or key file/i);
+	await expect(wrong).toHaveCount(0);
+	await expect(wrong).toBeVisible({ timeout: 120_000 });
 });
 
 test("decodes XML entities from a KeePass XML export (#79)", async ({ context, extensionId }) => {
@@ -288,6 +413,7 @@ test("imports a database's attachments onto the entries that hold them", async (
 	await expect(page.getByText(/3 attachments came with them/i)).toBeVisible();
 
 	const popup = await context.newPage();
+	await popup.setViewportSize(POPOUT_SIZE);
 	await popup.goto(`${popupUrl(extensionId)}?detached=1`);
 	await expectUnlocked(popup);
 	const scan = readFileSync(kdbxFixture("attachments-scan.bin"));
@@ -295,6 +421,81 @@ test("imports a database's attachments onto the entries that hold them", async (
 	expect((await downloadAttachment(popup, "Passport", "scan.bin")).equals(scan)).toBe(true);
 	expect((await downloadAttachment(popup, "Passport", "note.txt")).equals(note)).toBe(true);
 	expect((await downloadAttachment(popup, "Deed", "copy.txt")).equals(note)).toBe(true);
+});
+
+// Another app's names may be ones an attach refuses, and a file may be past what a vault holds
+// (MAX_ATTACHMENT_BYTES, 90 MiB): neither keeps the rest of the database out.
+test("odd attachment names come in made safe, and one too large is left out, not the import", async ({
+	context,
+	extensionId,
+}) => {
+	const wasm = await loadExtensionWasm();
+	const writer = new wasm.KdbxWriter(PASSWORD);
+	const parts: Uint8Array[] = [writer.take()];
+	const files: [string, Buffer][] = [
+		["fine.txt", Buffer.from("hello")],
+		[`Q3 report ${"x".repeat(300)}.pdf`, Buffer.from("%PDF-1.4 tiny")],
+		["invoice\u202efdp.txt", Buffer.from("bidi")],
+		["tab\there.txt", Buffer.from("tab")],
+	];
+	const binaries = files.map(([name, bytes]) => {
+		const index = writer.begin_binary(bytes.length);
+		writer.write_binary(bytes);
+		parts.push(writer.take());
+		return { name, index };
+	});
+	// Zeros one byte past the limit, which gzip packs small.
+	const mb = new Uint8Array(1024 * 1024);
+	binaries.push({ name: "huge.bin", index: writer.begin_binary(90 * mb.length + 1) });
+	for (let i = 0; i < 90; i++) {
+		writer.write_binary(mb);
+		parts.push(writer.take());
+	}
+	writer.write_binary(new Uint8Array(1));
+	parts.push(writer.take());
+	parts.push(
+		writer.finish([
+			{
+				strings: [
+					{ key: "Title", value: "Files", protected: false },
+					{ key: "Password", value: "pw", protected: true },
+				],
+				binaries,
+			},
+		]),
+	);
+	const file = path.join(mkdtempSync(path.join(tmpdir(), "bramble-kdbx-")), "names.kdbx");
+	writeFileSync(file, Buffer.concat(parts));
+
+	const page = await context.newPage();
+	await createVault(page, extensionId);
+	await page.goto(`${optionsUrl(extensionId)}?screen=import`);
+	await chooseProvider(page, /KeePass \(\.kdbx\)/, file);
+	await page
+		.getByLabel(/password/i)
+		.first()
+		.fill(PASSWORD);
+	await page.getByRole("button", { name: /Open database/i }).click();
+	await expect(
+		page.getByText("1 attachment in this file is over 90 MB, so it's left out."),
+	).toBeVisible({ timeout: 30_000 });
+	await expect(page.getByText(/· 4 attachments$/)).toBeVisible();
+	await page.getByRole("button", { name: /Import 1 item/i }).click();
+	await expect(page.getByText(/4 attachments came with them/i)).toBeVisible();
+
+	const popup = await context.newPage();
+	await popup.setViewportSize(POPOUT_SIZE);
+	await popup.goto(`${popupUrl(extensionId)}?detached=1`);
+	await expectUnlocked(popup);
+	const named: [string, Buffer][] = [
+		["fine.txt", files[0][1]],
+		[`Q3 report ${"x".repeat(241)}.pdf`, files[1][1]],
+		["invoicefdp.txt", files[2][1]],
+		["tab here.txt", files[3][1]],
+	];
+	for (const [name, bytes] of named) {
+		expect((await downloadAttachment(popup, "Files", name)).equals(bytes)).toBe(true);
+	}
 });
 
 // A lock clears what an import unpacked (the desktop app and the phones sweep it), so a preview
@@ -314,7 +515,7 @@ test("a lock drops a preview that holds attachments, and says why", async ({
 	await page.locator('input[type="password"]').first().fill(STRONG_PW);
 	await page.getByRole("button", { name: "Unlock", exact: true }).click();
 
-	await expect(page.getByText(/the attachments read from that file were cleared/i)).toBeVisible();
+	await expect(page.getByText(/open the file again to import its attachments/i)).toBeVisible();
 	await expect(page.getByRole("button", { name: /Import 2 items/i })).toHaveCount(0);
 });
 
@@ -341,6 +542,7 @@ test("re-importing brings the attachments an earlier import lacked, and only onc
 	await expect(page.getByRole("heading", { name: /Added 3 attachments/i })).toBeVisible();
 
 	const popup = await context.newPage();
+	await popup.setViewportSize(POPOUT_SIZE);
 	await popup.goto(`${popupUrl(extensionId)}?detached=1`);
 	await expectUnlocked(popup);
 	const scan = readFileSync(kdbxFixture("attachments-scan.bin"));
@@ -348,9 +550,7 @@ test("re-importing brings the attachments an earlier import lacked, and only onc
 
 	// A third time there is nothing left to bring.
 	await openDatabase(page, extensionId, "attachments.kdbx");
-	await expect(page.getByText(/already in your vault, so there is nothing to import/i)).toBeVisible(
-		{
-			timeout: 30_000,
-		},
-	);
+	await expect(page.getByText(/everything in this file is already in your vault/i)).toBeVisible({
+		timeout: 30_000,
+	});
 });

@@ -95,6 +95,46 @@ async function deliver(message: Record<string, unknown>): Promise<HostResponse> 
 	return handleHostMessage(message.type as string, message.payload);
 }
 
+/** Installs a vault's VEK by calling `setVek`, with whatever has to happen around it
+ * (background.ts wires it). `previous` is the VEK loaded now, if any. Throwing before setVek
+ * refuses the install; what setVek answers or throws passes through. */
+export type VekInstaller = (
+	vaultId: string,
+	previous: string | null,
+	next: string,
+	setVek: () => Promise<boolean>,
+) => Promise<boolean>;
+
+let vekInstaller: VekInstaller = (_vaultId, _previous, _next, setVek) => setVek();
+export function setVekInstaller(installer: VekInstaller): void {
+	vekInstaller = installer;
+}
+
+/** Cache a vault's VEK. A refusal is the reply to send, else null. `replaces`: the op swaps the
+ * loaded VEK for another, so it can't go ahead with none loaded. */
+async function installVek(
+	vaultId: string,
+	vekB64: string,
+	expectedVekEpoch: number,
+	replaces = false,
+): Promise<HostResponse | null> {
+	const previous = vekStore.getVek(vaultId);
+	// Locked since the op began: what only the old key opens would be lost with it.
+	if (replaces && previous === null) return { ok: false, error: CRYPTO_SESSION_CHANGED };
+	let setting = false;
+	try {
+		const installed = await vekInstaller(vaultId, previous, vekB64, () => {
+			setting = true;
+			return vekStore.setVek(vaultId, vekB64, expectedVekEpoch);
+		});
+		return installed ? null : { ok: false, error: CRYPTO_SESSION_CHANGED };
+	} catch (e) {
+		// The key store's own failure stays a rejection, which no later session check can mask.
+		if (setting) throw e;
+		return { ok: false, error: e instanceof Error ? e.message : String(e) };
+	}
+}
+
 // The VEK-scoped ops that consume an injected vek. Everything else a CRYPTO_* op might be
 // (verify, salt, slot id, passkey, kdbx) needs no vek and passes straight through.
 const USE_VEK = new Set([
@@ -129,9 +169,9 @@ const SCOPED_TO_STORE = new Set(["CRYPTO_FILE_SEAL", "CRYPTO_FILE_OPEN", "CRYPTO
  * For a CRYPTO_* op it resolves the target vault (`message.vaultId`, else the active vault for
  * un-tagged legacy callers, removed in increment 6) and:
  *  - USE-VEK: injects that vault's vek as `payload.vekB64`; fails fast when the vault is locked.
- *  - SET-VEK (generate/rotate/unwrap): forwards, then caches the returned vek under the id;
- *    unwrap replies `{ok, vekB64}` and is stripped back to the plain boolean callers expect.
- *  - Map-only (export / is-locked / unlock-with-vek): answered from the store, no offscreen trip.
+ *  - SET-VEK (generate/rotate/unwrap): forwards, then caches the returned vek under the id. The
+ *    caller never gets it: generate/rotate answer null, the unwraps a plain boolean.
+ *  - Map-only (is-locked / unlock-with-vek): answered from the store, no offscreen trip.
  *  - Lock: forwarded once to zeroize the scratch slot; the map entry is dropped by session.ts's
  *    lock taxonomy. Non-CRYPTO_* messages (SYNC_*, clipboard, qr) pass through untouched.
  * The offscreen retains no key state, so there is no re-injection on document recreation.
@@ -149,10 +189,6 @@ export async function sendToOffscreen(
 		(await vekStore.resolveActiveVaultId());
 
 	// Map-only ops: answered from the store, no offscreen round-trip.
-	if (type === "CRYPTO_EXPORT_VEK") {
-		const vek = vaultId !== null ? vekStore.getVek(vaultId) : null;
-		return vek !== null ? { ok: true, data: vek } : { ok: false, error: "vault locked" };
-	}
 	if (type === "CRYPTO_IS_LOCKED") {
 		return { ok: true, data: !(vaultId !== null && vekStore.hasVek(vaultId)) };
 	}
@@ -161,9 +197,7 @@ export async function sendToOffscreen(
 		if (vaultId === null || typeof vekB64 !== "string") {
 			return { ok: false, error: "unlock needs a vault id and vek" };
 		}
-		return (await vekStore.setVek(vaultId, vekB64, expectedVekEpoch))
-			? { ok: true, data: null }
-			: { ok: false, error: CRYPTO_SESSION_CHANGED };
+		return (await installVek(vaultId, vekB64, expectedVekEpoch)) ?? { ok: true, data: null };
 	}
 
 	// USE-VEK ops: inject the target vault's vek; fail fast (no offscreen trip) when locked.
@@ -179,25 +213,26 @@ export async function sendToOffscreen(
 		return deliver({ ...message, payload });
 	}
 
-	// SET-VEK: generate/rotate return the vek by contract (cache it, pass through); the unwraps
-	// reply {ok, vekB64} (cache the vek, strip it back to the boolean the adapter returns).
+	// SET-VEK: generate/rotate reply with the vek, the unwraps with {ok, vekB64}. Cache it and
+	// strip it: the caller is an extension page, which has no use for the key.
 	if (type === "CRYPTO_GENERATE_VEK" || type === "CRYPTO_ROTATE_VEK") {
 		const res = await deliver(message);
-		if (res.ok && typeof res.data === "string" && vaultId !== null) {
-			if (!(await vekStore.setVek(vaultId, res.data, expectedVekEpoch))) {
-				return { ok: false, error: CRYPTO_SESSION_CHANGED };
-			}
+		if (!res.ok) return res;
+		if (typeof res.data === "string" && vaultId !== null) {
+			const rotates = type === "CRYPTO_ROTATE_VEK";
+			const refused = await installVek(vaultId, res.data, expectedVekEpoch, rotates);
+			if (refused) return refused;
 		}
-		return res;
+		return { ok: true, data: null };
 	}
 	if (type === "CRYPTO_UNWRAP_PASSWORD_SLOT" || type === "CRYPTO_UNWRAP_WEBAUTHN_SLOT") {
 		const res = await deliver(message);
 		if (!res.ok) return res;
 		const data = res.data as { ok: boolean; vekB64?: string };
 		if (data.ok && typeof data.vekB64 === "string" && vaultId !== null) {
-			if (!(await vekStore.setVek(vaultId, data.vekB64, expectedVekEpoch))) {
-				return { ok: false, error: CRYPTO_SESSION_CHANGED };
-			}
+			const replaces = (message.payload as { replacesKey?: unknown } | undefined)?.replacesKey;
+			const refused = await installVek(vaultId, data.vekB64, expectedVekEpoch, replaces === true);
+			if (refused) return refused;
 		}
 		return { ok: true, data: data.ok };
 	}

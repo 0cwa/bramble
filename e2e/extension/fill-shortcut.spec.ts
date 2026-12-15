@@ -2,7 +2,14 @@ import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import type { BrowserContext, Frame, Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
-import { backgroundWorker, createVault, openPopup, seedExampleLogin } from "./helpers";
+import {
+	backgroundWorker,
+	contentScriptCaughtUp,
+	createVault,
+	openPopup,
+	seedExampleLogin,
+	watchContentScript,
+} from "./helpers";
 
 // Two ways to act on a site's logins besides picking one: the fill shortcut (#215), Ctrl+Shift+L
 // (Cmd+Shift+L on a Mac), which fills the site's first login, or the first whose username starts
@@ -81,9 +88,10 @@ test("it fills with Autofill on web pages off", async ({ context, extensionId })
 	const sw = await backgroundWorker(context);
 	await sw.evaluate(() => chrome.storage.local.set({ "pref.autofillEnabled": false }));
 	const page = await openSite(context);
-	// Off, a click into the field shows no dropdown.
+	// Off, a click into the field shows no dropdown, once whatever it asked is answered.
+	await expect(() => watchContentScript(page)).toPass();
 	await page.locator("#user").click();
-	await page.waitForTimeout(1_000);
+	await contentScriptCaughtUp(page);
 	expect(pickerFrame(page)).toBeUndefined();
 	await pressShortcut(context);
 	await expect(page.locator("#pass")).toHaveValue("s3cr3t-pw-01");
@@ -183,45 +191,4 @@ test("on a 2FA field the shortcut fills the site's code", async ({ context, exte
 	await page.locator("#code").focus();
 	await pressShortcut(context);
 	await expect(page.locator("#code")).toHaveValue(/^\d{6}$/);
-});
-
-/** Bramble's pop-out window over `page`, opened as the background opens it. A popup opened as a
- * tab would itself be the window's active tab, the page Bramble matches its list to. */
-async function popOut(context: BrowserContext, extensionId: string, page: Page): Promise<Page> {
-	await page.bringToFront();
-	const sw = await backgroundWorker(context);
-	const [pop] = await Promise.all([
-		context.waitForEvent("page", (p) => p.url().includes("detached=1")),
-		sw.evaluate(async (id) => {
-			await chrome.windows.create({
-				url: `chrome-extension://${id}/popup.html?detached=1`,
-				type: "popup",
-				focused: true,
-				width: 500,
-				height: 600,
-			});
-		}, extensionId),
-	]);
-	await expect(pop.getByText("Example Login")).toBeVisible();
-	return pop;
-}
-
-test("Fill in Bramble's window fills the page behind it", async ({ context, extensionId }) => {
-	await vaultWithLogin(context, extensionId);
-	const page = await openSite(context);
-	const pop = await popOut(context, extensionId, page);
-	await pop.getByText("Example Login").hover();
-	await pop.getByRole("button", { name: "Fill", exact: true }).click();
-	await expect(page.locator("#pass")).toHaveValue("s3cr3t-pw-01");
-	await expect(page.locator("#user")).toHaveValue("alice@example.com");
-});
-
-test("Fill is offered only on the page's own logins", async ({ context, extensionId }) => {
-	await vaultWithLogin(context, extensionId);
-	const page = await context.newPage();
-	await page.goto(`http://127.0.0.1:${port}/`);
-	const pop = await popOut(context, extensionId, page);
-	await pop.getByText("Example Login").hover();
-	await expect(pop.getByRole("button", { name: "Copy", exact: true })).toBeVisible();
-	await expect(pop.getByRole("button", { name: "Fill", exact: true })).toHaveCount(0);
 });

@@ -425,7 +425,8 @@ to be encrypted. `FileSource` has one variant per form a platform hands the byte
 |---|---|---|
 | `blob` | Extension, mobile | What `<input type=file>` yields. The extension parks it in IndexedDB for its crypto host; mobile spools it to a path |
 | `staged` | Nothing yet | An IndexedDB key already written, for a caller that has one |
-| `path` | Mobile, desktop | A filesystem path the native side opens directly (uniffi on mobile, the Rust shell on desktop) |
+| `path` | Mobile | A filesystem path the native side opens directly (uniffi) |
+| `granted` | Desktop | A single-use token for a file the Rust shell picked or unpacked; only the shell knows its path |
 | `bytes` | Small files, tests | Already in memory |
 
 The sealer returns only the manifest fields, a few hundred bytes, with the blob
@@ -433,9 +434,15 @@ already in the store.
 
 Where `<input type=file>` would force the bytes into the webview, a platform can
 supply `VaultFiles.pick`, and the attach button uses it instead. Desktop does: the
-native dialog runs in the shell and returns a path (with its size, so the size limit
-still applies before sealing), and `files_seal` seals from that path with the VEK the
-shell holds. Mobile keeps the input, whose Blob it spools to a path: `Cache/seal/<uuid>`.
+native dialog runs in the shell, which keeps the path and returns a single-use grant
+for it (with its size, so the size limit still applies before sealing), and
+`files_seal` seals from the granted path with the VEK the shell holds. A KeePass
+import's unpacked attachments come back as grants too. The webview never names a path
+the shell reads, so a script in a window can't read an arbitrary file into the vault;
+`files_seal` also refuses anything but a regular file and anything over the limit, in
+Rust (`src-tauri/src/path_grants.rs`). Exports work the same way the other way round:
+`shell_choose_save` opens the save dialog in the shell and grants the chosen path for
+one write. Mobile keeps the input, whose Blob it spools to a path: `Cache/seal/<uuid>`.
 That copy is plaintext, so it lives in the cache dir, which neither Android Auto Backup
 nor iCloud backup includes, and it is deleted as soon as the seal returns and at startup
 for anything a crash left. Builds before 2026-11-01 spooled into `blobs/` in the data
@@ -450,11 +457,24 @@ every attachment (see [cloud-storage-backups.md](cloud-storage-backups.md), "Bac
 attachments"). What it bounds is that every attachment is replicated to every device and
 the extension opens one into memory.
 
+An import doesn't stop at such a file. `ImportShell` places an export's attachments only once
+it has checked them: one over the limit is left out and counted in the preview, and the rest
+of the file comes in. Its name is another app's, so one `attach()` would refuse (over 255
+characters, a control or bidi character) is made one it takes (`importedFileName`: invisible
+characters dropped, controls made spaces, cut to 255 keeping its extension). A backup's
+attachments are exempt from both: they come sealed, from a vault that took them.
+
 ### Opening an attachment
 
 `VaultFiles.present(record)` decrypts one attachment and hands it to the OS to open,
 share or save. It is optional, and `canOpenFiles` gates the Open button, since a
 platform may have no way to give a file to another app.
+
+A file's name and bytes can come from another device in the sync group or from an
+import, and neither passed `validateName`. So `decodeFileMeta` holds every name it
+opens to the same rules: it drops bidi controls and invisible format characters
+(`Invoice\u202Efdp.exe` would read as `Invoiceexe.pdf`), turns control characters
+into spaces and caps the length. Every platform describes and saves under that name.
 
 On mobile the file is decrypted natively, chunk by chunk, straight to a copy under
 `Cache/open/<uuid>/<name>`, so the plaintext never crosses the bridge, and that copy
@@ -480,10 +500,22 @@ percent-encoded `file://` URIs. Hashes and UUIDs never needed it; a user's file 
 with a space does.
 
 Desktop does the same in the Rust shell (`src-tauri/src/files.rs`): `files_open`
-decrypts to `cache/open/<uuid>/<name>` under the app cache dir and hands it to the OS
-default app through the opener plugin, and the copies are swept at startup and on
-every lock. The sealed name is sanitized for every desktop filesystem first
-(separators, `:*?"<>|`, control characters, a leading dot).
+decrypts to `cache/open/<uuid>/<name>` under the app cache dir, and the copies are swept
+at startup and on every lock. The sealed name is sanitized for every desktop filesystem
+first (separators, `:*?"<>|`, control characters, a leading dot, trailing dots and
+spaces, the same invisible characters core drops, and an `_` before a Windows device
+name such as `NUL.txt`). The save panel for an export gets the same treatment, as
+Windows' panel takes a path typed in its name box as the folder to save in.
+
+Only a document or picture goes to the OS default app: PDF, the common image formats,
+plain text and the macro-free Office formats (`.docx`, `.xlsx`, `.pptx`), and only when
+its first bytes are what its extension says (`ops::opens_directly`). OpenDocument files
+can carry macros under their usual extensions, so they are shown in their folder. Anything else is shown in its
+folder instead, and the row says "Shown in its folder": a desktop's default app for an
+unknown file may run it (an `.exe`, a `.bat`, a macOS `.terminal` file). Every copy is
+also marked as downloaded, as a browser marks a download: `com.apple.quarantine` on
+macOS and a `Zone.Identifier` stream on Windows, so Gatekeeper or SmartScreen still
+warns if the user runs it from the folder. Linux has no such mark.
 
 ### The extension
 
@@ -722,8 +754,10 @@ channel.
 did not exist until 2026-10-29 (see [desktop-port.md](desktop-port.md#firefox)). Firefox still adds
 files only while it is linked: `addFiles` (`flags.ts`) is off there and `useCanAddFiles` turns it on
 for a paired link, because an unlinked Firefox would keep a new file to itself and every other
-device's backup would wait on it. Unlinked, it lists and opens the files it holds, offers no
-attach, and imports leave attachments out with a counted line saying why.
+device's backup would wait on it. Unlinked, it lists and opens the files it holds, and in place of
+Attach a file an entry's Attachments section offers "Link the desktop app to attach files", which
+opens Settings → Sync → Desktop app (shown only once the link's status says unlinked, so a linked Firefox never
+flashes it); imports leave attachments out with a counted line saying why.
 
 Firefox has no `RTCPeerConnection` in any extension context, so on Firefox the mesh
 can never carry a file. Its one way to a file is the native-messaging link to the
@@ -950,8 +984,9 @@ object.
   core-rust's and the desktop app's tests.
 - **KeePass import keeps every attachment**, on the entry that holds it, on every target.
   The reader returns the inner header's attachments and each entry's `<Binary>` references;
-  WASM hands them back as bytes, which the extension parks in handoffs (a database can be far
-  larger than a message may be), and the native cores write each to a file in a fresh folder
+  WASM hands them back as bytes, which the extension keeps as Blobs in the importing page (it
+  opens the database in a worker of that page's own), and the native cores write each to a file
+  in a fresh folder
   among the decrypted copies, which the lock sweeps. Each platform's sealer then reads them in
   the form it already takes, and `importMany` writes the entries and their file records in one
   write, after every file has sealed: whole or not at all. Re-importing a database brings the

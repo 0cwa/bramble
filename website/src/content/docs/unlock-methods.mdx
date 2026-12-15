@@ -6,6 +6,8 @@ kind: guide
 order: 1
 keywords:
   - unlock
+  - Too many tries
+  - wrong master password
   - lock
   - master password
   - biometrics
@@ -14,6 +16,8 @@ keywords:
   - Touch ID
   - fingerprint
   - Windows Hello
+  - Windows Hello on this PC can't unlock your vault
+  - Windows 11 25H2
   - Apple Watch
   - unlock with Apple Watch
   - Touch ID or Apple Watch
@@ -33,8 +37,15 @@ keywords:
   - This key is already added
   - Touch your security key again
   - PIN not used
+  - Firefox didn't let Bramble register a key
   - Bramble can't open your security key
   - security key Linux udev
+  - security key iPhone
+  - security key Android
+  - YubiKey NFC
+  - Lift your key, then hold it to the phone again
+  - Hold the key still until it's done
+  - Take your key away or unplug it, then try again
   - FIDO2
   - passkey unlock
   - Tap to unlock
@@ -47,6 +58,11 @@ keywords:
   - unlock without password
   - passwordless
   - Require master password to unlock
+  - Confirm it's you
+  - Use your emergency code instead
+  - Continue in a window
+  - Incorrect emergency code
+  - Couldn't verify your key
   - Allow passcode fallback
   - Unlock on open
   - Unlock with recovery code
@@ -60,7 +76,8 @@ keywords:
   - unlock with my face
   - Face ID stopped working
   - Touch ID not working
-updatedDate: 2026-12-05
+  - Too many failed attempts
+updatedDate: 2026-12-14
 ---
 
 Every vault has a master password, and it unlocks your vault on any device. Each device can add a faster way in, and <Since commit="c579d420">an emergency code</Since><Until commit="c579d420">a recovery code</Until> gets you back in if you forget the password.
@@ -72,14 +89,14 @@ Every vault has a master password, and it unlocks your vault on any device. Each
 | Master password | Yes | Yes | Yes |
 | Face ID, Touch ID or fingerprint | No | Yes | No |
 | Touch ID or Windows Hello | Mac, Windows | No | Mac<Since commit="aa09fc41" on="desktop"> (also with an Apple Watch)</Since>, Windows |
-| Security key | Chromium browsers<Since commit="dbdb5ea9" on="firefox">, Firefox</Since> | No | <Since commit="d23c3d9d" on="desktop">Mac, Linux</Since><Since commit="ccf95a2d" on="desktop">, Windows</Since><Until commit="d23c3d9d" on="desktop">No</Until> |
+| Security key | Chromium browsers<Since commit="dbdb5ea9" on="firefox">, Firefox</Since> | <Since commit="da08bdf2" on="android ios">iPhone (iOS 26.4 or later), Android</Since><Until commit="da08bdf2" on="android ios">No</Until> | <Since commit="d23c3d9d" on="desktop">Mac, Linux</Since><Since commit="ccf95a2d" on="desktop">, Windows</Since><Until commit="d23c3d9d" on="desktop">No</Until> |
 | <Since commit="c579d420">Emergency code</Since><Until commit="c579d420">Recovery code</Until> | Yes | Yes | Yes |
 
 All of them are under **Settings → Security**, and each is set up on one device at a time.
 
 ## Master password
 
-Your master password encrypts your vault. Bramble never stores it or sends it anywhere, so nobody can reset it for you.
+Your master password encrypts your vault. Bramble never stores it or sends it anywhere, so nobody can reset it for you.<Since commit="8d4924ad" on="android"> On Android, after five wrong tries in a row, each try waits: 30 seconds at first, doubling up to 15 minutes. Fingerprint or face unlock still works meanwhile.</Since>
 
 - A device you add starts with the master password of the device it joined from.
 - You need it to [add a device](/docs/add-a-device), connect a browser and [restore a backup](/docs/back-up-your-vault#restore-a-backup), even when you unlock another way day to day.
@@ -88,11 +105,11 @@ Your master password encrypts your vault. Bramble never stores it or sends it an
 ## Face ID or fingerprint (phone)
 
 1. Unlock with your master password.
-2. Open **Settings → Security** and turn on **Face ID**, **Touch ID** or **Biometric unlock**.
+2. Open **Settings → Security** and turn on **Face ID**, **Touch ID** or **Biometric unlock**.<Since commit="2a11fa0e" on="android ios"> Enter your **Master password** and choose **Confirm**.</Since>
 
 Your phone's secure hardware keeps the key, so this works on that phone only. Your master password keeps working too.
 
-- **Allow passcode fallback** (iPhone) lets the phone's passcode unlock your vault too. It's off by default: with it on, anyone who knows your passcode can open your vault.
+- **Allow passcode fallback** (iPhone) lets the phone's passcode unlock your vault too. It's off by default: with it on, anyone who knows your passcode can open your vault.<Since commit="2a11fa0e" on="ios"> Turning it on asks for your master password.</Since>
 - **Unlock on open** asks for Face ID or your fingerprint as soon as Bramble opens.
 - Adding or removing a face or fingerprint on the phone turns biometric unlock off. Unlock with your master password and turn it back on.
 
@@ -101,8 +118,10 @@ Your phone's secure hardware keeps the key, so this works on that phone only. Yo
 ### In the browser extension
 
 1. Open **Settings → Security**. Under **Tap to unlock**, choose **Add**.
-2. Choose **This device** and confirm with Touch ID or Windows Hello.
+2. <Since commit="9c324cf2">Enter your **Master password**, then choose</Since><Until commit="9c324cf2">Choose</Until> **This device** and confirm with Touch ID or Windows Hello.
 3. If your computer asks where to save the passkey, choose **iCloud Keychain** or **Windows Hello**. A passkey saved in the browser can't unlock your vault.
+
+On Windows, this needs Windows 11 version 25H2 with its latest updates. On older versions, use a security key instead. Windows Hello in the desktop app doesn't need this update.
 
 It works in that browser only. Set it up in each browser you use.
 
@@ -111,7 +130,7 @@ Turn on **Unlock on open** to get the prompt as soon as Bramble opens.
 ### In the desktop app
 
 1. Unlock with your master password.
-2. Open **Settings → Security** and turn on **Touch ID** on a Mac or **Windows Hello** on Windows<Since commit="aa09fc41" on="desktop">. On a Mac without Touch ID it's called **Apple Watch**, and **Touch ID or Apple Watch** where both can unlock it</Since>.
+2. Open **Settings → Security** and turn on **Touch ID** on a Mac or **Windows Hello** on Windows<Since commit="aa09fc41" on="desktop">. On a Mac without Touch ID it's called **Apple Watch**, and **Touch ID or Apple Watch** where both can unlock it</Since>.<Since commit="2a11fa0e" on="desktop"> Enter your **Master password** and choose **Confirm**.</Since>
 
 It works on that computer only.
 
@@ -119,22 +138,22 @@ It works on that computer only.
 To use your Apple Watch, turn it on in your Mac's System Settings first, under **Apple Watch**. See Apple's [Unlock your Mac and approve requests with Apple Watch](https://support.apple.com/guide/mac-help/unlock-your-mac-with-apple-watch-mchl4f800a42/mac). When Bramble asks, double-click the side button on your watch. Set up Touch ID before this update and your watch isn't asked? Turn **Touch ID** off and on again.
 </Since>
 
-- **Allow passcode fallback** lets your Mac's login password unlock your vault too. It's off by default.
+If Touch ID stops working, or Bramble says **Too many failed attempts. Unlock your device with its passcode first, or use your master password.**, macOS may want your Mac's password before Touch ID works again. Lock your Mac and log back in with your password.
+
+- **Allow passcode fallback** lets your Mac's login password unlock your vault too. It's off by default.<Since commit="2a11fa0e" on="desktop"> Turning it on asks for your master password.</Since>
 - On Windows, Windows Hello also accepts your Windows Hello PIN.
 - Linux has no secure equivalent, so the desktop app on Linux unlocks with your master password.
 
 ## Security key
 
-Use a FIDO2 key, like a YubiKey 5, in the extension in Chrome, Brave or another Chromium browser<Since commit="dbdb5ea9" on="firefox">, or in Firefox</Since>.<Until commit="dbdb5ea9" on="firefox"> Firefox can't unlock with a security key.</Until><Since commit="d23c3d9d" on="desktop"> The desktop app takes one too, on a Mac or Linux.</Since><Since commit="ccf95a2d" on="desktop"> On Windows too.</Since><Since commit="f8f1e48b" on="chromium"> On Linux, adding a key and **Tap to unlock** open a Bramble window, where you tap your key.</Since>
+Use a FIDO2 key, like a YubiKey 5, in the extension in Chrome, Brave or another Chromium browser<Since commit="dbdb5ea9" on="firefox">, or in Firefox</Since>.<Until commit="dbdb5ea9" on="firefox"> Firefox can't unlock with a security key.</Until><Since commit="d23c3d9d" on="desktop"> The desktop app takes one too, on a Mac or Linux.</Since><Since commit="ccf95a2d" on="desktop"> On Windows too.</Since><Since commit="da08bdf2" on="android ios"> So does the phone app, on an iPhone with iOS 26.4 or later or on Android.</Since><Since commit="f8f1e48b" on="chromium"> On Linux, adding a key and **Tap to unlock** open a Bramble window, where you tap your key.</Since>
 
 1. Open **Settings → Security**. Under **Tap to unlock**, choose **Add**.
-2. Choose **Security key** and tap your key twice: once to create the passkey, then once to read its secret.<Since commit="bab0f350" on="chromium"> Your browser asks for the key's PIN, or for a new one if the key has none.</Since>
+2. <Since commit="9c324cf2">Enter your **Master password**, then choose</Since><Until commit="9c324cf2">Choose</Until> **Security key** and tap your key twice: once to create the passkey, then once to read its secret.<Since commit="bab0f350" on="chromium"> Your browser asks for the key's PIN, or for a new one if the key has none.</Since>
 
-Name each key so you can tell them apart later. Add a second key as a spare.
+Name each key so you can tell them apart later. Add a second key as a spare.<Since commit="9c324cf2"> Every app asks for your master password before it adds a key, so a device left unlocked isn't enough to add someone else's.</Since>
 
-<Since commit="dbdb5ea9" on="firefox">
-In Firefox on a Mac, a security key needs macOS 26.4 or later.
-</Since>
+In Firefox on a Mac, a security key needs macOS 26.4 or later.<Since commit="f5b73fa8" on="firefox"> If Firefox says it didn't let Bramble register a key, open `about:addons`, choose Bramble, open **Permissions** and turn on **Access your data for all websites**. If your organization manages Firefox, its policy may block this.</Since>
 
 <Since commit="f042e866" on="chromium">
 A key marked **PIN not used** unlocks with a touch alone. Add it again so it asks for its PIN, then remove the old one.
@@ -146,13 +165,23 @@ In the desktop app, open **Settings → Security** and choose **Add** under **Se
 To unlock, choose **Unlock with security key**: the master password field becomes a **Security key PIN** field. Enter the PIN and touch your key. If the key is plugged in when Bramble opens, the field asks for the PIN straight away. A wrong PIN shows how many tries are left.
 </Since>
 
-<Since commit="ccf95a2d" on="desktop">
-On Windows, Windows asks for the key's PIN and a touch in its own window: twice when you add a key, once when you unlock. If it asks where to save the passkey, choose **Security key**.
+On Windows, Windows asks for the key's PIN and a touch in its own window<Since commit="f5b73fa8" on="desktop">: once when you add a key on recent versions of Windows (older ones ask twice), and once when you unlock</Since><Until commit="f5b73fa8" on="desktop">: twice when you add a key, once when you unlock</Until>. If it asks where to save the passkey, choose **Security key**.
+
+<Since commit="da08bdf2" on="android ios">
+On a phone, open **Settings → Security** and choose **Add** under **Security keys**. Name the key if you like, choose **Add key**, then hold your key flat against the back of the phone or plug it in. Keep it still until it's done: over NFC this can take a few seconds.
+</Since>
+
+<Since commit="da08bdf2" on="android ios">
+On an iPhone, iOS asks for the key's PIN and a tap in its own sheet: twice when you add a key, once when you unlock. To unlock, choose **Unlock with security key**. If iOS keeps saying a PIN is wrong when you know it's right, close Bramble and open it again.
+</Since>
+
+<Since commit="da08bdf2" on="android ios">
+On Android, enter the key's PIN under **Security key PIN** before you choose **Add key**. If the key slips, Bramble waits for you to hold it there again. Over NFC, adding takes two holds: when Bramble says **Lift your key, then hold it to the phone again**, do. Over USB-C, touch the key, then touch it again when Bramble asks. Android asks each time you plug a key in whether Bramble may use it. To unlock, choose **Unlock with security key**, enter the PIN and hold or plug in your key. A wrong PIN shows how many tries are left.
 </Since>
 
 ### Unlock with a key only
 
-In the browser extension, once a key is under **Tap to unlock**, you can turn off **Require master password to unlock**. Your key and <Since commit="c579d420">emergency code</Since><Until commit="c579d420">recovery code</Until> are then the only ways in. The desktop app always keeps its master password.
+In the browser extension, once a key is under **Tap to unlock**, you can turn off **Require master password to unlock**. Your key and <Since commit="c579d420">emergency code</Since><Until commit="c579d420">recovery code</Until> are then the only ways in.<Since commit="2a11fa0e" on="chromium firefox"> To add another key, export entries or turn the master password back on, you tap one of your keys first. Lost your keys? Choose **Use your emergency code instead**. If Bramble says **Confirming with your key continues in a window**, choose **Continue in a window** and carry on there.</Since> <Since commit="da08bdf2" on="android ios">The desktop app and the phone app always keep their master password.</Since><Until commit="da08bdf2" on="android ios">The desktop app always keeps its master password.</Until>
 
 <Callout type="warning" title="Things that still need a master password">
 Adding a device, connecting a browser and restoring a backup all need a master password. Turn it back on before you do any of them.

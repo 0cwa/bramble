@@ -3,6 +3,7 @@ import { expect, test } from "./fixtures";
 import {
 	backgroundWorker,
 	clickCornerAction,
+	contentScriptCaughtUp,
 	createVault,
 	expectUnlocked,
 	lock,
@@ -10,6 +11,7 @@ import {
 	seedExampleLogin,
 	unlock,
 	waitOutPickerClickGuard,
+	watchContentScript,
 } from "./helpers";
 
 // Drives the strong-password suggestion end to end through the real content script, the picker,
@@ -101,8 +103,10 @@ async function serve(page: Page, html: string): Promise<void> {
 async function pendingNewLogin(context: BrowserContext): Promise<boolean | undefined> {
 	const sw = await backgroundWorker(context);
 	return sw.evaluate(async () => {
-		const r = await chrome.storage.session.get("capture.pending.example.com");
-		return (r["capture.pending.example.com"] as { newLogin?: boolean } | undefined)?.newLogin;
+		// Keyed by the capturing tab, then the domain: capture.pending.<tabId>.example.com.
+		const all = await chrome.storage.session.get(null);
+		const key = Object.keys(all).find((k) => /^capture\.pending\.\d+\.example\.com$/.test(k));
+		return (key ? (all[key] as { newLogin?: boolean }) : undefined)?.newLogin;
 	});
 }
 
@@ -210,10 +214,11 @@ test("does not suggest on a login form (current-password vetoes the offer)", asy
 	const page = await context.newPage();
 	await serve(page, LOGIN);
 	await page.goto("https://example.com/");
+	await expect(() => watchContentScript(page)).toPass();
 
 	await page.locator("#pass").click();
-	// Give the content script ample time to inject, query the background, and decide.
-	await page.waitForTimeout(3000);
+	// The click's question has been answered and handled: a picker it called for would be up.
+	await contentScriptCaughtUp(page);
 	await expect(page.locator(HOST)).toHaveCount(0);
 });
 
@@ -316,12 +321,10 @@ test("Unlock & Save commits the new login after unlocking, and confirms it with 
 	await waitOutPickerClickGuard(page);
 	await page.mouse.click(box!.x + 30, box!.y + Math.min(36, box!.height / 2));
 
-	// The locked card offers "Unlock & Save"; click it (bottom-left of the card).
+	// The locked card offers "Unlock & Save"; click it.
 	const card = page.locator("#bramble-corner-prompt");
 	await expect(card).toBeAttached({ timeout: 10_000 });
-	const cardBox = await card.boundingBox();
-	expect(cardBox).not.toBeNull();
-	await page.mouse.click(cardBox!.x + 92, cardBox!.y + 245);
+	await clickCornerAction(page, "save-unlock-first");
 	// The capture is parked for the unlock to pick up.
 	await expect
 		.poll(
@@ -344,7 +347,7 @@ test("Unlock & Save commits the new login after unlocking, and confirms it with 
 		timeout: 10_000,
 	});
 	// The saved login is really in the vault (the toast alone could lie).
-	await expect(popup.getByText("Items (1)")).toBeVisible({ timeout: 10_000 });
+	await expect(popup.getByText("1 item", { exact: true })).toBeVisible({ timeout: 10_000 });
 });
 
 test("click-to-unlock re-surfaces the matches in place, without refocusing (issue b)", async ({
@@ -497,8 +500,9 @@ const BODY_SWAP_SIGNUP = SIGNUP.replace(
 async function pendingUsername(context: BrowserContext): Promise<string | undefined> {
 	const sw = await backgroundWorker(context);
 	return sw.evaluate(async () => {
-		const r = await chrome.storage.session.get("capture.pending.example.com");
-		return (r["capture.pending.example.com"] as { username?: string } | undefined)?.username;
+		const all = await chrome.storage.session.get(null);
+		const key = Object.keys(all).find((k) => /^capture\.pending\.\d+\.example\.com$/.test(k));
+		return (key ? (all[key] as { username?: string }) : undefined)?.username;
 	});
 }
 
@@ -563,6 +567,6 @@ test("the save card survives the signup replacing the page body, and still saves
 	await expect(card).toHaveCount(0);
 	await expect.poll(() => pendingUsername(context), { timeout: 10_000 }).toBeUndefined();
 	await openPopup(popup, extensionId);
-	await expect(popup.getByText("Items (1)")).toBeVisible({ timeout: 10_000 });
+	await expect(popup.getByText("1 item", { exact: true })).toBeVisible({ timeout: 10_000 });
 	await expect(popup.getByText("new@example.com")).toBeVisible();
 });

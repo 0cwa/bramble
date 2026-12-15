@@ -2,7 +2,7 @@
 // docs/autofill.md ("UI isolation"). Self-contained so the bundle stays flat.
 
 import type { SharedColors } from "@core/app/palettes";
-import { html } from "./autofill-ui-template";
+import { html, nest } from "./autofill-ui-template";
 
 // A click this soon after the rows appear or move may have been aimed at whatever was there
 // before. The content script enforces the same window for the local renderer; a relayed pick
@@ -13,6 +13,8 @@ interface MatchSummary {
 	id: string;
 	name: string;
 	secondary: string;
+	// The built-in icon's custom properties (core's SiteIconVars), checked by siteIconStyle.
+	icon?: Record<string, unknown>;
 }
 
 /** Twin of content/html/dropdown-alias.ts's type. Declared here rather than imported, like
@@ -58,10 +60,11 @@ type Inbound =
 // Page origin (from the iframe src): READY is pinned to it, and only the content script's
 // UI_CONNECT is taken from it. The page shares that window, so everything after rides the port.
 const PARENT_ORIGIN = new URLSearchParams(location.search).get("parentOrigin") ?? "";
-let parentPort: MessagePort | null = null;
+// Rows, keys and picks travel only over this port, in both modes. The first UI_CONNECT wins it.
+let port: MessagePort | null = null;
 // Relayed mode: our element is hosted by the top frame but the field lives in some
-// other frame, which answers our probe and becomes the peer we exchange rows and picks
-// with. The host frame only ever gets our height. See docs/autofill.md.
+// other frame, whose content script hands us the port once it has pinned our announcement.
+// The host frame only ever gets our height. See docs/autofill.md.
 const RELAY_ID = new URLSearchParams(location.search).get("relayId") ?? "";
 const RELAYED = RELAY_ID.length > 0;
 const HERE = "tp-ui-here";
@@ -72,7 +75,6 @@ const ANNOUNCE_INTERVAL_MS = 100;
 const ANNOUNCE_ATTEMPTS = 25;
 const MAX_FRAME_DEPTH = 8;
 const MAX_FRAMES_VISITED = 128;
-let peer: { win: Window; origin: string } | null = null;
 
 let otpOnly = false;
 // Navigable rows in render order: an optional leading "suggest a password" row,
@@ -87,19 +89,14 @@ let highlight = -1;
 let settledAt = performance.now();
 
 function post(message: unknown): void {
-	if (RELAYED) {
-		// Pinned to the peer's exact origin, so rows reach that frame and nothing else.
-		if (peer) peer.win.postMessage(message, peer.origin);
-		return;
-	}
-	parentPort?.postMessage(message);
+	port?.postMessage(message);
 }
 
-/** Our rendered height, always to the frame that owns our element (never the peer). */
+/** Our rendered height, always to the frame that owns our element (never the field's frame). */
 function postHeight(height: number): void {
 	const message = { type: "UI_RESIZE", height };
 	if (!RELAYED) {
-		parentPort?.postMessage(message);
+		port?.postMessage(message);
 		return;
 	}
 	if (!PARENT_ORIGIN) return;
@@ -128,12 +125,70 @@ function graphemes(text: string): string[] {
 
 const NAME_SUFFIXES = new Set(["jr", "jr.", "sr", "sr.", "ii", "iii", "iv", "v"]);
 
-/** Which of the nine avatar colours (.tp-hue-0 to .tp-hue-8) an entry gets: picked from its name,
- *  so an entry keeps its colour. Twin of content/html/dropdown-item.ts. */
-function hueFor(name: string): number {
-	let hash = 0;
-	for (let i = 0; i < name.length; i++) hash = (hash * 31 + name.charCodeAt(i)) >>> 0;
-	return hash % 9;
+// What the background sends for a built-in icon (core's siteIconVars): a sheet among this
+// extension's own assets, and a size and position as two percentages.
+const SHEET = /^url\("(?:\/assets\/[\w-]+\.webp|data:image\/webp;base64,[\w+/=]+)"\)$/;
+const PERCENTS = /^\d+(?:\.\d+)?% \d+(?:\.\d+)?%$/;
+const ICON_VARS: [string, RegExp][] = [
+	["--si-img", SHEET],
+	["--si-size", PERCENTS],
+	["--si-pos", PERCENTS],
+];
+const DARK_ICON_VARS: [string, RegExp][] = [
+	["--si-dark-img", SHEET],
+	["--si-dark-size", PERCENTS],
+	["--si-dark-pos", PERCENTS],
+];
+
+/** A row's built-in icon as a style attribute, or null to draw the coloured tile: when there is
+ *  none, or any part of it isn't what the background sends. */
+function siteIconStyle(icon: unknown): { style: string; dark: boolean } | null {
+	if (!icon || typeof icon !== "object") return null;
+	const vars = icon as Record<string, unknown>;
+	const valid = (list: [string, RegExp][]) =>
+		list.every(([name, shape]) => typeof vars[name] === "string" && shape.test(vars[name]));
+	if (!valid(ICON_VARS)) return null;
+	const dark = DARK_ICON_VARS.some(([name]) => vars[name] !== undefined);
+	if (dark && !valid(DARK_ICON_VARS)) return null;
+	const names = [...ICON_VARS, ...(dark ? DARK_ICON_VARS : [])].map(([name]) => name);
+	return { style: names.map((name) => `${name}: ${vars[name]}`).join("; "), dark };
+}
+
+/** Which of the 64 tones (.tp-ic-0 to .tp-ic-63) an entry called `name` gets, as the app picks it.
+ *  Twin of content/html/entry-icon.ts's. */
+function iconFor(name: string): number {
+	let x = 2166136261;
+	for (const ch of name.trim().toLowerCase()) {
+		x ^= ch.codePointAt(0) ?? 0;
+		x = Math.imul(x, 16777619);
+	}
+	return ((x ^ (x >>> 13)) >>> 0) % 64;
+}
+
+/** The tiles' rules: each tone's lightness, chroma and hue, and the tile and letters they make in
+ *  light and dark, as the app's `.entry-icon`. Twin of content/html/entry-icon.ts's. */
+function iconTones(): string {
+	const tones = [
+		[85, 0.075],
+		[79, 0.105],
+		[89, 0.05],
+		[74, 0.085],
+	];
+	let css = `
+			.tp-ic {
+				background-color: oklch(var(--ic-l) var(--ic-c) var(--ic-h));
+				color: oklch(33% calc(var(--ic-c) * 1.15) var(--ic-h));
+			}
+			.tp-dark .tp-ic {
+				background-color: oklch(39% calc(var(--ic-c) * 0.8) var(--ic-h));
+				color: oklch(91% calc(var(--ic-c) * 0.9) var(--ic-h));
+			}
+`;
+	for (let i = 0; i < 64; i++) {
+		const [l, c] = tones[Math.floor(i / 16)] ?? [85, 0.075];
+		css += `\t\t\t.tp-ic-${i} { --ic-l: ${l}%; --ic-c: ${c}; --ic-h: ${Math.round((i % 16) * 22.5 + 8)}; }\n`;
+	}
+	return css;
 }
 
 /** Uppercase avatar initials from grapheme clusters: first + last significant word, else the
@@ -141,9 +196,13 @@ function hueFor(name: string): number {
 function initials(name: string): string {
 	const trimmed = name.trim();
 	if (!trimmed) return "??";
-	const words = trimmed.split(/\s+/).filter(Boolean);
+	// A word's leading punctuation isn't its initial: "Example (work)" reads EW, not E(.
+	const words = trimmed
+		.split(/\s+/)
+		.map((word) => word.replace(/^\p{P}+/u, ""))
+		.filter(Boolean);
 	const significant = words.filter((word) => !NAME_SUFFIXES.has(word.toLowerCase()));
-	const firstWord = significant[0] ?? words[0] ?? "";
+	const firstWord = significant[0] ?? words[0] ?? trimmed;
 	const lastWord = significant.length > 1 ? significant[significant.length - 1]! : "";
 	if (lastWord) {
 		return (graphemes(firstWord)[0]! + graphemes(lastWord)[0]!).toUpperCase();
@@ -163,32 +222,49 @@ const STYLE = `
 			.tp-list {
 				color-scheme: light;
 				--tp-surface: #ffffff; /* --popover */
-				--tp-foreground: oklch(20.5% 0 0); /* --popover-foreground */
-				--tp-muted: oklch(52% 0 0); /* --muted-foreground */
-				--tp-border: oklch(87% 0 0); /* --border */
-				--tp-primary: oklch(20.5% 0 0); /* --primary */
+				--tp-foreground: oklch(21% 0.0144 255); /* --popover-foreground */
+				--tp-muted: oklch(52% 0.0192 255); /* --muted-foreground */
+				--tp-border: oklch(21% 0.0144 255 / 0.13); /* --border */
+				--tp-primary: oklch(21% 0.0144 255); /* --primary */
 				--tp-on-primary: #ffffff; /* --primary-foreground */
+				--tp-fill: oklch(55% 0.024 255 / 0.13); /* --muted */
+				--tp-field-border: oklch(62% 0.0192 255); /* --input-border */
+				--tp-tint-h: 12;
+				--tp-tint-c: 0.075;
+				--tp-tint-l: 82%;
+				/* --tint-ink: the pastel is too pale to be text on white. */
+				--tp-ink: oklch(43% calc(var(--tp-tint-c) * 1.45) var(--tp-tint-h));
 			}
 			.tp-list.tp-dark {
 				color-scheme: dark;
-				--tp-surface: oklch(26.9% 0 0);
-				--tp-foreground: oklch(97% 0 0);
-				--tp-muted: oklch(70.8% 0 0);
-				--tp-border: oklch(37.1% 0 0);
-				--tp-primary: oklch(97% 0 0);
-				--tp-on-primary: oklch(20.5% 0 0);
+				--tp-surface: oklch(28.5% 0.012 255);
+				--tp-foreground: oklch(97% 0.0048 255);
+				--tp-muted: oklch(76% 0.0192 255);
+				--tp-border: oklch(97% 0.0048 255 / 0.14);
+				--tp-primary: oklch(97% 0.0048 255);
+				--tp-on-primary: oklch(22.5% 0.0096 255);
+				--tp-fill: oklch(70% 0.024 255 / 0.2);
+				--tp-field-border: oklch(58% 0.0192 255);
+				--tp-ink: oklch(var(--tp-tint-l) var(--tp-tint-c) var(--tp-tint-h));
 			}
+			.tp-list.tp-tint-berry { --tp-tint-h: 325; --tp-tint-c: 0.07; --tp-tint-l: 78%; }
+			.tp-list.tp-tint-leaf { --tp-tint-h: 135; --tp-tint-c: 0.09; --tp-tint-l: 82%; }
+			.tp-list.tp-tint-sky { --tp-tint-h: 235; --tp-tint-c: 0.065; --tp-tint-l: 85%; }
+			.tp-list.tp-tint-honey { --tp-tint-h: 85; --tp-tint-c: 0.12; --tp-tint-l: 85%; }
+			.tp-list.tp-tint-rust { --tp-tint-h: 50; --tp-tint-c: 0.12; --tp-tint-l: 83%; }
+			.tp-list.tp-tint-teal { --tp-tint-h: 180; --tp-tint-c: 0.07; --tp-tint-l: 87%; }
+			.tp-list.tp-tint-rose { --tp-tint-h: 350; --tp-tint-c: 0.11; --tp-tint-l: 82%; }
+			.tp-list.tp-tint-slate { --tp-tint-h: 240; --tp-tint-c: 0.035; --tp-tint-l: 82%; }
+			.tp-list.tp-tint-mono { --tp-ink: var(--tp-foreground); }
 			.tp-list {
 				container-type: inline-size;
 				background: var(--tp-surface);
 				border: 1px solid var(--tp-border);
-				border-radius: 8px;
-				/* Kept small and mostly under the card: the iframe renderer clips anything past its box. */
-				box-shadow:
-					0 20px 48px -22px rgba(0, 0, 0, 0.38),
-					0 3px 10px rgba(0, 0, 0, 0.06);
+				/* Its shadow is the frame's (picker.ts, relay-host.ts), outside this page, which ends at the
+				   menu's edge. */
+				border-radius: 20px;
 				font-family: system-ui, sans-serif;
-				font-size: calc(13px * var(--tp-text-scale, 1));
+				font-size: calc(14px * var(--tp-text-scale, 1));
 				color: var(--tp-foreground);
 				text-align: left;
 				letter-spacing: normal;
@@ -203,73 +279,63 @@ const STYLE = `
 				box-sizing: border-box;
 			}
 			.tp-item {
+				position: relative;
 				box-sizing: border-box;
-				padding: 10px 12px;
+				padding: 9px 10px;
 				cursor: pointer !important;
 				display: flex;
 				align-items: center;
 				gap: 12px;
-				border-radius: 4px;
+				border-radius: 14px;
 				transition: background 0.12s ease;
 				-webkit-tap-highlight-color: transparent;
 			}
 			@media (hover: hover) and (pointer: fine) {
 				.tp-item:hover {
-					background: color-mix(in oklab, var(--tp-foreground) 8%, transparent);
+					background: var(--tp-fill);
 				}
 			}
-			/* Keyboard navigation has no hover to lean on: the active row gets a stronger wash and a ring
-			   in the menu's ink. */
+			/* The row the keys are on, as the app marks its open entry: the fill, and a bar in the tint,
+			   since the fill alone is too faint to see. */
 			.tp-item.tp-active {
-				background: color-mix(in oklab, var(--tp-foreground) 12%, transparent);
-				outline: 2px solid var(--tp-foreground);
-				outline-offset: -2px;
+				background: var(--tp-fill);
+			}
+			.tp-item.tp-active::before {
+				content: "";
+				position: absolute;
+				left: 0;
+				top: 12px;
+				bottom: 12px;
+				width: 3px;
+				border-radius: 999px;
+				background: var(--tp-ink);
 			}
 			.tp-avatar {
-				width: 40px;
-				height: 40px;
-				border-radius: 11px;
+				width: 36px;
+				height: 36px;
+				border-radius: 999px;
 				display: flex;
 				align-items: center;
 				justify-content: center;
-				font-size: calc(15px * var(--tp-text-scale, 1));
-				font-weight: 700;
-				color: #fff;
+				font-size: calc(13px * var(--tp-text-scale, 1));
+				font-weight: 600;
 				flex-shrink: 0;
-				letter-spacing: 0.3px;
-				box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), inset 0 -1px 0 rgba(0, 0, 0, 0.14);
+				letter-spacing: 0.2px;
+				background: var(--tp-fill);
+				color: var(--tp-foreground);
 			}
-			/* An entry's own colour, picked from its name by hueFor so it stays the same. Classes, not a
-			   style attribute: a page's CSP style-src can block an inline style. */
-			.tp-hue-0 {
-				background: #7C3AED;
+			/* An entry's own colour, picked from its name by iconFor as the app picks it. */
+${iconTones()}
+			/* A site's or card network's built-in icon, drawn from the pack's sheets as the app's
+			   .site-icon draws it (siteIconStyle). */
+			.tp-site-icon {
+				border-radius: 22%;
+				background: var(--si-img) var(--si-pos) / var(--si-size) no-repeat;
 			}
-			.tp-hue-1 {
-				background: #2563EB;
-			}
-			.tp-hue-2 {
-				background: #0E7490;
-			}
-			.tp-hue-3 {
-				background: #047857;
-			}
-			.tp-hue-4 {
-				background: #4D7C0F;
-			}
-			.tp-hue-5 {
-				background: #A16207;
-			}
-			.tp-hue-6 {
-				background: #C2410C;
-			}
-			.tp-hue-7 {
-				background: #DC2626;
-			}
-			.tp-hue-8 {
-				background: #DB2777;
+			.tp-dark .tp-site-icon-dark {
+				background: var(--si-dark-img) var(--si-dark-pos) / var(--si-dark-size) no-repeat;
 			}
 			.tp-avatar-locked {
-				background: color-mix(in oklab, var(--tp-foreground) 10%, transparent);
 				color: var(--tp-muted);
 			}
 			.tp-avatar-locked svg {
@@ -287,7 +353,7 @@ const STYLE = `
 			}
 			.tp-name {
 				font-weight: 600;
-				font-size: calc(15px * var(--tp-text-scale, 1));
+				font-size: calc(16px * var(--tp-text-scale, 1));
 				white-space: nowrap;
 				overflow: hidden;
 				text-overflow: ellipsis;
@@ -306,7 +372,7 @@ const STYLE = `
 			}
 			.tp-user {
 				color: var(--tp-muted);
-				font-size: calc(13px * var(--tp-text-scale, 1));
+				font-size: calc(13.5px * var(--tp-text-scale, 1));
 				white-space: nowrap;
 				overflow: hidden;
 				text-overflow: ellipsis;
@@ -321,7 +387,7 @@ const STYLE = `
 				padding: 3px 8px;
 				border-radius: 999px;
 				color: var(--tp-muted);
-				background: color-mix(in oklab, var(--tp-foreground) 10%, transparent);
+				background: var(--tp-fill);
 				transition: opacity 0.08s ease;
 			}
 			/* The trailing slot. The carried badge and the open action share one cell and swap on
@@ -364,7 +430,7 @@ const STYLE = `
 				height: 28px;
 				padding: 0;
 				border: 0;
-				border-radius: 7px;
+				border-radius: 999px;
 				background: transparent;
 				color: var(--tp-muted);
 				cursor: pointer !important;
@@ -394,7 +460,7 @@ const STYLE = `
 					color: var(--tp-foreground);
 				}
 				.tp-open:hover {
-					background: color-mix(in oklab, var(--tp-foreground) 10%, transparent);
+					background: var(--tp-fill);
 				}
 			}
 			@media (hover: none) {
@@ -429,16 +495,14 @@ const STYLE = `
 				}
 			}
 			.tp-avatar-suggest {
-				background: var(--tp-primary);
-				color: var(--tp-on-primary);
+				color: var(--tp-foreground);
 			}
 			.tp-avatar-suggest svg {
 				width: 20px;
 				height: 20px;
 			}
 			.tp-avatar-alias {
-				background: var(--tp-primary);
-				color: var(--tp-on-primary);
+				color: var(--tp-foreground);
 			}
 			.tp-avatar-alias svg {
 				width: 20px;
@@ -485,9 +549,10 @@ const STYLE = `
 				color: var(--tp-muted);
 				font-size: calc(12px * var(--tp-text-scale, 1));
 			}
-			/* A small button under the rows: a faint wash that deepens on hover, as a row's does. The
-			   divider above it is its own line, as far above the button as the list's padding is
-			   below it, so the label sits as far from the divider as from the menu's edge. */
+			/* A small button under the rows: a faint wash that deepens on hover, as a row's does, and its
+			   words in the tint, as the app's links are. The divider above it is its own line, as far
+			   above the button as the list's padding is below it, so the label sits as far from the
+			   divider as from the menu's edge. */
 			.tp-new-login {
 				position: relative;
 				display: flex;
@@ -495,13 +560,14 @@ const STYLE = `
 				gap: 6px;
 				width: 100%;
 				margin: 7px 0 0;
-				padding: 5px 10px;
+				padding: 7px 10px;
 				border: 0;
-				border-radius: 4px;
+				border-radius: 12px;
 				background: color-mix(in oklab, var(--tp-foreground) 5%, transparent);
-				color: var(--tp-muted);
+				color: var(--tp-ink);
 				font: inherit;
-				font-size: calc(12px * var(--tp-text-scale, 1));
+				font-size: calc(13.5px * var(--tp-text-scale, 1));
+				font-weight: 500;
 				text-align: left;
 				cursor: pointer;
 				transition: background 0.12s ease, color 0.12s ease;
@@ -516,13 +582,12 @@ const STYLE = `
 				border-top: 1px solid var(--tp-border);
 			}
 			.tp-new-login:focus-visible {
-				outline: 2px solid var(--tp-foreground);
+				outline: 2px solid var(--tp-ink);
 				outline-offset: -2px;
 			}
 			@media (hover: hover) and (pointer: fine) {
 				.tp-new-login:hover {
-					background: color-mix(in oklab, var(--tp-foreground) 9%, transparent);
-					color: var(--tp-foreground);
+					background: var(--tp-fill);
 				}
 			}
 			.tp-regenerate {
@@ -535,7 +600,7 @@ const STYLE = `
 				height: 32px;
 				padding: 0;
 				border: 0;
-				border-radius: 8px;
+				border-radius: 999px;
 				background: transparent;
 				color: var(--tp-muted);
 				cursor: pointer !important;
@@ -543,7 +608,7 @@ const STYLE = `
 			}
 			@media (hover: hover) and (pointer: fine) {
 				.tp-regenerate:hover {
-					background: color-mix(in oklab, var(--tp-foreground) 12%, transparent);
+					background: var(--tp-fill);
 					color: var(--tp-foreground);
 				}
 			}
@@ -555,10 +620,9 @@ const STYLE = `
 				min-height: 54px;
 			}
 			.tp-avatar-compact {
-				width: 30px;
-				height: 30px;
+				width: 28px;
+				height: 28px;
 				font-size: calc(11px * var(--tp-text-scale, 1));
-				border-radius: 10px;
 			}
 			.tp-text-compact {
 				flex-direction: row;
@@ -566,10 +630,10 @@ const STYLE = `
 				gap: 0;
 			}
 			.tp-text-compact .tp-name {
-				font-size: calc(13.5px * var(--tp-text-scale, 1));
+				font-size: calc(14.5px * var(--tp-text-scale, 1));
 			}
 			.tp-text-compact .tp-user {
-				font-size: calc(12px * var(--tp-text-scale, 1));
+				font-size: calc(12.5px * var(--tp-text-scale, 1));
 				margin: 0;
 				min-width: 0;
 			}
@@ -592,6 +656,7 @@ const STYLE = `
 				}
 				.tp-item { color: CanvasText; }
 				.tp-item.tp-active { outline: 2px solid Highlight; outline-offset: -2px; }
+				.tp-avatar { border: 1px solid CanvasText; }
 				.tp-badge {
 					--tp-badge-dot-bg: CanvasText;
 					background: Canvas;
@@ -634,26 +699,31 @@ function matchRow(m: MatchSummary, carried: boolean, compact: boolean): string {
 	// Shares the trailing slot with the badge and appears on hover or row highlight, so the row
 	// reads as one thing until you reach for the escape hatch. Twin of content/html/dropdown-item.ts.
 	const open = html`<button class="tp-open" type="button" data-tp-open-entry="1" aria-label="${t("openEntryDetails")}" title="${t("openEntryDetails")}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6"></path><path d="M10 14 21 3"></path><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path></svg></button>`;
+	const site = siteIconStyle(m.icon);
+	const size = compact ? "tp-avatar tp-avatar-compact" : "tp-avatar";
+	const avatar = site
+		? html`<div class="${size} tp-site-icon${site.dark ? " tp-site-icon-dark" : ""}" style="${site.style}" aria-hidden="true"></div>`
+		: html`<div class="${size} tp-ic tp-ic-${iconFor(primary)}" aria-hidden="true">${initials(primary)}</div>`;
 	if (compact) {
 		return html`
 		<div class="tp-item tp-item-compact" data-entry-id="${m.id}" role="option" aria-selected="false">
-			<div class="tp-avatar tp-avatar-compact tp-hue-${hueFor(primary)}" aria-hidden="true">${initials(primary)}</div>
+			${nest(avatar)}
 			<div class="tp-text tp-text-compact">
 				<span class="tp-name" title="${primary}">${primary}</span>
 				<span class="tp-user" title="${detail}">${detail}</span>
 			</div>
-			<div class="tp-trail">${[badge, open]}</div>
+			<div class="tp-trail">${nest(badge, open)}</div>
 		</div>
 	`;
 	}
 	return html`
 		<div class="tp-item" data-entry-id="${m.id}" role="option" aria-selected="false">
-			<div class="tp-avatar tp-hue-${hueFor(primary)}" aria-hidden="true">${initials(primary)}</div>
+			${nest(avatar)}
 			<div class="tp-text">
 				<span class="tp-name" title="${primary}">${primary}</span>
 				<span class="tp-user" title="${detail}">${detail}</span>
 			</div>
-			<div class="tp-trail">${[badge, open]}</div>
+			<div class="tp-trail">${nest(badge, open)}</div>
 		</div>
 	`;
 }
@@ -889,13 +959,20 @@ const COLOR_TOKENS = [
 ] as const;
 
 /** Paint `box` in the shared colours: dark or light by the Theme setting (System follows the OS),
- *  with the palette's colours for that scheme over Bramble's. Twin of content/theme-colors.ts's. */
+ *  with the palette's colours for that scheme over Bramble's, in the vault's tint. Twin of
+ *  content/theme-colors.ts's. */
 function paintColors(box: HTMLElement, colors: SharedColors | null): void {
 	const dark =
 		colors?.mode === "dark" ||
 		(colors?.mode !== "light" &&
 			window.matchMedia?.("(prefers-color-scheme: dark)").matches === true);
 	box.classList.toggle("tp-dark", dark);
+	// The shown vault's tint, a class per colour (theme-tokens.ts). None is Bramble's own.
+	for (const name of [...box.classList]) {
+		if (name.startsWith("tp-tint-")) box.classList.remove(name);
+	}
+	const tint = colors?.tint;
+	if (typeof tint === "string" && /^[a-z]+$/.test(tint)) box.classList.add(`tp-tint-${tint}`);
 	const set: Record<string, unknown> = (dark ? colors?.dark : colors?.light) ?? {};
 	for (const [prop, token] of COLOR_TOKENS) {
 		const value = set[token];
@@ -982,18 +1059,22 @@ function reportHeight(): void {
 
 // Chromium can vouch that this frame is unobscured and unfiltered on screen (IntersectionObserver
 // v2), which catches a pointer-events: none decoy over us that no hit test sees. Clicks wait for
-// it; keys don't. Engines without it (Firefox) leave clicks to the content script's checks.
+// it, relayed or not, and for EARLY_CLICK_MS after it, so a decoy lifted just before a click
+// doesn't count; keys don't. Engines without it (Firefox) leave clicks to the content script.
 const TRACKS_VISIBILITY =
 	typeof IntersectionObserver !== "undefined" &&
 	"trackVisibility" in IntersectionObserver.prototype;
 let vouchedVisible = false;
+let vouchedSince = Number.NEGATIVE_INFINITY;
 if (TRACKS_VISIBILITY) {
 	new IntersectionObserver(
 		(entries) => {
 			const last = entries[entries.length - 1] as IntersectionObserverEntry & {
 				isVisible?: boolean;
 			};
-			vouchedVisible = last?.isVisible === true;
+			const visible = last?.isVisible === true;
+			if (visible && !vouchedVisible) vouchedSince = performance.now();
+			vouchedVisible = visible;
 		},
 		{ threshold: [0], trackVisibility: true, delay: 100 } as IntersectionObserverInit,
 	).observe(document.body);
@@ -1002,11 +1083,8 @@ if (TRACKS_VISIBILITY) {
 /** Whether a click may fill; when it may not, say how to fill from the keyboard instead. */
 function clickAllowed(): boolean {
 	if (RELAYED && performance.now() - settledAt < EARLY_CLICK_MS) return false;
-	// A relayed pick is checked by the relay host's watchdog in the page that hosts it; this
-	// document cannot see that page's compositing (a filtered section around the frame would
-	// otherwise refuse every click), so the browser-vouched check is for the local renderer.
-	if (RELAYED) return true;
-	if (!TRACKS_VISIBILITY || vouchedVisible) return true;
+	if (!TRACKS_VISIBILITY) return true;
+	if (vouchedVisible) return performance.now() - vouchedSince >= EARLY_CLICK_MS;
 	const list = document.body.querySelector(".tp-list");
 	if (list && !list.querySelector(".tp-hint")) {
 		list.insertAdjacentHTML(
@@ -1111,39 +1189,81 @@ document.addEventListener("mousedown", (e) => {
 	}
 });
 
-const CONTENT_TYPES = new Set(["RENDER_MATCHES", "RENDER_LOCKED", "UI_MAX_HEIGHT", "UI_KEY"]);
-
 window.addEventListener("message", (e) => {
-	if (RELAYED) {
-		// Adopt whoever sends us rows as the peer we answer. Anything in the tab can
-		// post here, so this binding is not a trust decision: the peer re-checks our
-		// origin, our source, and that a picked id is one it actually rendered.
-		const type = (e.data as { type?: string } | undefined)?.type;
-		// The host frame (our parent) sends only geometry: a move resets the click guard, and the
-		// gap cap limits the list. Neither may become the peer, or picks would go to the host
-		// instead of the frame that owns the field.
-		if (e.source === window.parent && (type === "UI_MOVED" || type === "UI_MAX_HEIGHT")) {
-			if (type === "UI_MOVED") settledAt = performance.now();
-			else handleInbound(e.data as Inbound | undefined);
-			return;
-		}
-		if (!e.source || !type || !CONTENT_TYPES.has(type)) return;
-		peer = { win: e.source as Window, origin: e.origin };
-		handleInbound(e.data as Inbound | undefined);
+	const data = e.data as { type?: string; relayId?: unknown } | undefined;
+	// Relayed: the host frame (our parent) sends only geometry over the window. A move resets the
+	// click guard and the gap cap limits the list; neither can fill anything.
+	if (RELAYED && e.source === window.parent) {
+		if (data?.type === "UI_MOVED") settledAt = performance.now();
+		else if (data?.type === "UI_MAX_HEIGHT") handleInbound(data as Inbound);
 		return;
 	}
 	// First port wins. If the page races the content script to it, our answers go to the
 	// page's port and the content script never hears a pick: a dead picker, never a fill.
-	if (parentPort || e.source !== window.parent) return;
-	if (PARENT_ORIGIN && e.origin !== PARENT_ORIGIN) return;
-	if ((e.data as { type?: string } | undefined)?.type !== "UI_CONNECT" || !e.ports[0]) return;
-	parentPort = e.ports[0];
-	parentPort.onmessage = (m) => handleInbound(m.data as Inbound | undefined);
-	parentPort.postMessage({ type: "UI_CONNECTED" });
+	// The relayed field's frame is not our parent, so there only the relay id is checked; the
+	// content script still waits for UI_CONNECTED on its own port before it trusts us.
+	if (port || data?.type !== "UI_CONNECT" || !e.ports[0]) return;
+	if (RELAYED) {
+		if (data.relayId !== RELAY_ID) return;
+	} else {
+		if (e.source !== window.parent) return;
+		if (PARENT_ORIGIN && e.origin !== PARENT_ORIGIN) return;
+	}
+	port = e.ports[0];
+	port.onmessage = (m) => handleInbound(m.data as Inbound | undefined);
+	port.postMessage({ type: "UI_CONNECTED" });
 });
 
+const isText = (v: unknown): v is string => typeof v === "string";
+const absentOr = (v: unknown, ok: (v: unknown) => boolean): boolean =>
+	v === undefined || v === null || ok(v);
+const isFlag = (v: unknown): boolean => typeof v === "boolean";
+const isSize = (v: unknown): boolean => typeof v === "number" && Number.isFinite(v);
+
+/** A render has exactly the shape the content script sends, field by field. Whoever holds the port
+ *  is treated as untrusted plumbing (a page can win it), so anything else is not drawn at all. */
+function wellFormed(msg: Inbound): boolean {
+	const m = msg as Record<string, unknown>;
+	const common =
+		absentOr(m.animate, isFlag) && absentOr(m.above, isFlag) && absentOr(m.maxHeight, isSize);
+	if (msg.type === "RENDER_LOCKED") return common;
+	if (msg.type !== "RENDER_MATCHES") return true;
+	const alias = m.alias as Record<string, unknown> | null | undefined;
+	const suggest = m.suggest as Record<string, unknown> | null | undefined;
+	return (
+		common &&
+		Array.isArray(m.matches) &&
+		m.matches.every((row: unknown) => {
+			const r = row as Record<string, unknown> | null;
+			return (
+				!!r &&
+				typeof r === "object" &&
+				isText(r.id) &&
+				absentOr(r.name, isText) &&
+				absentOr(r.secondary, isText) &&
+				absentOr(r.icon, (icon) => siteIconStyle(icon) !== null)
+			);
+		}) &&
+		absentOr(m.otpOnly, isFlag) &&
+		absentOr(m.compact, isFlag) &&
+		absentOr(m.more, isFlag) &&
+		absentOr(m.newLogin, isFlag) &&
+		absentOr(m.carriedId, isText) &&
+		absentOr(m.fills, isText) &&
+		absentOr(suggest, () => typeof suggest === "object" && isText(suggest?.password)) &&
+		absentOr(
+			alias,
+			() =>
+				typeof alias === "object" &&
+				(alias?.state === "idle" || alias?.state === "busy" || alias?.state === "error") &&
+				absentOr(alias?.message, isText),
+		)
+	);
+}
+
 function handleInbound(msg: Inbound | undefined): void {
-	switch (msg?.type) {
+	if (!msg || typeof msg !== "object" || !wellFormed(msg)) return;
+	switch (msg.type) {
 		case "RENDER_MATCHES": {
 			otpOnly = !!msg.otpOnly;
 			highlight = -1;
@@ -1264,12 +1384,11 @@ function announce(): void {
 }
 
 if (RELAYED) {
-	// Stop as soon as a peer starts talking to us; otherwise give the field's frame a
-	// short window to come up.
+	// Stop once a port arrives; otherwise give the field's frame a short window to come up.
 	let left = ANNOUNCE_ATTEMPTS;
 	announce();
 	const timer = setInterval(() => {
-		if (peer || --left <= 0) {
+		if (port || --left <= 0) {
 			clearInterval(timer);
 			return;
 		}

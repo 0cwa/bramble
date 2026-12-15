@@ -193,12 +193,13 @@ async function setUpDesktopVault(): Promise<void> {
 		await fill("input[name=username]", "octocat@example.com");
 		await fill('input[type="password"]', "Desk-only-pw-123");
 		await click(/^Save Login$/);
-		await waitFor(() => /Items \\(1\\)/.test(text()));
+		await waitFor(() => /\\b1 item\\b/.test(text()));
 	`);
 	// After the vault exists: creating it resets the relay (see e2e/sync/fixtures.ts).
 	await desk(`
 		await click(/^Settings$/);
 		await click(/^Sync$/);
+		await click(/^Devices/);
 		await click(/^Advanced$/);
 		await fillLabel(/Nostr relay URL/, ${JSON.stringify(RELAY_URL)});
 		await fillLabel(/TURN \\/ ICE servers URL/, "");
@@ -461,9 +462,12 @@ export const test = base.extend<
 			mkdirSync(workerInfo.project.outputDir, { recursive: true });
 			const log = path.join(workerInfo.project.outputDir, "desktop-app.log");
 			const out = openSync(log, "w");
+			// The save panel can't be answered, so the debug build saves exports here instead.
+			const saves = path.join(home, "Saves");
+			mkdirSync(saves);
 			const app = spawn(DESKTOP_BIN, [], {
 				cwd: TAURI,
-				env: { ...process.env, HOME: home, CFFIXED_USER_HOME: home },
+				env: { ...process.env, HOME: home, CFFIXED_USER_HOME: home, BRAMBLE_E2E_SAVE_DIR: saves },
 				stdio: ["ignore", out, out],
 			});
 			try {

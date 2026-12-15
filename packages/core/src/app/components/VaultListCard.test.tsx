@@ -26,6 +26,11 @@ function Cards({ only }: { only?: (keyof VaultListCards)[] }) {
 	return (
 		<VaultListCard
 			cards={{
+				// Only when asked for: it goes ahead of every other card.
+				restoredCopy:
+					only?.includes("restoredCopy") && offer("restoredCopy")
+						? { onClose: end("restoredCopy") }
+						: null,
 				appUpdate: offer("appUpdate")
 					? { version: "0.34.0", url: "https://example.com/a.apk", onDismiss: end("appUpdate") }
 					: null,
@@ -45,6 +50,7 @@ function Cards({ only }: { only?: (keyof VaultListCards)[] }) {
 							onClose: end("mailboxExpiry"),
 							onStop: async () => end("mailboxExpiry")(),
 							renewal: null,
+							appStore: null,
 						}
 					: null,
 				supportAsk: offer("supportAsk")
@@ -91,10 +97,69 @@ function mount(only?: (keyof VaultListCards)[]) {
 const showing = () => ({
 	update: !!screen.queryByText(/is available/),
 	whatsNew: !!screen.queryByText(/What's new in/),
-	mailbox: !!screen.queryByText(/Mailbox time end/),
+	mailbox: !!screen.queryByText(/Mailbox (active until|ended)/),
 	support: !!screen.queryByText("Support Bramble"),
 	review: !!screen.queryByText(/Say something nice/),
 	defaultManager: !!screen.queryByText(/default password manager/),
+});
+
+describe("the vault's own file", () => {
+	const none = {
+		appUpdate: null,
+		whatsNew: null,
+		mailboxExpiry: null,
+		supportAsk: null,
+		reviewNudge: null,
+		defaultManager: null,
+		waitingDevice: null,
+	};
+	const damaged = () => screen.queryByText(/was damaged, so its previous copy was opened/);
+	const older = () => screen.queryByText(/so nothing is being saved/);
+
+	it("says a damaged file was replaced, ahead of the other cards, and closes", () => {
+		mount(["restoredCopy", "appUpdate"]);
+		expect(damaged()).toBeTruthy();
+		expect(showing().update).toBe(false);
+		fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+		expect(damaged()).toBeNull();
+		expect(showing().update).toBe(false);
+	});
+
+	it("says saves stopped, even after a card was closed, and offers only Lock", () => {
+		const onLock = vi.fn();
+		const view = render(
+			<I18nProvider i18n={i18n}>
+				<CardSlotProvider>
+					<VaultListCard
+						cards={{
+							...none,
+							appUpdate: {
+								version: "0.34.0",
+								url: "https://example.com/a.apk",
+								onDismiss: () => {},
+							},
+						}}
+					/>
+				</CardSlotProvider>
+			</I18nProvider>,
+		);
+		fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+		expect(showing().update).toBe(false);
+		view.rerender(
+			<I18nProvider i18n={i18n}>
+				<CardSlotProvider>
+					<VaultListCard
+						cards={{ ...none, olderFile: { onLock }, restoredCopy: { onClose() {} } }}
+					/>
+				</CardSlotProvider>
+			</I18nProvider>,
+		);
+		expect(older()).toBeTruthy();
+		expect(damaged()).toBeNull();
+		expect(screen.queryByRole("button", { name: "Dismiss" })).toBeNull();
+		fireEvent.click(screen.getByRole("button", { name: "Lock" }));
+		expect(onLock).toHaveBeenCalledTimes(1);
+	});
 });
 
 describe("a device waiting to sync", () => {
@@ -327,13 +392,13 @@ describe("VaultListCard", () => {
 		expect(showing().support).toBe(false);
 		cleanup();
 		mount(["mailboxExpiry", "supportAsk"]);
-		fireEvent.click(screen.getByRole("link", { name: /Buy more time/ }));
+		fireEvent.click(screen.getByRole("link", { name: /Extend/ }));
 		expect(showing().support).toBe(false);
 		cleanup();
 		mount(["mailboxExpiry", "supportAsk"]);
 		fireEvent.click(screen.getByRole("button", { name: "Stop using the mailbox" }));
 		expect(screen.getByText("Every device stops syncing through it.")).toBeTruthy();
-		expect(screen.queryByRole("link", { name: /Buy more time/ })).toBeNull();
+		expect(screen.queryByRole("link", { name: /Extend/ })).toBeNull();
 		fireEvent.click(screen.getByRole("button", { name: "Stop" }));
 		await waitFor(() => expect(showing().mailbox).toBe(false));
 		expect(showing().support).toBe(false);
@@ -348,6 +413,7 @@ describe("the mailbox card", () => {
 		onClose: () => {},
 		onStop: async () => {},
 		renewal: null,
+		appStore: null,
 		...over,
 	});
 	const show = (e: MailboxExpiry) =>
@@ -359,40 +425,45 @@ describe("the mailbox card", () => {
 
 	it("gives the date and where to buy more", () => {
 		show(expiry({}));
-		expect(screen.getByText("Mailbox time ends Dec 8, 2026")).toBeTruthy();
-		expect(screen.getByRole("link", { name: /Buy more time/ }).getAttribute("href")).toBe(
+		expect(screen.getByText("Mailbox active until Dec 8, 2026")).toBeTruthy();
+		expect(screen.getByRole("link", { name: /Extend/ }).getAttribute("href")).toBe(
 			"https://bramble.sh/account#123",
 		);
 	});
 
 	it("can't be closed once the time has ended", () => {
 		show(expiry({ stage: "ended", onClose: undefined }));
-		expect(screen.getByText("Mailbox time ended Dec 8, 2026")).toBeTruthy();
+		expect(screen.getByText("Mailbox ended Dec 8, 2026")).toBeTruthy();
+		expect(screen.getByRole("link", { name: "Activate" })).toBeTruthy();
 		expect(screen.queryByRole("button", { name: "Dismiss" })).toBeNull();
 		expect(screen.getByRole("button", { name: "Stop using the mailbox" })).toBeTruthy();
 	});
 
 	it("with auto-renew on, says when and for how much it renews, in place of the warning", () => {
-		show(expiry({ renewal: { months: 12, state: "on", renewsOn: Date.UTC(2026, 11, 1, 12) } }));
+		show(
+			expiry({
+				renewal: { months: 12, state: "on", renewsOn: Date.UTC(2026, 11, 1, 12), via: "card" },
+			}),
+		);
 		expect(screen.getByText("Renews on Dec 1, 2026 for $24.00 plus tax")).toBeTruthy();
-		expect(screen.queryByText(/Mailbox time ends/)).toBeNull();
+		expect(screen.queryByText(/Mailbox active until/)).toBeNull();
 		expect(screen.getByRole("link", { name: /Manage auto-renew/ }).getAttribute("href")).toBe(
 			"https://bramble.sh/account#123",
 		);
 		expect(screen.queryByRole("button", { name: "Stop using the mailbox" })).toBeNull();
 	});
 
-	it("a card that couldn't be charged says it's tried again before the end", () => {
-		show(expiry({ renewal: { months: 12, state: "retrying", renewsOn: ENDS } }));
+	it("a card that couldn't be charged says it's trying again before the end", () => {
+		show(expiry({ renewal: { months: 12, state: "retrying", renewsOn: ENDS, via: "card" } }));
 		expect(
-			screen.getByText("Your card couldn't be charged. Bramble tries again before your time ends."),
+			screen.getByText("Your card couldn't be charged. Trying again before the mailbox ends."),
 		).toBeTruthy();
-		expect(screen.getByText("Mailbox time ends Dec 8, 2026")).toBeTruthy();
+		expect(screen.getByText("Mailbox active until Dec 8, 2026")).toBeTruthy();
 		expect(screen.getByRole("link", { name: /Manage auto-renew/ })).toBeTruthy();
 	});
 
 	it("a card that needs attention says so, with the account page to save another", () => {
-		show(expiry({ renewal: { months: 12, state: "needs_card", renewsOn: ENDS } }));
+		show(expiry({ renewal: { months: 12, state: "needs_card", renewsOn: ENDS, via: "card" } }));
 		expect(screen.getByText("Your card needs attention")).toBeTruthy();
 		expect(screen.getByRole("link", { name: /Save a card/ }).getAttribute("href")).toBe(
 			"https://bramble.sh/account#123",
@@ -400,10 +471,22 @@ describe("the mailbox card", () => {
 	});
 
 	it("a stopped auto-renew says so, then warns as usual", () => {
-		show(expiry({ renewal: { months: 12, state: "stopped", renewsOn: ENDS } }));
+		show(expiry({ renewal: { months: 12, state: "stopped", renewsOn: ENDS, via: "card" } }));
 		expect(screen.getByText("Auto-renew stopped: your card was declined")).toBeTruthy();
-		expect(screen.getByText("Mailbox time ends Dec 8, 2026")).toBeTruthy();
-		expect(screen.getByRole("link", { name: /Buy more time/ })).toBeTruthy();
+		expect(screen.getByText("Mailbox active until Dec 8, 2026")).toBeTruthy();
+		expect(screen.getByRole("link", { name: /Extend/ })).toBeTruthy();
+	});
+
+	it("on iOS, offers the App Store subscription, or Apple's sheet while it retries a renewal", () => {
+		const run = vi.fn();
+		show(expiry({ buyUrl: null, appStore: { action: "subscribe", run } }));
+		expect(screen.queryByRole("link")).toBeNull();
+		fireEvent.click(screen.getByRole("button", { name: "Subscribe" }));
+		expect(run).toHaveBeenCalledOnce();
+		cleanup();
+		show(expiry({ buyUrl: null, appStore: { action: "manage", run } }));
+		fireEvent.click(screen.getByRole("button", { name: "Manage subscription" }));
+		expect(run).toHaveBeenCalledTimes(2);
 	});
 
 	it("states the date and nothing more where buying isn't offered", () => {

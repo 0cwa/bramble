@@ -13,8 +13,10 @@ import {
 	encodePairingCode,
 	type HybridClock,
 	INVITE_TTL_MS,
+	keyBoundId,
 	mayEnroll,
 	mergeRosters,
+	PAIRING_CODE_EXPIRED,
 	type PairingCode,
 	pairingCodeExpired,
 	type RosterEntry,
@@ -46,11 +48,14 @@ import {
 } from "../sync/admission-store";
 import { formerGroups } from "../sync/former-groups";
 import { RosterIdSchema } from "../sync/roster-limits";
+import { formatShortCode, mintShortCode } from "../sync/short-code";
 import { leaveGroup } from "../sync/sync-keys";
 import { type InviteAdmission, joinerRoster } from "../sync/transport/enroll-judge";
+import { isRelayUrl } from "../sync/transport/relay-url";
 import { base64ToBytes, bytesToBase64 } from "../util/bytes";
 import { defaultDeviceLabel } from "../util/device-label";
 import { withTimeout } from "../util/with-timeout";
+import { withVaultWriteLock } from "../vault/write-lock";
 import {
 	findPasswordSlot,
 	findRecoverySlots,
@@ -143,7 +148,7 @@ export interface SyncEnrollmentDeps {
 	ensureClock: () => Promise<HybridClock>;
 	/** Mint a fresh device id (clears the persisted id + cached clock). Called before a join so a
 	 * re-added device never reuses an id that may be tombstoned in the group (B1). */
-	rotateDeviceId: () => Promise<void>;
+	rotateDeviceId: (id: string) => Promise<void>;
 	readDecodedBlob: () => Promise<{ blob: VaultBlob }>;
 	unlock: (password: string) => Promise<void>;
 	/** Finish a security-key unlock with an in-hand PRF secret (no extra tap). */
@@ -605,7 +610,7 @@ export function useSyncEnrollment(deps: SyncEnrollmentDeps): SyncEnrollment {
 			iceUrl: string | undefined,
 			password: string,
 			opts?: { viaLink?: boolean },
-		): Promise<string> => {
+		): Promise<{ code: string; shortCode: string | null }> => {
 			// Before any sync state is touched: a vault without a master password may not pair.
 			const { blob } = await readDecodedBlob();
 			const pwSlot = findPasswordSlot(blob);
@@ -677,6 +682,22 @@ export function useSyncEnrollment(deps: SyncEnrollmentDeps): SyncEnrollment {
 			// count down to always falls at or before the inviter's local one. Never after: the
 			// window shown must not outlive the window enforced.
 			const exp = Date.now() + INVITE_TTL_MS;
+			// Lets a device still in a group this vault left pair again in place.
+			const was = formerGroups(entries.settings);
+			// Omit iceUrl from the code when empty (the joiner then derives it from the relay).
+			const code = encodePairingCode({
+				v: 1,
+				groupKey,
+				inviterPub,
+				psk,
+				relay: relayUrl,
+				iceUrl: iceUrl || undefined,
+				exp,
+				...(was.length > 0 ? { was } : {}),
+			});
+			// A browser over the link already has the full code. A relay that can't be one fails the
+			// invite with its own message.
+			const short = opts?.viaLink || !isRelayUrl(relayUrl) ? null : mintShortCode(relayUrl);
 			await shell.startEnrollInvite({
 				relayUrl,
 				iceUrl,
@@ -690,20 +711,9 @@ export function useSyncEnrollment(deps: SyncEnrollmentDeps): SyncEnrollment {
 				// above does the same, but the host is reliable when the popup has closed (Firefox).
 				admission,
 				viaLink: opts?.viaLink,
+				shortCode: short ? { code: short, pairingCode: code } : undefined,
 			});
-			// Lets a device still in a group this vault left pair again in place.
-			const was = formerGroups(entries.settings);
-			// Omit iceUrl from the code when empty (the joiner then derives it from the relay).
-			return encodePairingCode({
-				v: 1,
-				groupKey,
-				inviterPub,
-				psk,
-				relay: relayUrl,
-				iceUrl: iceUrl || undefined,
-				exp,
-				...(was.length > 0 ? { was } : {}),
-			});
+			return { code, shortCode: short ? formatShortCode(short) : null };
 		},
 		[
 			ensureGroup,
@@ -729,13 +739,14 @@ export function useSyncEnrollment(deps: SyncEnrollmentDeps): SyncEnrollment {
 			// Refuse a stale code up front, before a security-key tap or a device-id rotation. The
 			// inviter has already torn its side down by now, so proceeding would just hang.
 			if (pairingCodeExpired(code)) {
-				throw new Error("That pairing code has expired. Generate a new one and try again.");
+				throw new Error(PAIRING_CODE_EXPIRED);
 			}
 			// Enter the group as a fresh device: mint a new id first, so a device re-added after being
-			// revoked doesn't reuse its old (now-tombstoned) id, which would be dropped everywhere.
-			await rotateDeviceId();
-			// Build our roster entry up front so we can hand it to the inviter in the ack.
+			// revoked doesn't reuse its old (now-tombstoned) id, which would be dropped everywhere. The
+			// id is bound to this device's key, which the inviter checks.
 			const ownPub = await shell.syncDevicePublicKey();
+			await rotateDeviceId(keyBoundId(ownPub));
+			// Build our roster entry up front so we can hand it to the inviter in the ack.
 			const clock = await ensureClock();
 			const hlc = clock.send();
 			const ownEntry = await signOwnEntry(shell, {
@@ -852,7 +863,7 @@ export function useSyncEnrollment(deps: SyncEnrollmentDeps): SyncEnrollment {
 	const joinGroup = useCallback(
 		async (pairingCode: string, method: JoinUnlock, opts?: { viaLink?: boolean }) => {
 			const joined = await joinHandshake(pairingCode, method, opts);
-			await storage.writeVaultBlob(base64ToBytes(joined.vaultBlobB64));
+			await withVaultWriteLock(() => storage.writeVaultBlob(base64ToBytes(joined.vaultBlobB64)));
 			await adoptGroup(joined, findPasswordSlot((await readDecodedBlob()).blob));
 			await unlock(method.password);
 		},

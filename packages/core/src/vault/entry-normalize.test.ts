@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { APPLE_EPOCH_OFFSET_MS } from "../util/epoch-shift";
-import { entryDataSchema, normalizeEntryData } from "./entry-normalize";
+import { entryDataSchema, entryShapeIssues, normalizeEntryData } from "./entry-normalize";
 
 describe("normalizeEntryData — legacy migrations", () => {
 	it("defaults a typeless entry to login (pre-typed-entries vaults)", () => {
@@ -118,6 +118,30 @@ describe("normalizeEntryData: dates counted from 2001", () => {
 	it("leaves real dates alone", () => {
 		const raw = login({ createdAt: created, updatedAt: updated });
 		expect(normalizeEntryData(raw)).toEqual(raw);
+	});
+});
+
+// Builds before this stamped an undated entry's first edit, or its move to another vault, as the
+// day it was created.
+describe("normalizeEntryData: created after it was used", () => {
+	const note = (dates: { createdAt?: number; lastUsedAt?: number }) => ({
+		type: "note",
+		name: "Wifi",
+		content: "x",
+		...dates,
+	});
+
+	it("takes the last use as the latest it can have been created", () => {
+		expect(normalizeEntryData(note({ createdAt: 900, lastUsedAt: 200 })).createdAt).toBe(200);
+	});
+
+	it("leaves a date the last use doesn't rule out", () => {
+		expect(normalizeEntryData(note({ createdAt: 200, lastUsedAt: 900 })).createdAt).toBe(200);
+		expect(normalizeEntryData(note({ createdAt: 900 })).createdAt).toBe(900);
+	});
+
+	it("doesn't date an entry that has no created date", () => {
+		expect(normalizeEntryData(note({ lastUsedAt: 200 })).createdAt).toBeUndefined();
 	});
 });
 
@@ -325,5 +349,24 @@ describe("identity entries", () => {
 		};
 		expect(entryDataSchema.safeParse(later).success).toBe(true);
 		expect(normalizeEntryData({ ...later })).toEqual(later);
+	});
+});
+
+describe("an entry's icon", () => {
+	const note = (icon: unknown) => ({ type: "note", name: "N", icon });
+
+	it("takes any kind of icon, so one a newer build saves still imports", () => {
+		expect(entryShapeIssues(note({ source: "builtin", key: "github.com" }))).toEqual([]);
+		expect(entryShapeIssues(note({ source: "drawn", type: "image/avif", data: "AAAA" }))).toEqual(
+			[],
+		);
+		expect(normalizeEntryData(note({ source: "drawn" }))).toMatchObject({
+			icon: { source: "drawn" },
+		});
+	});
+
+	it("refuses one that isn't an object at all", () => {
+		expect(entryShapeIssues(note("github.com"))).toEqual(["icon"]);
+		expect(entryShapeIssues(note([]))).toEqual(["icon"]);
 	});
 });

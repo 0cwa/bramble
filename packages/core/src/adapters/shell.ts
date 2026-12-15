@@ -1,8 +1,11 @@
 import type { SharedColors } from "../app/palettes";
+import type { PendingSignIn } from "../backup/config";
 import type { PasskeyCredential } from "../hooks/useVault";
 import type { EntriesPayload, RosterEntry, RosterPayload, WireRecoverySlot } from "../sync";
 import type { AdmissionRecord } from "../sync/admission";
 import type { MailboxStatusRecord, MembersResponse } from "../sync/mailbox";
+import type { AppStorePort } from "../sync/mailbox/app-store";
+import type { ShortCode } from "../sync/short-code";
 import type { InviteAdmission } from "../sync/transport/enroll-judge";
 import type { AutofillDensity } from "../util/autofill-density";
 import type { AutofillTrigger } from "../util/autofill-trigger";
@@ -35,6 +38,8 @@ export interface PendingNewLogin {
 	url: string;
 	username: string;
 	password: string;
+	/** The login this is a new password for (iOS save), when it is not a new login. */
+	entryId?: string;
 }
 
 /** State carried from the originating popup into a freshly-opened detached window so the pop-out lands on the same route. */
@@ -53,7 +58,7 @@ export interface PopOutHandoff {
 /** Full-tab screens the options page can boot into, via `?screen=`. Default (omitted) is the vault
  * setup flow. "import-backup" is the import flow for a .bramble alone, which merges into the open
  * vault; "restore" adds a backup as a vault of its own. */
-export type OptionsScreen = "import" | "import-backup" | "restore";
+export type OptionsScreen = "import" | "import-backup" | "restore" | "join";
 
 /** Who saves passwords in this browser. "locked": a policy or another extension holds the setting. */
 export type DefaultPasswordManager = "bramble" | "browser" | "locked";
@@ -113,6 +118,12 @@ export interface ShellAdapter {
 	 * No argument is the vault setup flow; pass a `screen` to land on another flow such as "import".
 	 */
 	openSetup(screen?: OptionsScreen): Promise<void>;
+	/**
+	 * A setup flow has nothing left to do in this window. Extension: its tab stays open on the
+	 * finished screen, and stops counting as Bramble being in use for Immediate auto-lock. Absent
+	 * where setup shares the app's one window.
+	 */
+	setupFinished?(): void;
 	/**
 	 * Save bytes to a file the user keeps, for the vault export / backup flow. Extension: a
 	 * download. Absent where there is no save mechanism, which hides the export affordance.
@@ -227,17 +238,24 @@ export interface ShellAdapter {
 	isDetached(): boolean;
 	// Static per-target capability flags live in flags.ts `CAPABILITIES` (resolved via `useCan`).
 	/**
-	 * Connect a one-click backup provider end to end: run the interactive OAuth flow, exchange the
-	 * code, and persist the resulting target (a new one, or `targetId` to reconnect an existing one).
-	 * The whole flow runs in the extension's background service worker so it survives the popup
-	 * closing when the provider window steals focus, so a caller in a popup that gets torn down mid-flow
-	 * still ends up with a saved target (visible on reopen). Extension only; absent on mobile, which
-	 * keeps the OAuth tiles "coming soon". See docs/cloud-storage-backups.md.
+	 * Sign in to a one-click backup provider end to end: run the interactive OAuth flow, exchange
+	 * the code, and ask the provider which account signed in. The result waits as the vault's
+	 * pending sign-in (see `pendingBackupSignIn`) until the user approves that account; `targetId`
+	 * makes it a reconnect of that target. On the extension the flow runs in the background, so it
+	 * survives the popup closing when the provider window steals focus, and the pending sign-in is
+	 * there when it reopens. Absent on mobile, which keeps the OAuth tiles "coming soon". See
+	 * docs/cloud-storage-backups.md.
 	 */
 	connectBackupOAuth?(
 		providerId: string,
 		opts?: { targetId?: string; vaultId?: string },
 	): Promise<void>;
+	/** The vault's sign-in waiting for approval, if any. Present wherever connectBackupOAuth is. */
+	pendingBackupSignIn?(vaultId?: string): Promise<PendingSignIn | null>;
+	/** Use the pending sign-in `id` (add its target, or give the reconnected one its credentials and
+	 * account), or drop it. Using one that is no longer the pending one fails, and leaves the one
+	 * that is. */
+	settleBackupSignIn?(id: string, use: boolean, vaultId?: string): Promise<void>;
 	/** Apply the page-autofill switch to open tabs now (extension only; paired with the autofillToggle
 	 * capability). Persisting the pref is the caller's job; the background reads it per query anyway,
 	 * so this only exists to drop a dropdown that is already on screen. */
@@ -251,9 +269,6 @@ export interface ShellAdapter {
 	/** Open a login's website in a new tab and fill it there once (extension only). See
 	 * docs/launch-and-fill.md. */
 	launchLogin?(entryId: string, url: string): Promise<void>;
-	/** Fill a login into the page behind Bramble's window, one the list matched to it (extension
-	 * only; #215). False when that page has no login form for it. */
-	fillLogin?(entryId: string): Promise<boolean>;
 	/** Whether the browser's own password manager is switched off for Bramble (extension only; #135). */
 	getDefaultPasswordManager?(): Promise<DefaultPasswordManager>;
 	/** Switch the browser's own password saving and card autofill off (true) or hand them back.
@@ -338,8 +353,8 @@ export interface ShellAdapter {
 		 */
 		onProgress(callback: (fraction: number | null | undefined) => void): () => void;
 		/**
-		 * Whether the app looks for a new version by itself when it opens. On unless the user turned
-		 * it off: it is the one request Bramble makes without being asked, so the privacy policy
+		 * Whether the app looks for a new version by itself, when it opens and then daily. On unless
+		 * the user turned it off: it is the one request Bramble makes without being asked, so the privacy policy
 		 * names it and this is how it is refused. Asking from Settings or the menu works either way.
 		 */
 		checkOnLaunch?(): Promise<boolean>;
@@ -355,6 +370,12 @@ export interface ShellAdapter {
 	 * extension and desktop, where there is no such API and the nudge is a link instead.
 	 */
 	requestStoreReview?(): Promise<void>;
+	/**
+	 * The hosted mailbox's App Store subscription, through StoreKit (docs/mailbox-app-store.md).
+	 *
+	 * iOS only. Everywhere else the website sells the mailbox, and this is absent.
+	 */
+	appStore?: AppStorePort;
 	/**
 	 * Start the app when the user signs in.
 	 *
@@ -381,7 +402,8 @@ export interface ShellAdapter {
 	screenCapture?: ScreenCaptureControl;
 	/**
 	 * True where something else keeps this install current: a Linux package manager, for a .deb or
-	 * .rpm from apt.bramble.sh. `updates` is then absent, because the app genuinely cannot replace
+	 * .rpm from apt.bramble.sh, or F-Droid or Obtainium on Android, where the update notice then
+	 * makes no request. `updates` is then absent, because the app genuinely cannot replace
 	 * a dpkg-managed binary, and the Updates section says who does instead of disappearing — an
 	 * absent section reads as "this app has no way to update", which is the opposite of true.
 	 */
@@ -440,7 +462,13 @@ export interface ShellAdapter {
 		/** Delivered to a browser over the desktop link: the copy stays on the link and needs no
 		 * second check, because only the browser that paired in that dialog can claim it. */
 		viaLink?: boolean;
+		/** Also hand `pairingCode` to a device that types `code`, while the invite lives. Not with
+		 * `viaLink`. See docs/short-pairing-code.md. */
+		shortCode?: { code: ShortCode; pairingCode: string };
 	}): Promise<void>;
+	/** Joiner: fetch the full pairing code from the device showing this short one. Throws a message
+	 * for the user. */
+	claimShortCode?(code: ShortCode): Promise<string>;
 	/** Enrollment (joiner): connect to the inviter from a decoded pairing code; the offscreen rebuilds the vault, unlocked by a password or a security-key slot (exactly one). `ownEntry` is handed to the inviter so both rosters end up symmetric. */
 	startEnrollJoin(opts: {
 		relayUrl: string;
@@ -498,4 +526,7 @@ export interface SyncEvent {
 	label?: string;
 	/** For kind "synced": epoch ms of the reconcile, carrying the "last synced" tick to the UI (mobile). */
 	at?: number;
+	/** For kind "short-code-wrong-try": wrong short codes left before it stops working
+	 * ("short-code-withdrawn"). "short-code-ended": it stopped working for another reason. */
+	triesLeft?: number;
 }

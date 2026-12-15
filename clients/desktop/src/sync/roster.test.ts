@@ -32,6 +32,10 @@ const h = vi.hoisted(() => ({
 	endFails: false,
 	/** What the Rust side answers to "is the vault locked?". */
 	locked: true,
+	/** Thrown by the next session start, as one refusing its relay address does. */
+	startFails: null as Error | null,
+	/** The mark of the vault's unlock methods, as the OS credential store holds it. */
+	slotMark: null as string | null,
 }));
 
 vi.mock("./link-peers", async (importOriginal) => ({
@@ -59,19 +63,34 @@ vi.mock("@core/index", async (importOriginal) => {
 
 // The on-disk byte layout is not what's under test; routing is. Mocked at @core/vault-format
 // because entries-blob.ts imports it relatively, so mocking @core/index would miss it.
-vi.mock("@core/vault-format", async (importOriginal) => ({
-	...(await importOriginal<typeof import("@core/vault-format")>()),
-	decodeVaultBlob: () => ({
-		slots: [],
-		entriesIv: new Uint8Array(12),
-		entriesCiphertext: new Uint8Array(),
-	}),
-	encodeVaultBlob: () => new Uint8Array([1, 2, 3]),
-}));
+vi.mock("@core/vault-format", async (importOriginal) => {
+	const f = await importOriginal<typeof import("@core/vault-format")>();
+	// A real file never decodes without an unlock method, and the slot check reads them.
+	const slot = {
+		kind: f.SLOT_KIND_PASSWORD,
+		slotId: new Uint8Array(f.LEN_SLOT_ID),
+		salt: new Uint8Array(f.LEN_SALT),
+		verifier: new Uint8Array(f.LEN_VERIFIER),
+		wrapIv: new Uint8Array(f.LEN_WRAP_IV),
+		wrappedVek: new Uint8Array(f.LEN_WRAPPED_VEK),
+	};
+	return {
+		...f,
+		decodeVaultBlob: () => ({
+			slots: [slot],
+			entriesIv: new Uint8Array(12),
+			entriesCiphertext: new Uint8Array(),
+		}),
+		encodeVaultBlob: () => new Uint8Array([1, 2, 3]),
+	};
+});
 
 vi.mock("@core/sync/transport/roster-sync", async (importOriginal) => ({
 	...(await importOriginal<typeof import("@core/sync/transport/roster-sync")>()),
 	startRosterSync: async (opts: Record<string, (...a: never[]) => unknown>) => {
+		const fails = h.startFails;
+		h.startFails = null;
+		if (fails) throw fails;
 		h.starts.push(opts);
 		// The relay session is started first; its callbacks are the ones these tests drive. Both
 		// sessions share one apply chain, so either would do.
@@ -103,6 +122,17 @@ vi.mock("@core/sync/transport/blob-sync", () => ({
 vi.mock("../adapters/files", () => ({
 	desktopFiles: { forVault: (vaultId: string) => ({ blobs: { vaultId } }) },
 }));
+
+vi.mock("../adapters/slot-marks", () => ({
+	desktopSlotMarks: {
+		get: async () => h.slotMark,
+		set: async (_id: string, mark: string) => {
+			h.slotMark = mark;
+		},
+		remove: async () => {},
+	},
+}));
+const { subtle } = globalThis.crypto;
 
 vi.mock("../adapters/storage", () => ({
 	desktopStorage: {
@@ -206,7 +236,13 @@ beforeEach(() => {
 	h.ended.length = 0;
 	h.endFails = false;
 	h.locked = true;
-	vi.stubGlobal("crypto", { randomUUID: () => "id", getRandomValues: (a: Uint8Array) => a });
+	h.startFails = null;
+	h.slotMark = null;
+	vi.stubGlobal("crypto", {
+		randomUUID: () => "id",
+		getRandomValues: (a: Uint8Array) => a,
+		subtle,
+	});
 });
 
 describe("session vault binding", () => {
@@ -425,6 +461,25 @@ describe("the relay", () => {
 
 		expect(h.starts[0]?.relayUrl).toBe("wss://bramble-relay.flythenimbus.workers.dev");
 	});
+
+	// For the Devices page, which says why on its status line until a start succeeds.
+	it("records that an address that can't be a relay stopped sync, until a start succeeds", async () => {
+		h.meta.set(VAULT_REGISTRY_KEY, registry(VAULT_A));
+		h.meta.set("active-vault", VAULT_A);
+		enrol(VAULT_A);
+		h.meta.set("sync.relay", "relay.example.com");
+		h.startFails = new Error("the relay URL isn't valid: check it under Advanced");
+		h.locked = false;
+		const mod = await loadRoster();
+		await mod.maybeStartRosterSync();
+		expect(h.meta.get(`sync.stopped:${VAULT_A}`)).toBe("relay");
+		expect(h.starts).toHaveLength(0);
+
+		h.meta.set("sync.relay", "wss://relay.example.com");
+		await mod.restartRosterSync();
+		expect(h.meta.has(`sync.stopped:${VAULT_A}`)).toBe(false);
+		expect(h.starts).toHaveLength(2);
+	});
 });
 
 describe("transports", () => {
@@ -604,6 +659,27 @@ describe("what the mailbox shares with P2P", () => {
 			deps.sync as unknown as { store: { writeEntriesBlob: (p: unknown) => Promise<void> } }
 		).store.writeEntriesBlob({ entries: [], tombstones: [] });
 		expect(h.blobWrites).toEqual([{ vaultId: VAULT_A }]);
+	});
+
+	it("won't merge into a file holding unlock methods this device didn't last save", async () => {
+		enrol(VAULT_A);
+		const mod = await loadRoster();
+		const store = (
+			mod.mailboxVaultDeps(VAULT_A).sync as unknown as {
+				store: { writeEntriesBlob: (p: unknown) => Promise<void> };
+			}
+		).store;
+		await store.writeEntriesBlob({ entries: [], tombstones: [] });
+		expect(h.slotMark).not.toBeNull();
+		expect(h.blobWrites).toHaveLength(1);
+
+		h.slotMark = JSON.stringify({ slots: "0".repeat(64) });
+		// The module is loaded fresh per test, so its error class isn't this file's.
+		await expect(store.writeEntriesBlob({ entries: [], tombstones: [] })).rejects.toMatchObject({
+			name: "OlderVaultFileError",
+			copy: "live",
+		});
+		expect(h.blobWrites).toHaveLength(1);
 	});
 
 	it("writes a roster into the vault's own group and tells the devices list", async () => {

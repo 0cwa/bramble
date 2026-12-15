@@ -4,10 +4,12 @@ import {
 	addVirtualAuthenticator,
 	backgroundWorker,
 	createVault,
+	enableSecurityKeySync,
 	expectUnlocked,
 	gotoSync,
 	lock,
 	openPopup,
+	STRONG_PW,
 } from "./helpers";
 
 // Tap to unlock (github issue #67), driven through the real Settings and unlock UI against a CDP
@@ -58,28 +60,41 @@ test("a provider without PRF is refused, and leaves no key behind", async ({
 	await expect(popup.getByText("Doomed key")).toHaveCount(0);
 });
 
-test("a security key still registers after platform keys moved to a shared rpID", async ({
-	context,
-	extensionId,
-}) => {
-	// Regression guard for the rpID split: platform keys register under bramble.sh, security
-	// keys deliberately stayed on the implicit extension-id rpID. Moving them would silently
-	// invalidate every already-registered YubiKey.
-	const setup = await context.newPage();
-	await createVault(setup, extensionId);
+for (const travels of [false, true]) {
+	test(`a security key registers and unlocks, ${travels ? "under the shared rpID once keys travel" : "under the implicit rpID while keys don't travel"}`, async ({
+		context,
+		extensionId,
+	}) => {
+		// With securityKeySync on, security keys move from Chrome's implicit extension-id rpID to
+		// bramble.sh, where every other device asks, so their slots can travel; off, they stay where
+		// they were (docs/security-key-sync.md). The label records the rpID where there is one, and
+		// whether a roaming authenticator answered.
+		const setup = await context.newPage();
+		await createVault(setup, extensionId);
+		if (travels) await enableSecurityKeySync(setup);
 
-	const popup = await context.newPage();
-	await addVirtualAuthenticator(popup, { hasPrf: true, transport: "usb" });
-	await openPopup(popup, extensionId, { detached: true });
-	await expectUnlocked(popup);
+		const popup = await context.newPage();
+		await addVirtualAuthenticator(popup, { hasPrf: true, transport: "usb" });
+		await openPopup(popup, extensionId, { detached: true });
+		await expectUnlocked(popup);
 
-	await addTapToUnlockKey(popup, "Security key", "Test YubiKey");
-	await expect(popup.getByText("Test YubiKey")).toBeVisible();
+		await addTapToUnlockKey(popup, "Security key", "Test YubiKey");
+		await expect(popup.getByText("Test YubiKey")).toBeVisible();
+		const labels = (await popup.evaluate(
+			async () =>
+				(
+					await chrome.storage.local.get("pref.securityKeyLabels")
+				)["pref.securityKeyLabels"],
+		)) as Record<string, { rpId?: string; roaming?: boolean }>;
+		const [label] = Object.values(labels);
+		expect(label?.roaming).toBe(true);
+		expect(label?.rpId).toBe(travels ? "bramble.sh" : undefined);
 
-	await lock(popup);
-	await popup.getByRole("button", { name: /Tap to unlock/i }).click();
-	await expectUnlocked(popup);
-});
+		await lock(popup);
+		await popup.getByRole("button", { name: /Tap to unlock/i }).click();
+		await expectUnlocked(popup);
+	});
+}
 
 test("a security key is added with its PIN and unlocks asking for it again", async ({
 	context,
@@ -126,7 +141,8 @@ test("the same security key is not added twice", async ({ context, extensionId }
 	await addTapToUnlockKey(popup, "Security key", "Spare key");
 	await expect(popup.getByText("Spare key")).toBeVisible();
 	await popup.getByRole("button", { name: "Add", exact: true }).click();
-	await popup.getByPlaceholder(/Name this key/i).fill("Spare key again");
+	await popup.getByLabel(/Name this key/i).fill("Spare key again");
+	await popup.getByLabel("Master password", { exact: true }).fill(STRONG_PW);
 	await popup.getByRole("button", { name: "Security key", exact: true }).click();
 
 	await expect(popup.getByText("This key is already added.")).toBeVisible();
@@ -138,15 +154,14 @@ test("the same security key is not added twice", async ({ context, extensionId }
 	expect(Object.keys(labels as object)).toHaveLength(1);
 });
 
-test("falls back to the other rpID when the first one has nothing to offer", async ({
+test("a vault with both kinds of key unlocks with the security key alone", async ({
 	context,
 	extensionId,
 }) => {
-	// The retry exists because a vault's slots can live under two rpIDs with nothing recording
-	// which is which. Registering both kinds and then taking the platform authenticator away
-	// forces the ordering's first guess to miss, so the fallback is what completes the unlock.
-	// Without removing it the platform rpID answers immediately and the retry never runs, which
-	// is why this test is not simply "a mixed vault unlocks".
+	// Both kinds now live under the shared rpID, so one prompt offers both. Taking the platform
+	// authenticator away leaves only the security key to answer. Chrome's older keys, under the
+	// implicit rpID, still need the second try; e2e can't make one, so useVault.unlockKeys.test.tsx
+	// covers that order.
 	const setup = await context.newPage();
 	await createVault(setup, extensionId);
 
@@ -161,8 +176,7 @@ test("falls back to the other rpID when the first one has nothing to offer", asy
 	await addTapToUnlockKey(popup, "Security key", "Roaming key");
 	await expect(popup.getByText("Roaming key")).toBeVisible();
 
-	// The platform credential is gone; only the security key can answer now, and it lives under
-	// the OTHER rpID. The vault still holds a platform label, so the order still guesses it first.
+	// The platform credential is gone; only the security key can answer now.
 	await platform.remove();
 
 	await lock(popup);
@@ -257,6 +271,7 @@ test("a key-only vault is asked for a master password before it can add a device
 	await expect(popup.getByText(/Off\. You unlock by tapping a key/i)).toBeVisible();
 
 	await popup.getByRole("button", { name: "Sync", exact: true }).click();
+	await popup.getByRole("button", { name: /^Devices/ }).click();
 	await popup.getByRole("button", { name: "Add a device", exact: true }).first().click();
 	await expect(popup.getByText("Adding a device needs a master password")).toBeVisible();
 	await expect(popup.getByText(/bramble-pair-1\./)).toHaveCount(0);
@@ -298,11 +313,126 @@ test("a synced vault keeps its master password until this device leaves sync", a
 	await expect(popup.getByText(/Pairing devices needs a master password/)).toBeVisible();
 
 	await gotoSync(popup);
-	await popup.getByRole("button", { name: "Disconnect" }).click();
-	await popup.getByRole("button", { name: "Confirm disconnect" }).click();
+	await popup.getByRole("button", { name: "Stop syncing this device" }).click();
+	await popup.getByRole("button", { name: "Stop syncing", exact: true }).click();
+	// The Devices page is a step into the Sync tab; Security is a tab beside it.
+	await popup.getByRole("button", { name: "Go back" }).click();
 	await popup.getByRole("button", { name: "Security", exact: true }).click();
 	await expect(toggle).toBeEnabled();
 	await toggle.click();
 	await popup.getByRole("button", { name: "Disable master password" }).click();
 	await expect(popup.getByText(/Off\. You unlock by tapping a key/i)).toBeVisible();
+});
+
+// A new key is a new way in, so a popup left unlocked must not be enough to add a stranger's.
+test("adding a key needs the master password, and a wrong one adds nothing", async ({
+	context,
+	extensionId,
+}) => {
+	const setup = await context.newPage();
+	await createVault(setup, extensionId);
+
+	const popup = await context.newPage();
+	await addVirtualAuthenticator(popup, { hasPrf: true });
+	await openPopup(popup, extensionId, { detached: true });
+	await expectUnlocked(popup);
+
+	await addTapToUnlockKey(popup, "This device", "Stranger's key", `${STRONG_PW}-wrong`);
+	await expect(popup.getByText("Incorrect master password")).toBeVisible();
+	await expect(popup.getByRole("dialog")).toBeVisible();
+
+	await popup.getByLabel("Master password", { exact: true }).fill(STRONG_PW);
+	await popup.getByRole("button", { name: "This device", exact: true }).click();
+	await expect(popup.getByRole("dialog")).toBeHidden();
+	await expect(popup.getByText("Stranger's key")).toBeVisible();
+	const labels = await popup.evaluate(
+		async () =>
+			(await chrome.storage.local.get("pref.securityKeyLabels"))["pref.securityKeyLabels"],
+	);
+	expect(Object.keys(labels as object)).toHaveLength(1);
+});
+
+// Without a master password, a tap of a key the vault has stands in for it. One authenticator, so
+// the tap can only go to the key that holds the credential (with a second attached, Chrome hands
+// it to whichever answers first); adding it again then fails as a key the vault already has, which
+// is only reached once the tap has passed.
+test("a key-only vault asks for a tap of a key it has before adding one", async ({
+	context,
+	extensionId,
+}) => {
+	const setup = await context.newPage();
+	await createVault(setup, extensionId);
+
+	const popup = await context.newPage();
+	await addVirtualAuthenticator(popup, { hasPrf: true });
+	await openPopup(popup, extensionId, { detached: true });
+	await expectUnlocked(popup);
+
+	await addTapToUnlockKey(popup, "This device", "Only key");
+	await expect(popup.getByText("Only key")).toBeVisible();
+	await popup.getByRole("button", { name: /Require master password to unlock/i }).click();
+	await popup.getByRole("button", { name: "Disable master password" }).click();
+	await expect(popup.getByText(/Off\. You unlock by tapping a key/i)).toBeVisible();
+
+	await popup.evaluate(() => {
+		const get = navigator.credentials.get.bind(navigator.credentials);
+		(window as unknown as { taps: number }).taps = 0;
+		navigator.credentials.get = (opts) => {
+			(window as unknown as { taps: number }).taps++;
+			return get(opts);
+		};
+	});
+	await popup.getByRole("button", { name: "Add", exact: true }).click();
+	await expect(popup.getByLabel("Master password", { exact: true })).toHaveCount(0);
+	await expect(
+		popup.getByText(/You'll confirm it's you with one of your keys first\./),
+	).toBeVisible();
+	await popup.getByRole("button", { name: "This device", exact: true }).click();
+
+	await expect(popup.getByText("This key is already added.")).toBeVisible();
+	await expect(popup.getByText(/Couldn't verify your key/)).toHaveCount(0);
+	expect(await popup.evaluate(() => (window as unknown as { taps: number }).taps)).toBe(1);
+});
+
+// A password set on a key-only vault is a new way in, and every other check would then take it, so
+// setting one asks for a tap of a key the vault already has.
+test("a key-only vault asks for a tap of a key it has before a master password is set", async ({
+	context,
+	extensionId,
+}) => {
+	const setup = await context.newPage();
+	await createVault(setup, extensionId);
+
+	const popup = await context.newPage();
+	await addVirtualAuthenticator(popup, { hasPrf: true });
+	await openPopup(popup, extensionId, { detached: true });
+	await expectUnlocked(popup);
+
+	await addTapToUnlockKey(popup, "This device", "Only key");
+	await expect(popup.getByText("Only key")).toBeVisible();
+	const toggle = popup.getByRole("button", { name: /Require master password to unlock/i });
+	await toggle.click();
+	await popup.getByRole("button", { name: "Disable master password" }).click();
+	await expect(popup.getByText(/Off\. You unlock by tapping a key/i)).toBeVisible();
+
+	await popup.evaluate(() => {
+		const get = navigator.credentials.get.bind(navigator.credentials);
+		(window as unknown as { taps: number }).taps = 0;
+		navigator.credentials.get = (opts) => {
+			(window as unknown as { taps: number }).taps++;
+			return get(opts);
+		};
+	});
+	await toggle.click();
+	await expect(
+		popup.getByText(/You'll confirm it's you with one of your keys first\./),
+	).toBeVisible();
+	const chosen = `${STRONG_PW}-again`;
+	await popup.getByLabel("New password", { exact: true }).fill(chosen);
+	await popup.getByLabel("Confirm new password", { exact: true }).fill(chosen);
+	await popup.getByRole("button", { name: "Set password", exact: true }).click();
+
+	await expect(popup.getByText("Master password set.")).toBeVisible();
+	await expect(popup.getByText(/Required to unlock your vault\./)).toBeVisible();
+	expect(await popup.evaluate(() => (window as unknown as { taps: number }).taps)).toBe(1);
 });

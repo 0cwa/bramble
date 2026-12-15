@@ -3,7 +3,6 @@
 import type {
 	CryptoAdapter,
 	EncryptedPayload,
-	KdbxRawEntry,
 	OpenedVaultBackup,
 	OpenKdbxInput,
 	OpenPortableVaultInput,
@@ -24,9 +23,8 @@ import type {
 	WrapWebauthnSlotInput,
 } from "@core/adapters/crypto";
 import { fileSource } from "@core/backup/restore";
-import { bytesToBase64 } from "@core/util/bytes";
-import type { FileSource } from "@core/vault/file-mutations";
 import type { PortableVaultBlob } from "@core/wasm";
+import { openKdbxInWorker } from "./crypto/kdbx-open";
 import type {
 	CryptoDecrypt,
 	CryptoDecryptBatch,
@@ -48,8 +46,8 @@ import type {
 	CryptoWrapPasswordSlot,
 	CryptoWrapWebauthnSlot,
 } from "./crypto/messages";
-import { dropHandoff, putHandoff, readHandoff } from "./files/idb";
-import { api } from "./platform-api";
+import { dropHandoff, readHandoff } from "./files/idb";
+import { api, replyError } from "./platform-api";
 import { isOwnVaultWrite, isVaultBlobKey } from "./storage";
 
 // Backstop a stalled offscreen round-trip (e.g. a cold-start createDocument that
@@ -81,7 +79,7 @@ export async function dispatch<T = unknown>(
 		type,
 		timeoutMs,
 	);
-	if (!res?.ok) throw new Error(res?.error ?? `crypto ${type} failed`);
+	if (!res?.ok) throw replyError(res, `crypto ${type} failed`);
 	return res.data as T;
 }
 
@@ -184,11 +182,10 @@ function makeCrypto(vaultId?: string): CryptoAdapter {
 			).catch(() => {});
 		},
 
-		generateVek: () => send<string>("CRYPTO_GENERATE_VEK"),
+		generateVek: () => send<void>("CRYPTO_GENERATE_VEK"),
 		unlockWithVek: (vekB64) =>
 			send("CRYPTO_UNLOCK_WITH_VEK", { vekB64 } satisfies CryptoUnlockWithVek),
-		exportVek: () => send<string>("CRYPTO_EXPORT_VEK"),
-		rotateVek: () => send<string>("CRYPTO_ROTATE_VEK"),
+		rotateVek: () => send<void>("CRYPTO_ROTATE_VEK"),
 
 		generateSalt: () => send<string>("CRYPTO_GENERATE_SALT"),
 		generateSlotId: () => send<string>("CRYPTO_GENERATE_SLOT_ID"),
@@ -202,6 +199,7 @@ function makeCrypto(vaultId?: string): CryptoAdapter {
 				verifierB64: input.verifierB64,
 				wrapIvB64: input.wrapIvB64,
 				wrappedVekB64: input.wrappedVekB64,
+				...(input.replacesKey ? { replacesKey: true } : {}),
 			} satisfies CryptoUnwrapPasswordSlot),
 
 		verifyPasswordSlot: (input: VerifyPasswordSlotInput) =>
@@ -253,38 +251,17 @@ function makeCrypto(vaultId?: string): CryptoAdapter {
 				sealedB64,
 			} satisfies CryptoMailboxOpen),
 
-		// The database goes over as a handoff rather than in the message, and its attachments come
-		// back the same way, each staged until the import seals it or the import is dropped.
+		// In a worker of this page's own, not the crypto host: see crypto/kdbx-open.ts.
 		async openKdbx(input: OpenKdbxInput) {
-			const handoff = await putHandoff(new Blob([input.file as BlobPart]));
-			let out: { entries: KdbxRawEntry[]; attachments: { token: string; size: number }[] };
-			try {
-				out = await dispatch(
-					"CRYPTO_OPEN_KDBX",
-					{
-						handoff,
-						password: input.password,
-						keyfileB64: input.keyfile ? bytesToBase64(input.keyfile) : undefined,
-					},
-					vaultId,
-					FILE_OP_TIMEOUT_MS,
-				);
-			} finally {
-				await dropHandoff(handoff).catch(() => {});
-			}
-			const release = async () => {
-				for (const a of out.attachments) await dropHandoff(a.token).catch(() => {});
+			const opened = await openKdbxInWorker(input);
+			return {
+				entries: opened.entries,
+				attachments: opened.attachments.map((bytes) => ({
+					source: { kind: "blob" as const, blob: new Blob([bytes as BlobPart]) },
+					size: bytes.length,
+				})),
+				release: async () => {},
 			};
-			const attachments: { source: FileSource; size: number }[] = [];
-			for (const a of out.attachments) {
-				const blob = await readHandoff(a.token);
-				if (!blob) {
-					await release();
-					throw new Error("an attachment from the database is no longer staged");
-				}
-				attachments.push({ source: { kind: "blob", blob }, size: a.size });
-			}
-			return { entries: out.entries, attachments, release };
 		},
 		// The host writes the file into a handoff; it is read back here as a Blob and handed on
 		// as a source read in slices, and the parked copy goes as soon as it is read.

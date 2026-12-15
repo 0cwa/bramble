@@ -1,7 +1,8 @@
 import { Plural, Trans, useLingui } from "@lingui/react/macro";
-import { ArchiveRestore, ArrowLeft, Check, Loader2, X } from "lucide-react";
+import { ArchiveRestore, ArrowLeft, Loader2, LockIcon, Tag, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import {
+	checkBackupPassword,
 	commitRestore,
 	fileSource,
 	type PickedBackup,
@@ -12,12 +13,13 @@ import {
 import { usePlatform } from "../../../context/PlatformContext";
 import { useVault } from "../../../hooks/useVault";
 import { useVaultRegistry } from "../../../hooks/useVaultRegistry";
-import { bytesToBase64 } from "../../../util/bytes";
-import { verifierPrefix } from "../../../vault-format";
 import { CryptoErrorText } from "../../components/CryptoErrorText";
 import { FilePickerRow } from "../../components/FilePickerRow";
+import { DoneMark, GlyphHeader } from "../../components/GlyphHeader";
 import { Button } from "../../components/ui/button";
 import { PasswordField } from "../../components/ui/password-field";
+import { TextField } from "../../components/ui/text-field";
+import { useSetupFinished } from "../../hooks/useSetupFinished";
 
 function Wrapper({
 	children,
@@ -32,7 +34,7 @@ function Wrapper({
 	const { t } = useLingui();
 	if (embedded) return <>{children}</>;
 	return (
-		<div className="relative min-h-screen bg-gradient-to-br from-background via-background to-primary/5 flex items-center justify-center p-6">
+		<div className="relative min-h-screen bg-background flex items-center justify-center p-6">
 			{onClose && (
 				<Button
 					variant="ghost"
@@ -95,12 +97,13 @@ export function RestoreShell({
 	const [label, setLabel] = useState("");
 	const [busy, setBusy] = useState(false);
 	const [done, setDone] = useState(false);
+	useSetupFinished(done);
 	// True when the restore added a new vault (locked, to unlock from the picker) rather than
 	// filling the first/only vault (which is unlocked in place). Changes the terminal message.
 	const [addedNew, setAddedNew] = useState(false);
 	const [error, setError] = useState<string | null>(null);
 	// What happened to the backup's attachments, for the finish screen.
-	const [outcome, setOutcome] = useState<RestoreOutcome | null>(null);
+	const [outcome, setOutcome] = useState<(RestoreOutcome & { notCarried: number }) | null>(null);
 
 	const pickError = (reason: PickFailure): string => {
 		switch (reason) {
@@ -141,14 +144,8 @@ export function RestoreShell({
 		try {
 			// Verify the backup's password BEFORE replacing anything, so a typo can't
 			// destroy the vault currently on this device.
-			const ok = await crypto.verifyPasswordSlot({
-				password,
-				saltB64: bytesToBase64(picked.slot.salt),
-				slotIdB64: bytesToBase64(picked.slot.slotId),
-				verifierB64: bytesToBase64(picked.slot.verifier),
-				magicVersion: verifierPrefix(),
-			});
-			if (!ok) {
+			const checked = await checkBackupPassword(crypto, picked, password);
+			if (!checked) {
 				setError(t`Incorrect master password for this backup.`);
 				return;
 			}
@@ -177,11 +174,12 @@ export function RestoreShell({
 				password,
 				label,
 			);
-			setOutcome(result);
+			const notCarried = checked.notCarried ?? 0;
+			setOutcome({ ...result, notCarried });
 			// Anything to say about the attachments is shown here even when embedded, because the
 			// embedding flow's own finish screen would drop it, and "keep the backup file" is not a
 			// message to lose. A clean restore hands straight back as before.
-			const needsNote = result.rejected > 0 || result.unstorable > 0;
+			const needsNote = result.rejected > 0 || result.unstorable > 0 || notCarried > 0;
 			if (onRestored && !needsNote) onRestored({ addedNew: result.addedNew });
 			else {
 				setAddedNew(result.addedNew);
@@ -201,19 +199,14 @@ export function RestoreShell({
 		const finish = onClose ?? (onRestored ? () => onRestored({ addedNew }) : undefined);
 		return (
 			<Wrapper onClose={onClose} embedded={embedded}>
-				<div className="rounded-lg border border-border/50 bg-card/50 backdrop-blur-sm p-8 text-center space-y-3">
-					<div className="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-gradient-to-br from-primary to-primary/80">
-						<Check className="w-7 h-7 text-primary-foreground" />
-					</div>
-					<h1 className="text-2xl">
+				<div className="text-center space-y-3">
+					<DoneMark />
+					<h1 className="font-heading text-2xl leading-tight">
 						{addedNew ? <Trans>Vault added</Trans> : <Trans>Vault restored</Trans>}
 					</h1>
 					<p className="text-sm text-muted-foreground">
 						{addedNew ? (
-							<Trans>
-								Your backup was added as a new vault. Open it from the vault list and unlock it with
-								its master password.
-							</Trans>
+							<Trans>Your backup was added as a new vault. Open it from the vault list.</Trans>
 						) : onClose ? (
 							<Trans>Your backup is now the vault on this device.</Trans>
 						) : (
@@ -236,8 +229,17 @@ export function RestoreShell({
 						<p className="text-sm text-warning">
 							<Plural
 								value={outcome.rejected}
-								one="# attachment in the backup file was damaged and wasn't restored. The vault still lists it."
-								other="# attachments in the backup file were damaged and weren't restored. The vault still lists them."
+								one="# attachment in the backup was damaged and wasn't restored."
+								other="# attachments in the backup were damaged and weren't restored."
+							/>
+						</p>
+					)}
+					{outcome && outcome.notCarried > 0 && (
+						<p className="text-sm text-warning">
+							<Plural
+								value={outcome.notCarried}
+								one="# attachment isn't in this backup. An older one may have it."
+								other="# attachments aren't in this backup. An older one may have them."
 							/>
 						</p>
 					)}
@@ -247,8 +249,8 @@ export function RestoreShell({
 						<p className="text-sm text-warning">
 							<Plural
 								value={outcome.unstorable}
-								one="This backup has # attachment, which Bramble can't store on this device yet. Keep the backup file, which still has it."
-								other="This backup has # attachments, which Bramble can't store on this device yet. Keep the backup file, which still has them."
+								one="# attachment can't be stored on this device yet. Keep the backup file."
+								other="# attachments can't be stored on this device yet. Keep the backup file."
 							/>
 						</p>
 					)}
@@ -265,28 +267,25 @@ export function RestoreShell({
 	return (
 		<Wrapper onClose={onClose} embedded={embedded}>
 			{!embedded && (
-				<div className="text-center mb-6">
-					<div className="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-gradient-to-br from-primary to-primary/80 mb-3">
-						<ArchiveRestore className="w-7 h-7 text-primary-foreground" />
-					</div>
-					<h1 className="text-2xl">
-						<Trans>Restore a backup</Trans>
-					</h1>
-					<p className="text-sm text-muted-foreground mt-1">
+				<GlyphHeader
+					title={<Trans>Restore a backup</Trans>}
+					subtitle={
 						<Trans>Open an encrypted .bramble backup and make it the vault on this device.</Trans>
-					</p>
-				</div>
+					}
+				/>
 			)}
 
 			{!picked ? (
 				<>
-					<FilePickerRow
-						accept=".bramble"
-						icon={<ArchiveRestore className="w-5 h-5 text-primary" />}
-						title={<Trans>Choose a .bramble file</Trans>}
-						subtitle={<Trans>The one you saved with Export a backup, or a cloud backup.</Trans>}
-						onPick={onFile}
-					/>
+					<div className="border-t border-border">
+						<FilePickerRow
+							accept=".bramble"
+							icon={<ArchiveRestore className="w-4 h-4" />}
+							title={<Trans>Choose a .bramble file</Trans>}
+							subtitle={<Trans>The one you saved with Export a backup, or a cloud backup.</Trans>}
+							onPick={onFile}
+						/>
+					</div>
 					{busy && (
 						<div className="flex items-center justify-center gap-2 mt-4 text-sm text-muted-foreground">
 							<Loader2 className="w-4 h-4 animate-spin" />
@@ -301,7 +300,7 @@ export function RestoreShell({
 				</>
 			) : (
 				<form
-					className="rounded-lg border border-border/50 bg-card/50 backdrop-blur-sm p-5 space-y-4"
+					className="space-y-3"
 					onSubmit={(e) => {
 						e.preventDefault();
 						void restore();
@@ -312,23 +311,17 @@ export function RestoreShell({
 							<p className="text-xs text-muted-foreground">
 								<Trans>
 									Restore <span className="text-foreground">{picked.name}</span> as a new vault.
-									Your existing vaults are left untouched. Enter its master password.
+									Enter its master password.
 								</Trans>
 							</p>
-							<div>
-								<label htmlFor="restore-label" className="block text-sm mb-1.5">
-									<Trans>Vault name</Trans>
-								</label>
-								<input
-									id="restore-label"
-									type="text"
-									placeholder={t`Optional (e.g. Restored)`}
-									autoComplete="off"
-									value={label}
-									onChange={(e) => setLabel(e.target.value)}
-									className="w-full px-3 py-2 text-sm rounded-lg border border-input-border bg-transparent focus:outline-none focus:border-primary"
-								/>
-							</div>
+							<TextField
+								label={t`Vault name (optional)`}
+								type="text"
+								autoComplete="off"
+								startAdornment={<Tag className="w-4 h-4" />}
+								value={label}
+								onChange={(e) => setLabel(e.target.value)}
+							/>
 						</>
 					) : (
 						<p className="text-xs text-muted-foreground">
@@ -340,14 +333,15 @@ export function RestoreShell({
 					)}
 					<PasswordField
 						label={t`Backup's master password`}
+						startAdornment={<LockIcon className="w-4 h-4" />}
 						value={password}
 						autoFocus
 						onChange={(e) => setPassword(e.target.value)}
 						error={error ? <CryptoErrorText message={error} /> : undefined}
 					/>
-					<div className="flex items-center justify-between gap-3">
+					<div className="pt-1 flex items-center justify-between gap-3">
 						<Button
-							variant="secondary"
+							variant="text"
 							size="none"
 							onClick={() => {
 								setPicked(null);
@@ -355,12 +349,18 @@ export function RestoreShell({
 								setError(null);
 							}}
 							disabled={busy}
-							className="px-4 py-2 text-sm hover:bg-background/50"
+							className="gap-1.5 px-2 py-1 text-sm"
 						>
 							<ArrowLeft className="w-3.5 h-3.5" />
 							<Trans>Choose another file</Trans>
 						</Button>
-						<Button type="submit" variant="primary" size="md" disabled={busy || !password}>
+						<Button
+							type="submit"
+							variant="primary"
+							size="none"
+							className="px-4 py-2 text-sm font-semibold"
+							disabled={busy || !password}
+						>
 							{busy ? (
 								<>
 									<Loader2 className="w-3.5 h-3.5 animate-spin" />

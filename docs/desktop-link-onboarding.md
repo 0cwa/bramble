@@ -483,13 +483,13 @@ stays in it and says so.
   Settings removes a device, and when sync starts, so it also catches a browser that's offline. A
   device merely missing from the roster keeps its link, since it may be from a group this vault has
   left. A browser removed before it ever synced over the link keeps its link until it's removed here.
-- **Each browser is listed once on the desktop** (the user's decision, 2026-11-07). One that syncs the
-  open vault is in Settings > Sync's device list only, where removing it ends its sync and, by the
-  rule above, its link. Browser extension lists only linked browsers that aren't sync devices of the
-  open vault: one that hasn't synced over its link yet, or a link from an older build. Which is which
-  comes from the same record of link keys by device (`syncingLinkKeys`), and the list moves a browser
-  across as soon as that record learns it. The browser keeps its copy of the vault: nothing is deleted
-  there.
+- **Browsers lists every linked browser** (the user's decision, 2026-12-08, replacing "each browser
+  is listed once" from 2026-11-07, which left Sync's "1 browser" row opening an empty page once Devices
+  and Browsers became pages of their own). One that syncs the open vault is under Devices too, marked
+  "Syncs this vault" here: removing it under Devices ends its sync and, by the rule above, its link;
+  Disconnect here ends only the link, and says it stays under Devices. Which is which comes from the
+  record of link keys by device (`syncingLinkKeys`), and the mark appears as soon as that record
+  learns it. The browser keeps its copy of the vault: nothing is deleted there.
 - **Removed on the desktop.** A browser removed from a vault's list there is refused from then on.
   The desktop says so in a way the browser can tell apart from "another vault is open", and that
   browser vault drops its link and offers Link. The refusal is sealed after the handshake, so only
@@ -528,8 +528,8 @@ vault in the profile has a link left. A link still in progress does not show as 
 ### Upgrade
 
 - **Extension:** the profile's single link goes to the browser vault whose roster contains the
-  desktop's sync identity, learned by asking the desktop once it answers. Until then it stays where
-  it is and works as today. If no vault's roster contains it, the link is dropped and the user links
+  desktop's sync identity, learned by asking the desktop once it answers (it does while unlocked).
+  Until then it stays where it is and works as today. If no vault's roster contains it, the link is dropped and the user links
   again. The desktop has one sync identity for all its vaults, so when more than one browser vault's
   roster holds it, the link waits for proof: it goes to the vault open when sync over it passes the
   desktop's roster check. A sealed "not linked to this app" drops it too. It never replaces a link

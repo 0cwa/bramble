@@ -3,7 +3,7 @@
 // Sync runs in this webview, not in a separate host: macOS WKWebView exposes
 // RTCPeerConnection, RTCDataChannel and WebSocket, so @core's transport, relay client and
 // merge engine all run unchanged. What cannot run here is the crypto, because the VEK lives in
-// the Rust process and never crosses into the webview. So this mirrors mobile's
+// the Rust process and reaches this webview only while pairing. So this mirrors mobile's
 // `nativeSyncCrypto`: the same snake_case names @core/sync calls, each one an invoke.
 //
 // Named to match the wasm exports rather than the repo's usual camelCase on purpose. @core's
@@ -71,15 +71,25 @@ export const desktopSyncCrypto = {
 
 	// --- Noise: XXpsk3 to enroll a new device, KK once both statics are known ---
 	handshake_generate_keypair: (): Promise<Keypair> => invoke("sync_handshake_generate_keypair"),
-	handshake_start_initiator: (privB64: string, remotePubB64: string): Promise<StartResult> =>
+	handshake_start_initiator: (
+		privB64: string,
+		remotePubB64: string,
+		pskB64?: string,
+	): Promise<StartResult> =>
 		invoke("sync_handshake_start_initiator", {
 			localPrivB64: privB64,
 			remotePubB64,
+			...(pskB64 === undefined ? {} : { pskB64 }),
 		}),
-	handshake_start_responder: (privB64: string, remotePubB64: string): Promise<number> =>
+	handshake_start_responder: (
+		privB64: string,
+		remotePubB64: string,
+		pskB64?: string,
+	): Promise<number> =>
 		invoke("sync_handshake_start_responder", {
 			localPrivB64: privB64,
 			remotePubB64,
+			...(pskB64 === undefined ? {} : { pskB64 }),
 		}),
 	handshake_enroll_initiator: (privB64: string, pskB64: string): Promise<StartResult> =>
 		invoke("sync_handshake_enroll_initiator", { localPrivB64: privB64, pskB64 }),
@@ -134,6 +144,16 @@ export const desktopSyncCrypto = {
 		invoke("sync_pairing_pake_finish", { sessionId, peerMessageB64 }),
 	pairing_pake_verify: (sessionId: number, peerTagB64: string): Promise<boolean> =>
 		invoke("sync_pairing_pake_verify", { sessionId, peerTagB64 }),
+	short_code_kem_keypair: (sessionId: number): Promise<string> =>
+		invoke("sync_short_code_kem_keypair", { sessionId }),
+	short_code_kem_seal: (
+		sessionId: number,
+		ekB64: string,
+		plaintext: string,
+	): Promise<{ kem: string; sealed: string }> =>
+		invoke("sync_short_code_kem_seal", { sessionId, ekB64, plaintext }),
+	short_code_kem_open: (sessionId: number, kemB64: string, sealedB64: string): Promise<string> =>
+		invoke("sync_short_code_kem_open", { sessionId, kemB64, sealedB64 }),
 };
 
 export type DesktopSyncCrypto = typeof desktopSyncCrypto;

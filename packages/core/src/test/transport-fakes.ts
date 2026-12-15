@@ -1,7 +1,7 @@
 // Fakes for transport tests that run whole sessions with no relay, ICE or WebRTC: an in-memory
 // pipe offered as a peer source, and a transport whose Noise is the identity.
 
-import type { RosterPayload } from "../sync";
+import { encodeRoster, type RosterPayload } from "../sync";
 import {
 	type BlobSyncOptions,
 	type BlobSyncSession,
@@ -47,7 +47,8 @@ export function rosterOf(pubkeys: string[]): RosterPayload {
 	};
 }
 
-/** Two connected ends, "aaaa" (a) and "bbbb" (b), delivering in order. */
+/** Two connected ends, "aaaa" (a) and "bbbb" (b), delivering in order. Local, as on the desktop
+ * link: a test of the mesh's handshake sets peerKk. */
 export function peerPipe(): { a: PeerSession; b: PeerSession; closed: () => number } {
 	let closes = 0;
 	let pushA: (d: string) => void = () => {};
@@ -60,8 +61,8 @@ export function peerPipe(): { a: PeerSession; b: PeerSession; closed: () => numb
 		closes++;
 	};
 	return {
-		a: { remotePubkey: "bbbb", initiator: true, channel: endA.channel, close },
-		b: { remotePubkey: "aaaa", initiator: false, channel: endB.channel, close },
+		a: { remotePubkey: "bbbb", initiator: true, channel: endA.channel, close, local: true },
+		b: { remotePubkey: "aaaa", initiator: false, channel: endB.channel, close, local: true },
 		closed: () => closes,
 	};
 }
@@ -107,11 +108,17 @@ export function testBlobSession(
 	});
 }
 
+interface FakeMesh {
+	turningAway?: () => boolean;
+	letBack?: (roster: number) => void;
+}
+
 /** The relay mesh, for what only a relay session does, such as hearing out a device the roster
- * doesn't hold: it brings each peer handed to `dial`, as an announce would. Pass `join` and a wasm
- * from `relayWasm`. */
-export function fakeRelay(): {
-	join: (opts: MeshOptions) => Promise<Stoppable>;
+ * doesn't hold: it brings each peer handed to `dial`, as an announce would, flagged as a current
+ * build unless it has a peerKk of its own. Pass `join` and a wasm from `relayWasm`; `mesh` stands
+ * in for the joined mesh's turningAway and letBack. */
+export function fakeRelay(mesh: FakeMesh = {}): {
+	join: (opts: MeshOptions) => Promise<Stoppable & FakeMesh>;
 	dial: (peer: PeerSession) => void;
 } {
 	let onPeer: ((peer: PeerSession) => void) | null = null;
@@ -120,11 +127,32 @@ export function fakeRelay(): {
 		join: async (opts) => {
 			onPeer = opts.onPeer;
 			for (const peer of early.splice(0)) onPeer(peer);
-			return { stop() {} };
+			return { stop() {}, ...mesh };
 		},
-		dial: (peer) => {
+		dial: ({ local: _local, ...session }) => {
+			const peer = { ...session, peerKk: session.peerKk ?? (() => 2) };
 			if (onPeer) onPeer(peer);
 			else early.push(peer);
+		},
+	};
+}
+
+/** A relay whose mesh is turning a device away while `away` says so, recording what it lets back,
+ * and a roster read that counts its reads, reading `roster` until switched (null: unreadable). */
+export function turningAwayRelay(away: boolean, roster: RosterPayload | null) {
+	const letBacks: number[] = [];
+	let reads = 0;
+	return {
+		relay: fakeRelay({ turningAway: () => away, letBack: (r) => void letBacks.push(r) }),
+		letBacks,
+		reads: () => reads,
+		fetchLocalRoster: async () => {
+			reads++;
+			if (!roster) throw new Error("locked");
+			return encodeRoster(roster);
+		},
+		switchTo: (next: RosterPayload | null) => {
+			roster = next;
 		},
 	};
 }

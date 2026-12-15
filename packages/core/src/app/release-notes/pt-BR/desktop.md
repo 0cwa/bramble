@@ -1,11 +1,14 @@
 ---
-version: 0.25.0
+version: 0.27.0
 ---
 
-Cada cofre agora pode ter suas próprias cores, incluindo as paletas do Catppuccin.
+O Acesso Rápido não abre mais cortado, e no Windows adicionar uma chave de segurança funciona novamente.
 
-- Agora é possível dar a cada cofre suas próprias cores em Configurações → Aparência: as cores do Bramble ou as paletas Frappé, Macchiato ou Mocha do Catppuccin. As cores acompanham o cofre em seus outros dispositivos.
-- Agora é possível importar do mSecure usando o CSV exportado pelo aplicativo para Mac ou Windows.
-- As importações do 1Password mantêm as opções em campos suspensos, exibem datas como datas e mantêm sites em itens que não são logins.
-- Se outro dispositivo salvar algo que esta versão ainda não reconhece, o item aparece com uma nota para atualizar o Bramble em vez de impedir o carregamento da sua lista.
-- Se um servidor de sincronização perder os dados, os seus dispositivos enviam uns aos outros uma cópia completa quando se reconectam, para que nenhuma alteração se perca.
+- O Acesso Rápido não abre mais cortado em tamanhos de texto maiores.
+- Atribua um nome ao destino do backup e cada cartão de backup indica para onde faz backup.
+- No Windows, adicionar uma chave de segurança funciona novamente, em uma única caixa de diálogo nas versões recentes, e o ícone da bandeja segue a configuração clara ou escura da barra de tarefas.
+- O Waterfox se vincula ao aplicativo para desktop sem o Firefox instalado.
+- Backups na nuvem aparecem novamente em Configurações, onde haviam desaparecido.
+- Uma exportação KeePass abre no KeePassXC mesmo quando um valor contém um caractere de controle.
+- O texto menos brilhante do modo escuro é mais fácil de ler, e os menus suspensos seguem o tema Escuro ou Claro que você escolheu.
+- Correções de segurança.

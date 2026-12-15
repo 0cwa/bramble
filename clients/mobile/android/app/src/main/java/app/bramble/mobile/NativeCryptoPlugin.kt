@@ -7,6 +7,8 @@ import com.getcapacitor.Plugin
 import com.getcapacitor.PluginCall
 import com.getcapacitor.PluginMethod
 import com.getcapacitor.annotation.CapacitorPlugin
+import java.io.File
+import java.io.IOException
 import java.io.RandomAccessFile
 import org.json.JSONObject
 import uniffi.vault_crypto.CryptoException
@@ -86,7 +88,8 @@ class NativeCryptoPlugin : Plugin() {
 
     @PluginMethod
     fun generateVek(call: PluginCall) = call.runCrypto {
-        call.resolve(JSObject().put("value", uniffi.vault_crypto.generateVek()))
+        uniffi.vault_crypto.generateVek()
+        call.resolve()
     }
 
     @PluginMethod
@@ -105,7 +108,8 @@ class NativeCryptoPlugin : Plugin() {
 
     @PluginMethod
     fun rotateVek(call: PluginCall) = call.runCrypto {
-        call.resolve(JSObject().put("value", uniffi.vault_crypto.rotateVek()))
+        uniffi.vault_crypto.rotateVek()
+        call.resolve()
     }
 
     @PluginMethod
@@ -139,8 +143,15 @@ class NativeCryptoPlugin : Plugin() {
         val wrapped = str(call, "wrappedVekB64") ?: return
         val mv = bytes(call, "magicVersionB64") ?: return
         call.runCrypto {
-            val ok = uniffi.vault_crypto.unwrapVekPassword(pw, salt, slot, verifier, wrapIv, wrapped, mv)
-            call.resolve(JSObject().put("value", ok))
+            // Counted with the providers' tries.
+            val tried = UnlockAttempts.attempt(context) {
+                uniffi.vault_crypto.unwrapVekPassword(pw, salt, slot, verifier, wrapIv, wrapped, mv)
+            }
+            when (tried) {
+                is UnlockAttempts.Try.Wait ->
+                    call.reject("Too many tries", "UNLOCK_WAIT", JSObject().put("waitMs", tried.ms))
+                is UnlockAttempts.Try.Done -> call.resolve(JSObject().put("value", tried.ok))
+            }
         }
     }
 
@@ -417,34 +428,40 @@ class NativeCryptoPlugin : Plugin() {
     // --- KDBX4 import ---
 
     // Attachments are written into `dir`, one file each, and only their paths come back: a
-    // database's files can be far larger than is sensible to send over the bridge.
+    // database's files can be far larger than is sensible to send over the bridge. Its key
+    // derivation uses the file's own settings, up to a minute, and plugin calls share one thread,
+    // so it runs on its own.
+    private val kdbxThread = java.util.concurrent.Executors.newSingleThreadExecutor()
+
     @PluginMethod
     fun openKdbx4(call: PluginCall) {
         val file = bytes(call, "fileB64") ?: return
         val pw = str(call, "password") ?: return
         val dir = str(call, "dir") ?: return
         val keyfile = call.getString("keyfileB64")?.let { Base64.decode(it, Base64.NO_WRAP) }
-        call.runCrypto {
-            val opened = uniffi.vault_crypto.openKdbx4(file, pw, keyfile, dir)
-            val arr = JSArray()
-            for (e in opened.entries) {
-                val strings = JSArray()
-                for (s in e.strings) {
-                    strings.put(
-                        JSObject().put("key", s.key).put("value", s.value).put("protected", s.`protected`)
-                    )
+        kdbxThread.execute {
+            call.runCrypto {
+                val opened = uniffi.vault_crypto.openKdbx4(file, pw, keyfile, dir)
+                val arr = JSArray()
+                for (e in opened.entries) {
+                    val strings = JSArray()
+                    for (s in e.strings) {
+                        strings.put(
+                            JSObject().put("key", s.key).put("value", s.value).put("protected", s.`protected`)
+                        )
+                    }
+                    val binaries = JSArray()
+                    for (b in e.binaries) {
+                        binaries.put(JSObject().put("name", b.name).put("index", b.index.toLong()))
+                    }
+                    arr.put(JSObject().put("strings", strings).put("binaries", binaries))
                 }
-                val binaries = JSArray()
-                for (b in e.binaries) {
-                    binaries.put(JSObject().put("name", b.name).put("index", b.index.toLong()))
+                val attachments = JSArray()
+                for (a in opened.attachments) {
+                    attachments.put(JSObject().put("path", a.path).put("size", a.size.toLong()))
                 }
-                arr.put(JSObject().put("strings", strings).put("binaries", binaries))
+                call.resolve(JSObject().put("entries", arr).put("attachments", attachments))
             }
-            val attachments = JSArray()
-            for (a in opened.attachments) {
-                attachments.put(JSObject().put("path", a.path).put("size", a.size.toLong()))
-            }
-            call.resolve(JSObject().put("entries", arr).put("attachments", attachments))
         }
     }
 
@@ -477,7 +494,7 @@ class NativeCryptoPlugin : Plugin() {
         val priv = str(call, "localPrivB64") ?: return
         val remote = str(call, "remotePubB64") ?: return
         call.runCrypto {
-            val s = uniffi.vault_crypto.handshakeStartInitiator(priv, remote)
+            val s = uniffi.vault_crypto.handshakeStartInitiator(priv, remote, call.getString("pskB64"))
             call.resolve(JSObject().put("sessionId", s.sessionId.toLong()).put("message", s.message))
         }
     }
@@ -487,7 +504,7 @@ class NativeCryptoPlugin : Plugin() {
         val priv = str(call, "localPrivB64") ?: return
         val remote = str(call, "remotePubB64") ?: return
         call.runCrypto {
-            val id = uniffi.vault_crypto.handshakeStartResponder(priv, remote)
+            val id = uniffi.vault_crypto.handshakeStartResponder(priv, remote, call.getString("pskB64"))
             call.resolve(JSObject().put("value", id.toLong()))
         }
     }
@@ -693,6 +710,37 @@ class NativeCryptoPlugin : Plugin() {
         }
     }
 
+    // --- the short code's ML-KEM seal, keyed by the courier's session ---
+
+    @PluginMethod
+    fun shortCodeKemKeypair(call: PluginCall) {
+        val sid = u32(call, "sessionId") ?: return
+        call.runCrypto {
+            call.resolve(JSObject().put("value", uniffi.vault_crypto.shortCodeKemKeypair(sid)))
+        }
+    }
+
+    @PluginMethod
+    fun shortCodeKemSeal(call: PluginCall) {
+        val sid = u32(call, "sessionId") ?: return
+        val ek = str(call, "ekB64") ?: return
+        val plaintext = str(call, "plaintext") ?: return
+        call.runCrypto {
+            val s = uniffi.vault_crypto.shortCodeKemSeal(sid, ek, plaintext)
+            call.resolve(JSObject().put("value", JSObject().put("kem", s.kem).put("sealed", s.sealed)))
+        }
+    }
+
+    @PluginMethod
+    fun shortCodeKemOpen(call: PluginCall) {
+        val sid = u32(call, "sessionId") ?: return
+        val kem = str(call, "kemB64") ?: return
+        val sealed = str(call, "sealedB64") ?: return
+        call.runCrypto {
+            call.resolve(JSObject().put("value", uniffi.vault_crypto.shortCodeKemOpen(sid, kem, sealed)))
+        }
+    }
+
     // --- file attachments (see docs/file-attachments.md) ---
     //
     // Path-based on purpose: a 100 MB attachment must never cross this bridge. The webview
@@ -787,6 +835,19 @@ class NativeCryptoPlugin : Plugin() {
                 file.readFully(bytes)
                 call.resolve(JSObject().put("value", Base64.encodeToString(bytes, Base64.NO_WRAP)))
             }
+        }
+    }
+
+    /** Put a finished file in another's place in one step: a reader gets the old one or the new one. */
+    @PluginMethod
+    fun replaceFile(call: PluginCall) {
+        val from = File(str(call, "from") ?: return)
+        val to = File(str(call, "to") ?: return)
+        call.runCrypto {
+            // On disk first, or a power cut could leave the name on an empty file.
+            RandomAccessFile(from, "rw").use { it.fd.sync() }
+            if (!from.renameTo(to)) throw IOException("couldn't replace ${to.name}")
+            call.resolve()
         }
     }
 

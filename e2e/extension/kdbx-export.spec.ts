@@ -3,9 +3,18 @@ import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
-import { createVault, openExampleLogin, openPopup, optionsUrl, STRONG_PW } from "./helpers";
+import {
+	addTapToUnlockKey,
+	addVirtualAuthenticator,
+	createVault,
+	openExampleLogin,
+	openPopup,
+	openSettings,
+	optionsUrl,
+	STRONG_PW,
+} from "./helpers";
 
 // KDBX export, end to end through the real extension: seed a vault, export it as a .kdbx under a
 // password chosen for the FILE, then feed that file back through the app's own .kdbx import. The
@@ -46,27 +55,37 @@ async function seedEntries(page: Page, extensionId: string) {
 	await expect(page.getByRole("heading", { name: /Imported 5 items/i })).toBeVisible();
 }
 
-/** From an unlocked popup, open Settings -> Backups and the KDBX export dialog. */
-async function openExportDialog(page: Page) {
-	await page.getByRole("button", { name: "Settings" }).click();
+/** From an unlocked popup, open Settings -> Backups and the KDBX export dialog, with the vault's
+ * master password (`master`) typed in: writing the file asks for it again. */
+async function openExportDialog(page: Page, master = STRONG_PW) {
+	await openSettings(page);
 	await page.getByRole("button", { name: "Backups", exact: true }).click();
 	// Both export rows carry a "Export" label, so target the aria-label that distinguishes them.
 	await page.getByRole("button", { name: "Export as KeePass" }).click();
 	const modal = page.getByRole("dialog");
 	await expect(modal.getByRole("heading", { name: /Export as KeePass/i })).toBeVisible();
+	await modal.getByLabel("Master password", { exact: true }).fill(master);
 	return modal;
+}
+
+/** The file's own password and its confirmation. */
+async function fillFilePassword(modal: Locator, password: string, confirm = password) {
+	await modal.getByLabel("Password for the file", { exact: true }).fill(password);
+	await modal.getByLabel("Confirm password", { exact: true }).fill(confirm);
 }
 
 /** Run the export with `password`/`confirm` and return where the download landed. */
 async function exportKdbx(page: Page, password: string, confirm = password) {
 	const modal = await openExportDialog(page);
-	await modal.locator('input[type="password"]').nth(0).fill(password);
-	await modal.locator('input[type="password"]').nth(1).fill(confirm);
+	await fillFilePassword(modal, password, confirm);
 	const downloadPromise = page.waitForEvent("download");
 	await modal.getByRole("button", { name: "Export", exact: true }).click();
 	const download = await downloadPromise;
 	const out = path.join(mkdtempSync(path.join(tmpdir(), "bramble-kdbx-")), "export.kdbx");
 	await download.saveAs(out);
+	// Written: it asks for the file to be deleted once done with, and closes on Done.
+	await expect(modal.getByText(/^File saved\. Delete it once you're done with it/)).toBeVisible();
+	await modal.getByRole("button", { name: "Done", exact: true }).click();
 	return { out, download, modal };
 }
 
@@ -86,7 +105,6 @@ test("exports the vault as a .kdbx the app can read back", async ({ context, ext
 	const bytes = readFileSync(out);
 	expect(bytes.subarray(0, 8).toString("hex")).toBe("03d9a29a67fb4bb5");
 	expect(bytes.readUInt16LE(10)).toBe(4);
-	// The dialog closes on success.
 	await expect(modal).toBeHidden();
 
 	// Read it back through the app's own .kdbx import: proof the file is a real KDBX4 database,
@@ -141,13 +159,66 @@ test("a mismatched confirmation blocks the export", async ({ context, extensionI
 	const page = await context.newPage();
 	await openPopup(page, extensionId);
 	const modal = await openExportDialog(page);
-	await modal.locator('input[type="password"]').nth(0).fill(FILE_PW);
-	await modal.locator('input[type="password"]').nth(1).fill(`${FILE_PW}-typo`);
+	await fillFilePassword(modal, FILE_PW, `${FILE_PW}-typo`);
 	await modal.getByRole("button", { name: "Export", exact: true }).click();
 
 	await expect(modal.getByText(/don't match/i)).toBeVisible();
 	// Dialog stays open so the typo is fixable, and nothing was written.
 	await expect(modal.getByRole("heading", { name: /Export as KeePass/i })).toBeVisible();
+});
+
+// The file opens anywhere under a password of the holder's choosing, so a popup left unlocked must
+// not be enough to write it.
+test("a wrong master password writes nothing", async ({ context, extensionId }) => {
+	const setup = await context.newPage();
+	await createVault(setup, extensionId);
+
+	const page = await context.newPage();
+	await openPopup(page, extensionId);
+	let downloads = 0;
+	page.on("download", () => downloads++);
+	const modal = await openExportDialog(page, `${STRONG_PW}-wrong`);
+	await fillFilePassword(modal, FILE_PW);
+	await modal.getByRole("button", { name: "Export", exact: true }).click();
+
+	await expect(modal.getByText("Incorrect master password")).toBeVisible();
+	await expect(modal.getByRole("heading", { name: /Export as KeePass/i })).toBeVisible();
+	await expect(modal.getByText(/^File saved/)).toHaveCount(0);
+	expect(downloads).toBe(0);
+});
+
+// Whoever gets the file can guess at its password offline for as long as they like, so it is
+// held to the master password's rules.
+test("a short file password is refused, and a weak one needs the user's say-so", async ({
+	context,
+	extensionId,
+}) => {
+	const setup = await context.newPage();
+	await createVault(setup, extensionId);
+
+	const page = await context.newPage();
+	await openPopup(page, extensionId);
+	const modal = await openExportDialog(page);
+	const fill = (pw: string) => fillFilePassword(modal, pw);
+	const exportButton = modal.getByRole("button", { name: "Export", exact: true });
+
+	await fill("seven77");
+	await exportButton.click();
+	await expect(modal.getByText("Use at least 8 characters.")).toBeVisible();
+
+	await fill("password1");
+	await expect(
+		modal.getByText("This password is weak. Anyone who gets this file could crack it offline."),
+	).toBeVisible();
+	await expect(exportButton).toBeDisabled();
+	await modal.getByText("Use this password anyway").click();
+	const downloadPromise = page.waitForEvent("download");
+	await exportButton.click();
+	await downloadPromise;
+	// Written: it asks for the file to be deleted once done with, and closes on Done.
+	await expect(modal.getByText(/^File saved\. Delete it once you're done with it/)).toBeVisible();
+	await modal.getByRole("button", { name: "Done", exact: true }).click();
+	await expect(modal).toBeHidden();
 });
 
 /** KeePassXC's command line, when it is installed: a reader of the file we did not write. */
@@ -245,4 +316,31 @@ test("carries passkeys as KeePassXC stores them, and back into Bramble", async (
 	await popup.getByRole("button", { name: "Go to vault" }).click();
 	await popup.getByLabel(/Search vault/i).fill("GitHub");
 	await expect(popup.getByRole("img", { name: /Holds a passkey/ })).toBeVisible();
+});
+
+test("a key-only vault exports after a tap of one of its keys", async ({
+	context,
+	extensionId,
+}) => {
+	const setup = await context.newPage();
+	await createVault(setup, extensionId);
+
+	const page = await context.newPage();
+	await addVirtualAuthenticator(page, { hasPrf: true });
+	await openPopup(page, extensionId, { detached: true });
+	await addTapToUnlockKey(page, "This device", "Only key");
+	await expect(page.getByText("Only key")).toBeVisible();
+	await page.getByRole("button", { name: /Require master password to unlock/i }).click();
+	await page.getByRole("button", { name: "Disable master password" }).click();
+	await expect(page.getByText(/Off\. You unlock by tapping a key/i)).toBeVisible();
+
+	await page.getByRole("button", { name: "Backups", exact: true }).click();
+	await page.getByRole("button", { name: "Export as KeePass" }).click();
+	const modal = page.getByRole("dialog");
+	await expect(modal.getByLabel("Master password", { exact: true })).toHaveCount(0);
+	await fillFilePassword(modal, FILE_PW);
+	const downloadPromise = page.waitForEvent("download");
+	await modal.getByRole("button", { name: "Export", exact: true }).click();
+	await downloadPromise;
+	await expect(modal.getByText(/^File saved\. Delete it once you're done with it/)).toBeVisible();
 });

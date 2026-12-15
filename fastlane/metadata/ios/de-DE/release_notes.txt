@@ -1,12 +1,11 @@
-Was ist neu in dieser Version:
+Neu in dieser Version:
 
-- Eintrag über das ⋮-Menü in der Liste archivieren, mit Rückgängig-Funktion. Auf dieselbe Weise aus Ihren archivierten Einträgen wiederherstellen.
-- Passwort in großer Schrift anzeigen, um es auf einem Bildschirm abzulesen, während Sie es auf einem anderen eingeben.
-- Das Kopieren oder Teilen eines Kopplungscodes sperrt Bramble nicht mehr und bricht die Einladung nicht mehr ab. Ein Gerät, das erneut beitritt, ersetzt seinen alten Eintrag, statt doppelt angezeigt zu werden.
-- Geräte, die einander nicht direkt erreichen können, synchronisieren jetzt über das Relay, statt es endlos zu versuchen.
-- Importe aus 1Password 7 und älter brechen nicht mehr bei einem Datum ab, das sie nicht lesen können.
-- E-Mail-Aliasse mit benutzerdefinierter Domain können nach der Website benannt werden, und SimpleLogin behält Ihren Alias-Stil bei, sobald Sie eine Domain gewählt haben.
-- Beim Ausfüllen eines Passworts werden Logins für die eigene Subdomain der jeweiligen Seite zuerst aufgeführt.
-- Verschiedene Verbesserungen der Benutzeroberfläche.
+- Unter iOS 26.2 und neuer schlägt AutoFill bei Registrierungsformularen ein sicheres Passwort vor und speichert die Logins, mit denen Sie sich registrieren oder die Sie ändern. Unter iOS 18 und neuer kann es Text in beliebige Felder einfügen.
+- Bei mehr als einem Tresor startet AutoFill mit dem zuletzt geöffneten Tresor, und Sie können auf seinen Bildschirmen den Tresor wechseln.
+- Geben Sie einem Sicherungsziel einen Namen, und jede Sicherungskarte gibt an, wohin sie sichert.
+- Ein KeePass-Export lässt sich auch dann in KeePassXC öffnen, wenn ein Wert ein Steuerzeichen enthält.
+- Der dunklere Text im Dunkelmodus ist besser lesbar, und Dropdowns übernehmen das von Ihnen gewählte dunkle oder helle Theme.
+- Cloud-Backups werden in den Einstellungen auf älteren iOS-Versionen wieder angezeigt.
+- Auf dem iPhone Duo füllt Bramble jetzt den Bildschirm aus, zusammengeklappt oder aufgeklappt. Aufgeklappt werden Ihre Liste und der geöffnete Eintrag nebeneinander angezeigt.
 
 Kein Konto erforderlich, und alles, was Ihr Gerät verlässt, ist Ende-zu-Ende-verschlüsselt.

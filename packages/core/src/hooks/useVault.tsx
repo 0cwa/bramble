@@ -11,11 +11,20 @@ import {
 } from "react";
 import type { SubdomainMatchMode } from "../adapters/autofill";
 import type { BiometryType } from "../adapters/biometric";
-import { type PasskeyPrfSecrets, VAULT_OPEN_FAILED } from "../adapters/crypto";
+import {
+	CRYPTO_PERSISTENCE_FAILED,
+	CRYPTO_SESSION_CHANGED,
+	type PasskeyPrfSecrets,
+	UnlockWaitError,
+	type UnwrapPasswordSlotInput,
+	VAULT_OPEN_FAILED,
+} from "../adapters/crypto";
 import type { PickedAttachment } from "../adapters/files";
 import { buildBackup } from "../backup/archive";
 import type { RandomAccessSource } from "../backup/zip";
 import { usePlatform } from "../context/PlatformContext";
+import { type IconResult, queueIconFetch, savedWantsIcon } from "../entry-icons/fetch-queue";
+import type { EntryIcon } from "../entry-icons/saved";
 import { openBrambleFile, storeSealedAttachment } from "../import/bramble";
 import type { ImportResult, PlacedAttachment } from "../import/types";
 import { isVaultEmpty, readVaultContents } from "../vault/vault-empty";
@@ -121,7 +130,7 @@ interface BaseEntryData {
 	name: string;
 	notes?: string;
 	customFields?: CustomField[];
-	/** Epoch ms the entry was created; backfilled on next edit for legacy entries. */
+	/** Epoch ms the entry was created; absent on entries older than this field. */
 	createdAt?: number;
 	/** Epoch ms of the last edit (not bumped by a use). */
 	updatedAt?: number;
@@ -140,6 +149,9 @@ interface BaseEntryData {
 	 * the vault and in exports, but leave the list and every autofill projection.
 	 */
 	archivedAt?: number;
+	/** An icon saved on the entry, shown in place of the letter tile (docs/entry-icons.md). Read it
+	 *  through `entryIcon`, which checks it. */
+	icon?: EntryIcon;
 	/** Which write last changed each part (docs/sync-conflicts.md, Phase B); vault/parts.ts writes it. */
 	partStamps?: Record<string, Hlc>;
 	/** Which write added each list item, by list and item key. */
@@ -268,8 +280,10 @@ export type DeleteVaultAuth = { password: string } | { webauthnKey: true };
 
 import { aliasConfigKeyFor, aliasConfiguredHintKeyFor, aliasHintValue } from "../aliases/config";
 import { backupTargetsKeyFor } from "../backup/config";
+import { flagValue } from "../dev-flags";
 import { exportToOs } from "../exchange";
 import { toKdbxExport } from "../export/kdbx";
+import { sealPortableVaultFile } from "../export/portable-vault";
 import {
 	COMBINE_CONCURRENT_EDITS,
 	combinePayload,
@@ -287,9 +301,12 @@ import {
 	formatHlc,
 	type Hlc,
 	type HybridClock,
+	INVITE_TTL_MS,
 	liveFiles,
 	makeClock,
 	mergeEntriesPayload,
+	PAIRING_CODE_EXPIRED,
+	pairingCodeExpired,
 	type RosterEntry,
 	type SyncedSettings,
 	shownFiles,
@@ -297,6 +314,16 @@ import {
 import { deviceNameKey, givenDeviceName } from "../sync/device-names";
 import { formerGroups, groupFingerprint, sameVault, withFormerGroup } from "../sync/former-groups";
 import { withSyncGroupLock } from "../sync/group-lock";
+import {
+	formatShortCode,
+	parseShortCode,
+	SHORT_CODE_BAD_RELAY,
+	SHORT_CODE_LENGTH,
+	SHORT_CODE_MISMATCH,
+	SHORT_CODE_TYPO,
+	SHORT_CODE_UNREACHABLE,
+	type ShortCode,
+} from "../sync/short-code";
 import {
 	holdGroup,
 	letGoOfGroup,
@@ -307,6 +334,8 @@ import {
 } from "../sync/sync-keys";
 import type { FileTransferStatus } from "../sync/transport/blob-sync";
 import { base64ToBytes, bytesToBase64 } from "../util/bytes";
+import { defaultDeviceLabel } from "../util/device-label";
+import { formatIn } from "../util/format-date";
 import { UserFacingError } from "../util/user-facing-error";
 import {
 	biometricUnlockFlow,
@@ -340,14 +369,17 @@ import {
 } from "../vault/file-mutations";
 import { publishToPlatform } from "../vault/publish-index";
 import { quarantineEntries } from "../vault/quarantine";
+import { ReauthFailedError, type VaultReauth } from "../vault/reauth";
 import { decryptEntriesOrRecover } from "../vault/recover-entries";
 import {
 	generateRecoveryCode as makeRecoveryCode,
 	normalizeRecoveryCode,
 } from "../vault/recovery-code";
+import { makeSlotGuard, type OlderCopy, OlderVaultFileError } from "../vault/slot-mark";
 import {
 	addWebauthnSlot,
 	describeWebauthnKeys,
+	hasTriedWayIn,
 	matchSlotByCredentialId,
 	removePasswordSlot,
 	removeWebauthnSlot,
@@ -358,16 +390,35 @@ import {
 	type WebauthnKeyMeta,
 } from "../vault/slot-policy";
 import { TRANSFER_LANDED_KEY, TRANSFER_OUT_KEY } from "../vault/transfer";
+import {
+	describeTravel,
+	keysToPublish,
+	keyTravels,
+	REMOVED,
+	type ReconciledKeys,
+	reconcileUnlockKeys,
+	recordFor,
+	travellingKeys,
+	unlockKeySetting,
+	unlockKeysPending,
+	unlockKeysState,
+	withoutUnlockKeys,
+	withUnlockKeysRemoved,
+} from "../vault/unlock-keys";
+import type { VaultColor } from "../vault/vault-colors";
 import { displayLabel } from "../vault/vault-registry";
 import { visibleEntries } from "../vault/visible";
 import {
 	createPrfCredential,
 	getPrfSecretAcrossRpIds,
+	rpIdFor,
+	slotRpId,
 	unlockRpIdOrder,
 	type WebauthnKeyKind,
 } from "../vault/webauthn-ceremony";
-import { withVaultWriteLock } from "../vault/write-lock";
+import { vaultWriteLockHeldHere, withVaultWriteLock } from "../vault/write-lock";
 import { type SyncedSettingsAccess, SyncedSettingsContext } from "./synced-settings";
+import { useFlag } from "./useFlag";
 import { PER_VAULT_PREF_KEYS, PREF_ALIAS_PROVIDER } from "./usePrefs";
 import {
 	type GroupAdmission,
@@ -381,6 +432,8 @@ export { entryDataSchema };
 
 // Renaming this VALUE would orphan every existing user's key labels; only the constant moved.
 const WEBAUTHN_KEY_LABELS_PREF = "pref.securityKeyLabels";
+/** Set when a vault's damaged file was replaced by the copy saved before it, until dismissed. */
+const RESTORED_COPY_KEY = (vaultId: string) => `vault.restoredCopy:${vaultId}`;
 
 /** A key's secret did not open its slot: the wrong secret, not a refused or missing key. */
 export class VerifierMismatchError extends Error {}
@@ -402,6 +455,9 @@ export interface VaultState {
 	/** The last lock came from leaving the app (mobile), so the unlock returns to the screen it left.
 	 * Every other lock unlocks to the list. */
 	lockedAway: boolean;
+	/** The selected vault is unlocked and its entries are the ones loaded. Unlocked alone isn't
+	 * enough: just after a switch, what is loaded is still the last vault's. */
+	vaultOpen: boolean;
 	/** Vault has at least one webauthn slot (gates the "Use security key" button). */
 	hasWebauthnSlot: boolean;
 	/** Vault has a master-password slot. False for a security-key-only vault. */
@@ -441,6 +497,13 @@ export interface VaultState {
 	error: string | null;
 	/** A vault exists on disk but its blob couldn't be read/decoded; null when readable. */
 	vaultError: string | null;
+	/** The vault's file holds unlock methods this device didn't last save (vault/slot-mark): in
+	 * the live file, or in the copy saved before it that would replace a damaged one. Nothing opens
+	 * or saves until the user chooses to open it anyway. */
+	olderVaultFile: OlderCopy | null;
+	/** A damaged vault file was replaced by the copy saved before it, so the last save may be
+	 * missing. Stays until dismissed. */
+	restoredCopy: boolean;
 	/** Platform exposes a device-local biometric gate (mobile). Gates the biometric UI entirely. */
 	biometricSupported: boolean;
 	/** Biometric hardware is present and enrolled, so enabling can be offered. */
@@ -452,6 +515,8 @@ export interface VaultState {
 	/** A biometric is actually enrolled, so a biometry-only gate is possible. False on a
 	 * passcode-only device, where passcode fallback is the only gate there is. */
 	biometryEnrolled: boolean;
+	/** The gate holds the key in memory only, so its switch is the stored pref, not `biometricEnabled`. */
+	biometricSessionOnly: boolean;
 }
 
 /** Vault actions. Referentially stable for the provider's lifetime. */
@@ -473,11 +538,16 @@ export interface VaultActions {
 	 * caught up through React state yet (restore's first vault). Omit it to unlock the active one. */
 	unlock(password: string, vaultId?: string): Promise<void>;
 	lock(): Promise<void>;
+	/** Open the vault although its file holds unlock methods this device didn't last save
+	 * (`olderVaultFile`): the user's call. Its methods become the ones kept to from here. */
+	openOlderVaultFile(): Promise<void>;
+	/** Close the notice that a damaged vault file was replaced by the copy saved before it. */
+	dismissRestoredCopy(): void;
 	/** Lock the open vault and select another, landing on its unlock screen. Never opens the other
 	 * first: one vault's key at a time. See docs/multiple-vaults.md "Switching from the header". */
 	switchVault(id: string): Promise<void>;
 	/** Creates a new vault (parallel to any existing ones) and returns its initial plaintext recovery code (shown once). */
-	createVault(password: string, label?: string): Promise<string>;
+	createVault(password: string, label?: string, color?: VaultColor): Promise<string>;
 	/**
 	 * Delete the active vault after re-auth (master password, or a security-key tap). This is the
 	 * only in-app path that erases a vault's blob: it re-verifies, then erases the bytes and forgets
@@ -506,16 +576,27 @@ export interface VaultActions {
 	/**
 	 * Save the vault as a KeePass `.kdbx` (KDBX4), encrypted with `password` — chosen for the
 	 * file, unrelated to the master password. Unlike `exportVault` this re-encrypts decrypted
-	 * entries, so it only works unlocked. Rejects where the platform can't save files.
+	 * entries, so it only works unlocked, and only after `auth` (see `reauthorize`): the file opens
+	 * anywhere under a password of the holder's choosing. Rejects where the platform can't save
+	 * files, and with ReauthFailedError when `auth` doesn't check out.
 	 */
-	exportKdbx(password: string): Promise<void>;
+	exportKdbx(password: string, auth: VaultReauth): Promise<void>;
 	/**
-	 * Hand the vault to another app on this device via the OS (FIDO CXP). Like `exportKdbx`
-	 * this reads decrypted entries, so it needs an unlocked vault; unlike it, nothing is
-	 * written to disk. Resolves with any lossy-mapping warnings. Rejects where the platform
-	 * has no exchange adapter. See docs/credential-exchange.md.
+	 * Save `entries` as a `.bramble` file sealed under `password`, after `auth` as for exportKdbx:
+	 * it opens in any Bramble under that password.
 	 */
-	exportToApp(): Promise<string[]>;
+	exportSelection(
+		entries: readonly (EntryData & { id?: string })[],
+		password: string,
+		auth: VaultReauth,
+	): Promise<void>;
+	/**
+	 * Hand the vault to another app on this device via the OS (FIDO CXP), after `auth` as for
+	 * exportKdbx. Like `exportKdbx` this reads decrypted entries, so it needs an unlocked vault;
+	 * unlike it, nothing is written to disk. Resolves with any lossy-mapping warnings. Rejects
+	 * where the platform has no exchange adapter. See docs/credential-exchange.md.
+	 */
+	exportToApp(auth: VaultReauth): Promise<string[]>;
 	addEntry(data: EntryData): Promise<void>;
 	/**
 	 * Attach a file to an entry, or to none for a standalone Files item. Rejects where the
@@ -532,7 +613,8 @@ export interface VaultActions {
 	describeFile(record: FileRecord): Promise<FileMeta>;
 	/** Decrypt an attachment and hand it to the OS to open, share or save. Rejects where the
 	 * platform cannot, so check `canOpenFiles` first. */
-	openFile(record: FileRecord): Promise<void>;
+	/** "shown" when the file was shown in its folder rather than opened. See VaultFiles.present. */
+	openFile(record: FileRecord): Promise<"shown" | undefined>;
 	/** Decrypt an attachment into a place the user picks. False if they cancel. Rejects where
 	 * the platform cannot, so check `canSaveFiles` first. */
 	saveFile(record: FileRecord): Promise<boolean>;
@@ -589,6 +671,8 @@ export interface VaultActions {
 	touchEntry(id: string): Promise<void>;
 	/** Save breach check results in one write, without restamping (see `EntryMutations.setBreaches`). */
 	setEntriesBreach(results: readonly BreachResult[]): Promise<void>;
+	/** Save fetched icons in one write (see `EntryMutations.setIcons`). */
+	setEntriesIcon(results: readonly IconResult[]): Promise<void>;
 	/** The entry's sibling versions, decrypted, newest first. */
 	readConflictVersions(id: string): Promise<ConflictVersion[]>;
 	/** Resolve the entry's conflict; every version this device holds is superseded. */
@@ -619,17 +703,22 @@ export interface VaultActions {
 		newPassword: string,
 		currentPassword?: string,
 	): Promise<{ othersOnOldPassword: boolean }>;
-	/** Set (or re-enable) the master password by re-wrapping the in-memory VEK. */
-	setMasterPassword(password: string): Promise<void>;
+	/** Set (or re-enable) the master password by re-wrapping the in-memory VEK, after `auth` as
+	 * for exportKdbx: a password is a lasting way in, and the gates below would then take it. */
+	setMasterPassword(password: string, auth: VaultReauth): Promise<void>;
 	/** Remove the master-password slot. Requires a security key (invariant B). */
 	disableMasterPassword(): Promise<void>;
 	/** `pin`: the key's PIN typed into Bramble, where the platform takes it there (desktop). */
 	unlockWithWebauthnKey(opts?: { pin?: string }): Promise<void>;
-	/** `pin` / `newPin` as for unlock; `newPin` gives a key that has no PIN its first one. */
+	/** `auth` as for exportKdbx: a new key is a new way in. `pin` / `newPin` as for unlock;
+	 * `newPin` gives a key that has no PIN its first one. An aborted `signal` stops it between the
+	 * check and the key's request, so a cancel during the check adds nothing. `replaces`: the slot
+	 * of the same key being added again, whose credential mustn't refuse the new one. */
 	registerWebauthnKey(
 		label: string,
-		kind?: WebauthnKeyKind,
-		opts?: { pin?: string; newPin?: string },
+		kind: WebauthnKeyKind,
+		auth: VaultReauth,
+		opts?: { pin?: string; newPin?: string; signal?: AbortSignal; replaces?: string },
 	): Promise<void>;
 	revokeWebauthnKey(slotIdB64: string): Promise<void>;
 	/** Generate (or reset) the recovery code; returns the plaintext to show once. */
@@ -642,27 +731,30 @@ export interface VaultActions {
 	pairAgain(pairingCode: string, password: string, opts?: { viaLink?: boolean }): Promise<void>;
 	unlockWithRecoveryCode(code: string): Promise<void>;
 	/** Cache the in-memory VEK behind the device biometric gate. Requires the vault unlocked.
-	 * `allowPasscode` picks the OS gate; re-calling it is how that setting is changed. */
-	enableBiometric(allowPasscode: boolean): Promise<void>;
+	 * `allowPasscode` picks the OS gate; re-calling it is how that setting is changed. Turning it on,
+	 * or letting the passcode in, is a new way in, so those need `auth` as for exportKdbx. */
+	enableBiometric(allowPasscode: boolean, auth?: VaultReauth): Promise<void>;
 	/** Forget the device's biometric-cached VEK. */
 	disableBiometric(): Promise<void>;
 	/** Re-cache the VEK under the gate the settings now ask for, if biometric is enabled.
-	 * Never prompts; run after a successful unlock so the gate follows the setting. */
-	rearmBiometric(allowPasscode: boolean): Promise<void>;
+	 * Never prompts; run after a successful unlock so the gate follows the setting.
+	 * `sessionGate`: the stored switch of a session-only gate is on, so arm it. */
+	rearmBiometric(allowPasscode: boolean, sessionGate?: boolean): Promise<void>;
 	/** Biometric-prompt, unwrap the cached VEK, and unlock. Disables itself if the cache is stale
 	 * or the OS invalidated it. `allowPasscode` must match how the gate was armed. */
 	unlockWithBiometric(allowPasscode: boolean): Promise<void>;
 	/** Re-probe biometric availability + enabled (e.g. when Settings opens). */
 	refreshBiometric(): Promise<void>;
-	/** Start adding a device: returns a one-time pairing code and listens for the joiner. `password`
-	 * is the re-entered master password (Item A) that admission-signs the joiner; a vault without
-	 * one may not pair (MasterPasswordRequiredError). */
+	/** Start adding a device: returns a one-time pairing code, and a short code that fetches it (null
+	 * over the link), and listens for the joiner. `password` is the re-entered master password
+	 * (Item A) that admission-signs the joiner; a vault without one may not pair
+	 * (MasterPasswordRequiredError). See docs/short-pairing-code.md. */
 	inviteDevice(
 		relayUrl: string,
 		iceUrl: string | undefined,
 		password: string,
 		opts?: { viaLink?: boolean },
-	): Promise<string>;
+	): Promise<{ code: string; shortCode: string | null }>;
 	/** Join an existing group from a pairing code; rebuilds this device's vault under the chosen unlock method. */
 	joinGroup(pairingCode: string, unlock: JoinUnlock, opts?: { viaLink?: boolean }): Promise<void>;
 	/** Setup-flow join: create a NEW vault from a pairing code, then run the join in that vault's
@@ -739,6 +831,7 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 		backupCreds,
 		files: fileAdapter,
 		desktopLink,
+		slotMarks,
 	} = usePlatform();
 	// Vault actions reject with copy the screens render directly, so it has to be translated
 	// here rather than at each call site. Internal invariants below stay untranslated on purpose.
@@ -757,10 +850,12 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 		selectVault,
 		refresh: refreshRegistry,
 	} = useVaultRegistry();
-	const storage = useMemo(
-		() => makeVaultScopedStorage(platformStorage, activeId),
-		[platformStorage, activeId],
+	// Every write through here keeps the mark of the vault's unlock methods (vault/slot-mark).
+	const slotGuard = useMemo(
+		() => makeSlotGuard(makeVaultScopedStorage(platformStorage, activeId), slotMarks, activeId),
+		[platformStorage, slotMarks, activeId],
 	);
+	const storage = slotGuard.storage;
 	// Scope crypto to the active vault the same way storage is scoped, so every VEK-scoped op
 	// targets the right vault's key in the background's per-vault map. createVault binds
 	// explicitly to the NEW id (below), since the active id lags a fresh vault by a render.
@@ -768,6 +863,15 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 	const crypto = useMemo(
 		() => (activeId ? (platformCrypto.withVault?.(activeId) ?? platformCrypto) : platformCrypto),
 		[platformCrypto, activeId],
+	);
+	// A password check the device made wait (Android counts wrong tries), said as when to retry.
+	const unwrapPassword = useCallback(
+		(input: UnwrapPasswordSlotInput) =>
+			crypto.unwrapVekPassword(input).catch((e: unknown) => {
+				if (!(e instanceof UnlockWaitError)) throw e;
+				throw new Error(t`Too many tries. Try again ${formatIn(e.waitMs)}.`);
+			}),
+		[crypto, t],
 	);
 	// And the autofill index, so a native provider's copy names the vault it was written from.
 	const autofill = useMemo(
@@ -786,6 +890,7 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 	const [biometricEnabled, setBiometricEnabled] = useState(false);
 	const [biometryType, setBiometryType] = useState<BiometryType>("biometric");
 	const [biometryEnrolled, setBiometryEnrolled] = useState(false);
+	const [biometricSessionOnly, setBiometricSessionOnly] = useState(false);
 	const [ready, setReady] = useState(false);
 	const [entries, setEntries] = useState<Entry[]>([]);
 	// What every screen gets; the hidden unlock key stays in `entries` for mutations and the mirror.
@@ -802,14 +907,67 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 	// Set when a vault exists on disk but its blob can't be read/decoded (e.g. an
 	// FSA file whose read permission needs a fresh user gesture, or a corrupt blob).
 	const [vaultError, setVaultError] = useState<string | null>(null);
+	// Both belong to the vault they were seen in, so another vault shows neither.
+	const [olderSeen, setOlderSeen] = useState<{ vault?: string; copy: OlderCopy } | null>(null);
+	const olderVaultFile = olderSeen && olderSeen.vault === activeId ? olderSeen.copy : null;
+	const sawOlderFile = useCallback(
+		(copy: OlderCopy | null) => setOlderSeen(copy && { vault: activeId, copy }),
+		[activeId],
+	);
+	// A restored copy is kept in the device's settings until dismissed, not in this window: two
+	// windows read a damaged file at once, and the one that restores it may not be the one the
+	// user unlocks in.
+	const [restoredCopy, setRestoredCopy] = useState(false);
+	const restoredKey = activeId ? RESTORED_COPY_KEY(activeId) : null;
+	// Bumped by this window's own change, so a read that started before it can't undo it.
+	const restoredChange = useRef(0);
+	useEffect(() => {
+		setRestoredCopy(false);
+		if (!restoredKey) return;
+		let live = true;
+		const read = () => {
+			const change = restoredChange.current;
+			void storage
+				.getMeta<boolean>(restoredKey)
+				.then((value) => {
+					if (live && change === restoredChange.current) setRestoredCopy(value === true);
+				})
+				.catch(() => {});
+		};
+		read();
+		const off = storage.subscribeMeta?.(restoredKey, read);
+		return () => {
+			live = false;
+			off?.();
+		};
+	}, [storage, restoredKey]);
+	const sawRestoredCopy = useCallback(() => {
+		restoredChange.current++;
+		setRestoredCopy(true);
+		if (restoredKey) void storage.setMeta(restoredKey, true).catch(() => {});
+	}, [storage, restoredKey]);
 	const [webauthnKeyLabels, setWebauthnKeyLabels] = useState<Record<string, StoredKeyLabel>>({});
 
 	// Latest render's reactive state, mirrored to a ref so action callbacks can read
 	// current entries / labels / lock state without listing them as deps. That keeps every
 	// action referentially stable (its own context, never re-firing pure-action subscribers).
 	// Assigned during render: idempotent, the blessed idiom for a latest-value ref.
-	const latestRef = useRef({ entries, webauthnKeyLabels, isLocked, biometricEnabled, activeId });
-	latestRef.current = { entries, webauthnKeyLabels, isLocked, biometricEnabled, activeId };
+	const latestRef = useRef({
+		entries,
+		webauthnKeyLabels,
+		isLocked,
+		biometricEnabled,
+		activeId,
+		olderVaultFile,
+	});
+	latestRef.current = {
+		entries,
+		webauthnKeyLabels,
+		isLocked,
+		biometricEnabled,
+		activeId,
+		olderVaultFile,
+	};
 
 	// Sync metadata kept alongside (not on) the user-facing Entry: per-entry HLC
 	// stamps and the deletion graveyard. Held in refs because mutations thread
@@ -833,6 +991,9 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 	const loadedVaultRef = useRef<string | null>(null);
 	const [loadedVault, setLoadedVault] = useState<string | null>(null);
 	const reloadAfterMergeRef = useRef<() => void>(() => {});
+	// Records a travelling key's removal (vault/unlock-keys), reached from revokeWebauthnKey, which is
+	// defined before the entry mutations the record is written through.
+	const recordUnlockKeyRemovalRef = useRef<(slotIdB64: string) => Promise<void>>(async () => {});
 	// Moves on when the open vault closes or changes, so a reload that started before can't land after.
 	const openGenerationRef = useRef(0);
 	const markLoaded = useCallback((key: string | null) => {
@@ -867,15 +1028,31 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 		return clockRef.current.clock;
 	}, [storage, syncKey, activeId]);
 
-	/** Mint a fresh device id for a (re)join. A device id is stable and persisted, and a tombstoned id
+	/** Take a fresh device id for a (re)join. A device id is stable and persisted, and a tombstoned id
 	 * stays dead forever (sticky revocation, B1) — so a device re-added after being revoked must NOT
 	 * reuse its old id, or the group's tombstone drops its entry everywhere (it can't see itself and
-	 * peers can't see it). Clearing the id + cached clock makes the next ensureClock() generate a new
-	 * one, so the joiner enters as a genuinely new member. See docs/p2p-sync-revocation-hardening.md. */
-	const rotateDeviceId = useCallback(async (): Promise<void> => {
-		await storage.removeMeta(syncKey(DEVICE_ID_KEY));
-		clockRef.current = null;
-	}, [storage, syncKey]);
+	 * peers can't see it). The clock moves to `id` with it, so the joiner enters as a genuinely new
+	 * member. See docs/p2p-sync-revocation-hardening.md. */
+	const rotateDeviceId = useCallback(
+		async (id: string): Promise<void> => {
+			await storage.setMeta(syncKey(DEVICE_ID_KEY), id);
+			clockRef.current = { vaultId: activeId ?? null, clock: makeClock(id) };
+		},
+		[storage, syncKey, activeId],
+	);
+
+	/** Refuse a file whose unlock methods this device didn't last save, and say so on screen. */
+	const olderFile = useCallback(
+		(e: unknown) => {
+			if (!(e instanceof OlderVaultFileError)) return e;
+			sawOlderFile(e.copy);
+			return new OlderVaultFileError(
+				e.copy,
+				t`This vault's file is older than the last one saved on this device. Nothing was saved.`,
+			);
+		},
+		[t, sawOlderFile],
+	);
 
 	/** Read+decode the vault, falling back to the backup snapshot on decode failure. */
 	const readDecodedBlob = useCallback(async () => {
@@ -883,15 +1060,32 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 			const bytes = await storage.readVaultBlob();
 			return { bytes, blob: decodeVaultBlob(bytes) };
 		};
+		let read: Awaited<ReturnType<typeof tryDecode>>;
 		try {
-			return await tryDecode();
+			read = await tryDecode();
 		} catch (firstError) {
-			const restored = await storage.restoreVaultFromBackup().catch(() => false);
-			if (!restored) throw firstError;
-			console.warn("[vault] live vault file failed to decode; restored from backup snapshot");
-			return tryDecode();
+			// Under the write lock, and only if the file is still damaged: a save since the read is
+			// kept. A writer here may be this read's own caller, so then it goes back without it.
+			const restore = async () => {
+				try {
+					return await tryDecode();
+				} catch {}
+				const restored = await storage.restoreVaultFromBackup().catch((e: unknown) => {
+					if (e instanceof OlderVaultFileError) throw olderFile(e);
+					return false;
+				});
+				if (!restored) throw firstError;
+				sawRestoredCopy();
+				return tryDecode();
+			};
+			read = vaultWriteLockHeldHere() ? await restore() : await withVaultWriteLock(restore);
 		}
-	}, [storage]);
+		await slotGuard.check(read.blob).catch((e: unknown) => {
+			throw olderFile(e);
+		});
+		sawOlderFile(null);
+		return read;
+	}, [storage, slotGuard, olderFile, sawOlderFile, sawRestoredCopy]);
 
 	const refreshSlotMetadata = useCallback(async () => {
 		try {
@@ -907,14 +1101,31 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 		} catch (e) {
 			// Don't swallow: a vault that exists but can't be read must surface, not
 			// silently degrade to a passwordless/security-key-only unlock screen.
-			console.error("[vault] could not read vault for slot metadata:", e);
+			// An older file reads fine: the unlock screen shows the choice it needs instead.
+			const older = e instanceof OlderVaultFileError;
+			if (!older) console.error("[vault] could not read vault for slot metadata:", e);
 			setWebauthnSlots([]);
 			setHasPasswordSlot(false);
 			setHasRecoveryCode(false);
 			setWebauthnKeyLabels({});
-			setVaultError((e as Error).message);
+			setVaultError(older ? null : (e as Error).message);
 		}
 	}, [readDecodedBlob, storage]);
+
+	const openOlderVaultFile = useCallback(async () => {
+		const copy = latestRef.current.olderVaultFile;
+		if (!copy) return;
+		await withVaultWriteLock(() => slotGuard.accept(copy));
+		sawOlderFile(null);
+		if (copy === "snapshot") sawRestoredCopy();
+		await refreshSlotMetadata();
+	}, [slotGuard, sawOlderFile, sawRestoredCopy, refreshSlotMetadata]);
+
+	const dismissRestoredCopy = useCallback(() => {
+		restoredChange.current++;
+		setRestoredCopy(false);
+		if (restoredKey) void storage.removeMeta(restoredKey).catch(() => {});
+	}, [storage, restoredKey]);
 
 	/**
 	 * Publish the autofill index, best-effort.
@@ -959,23 +1170,26 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 		return platformAutofill.onProviderEnabled(() => void refreshAutofillIndex());
 	}, [isLocked, platformAutofill, refreshAutofillIndex]);
 
-	/** Read and open the vault's entries, setting aside any it can't decrypt; null when it has none. */
+	/** Read and open the vault's entries, setting aside any it can't decrypt; null when it has none.
+	 * `keyFromSlot`: the key was just unwrapped from this file's own slot, so the saved copy may stand
+	 * in for entries that won't open under it (vault/recover-entries). */
 	const openEntries = useCallback(
-		async (targetId: string | null | undefined, superseded?: () => boolean) => {
+		async (
+			targetId: string | null | undefined,
+			superseded?: () => boolean,
+			keyFromSlot = false,
+		) => {
 			const { blob } = await readDecodedBlob();
 			const diskSeen = blob.entriesCiphertext;
 			if (diskSeen.length === 0) return { diskSeen, payload: null, decrypted: [] as Entry[] };
 			// A blob that decodes but won't decrypt is the issue-#27 signature; recover from the
 			// verified snapshot where one exists. See vault/recover-entries.
 			const outerJson = await decryptEntriesOrRecover(
-				{
-					crypto,
-					storage,
-					onRestored: () =>
-						console.warn("[vault] entries failed to decrypt; restoring the verified snapshot"),
-				},
+				{ crypto, storage, onRestored: sawRestoredCopy, keyFromSlot },
 				blob,
-			);
+			).catch((e: unknown) => {
+				throw olderFile(e);
+			});
 			// The blob decrypted, so the key is right; a decode failure here means the
 			// payload shape is from an incompatible (older) format. Surface an actionable
 			// message instead of leaking raw decoder/zod internals to the unlock screen.
@@ -1023,6 +1237,7 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 				clock.witness(v.hlc);
 				for (const stamp of Object.values(v.vv ?? {})) clock.witness(stamp);
 			}
+			for (const rec of Object.values(payload.settings ?? {})) clock.witness(rec.hlc);
 			// One decrypt call for the whole vault: on the extension that is a single
 			// offscreen round-trip instead of one per entry (~1s -> a fraction on large
 			// vaults). Plaintexts come back in the same order as the entries.
@@ -1073,14 +1288,14 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 			}
 			return { diskSeen, payload, decrypted };
 		},
-		[readDecodedBlob, crypto, storage, ensureClock],
+		[readDecodedBlob, crypto, storage, ensureClock, olderFile, sawRestoredCopy],
 	);
 
 	/** Decrypt all entries and push the autofill index. */
 	// `vaultId` names the vault when the caller just created or selected it and this closure's
 	// `activeId` hasn't caught up (the restore screen's first-vault unlock).
 	const loadEntries = useCallback(
-		async (vaultId?: string, superseded?: () => boolean) => {
+		async (vaultId?: string, superseded?: () => boolean, keyFromSlot = false) => {
 			const targetId = vaultId ?? activeId;
 			const load = ++loadSeqRef.current;
 			// Bind the eventual plaintext cache publish to the unlocked session that started this
@@ -1094,7 +1309,7 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 			let opened: Awaited<ReturnType<typeof openEntries>>;
 			for (;;) {
 				const commits = commitSeqRef.current;
-				opened = await openEntries(targetId, superseded);
+				opened = await openEntries(targetId, superseded, keyFromSlot);
 				// A later load read a newer disk and shows it; a save committed meanwhile is newer than
 				// this read, and reading again picks it up.
 				if (!opened || load !== loadSeqRef.current || superseded?.()) return;
@@ -1150,10 +1365,12 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 		return recoverHeldGroup(storage, syncKey, slotId).catch(() => false);
 	}, [readDecodedBlob, storage, syncKey]);
 
+	/** Open the vault just unlocked. `keyFromSlot` when this window unwrapped its key from the file's
+	 * own slot (password, security key, emergency code), rather than taking one held from before. */
 	const openUnlocked = useCallback(
-		async (vaultId: string | null) => {
+		async (vaultId: string | null, keyFromSlot = false) => {
 			try {
-				await loadEntries(vaultId ?? undefined);
+				await loadEntries(vaultId ?? undefined, undefined, keyFromSlot);
 			} catch (e) {
 				console.error("[vault] vault failed to open after unlock:", e);
 				await crypto.lock().catch(() => {});
@@ -1361,7 +1578,7 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 			// reported as wrong. Leaving the existing value alone cannot be worse than clearing it.
 			const target = vaultId ?? activeId ?? null;
 			if (target !== null) await shell.setActiveVault?.(target);
-			const ok = await crypto.unwrapVekPassword({
+			const ok = await unwrapPassword({
 				password,
 				saltB64: bytesToBase64(slot.salt),
 				slotIdB64: bytesToBase64(slot.slotId),
@@ -1371,13 +1588,13 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 				magicVersion: verifierPrefix(),
 			});
 			if (!ok) throw new Error(t`Incorrect master password`);
-			await openUnlocked(target);
+			await openUnlocked(target, true);
 			setIsLocked(false);
 			afterPasswordEntry.current?.(password);
 			// Commit any corner-prompt capture parked while locked, now that the VEK is live.
 			void shell.flushPendingCornerCapture().catch(() => {});
 		},
-		[readDecodedBlob, crypto, openUnlocked, shell, activeId, t],
+		[readDecodedBlob, openUnlocked, shell, activeId, t, unwrapPassword],
 	);
 
 	/** Lock the vault: clear the VEK, autofill index, and decrypted state. */
@@ -1434,7 +1651,7 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 				magicVersion: verifierPrefix(),
 			});
 			if (!ok) throw new VerifierMismatchError(t`Security-key unlock failed (verifier mismatch).`);
-			await openUnlocked(activeId ?? null);
+			await openUnlocked(activeId ?? null, true);
 			setIsLocked(false);
 			void shell.flushPendingCornerCapture().catch(() => {});
 		},
@@ -1449,19 +1666,17 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 			userVerification: UserVerificationRequirement,
 			pin?: string,
 		) => {
-			// Platform keys and security keys live under different rpIDs and the vault file does not
-			// record which is which, so a mixed vault may need both tried. Order by what THIS vault
-			// holds: the labels pref is not vault-scoped, so reading it raw would let a platform key
-			// in another vault cost this one an extra prompt. `storedLabels` comes from readKeyLabels.
-			const hasPlatformKey = describeWebauthnKeys(slots, storedLabels, bytesToBase64).some(
-				(k) => k.kind === "platform",
-			);
+			// The vault file does not record a slot's rpID, so its label does, and a slot without one
+			// (Chrome's older keys, a backup restored here) may need both tried. Per slot of THIS vault:
+			// the labels pref is not vault-scoped, so reading it raw would let a key in another vault cost
+			// this one an extra prompt. `storedLabels` comes from readKeyLabels.
+			const rpIds = slots.map((s) => slotRpId(storedLabels[bytesToBase64(s.slotId)]));
 
 			// Slots carry their salts, so whichever key is tapped answers with its own: one prompt.
 			return getPrfSecretAcrossRpIds(
 				slots,
 				slots[0]!.salt,
-				unlockRpIdOrder(hasPlatformKey),
+				unlockRpIdOrder(rpIds),
 				userVerification,
 				pin,
 			);
@@ -1480,14 +1695,27 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 		[storage],
 	);
 
-	/** Record how a key answered on a label that does not say yet. Never overwrites a recorded
-	 * value, and never invents a label for a slot this device did not add. */
-	const backfillKeyUv = useCallback(
-		async (slotIdB64: string, uv: boolean) => {
+	/** Record how a key answered on a label that does not say yet: with its PIN or not, and whether a
+	 * roaming authenticator answered (which lets it travel, docs/security-key-sync.md). Never
+	 * overwrites a recorded value, and never invents a label for a slot this device did not add. */
+	const backfillKeyFacts = useCallback(
+		async (slotIdB64: string, facts: { uv: boolean; roaming?: boolean }) => {
 			const labels = await readKeyLabels();
 			const existing = labels[slotIdB64];
-			if (!existing || existing.uv !== undefined) return;
-			const next = { ...labels, [slotIdB64]: { ...existing, uv } };
+			if (!existing) return;
+			// It just unlocked here, so a key from another device now counts as a way in.
+			const { untried: _untried, ...tried } = existing;
+			const filled = {
+				...tried,
+				...(existing.uv === undefined ? { uv: facts.uv } : {}),
+				...(existing.roaming === undefined && facts.roaming !== undefined
+					? { roaming: facts.roaming }
+					: {}),
+			};
+			if (filled.uv === existing.uv && filled.roaming === existing.roaming && !existing.untried) {
+				return;
+			}
+			const next = { ...labels, [slotIdB64]: filled };
 			await storage.setMeta(WEBAUTHN_KEY_LABELS_PREF, next);
 			setWebauthnKeyLabels(next);
 		},
@@ -1525,7 +1753,7 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 
 			try {
 				await finishWebauthnUnlock(used, attempt.hmacSecret);
-				await backfillKeyUv(usedId, attempt.uv);
+				await backfillKeyFacts(usedId, attempt);
 			} catch (e) {
 				// An older security key read with its PIN, whose slot holds the no-PIN secret: its owner
 				// set a PIN after adding it. One more touch, without the PIN, on that key alone.
@@ -1548,10 +1776,47 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 					opts.pin,
 				);
 				await finishWebauthnUnlock(used, retry.hmacSecret);
-				await backfillKeyUv(usedId, retry.uv);
+				await backfillKeyFacts(usedId, retry);
 			}
 		},
-		[readDecodedBlob, readKeyLabels, finishWebauthnUnlock, tapAnyWebauthnKey, backfillKeyUv, t],
+		[readDecodedBlob, readKeyLabels, finishWebauthnUnlock, tapAnyWebauthnKey, backfillKeyFacts, t],
+	);
+
+	/** Check a password against the slot verifier without unlocking. */
+	const verifyMasterPassword = useCallback(
+		async (password: string) => {
+			const { blob } = await readDecodedBlob();
+			const slot = findPasswordSlot(blob);
+			if (!slot) return false;
+			return crypto.verifyPasswordSlot({
+				password,
+				saltB64: bytesToBase64(slot.salt),
+				slotIdB64: bytesToBase64(slot.slotId),
+				verifierB64: bytesToBase64(slot.verifier),
+				magicVersion: verifierPrefix(),
+			});
+		},
+		[crypto, readDecodedBlob],
+	);
+
+	/** Check a recovery code against every recovery slot without unlocking. */
+	const verifyRecoveryCode = useCallback(
+		async (code: string) => {
+			const { blob } = await readDecodedBlob();
+			const normalized = normalizeRecoveryCode(code);
+			for (const slot of findRecoverySlots(blob)) {
+				const ok = await crypto.verifyPasswordSlot({
+					password: normalized,
+					saltB64: bytesToBase64(slot.salt),
+					slotIdB64: bytesToBase64(slot.slotId),
+					verifierB64: bytesToBase64(slot.verifier),
+					magicVersion: verifierPrefix(),
+				});
+				if (ok) return true;
+			}
+			return false;
+		},
+		[crypto, readDecodedBlob],
 	);
 
 	/**
@@ -1573,6 +1838,30 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 	}, [readDecodedBlob, readKeyLabels, tapAnyWebauthnKey]);
 
 	/**
+	 * Ask again who is at the device before something an unlocked vault left alone shouldn't allow:
+	 * handing the vault out, or adding a way into it. The master password where the vault has one,
+	 * and nothing else will do. Where it has none, a tap of one of its keys, or its emergency code:
+	 * someone whose keys are gone unlocks with the code, and must still be able to add a new one.
+	 */
+	const reauthorize = useCallback(
+		async (auth: VaultReauth | undefined) => {
+			const { blob } = await readDecodedBlob();
+			if (findPasswordSlot(blob)) {
+				if (!auth || !("password" in auth) || !(await verifyMasterPassword(auth.password))) {
+					throw new ReauthFailedError(t`Incorrect master password`);
+				}
+			} else if (auth && "recoveryCode" in auth) {
+				if (!(await verifyRecoveryCode(auth.recoveryCode))) {
+					throw new ReauthFailedError(t`Incorrect emergency code`);
+				}
+			} else if (!auth || !("webauthnKey" in auth) || !(await verifyWithWebauthnKey())) {
+				throw new ReauthFailedError(t`Couldn't verify your key. Try again.`);
+			}
+		},
+		[readDecodedBlob, verifyMasterPassword, verifyRecoveryCode, verifyWithWebauthnKey, t],
+	);
+
+	/**
 	 * Register a new security key against the unlocked vault. Requires the vault
 	 * to be unlocked (wraps the in-memory VEK). Usually two taps: create() then a
 	 * get() to read the PRF secret, unless the key supports one-tap hmac-secret-mc.
@@ -1580,23 +1869,34 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 	const registerWebauthnKey = useCallback(
 		async (
 			label: string,
-			kind: WebauthnKeyKind = "securityKey",
-			opts: { pin?: string; newPin?: string } = {},
+			kind: WebauthnKeyKind,
+			auth: VaultReauth,
+			{
+				signal,
+				replaces,
+				...opts
+			}: { pin?: string; newPin?: string; signal?: AbortSignal; replaces?: string } = {},
 		) => {
 			setError(null);
 			if (await crypto.isLocked()) {
 				throw new Error(t`Unlock the vault before adding a key.`);
 			}
+			await reauthorize(auth);
+			signal?.throwIfAborted();
 
-			// The keys this vault already has: one of them is refused rather than added twice.
-			const exclude = findWebauthnSlots((await readDecodedBlob()).blob).map(
-				(slot) => slot.credentialId,
+			// The keys this vault already has: one of them is refused rather than added twice. Not the
+			// one being added again, which may be under the same rpID (a key read without its PIN).
+			const exclude = findWebauthnSlots((await readDecodedBlob()).blob)
+				.filter((slot) => bytesToBase64(slot.slotId) !== replaces)
+				.map((slot) => slot.credentialId);
+			const { credentialId, salt, hmacSecret, synced, uv, roaming } = await createPrfCredential(
+				label,
+				{
+					kind,
+					...opts,
+					exclude,
+				},
 			);
-			const { credentialId, salt, hmacSecret, synced, uv } = await createPrfCredential(label, {
-				kind,
-				...opts,
-				exclude,
-			});
 
 			const slotIdB64 = await crypto.generateSlotId();
 			const wrapped = await crypto.wrapVekWebauthn({
@@ -1622,26 +1922,39 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 			});
 
 			const labels = { ...latestRef.current.webauthnKeyLabels };
+			const rpId = rpIdFor(kind);
 			labels[slotIdB64] = {
 				label: label.trim() || (kind === "platform" ? "This device" : "Security key"),
 				addedAt: Date.now(),
 				kind,
 				synced,
 				uv,
+				roaming,
+				...(rpId ? { rpId } : {}),
 			};
 			await storage.setMeta(WEBAUTHN_KEY_LABELS_PREF, labels);
 
+			// A key that can travel goes to the vault's other devices from the effect that publishes keys,
+			// once this refresh shows it.
 			await refreshSlotMetadata();
 		},
-		[crypto, readDecodedBlob, storage, refreshSlotMetadata, t],
+		[crypto, readDecodedBlob, storage, refreshSlotMetadata, reauthorize, t],
 	);
 
-	/** Remove a security-key slot and its stored label. */
+	/** Remove a security-key slot and its stored label. A key that travels is removed on every
+	 * device: the removal is recorded first, so a failed write here can't leave it working
+	 * elsewhere, and this file's next reconcile drops it if this write didn't. */
 	const revokeWebauthnKey = useCallback(
 		async (slotIdB64: string) => {
 			setError(null);
+			// Refused here (the last way in) before the removal can reach any other device.
+			removeWebauthnSlot((await readDecodedBlob()).blob, base64ToBytes(slotIdB64));
+			await recordUnlockKeyRemovalRef.current(slotIdB64);
 			await withVaultWriteLock(async () => {
 				const { blob } = await readDecodedBlob();
+				// Gone already: the removal's own reconcile, or another window's, took it out first.
+				const here = findWebauthnSlots(blob).some((s) => bytesToBase64(s.slotId) === slotIdB64);
+				if (!here) return;
 				const newBlob = removeWebauthnSlot(blob, base64ToBytes(slotIdB64));
 				await storage.writeVaultBlob(encodeVaultBlob(newBlob));
 			});
@@ -1655,11 +1968,11 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 
 	/** Create a new vault (parallel to any existing ones) with a password slot and an initial recovery slot. */
 	const createVault = useCallback(
-		async (password: string, label = ""): Promise<string> => {
+		async (password: string, label = "", color?: VaultColor): Promise<string> => {
 			setError(null);
 			const isFirst = vaults.length === 0;
 			// Register the new vault first so its blob is written under its own id, then selected.
-			const newId = await createRecord(label);
+			const newId = await createRecord(label, color);
 			// Only the first vault on a device resets sync identity (a clean slate); creating an
 			// additional vault must not disturb an existing vault's sync state. Sync state is still
 			// device-global until Phase 2 namespaces it per vault. See docs/multiple-vaults.md.
@@ -1736,11 +2049,12 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 	 * already-decrypted entries (so it needs an unlocked vault) and re-encrypts them in
 	 * WASM; the vault's own key never leaves. */
 	const exportKdbx = useCallback(
-		async (password: string) => {
+		async (password: string, auth: VaultReauth) => {
 			if (!shell.exportBytes) throw new Error(t`Export isn't available here.`);
 			if (!crypto.saveKdbx) throw new Error(t`KDBX export isn't available here.`);
 			if (!password) throw new Error(t`Choose a password for the exported file.`);
 			if (!activeId) throw new Error(t`KDBX export isn't available here.`);
+			await reauthorize(auth);
 			const describe = (record: FileRecord) => {
 				if (!vaultFiles) throw new Error("this platform cannot store file attachments");
 				return vaultFiles.sealer.describe(record);
@@ -1770,19 +2084,43 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 				await file.release?.().catch(() => {});
 			}
 		},
-		[shell, crypto, vaultFiles, activeId, t],
+		[shell, crypto, vaultFiles, activeId, reauthorize, t],
 	);
 
 	/** Send the decrypted entries to another app through the OS. The payload is built inside
 	 * the callback, which the adapter runs only after the user has picked a destination. */
-	const exportToApp = useCallback(async () => {
-		if (!exchange) throw new Error(t`Transferring to another app isn't available here.`);
-		const warnings = await exportToOs(exchange, latestRef.current.entries, shell.appName);
-		// First, because only the first is shown: a file left behind matters more than a field.
-		return filesRef.current.length > 0
-			? [t`Your attachments weren't sent. They're still here, and in your backups.`, ...warnings]
-			: warnings;
-	}, [exchange, shell.appName, t]);
+	/** Seal entries the caller picked into a `.bramble` under a password chosen for the file. */
+	const exportSelection = useCallback(
+		async (
+			entries: readonly (EntryData & { id?: string })[],
+			password: string,
+			auth: VaultReauth,
+		) => {
+			if (!shell.exportBytes) throw new Error(t`Export isn't available here.`);
+			await reauthorize(auth);
+			const bytes = await sealPortableVaultFile(crypto, entries, password);
+			const stamp = new Date().toISOString().slice(0, 10); // YYYY-MM-DD
+			await shell.exportBytes(
+				`bramble-selection-${stamp}.bramble`,
+				bytes,
+				"application/octet-stream",
+			);
+		},
+		[shell, crypto, reauthorize, t],
+	);
+
+	const exportToApp = useCallback(
+		async (auth: VaultReauth) => {
+			if (!exchange) throw new Error(t`Transferring to another app isn't available here.`);
+			await reauthorize(auth);
+			const warnings = await exportToOs(exchange, latestRef.current.entries, shell.appName);
+			// First, because only the first is shown: a file left behind matters more than a field.
+			return filesRef.current.length > 0
+				? [t`Your attachments weren't sent. They're still here, and in your backups.`, ...warnings]
+				: warnings;
+		},
+		[exchange, shell.appName, reauthorize, t],
+	);
 
 	/** Re-encrypt all entries with their stamps plus the tombstone list, and write
 	 * a new blob; the slot list is unchanged. Stamps come from the caller so a
@@ -1848,8 +2186,15 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 	}, []);
 
 	const addEntry = useCallback(
-		async (data: EntryData) => commitEntries(await mutations.add(snapshotEntries(), data)),
-		[mutations, snapshotEntries, commitEntries],
+		async (data: EntryData) => {
+			const before = snapshotEntries();
+			const next = await mutations.add(before, data);
+			commitEntries(next);
+			const held = new Set(before.entries.map((e) => e.id));
+			const added = next.entries.find((e) => !held.has(e.id));
+			if (added && savedWantsIcon(added)) void queueIconFetch(storage, [added.id]).catch(() => {});
+		},
+		[mutations, snapshotEntries, commitEntries, storage],
 	);
 	const canAttachFiles = fileMutations !== null;
 	const requireFiles = useCallback(() => {
@@ -1888,9 +2233,9 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 		return vaultFiles.pick();
 	}, [vaultFiles]);
 	const openFile = useCallback(
-		async (record: FileRecord): Promise<void> => {
+		async (record: FileRecord): Promise<"shown" | undefined> => {
 			if (!vaultFiles?.present) throw new Error("this platform cannot open attachments");
-			await vaultFiles.present(record);
+			return vaultFiles.present(record);
 		},
 		[vaultFiles],
 	);
@@ -1956,14 +2301,25 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 	}, []);
 	const updateEntry = useCallback(
 		async (id: string, data: EntryData, opened?: OpenedVersion) => {
-			const next = await mutations.update(snapshotEntries(), id, data, opened);
+			const before = snapshotEntries();
+			const next = await mutations.update(before, id, data, opened);
 			commitEntries(next);
+			const saved = next.entries.find((e) => e.id === id);
+			if (
+				saved &&
+				savedWantsIcon(
+					saved,
+					before.entries.find((e) => e.id === id),
+				)
+			) {
+				void queueIconFetch(storage, [id]).catch(() => {});
+			}
 			// A save that left siblings may combine with them: a load combines and writes it back.
 			if (COMBINE_CONCURRENT_EDITS && next.conflicts.some((e) => e.id === id)) {
 				await loadEntries();
 			}
 		},
-		[mutations, snapshotEntries, commitEntries, loadEntries],
+		[mutations, snapshotEntries, commitEntries, loadEntries, storage],
 	);
 	const deleteEntry = useCallback(
 		async (id: string) => commitEntries(await mutations.remove(snapshotEntries(), id)),
@@ -2006,6 +2362,11 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 	const setEntriesBreach = useCallback(
 		async (results: readonly BreachResult[]) =>
 			commitEntries(await mutations.setBreaches(snapshotEntries(), results)),
+		[mutations, snapshotEntries, commitEntries],
+	);
+	const setEntriesIcon = useCallback(
+		async (results: readonly IconResult[]) =>
+			commitEntries(await mutations.setIcons(snapshotEntries(), results)),
 		[mutations, snapshotEntries, commitEntries],
 	);
 	// Decrypted on demand only: siblings never reach the list, autofill or the index.
@@ -2089,47 +2450,124 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 		[mutations, snapshotEntries, commitEntries],
 	);
 
-	/** Check a password against the slot verifier without unlocking. */
-	const verifyMasterPassword = useCallback(
-		async (password: string) => {
-			const { blob } = await readDecodedBlob();
-			const slot = findPasswordSlot(blob);
-			if (!slot) return false;
-			return crypto.verifyPasswordSlot({
-				password,
-				saltB64: bytesToBase64(slot.salt),
-				slotIdB64: bytesToBase64(slot.slotId),
-				verifierB64: bytesToBase64(slot.verifier),
-				magicVersion: verifierPrefix(),
+	// Security keys that travel (docs/security-key-sync.md): publish this device's own, then write
+	// every record into this file's slots. Only here, through the slot-guarded storage, so every
+	// change to the file's slots is still this device's own. One run at a time: the effect below and
+	// a key change may both ask.
+	const unlockKeysRunRef = useRef<Promise<void>>(Promise.resolve());
+	const syncUnlockKeys = useCallback((): Promise<void> => {
+		// The vault this run was asked for: the storage and crypto it holds are that vault's.
+		const vault = activeId;
+		const run = async () => {
+			if (latestRef.current.activeId !== vault) return;
+			if (loadedVaultRef.current !== vaultKey(vault)) return;
+			if (await crypto.isLocked()) return;
+			const own = await readDecodedBlob();
+			const publish = keysToPublish(
+				findWebauthnSlots(own.blob),
+				await readKeyLabels(),
+				vaultStateRef.current.settings,
+			);
+			if (publish.length > 0) {
+				const labels = await readKeyLabels();
+				const addedBy = (await storage.getMeta<string>(syncKey(DEVICE_ID_KEY))) ?? undefined;
+				const addedOn = (await shell.deviceLabel?.()) ?? defaultDeviceLabel();
+				for (const slot of publish) {
+					const id = bytesToBase64(slot.slotId);
+					const label = labels[id];
+					if (!label) continue;
+					// Recorded meanwhile (removed while this run waited): never written over.
+					if (vaultStateRef.current.settings?.[unlockKeySetting(id)]) continue;
+					const record = recordFor(slot, {
+						label: label.label,
+						addedAt: label.addedAt,
+						addedBy,
+						addedOn,
+					});
+					await writeSetting(unlockKeySetting(id), record);
+				}
+			}
+			let result: ReconciledKeys | undefined;
+			await withVaultWriteLock(async () => {
+				const { blob } = await readDecodedBlob();
+				// The records as this view holds them, with any the file has since (a removal another
+				// window wrote): reconciling from memory alone could put back a key removed meanwhile.
+				const disk =
+					blob.entriesCiphertext.length === 0
+						? emptyEntriesPayload()
+						: decodeEntriesPayload(
+								await crypto.decryptWithVek(
+									bytesToBase64(blob.entriesIv),
+									bytesToBase64(blob.entriesCiphertext),
+								),
+							);
+				const settings = mergeEntriesPayload(
+					{ ...emptyEntriesPayload(), settings: vaultStateRef.current.settings },
+					{ ...emptyEntriesPayload(), settings: disk.settings },
+				).settings;
+				result = reconcileUnlockKeys(blob, settings, await readKeyLabels());
+				if (result.added.length > 0 || result.removed.length > 0) {
+					await storage.writeVaultBlob(encodeVaultBlob(result.blob));
+				}
 			});
+			const done = result as ReconciledKeys | undefined;
+			if (!done) return;
+			const labelIds = Object.keys(done.labels);
+			if (labelIds.length > 0 || done.removed.length > 0) {
+				const next = { ...(await readKeyLabels()), ...done.labels };
+				for (const id of done.removed) delete next[id];
+				await storage.setMeta(WEBAUTHN_KEY_LABELS_PREF, next);
+			}
+			// Whatever this run wrote: another window of the vault may have written the same keys first,
+			// leaving this one's list behind the file with nothing left for it to write.
+			await refreshSlotMetadata();
+		};
+		const next = unlockKeysRunRef.current.then(run).catch((e: unknown) => {
+			console.warn(
+				"[vault] security keys from other devices weren't brought in; the next open retries:",
+				e,
+			);
+		});
+		unlockKeysRunRef.current = next;
+		return next;
+	}, [
+		activeId,
+		crypto,
+		readDecodedBlob,
+		readKeyLabels,
+		storage,
+		syncKey,
+		shell,
+		writeSetting,
+		refreshSlotMetadata,
+	]);
+
+	// A key of this device's that would travel gets a removal even before it was published, so a
+	// publish still under way leaves it out (it checks for a record right before writing one).
+	const recordUnlockKeyRemoval = useCallback(
+		async (slotIdB64: string) => {
+			const travelling = travellingKeys(vaultStateRef.current.settings).has(slotIdB64);
+			const slot = findWebauthnSlots((await readDecodedBlob()).blob).find(
+				(s) => bytesToBase64(s.slotId) === slotIdB64,
+			);
+			const wouldTravel =
+				flagValue("securityKeySync") && slot
+					? keyTravels(slot, (await readKeyLabels())[slotIdB64])
+					: false;
+			if (!travelling && !wouldTravel) return;
+			await writeSetting(unlockKeySetting(slotIdB64), REMOVED);
 		},
-		[crypto, readDecodedBlob],
+		[writeSetting, readDecodedBlob, readKeyLabels],
 	);
 
-	/** Check a recovery code against every recovery slot without unlocking. */
-	const verifyRecoveryCode = useCallback(
-		async (code: string) => {
-			const { blob } = await readDecodedBlob();
-			const normalized = normalizeRecoveryCode(code);
-			for (const slot of findRecoverySlots(blob)) {
-				const ok = await crypto.verifyPasswordSlot({
-					password: normalized,
-					saltB64: bytesToBase64(slot.salt),
-					slotIdB64: bytesToBase64(slot.slotId),
-					verifierB64: bytesToBase64(slot.verifier),
-					magicVersion: verifierPrefix(),
-				});
-				if (ok) return true;
-			}
-			return false;
-		},
-		[crypto, readDecodedBlob],
-	);
+	useEffect(() => {
+		recordUnlockKeyRemovalRef.current = recordUnlockKeyRemoval;
+	}, [recordUnlockKeyRemoval]);
 
 	/** Check a just-written password slot opens, or restore the file from before the write. Runs
 	 * inside the write lock, so the restore can't undo anyone else's save. */
 	const verifyPasswordWrite = useCallback(
-		async (password: string) => {
+		async (password: string, before: VaultBlob) => {
 			try {
 				const { blob: written } = await readDecodedBlob();
 				const writtenSlot = findPasswordSlot(written);
@@ -2144,11 +2582,11 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 					}));
 				if (!ok) throw new Error("password slot failed post-write verify");
 			} catch {
-				await storage.restoreVaultFromBackup().catch(() => false);
+				await slotGuard.undoWrite(before).catch(() => false);
 				throw new Error(t`Couldn't save the master password. Please try again.`);
 			}
 		},
-		[readDecodedBlob, crypto, storage, t],
+		[readDecodedBlob, crypto, slotGuard, t],
 	);
 
 	/**
@@ -2165,7 +2603,7 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 			await withVaultWriteLock(async () => {
 				const { blob } = await readDecodedBlob();
 				await storage.writeVaultBlob(encodeVaultBlob(upsertPasswordSlot(blob, slot)));
-				await verifyPasswordWrite(password);
+				await verifyPasswordWrite(password, blob);
 			});
 			await refreshSlotMetadata();
 			// The provider's copy carries the password slot: the old password must stop opening it.
@@ -2215,17 +2653,18 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 		[crypto, readDecodedBlob, wrapPasswordSlot, writeMasterPasswordSlot, t],
 	);
 
-	/** Set (or re-enable) the master password. Requires the vault unlocked. */
+	/** Set (or re-enable) the master password. Requires the vault unlocked, and `auth`. */
 	const setMasterPassword = useCallback(
-		async (password: string) => {
+		async (password: string, auth: VaultReauth) => {
 			setError(null);
 			if (await crypto.isLocked()) {
 				throw new Error(t`Unlock the vault before setting a master password.`);
 			}
+			await reauthorize(auth);
 			await writeMasterPasswordSlot(password);
 			afterPasswordEntry.current?.(password);
 		},
-		[crypto, writeMasterPasswordSlot, t],
+		[crypto, writeMasterPasswordSlot, reauthorize, t],
 	);
 
 	/** Remove the master-password slot. Requires the vault unlocked and a security key (invariant B). */
@@ -2238,15 +2677,31 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 		if ((await storage.getMeta(syncKey("sync.group"))) != null) {
 			throw new Error(t`Disconnect this device from sync before turning off the master password.`);
 		}
+		const labels = await readKeyLabels();
 		await withVaultWriteLock(async () => {
 			const { blob } = await readDecodedBlob();
 			// Throws (invariant B) if no security key remains to unlock with.
 			const newBlob = removePasswordSlot(blob);
+			// A key from another device that never unlocked here may not work here at all.
+			if (!hasTriedWayIn(newBlob, labels, bytesToBase64)) {
+				throw new Error(
+					t`Unlock with one of your keys on this device once before you can turn off the master password.`,
+				);
+			}
 			await storage.writeVaultBlob(encodeVaultBlob(newBlob));
 		});
 		await refreshSlotMetadata();
 		await refreshAutofillIndex();
-	}, [crypto, readDecodedBlob, storage, syncKey, refreshSlotMetadata, refreshAutofillIndex, t]);
+	}, [
+		crypto,
+		readDecodedBlob,
+		readKeyLabels,
+		storage,
+		syncKey,
+		refreshSlotMetadata,
+		refreshAutofillIndex,
+		t,
+	]);
 
 	/** Which attachments open under the loaded key: a key change must not lose one that did. */
 	const filesThatOpen = useCallback(
@@ -2338,6 +2793,18 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 		[crypto, readDecodedBlob],
 	);
 
+	/** Whether the key loaded now opens this file's entries. */
+	const opensWithLoadedKey = useCallback(
+		(blob: VaultBlob) =>
+			crypto
+				.decryptWithVek(bytesToBase64(blob.entriesIv), bytesToBase64(blob.entriesCiphertext))
+				.then(
+					() => true,
+					() => false,
+				),
+		[crypto],
+	);
+
 	/** After a key change: what this view holds under the old key gives way first, so a failed
 	 * reload can't let the next save write it back. */
 	const afterRekey = useCallback(
@@ -2408,18 +2875,35 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 				// What is on disk now, not just this view's copy: a save that landed since it loaded is
 				// re-sealed too, instead of being left under a key that is about to be gone.
 				const disk = await mutations.withDisk(snapshotEntries());
+				const clock = await ensureClock();
 				// Remembered, so a code from here lets that group's devices pair again in place.
-				const snapshot = leaving
-					? {
-							...disk,
-							settings: withFormerGroup(disk.settings, leaving, (await ensureClock()).send()),
-						}
-					: disk;
+				const remembered = leaving
+					? withFormerGroup(disk.settings, leaving, clock.send())
+					: disk.settings;
+				// The keys that travel wrap the old key: removed, or this file's next reconcile would put
+				// their slots back. Each removal after the add it replaces (docs/security-key-sync.md).
+				const settings = withUnlockKeysRemoved(remembered, (replaced) => {
+					clock.witness(replaced);
+					return clock.send();
+				});
+				const snapshot = settings === disk.settings ? disk : { ...disk, settings };
 				// Sibling versions are sealed under DEKs the old key wraps, so open them while it exists.
 				const conflictPlaintexts = await mutations.openConflicts(snapshot);
 				const filesOpened = await filesThatOpen(snapshot.manifest);
 
-				await crypto.rotateVek();
+				await crypto.rotateVek().catch(async (e) => {
+					// Loaded over the old file, the new key would seal the next save's entries where no
+					// slot opens them. A refusal can still come after it went in; any other failure (a
+					// timeout) may yet put it in, which the lock refuses.
+					const message = e instanceof Error ? e.message : String(e);
+					const refused = [CRYPTO_SESSION_CHANGED, CRYPTO_PERSISTENCE_FAILED].some((code) =>
+						message.startsWith(code),
+					);
+					if (refused && (await opensWithLoadedKey(blob))) throw e;
+					await crypto.lock().catch(() => {});
+					setIsLocked(true);
+					throw new Error(t`Rotation failed and nothing was changed. Unlock and try again.`);
+				});
 				// From here the old key is gone. Everything below re-derives from plaintext held in
 				// memory, and any failure has to end in a restore.
 				try {
@@ -2438,14 +2922,18 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 					// unlock that cannot work.
 					const slots = rotated.slots.filter((slot) => slot.kind !== SLOT_KIND_WEBAUTHN);
 					// Set before: a write snapshots the vault first, so one that throws has a backup to undo.
+					// One refused as over an older file wrote nothing.
 					wrote = true;
-					await storage.writeVaultBlob(encodeVaultBlob({ ...rotated, slots }));
+					await storage.writeVaultBlob(encodeVaultBlob({ ...rotated, slots })).catch((e) => {
+						if (e instanceof OlderVaultFileError) wrote = false;
+						throw e;
+					});
 					await verifyRekeyedVault(password);
 					rekeyed = { conflicts, manifest, settings: snapshot.settings };
 				} catch (e) {
 					console.error("[vault] rotation failed; restoring", e);
 					// Only this rotation's own write is undone: before one, the backup is the last save's.
-					if (wrote) restored = await storage.restoreVaultFromBackup().catch(() => false);
+					if (wrote) restored = await slotGuard.undoWrite(blob).catch(() => false);
 					// The loaded key is now the new one, which the restored file knows nothing about.
 					// Locking makes the next unlock read the old key back out of the restored slots.
 					await crypto.lock().catch(() => {});
@@ -2489,6 +2977,8 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 			verifyRekeyedVault,
 			afterRekey,
 			loadEntries,
+			slotGuard,
+			opensWithLoadedKey,
 		],
 	);
 
@@ -2526,7 +3016,7 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 			const normalized = normalizeRecoveryCode(code);
 			let opened = false;
 			for (const slot of slots) {
-				const ok = await crypto.unwrapVekPassword({
+				const ok = await unwrapPassword({
 					password: normalized,
 					saltB64: bytesToBase64(slot.salt),
 					slotIdB64: bytesToBase64(slot.slotId),
@@ -2541,12 +3031,12 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 				}
 			}
 			if (!opened) throw new Error(t`Incorrect emergency code`);
-			await openUnlocked(activeId ?? null);
+			await openUnlocked(activeId ?? null, true);
 			setIsLocked(false);
 			setUnlockedWithRecoveryCode(true);
 			void shell.flushPendingCornerCapture().catch(() => {});
 		},
-		[readDecodedBlob, crypto, openUnlocked, shell, activeId, t],
+		[readDecodedBlob, openUnlocked, shell, activeId, t, unwrapPassword],
 	);
 
 	// Re-probe the gate's availability + enabled state. Called on mount and whenever the
@@ -2555,17 +3045,19 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 	const refreshBiometric = useCallback(async () => {
 		if (!biometric) return;
 		try {
-			const [available, enabled, type, enrolled] = await Promise.all([
+			const [available, enabled, type, enrolled, sessionOnly] = await Promise.all([
 				biometric.isAvailable(),
 				// Biometric is keyed per vault; without a selected vault there's nothing to probe.
 				activeId ? biometric.isEnabled(activeId) : Promise.resolve(false),
 				biometric.biometryType?.() ?? Promise.resolve<BiometryType>("biometric"),
 				biometric.biometryEnrolled?.() ?? biometric.isAvailable(),
+				biometric.sessionOnly?.() ?? Promise.resolve(false),
 			]);
 			setBiometricAvailable(available);
 			setBiometricEnabled(enabled);
 			setBiometryType(type);
 			setBiometryEnrolled(enrolled);
+			setBiometricSessionOnly(sessionOnly);
 		} catch (e) {
 			console.error("[vault] biometric state probe failed:", e);
 		}
@@ -2579,26 +3071,30 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 	 * `allowPasscode` picks the OS gate (iOS: device passcode accepted, or biometry only), and
 	 * because it is baked into the item, calling this again is how the setting is changed. */
 	const enableBiometric = useCallback(
-		async (allowPasscode: boolean) => {
+		async (allowPasscode: boolean, auth?: VaultReauth) => {
 			if (!biometric) throw new Error(t`Biometric unlock isn't available on this device.`);
 			if (latestRef.current.isLocked)
 				throw new Error(t`Unlock the vault before enabling biometric unlock.`);
 			if (!activeId) throw new Error(t`No vault is selected.`);
-			await enableBiometricUnlock(crypto, biometric, activeId, allowPasscode);
-			setBiometricEnabled(true);
+			// Only biometry-only on a gate already armed narrows who gets in; anything else is a
+			// new way in.
+			if (allowPasscode || !(await biometric.isEnabled(activeId))) await reauthorize(auth);
+			await enableBiometricUnlock(biometric, activeId, allowPasscode);
+			// A session-only gate holds no key until the next idle lock.
+			setBiometricEnabled(await biometric.isEnabled(activeId).catch(() => false));
 		},
-		[biometric, crypto, activeId, t],
+		[biometric, activeId, reauthorize, t],
 	);
 
 	/** Re-cache the VEK under the gate the settings now ask for, if the gate is set up at all.
 	 * Called after a successful unlock: it costs one keychain write, never prompts, and is what
 	 * migrates a device armed by a build that predates the passcode-fallback setting. */
 	const rearmBiometric = useCallback(
-		async (allowPasscode: boolean) => {
+		async (allowPasscode: boolean, sessionGate = false) => {
 			if (!biometric || !activeId) return;
-			await reconcileBiometricGate({ crypto, biometric, vaultId: activeId, allowPasscode });
+			await reconcileBiometricGate({ biometric, vaultId: activeId, allowPasscode, sessionGate });
 		},
-		[biometric, crypto, activeId],
+		[biometric, activeId],
 	);
 
 	/** Forget this vault's biometric-cached VEK. */
@@ -2670,14 +3166,66 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 
 	groupPasswordChange.current = changeGroupPassword;
 
+	// The other device hands the full code over once. Kept for a retry after a failure here, such
+	// as a wrong password, until it pairs or its invite runs out: it carries the group key.
+	const lastClaim = useRef<{
+		short: string;
+		code: string;
+		timer: ReturnType<typeof setTimeout>;
+	} | null>(null);
+	const forgetClaim = useCallback(() => {
+		clearTimeout(lastClaim.current?.timer);
+		lastClaim.current = null;
+	}, []);
+	/** A typed or pasted code as a full pairing code: a short one is fetched from the other device. */
+	const resolvePairingInput = useCallback(
+		async (text: string): Promise<string> => {
+			// The core says these in English, across the extension's message hop too.
+			const inLanguage: Record<string, string> = {
+				[SHORT_CODE_LENGTH]: t`A short code has 16 digits.`,
+				[SHORT_CODE_TYPO]: t`That code has a typo. Check it against your other device.`,
+				[SHORT_CODE_BAD_RELAY]: t`That relay address after @ isn't valid.`,
+				[SHORT_CODE_MISMATCH]: t`That code didn't work. Check it and try again.`,
+				[SHORT_CODE_UNREACHABLE]: t`Couldn't reach your other device. Check the code, including anything after @, and that Add a device is still open there.`,
+			};
+			const said = (e: unknown) => {
+				const message = (e as Error).message;
+				return message in inLanguage ? new Error(inLanguage[message]) : e;
+			};
+			let short: ShortCode | null;
+			try {
+				short = parseShortCode(text);
+			} catch (e) {
+				throw said(e);
+			}
+			if (!short) return text.trim();
+			const key = formatShortCode(short);
+			if (lastClaim.current?.short === key) return lastClaim.current.code;
+			if (!shell.claimShortCode) {
+				throw new Error(t`This device can't use short codes yet. Use the full code.`);
+			}
+			const code = await shell.claimShortCode(short).catch((e) => {
+				// Any other failure is the host's, in English, and means the same to the user.
+				const known = (e as Error).message in inLanguage;
+				throw known ? said(e) : new Error(inLanguage[SHORT_CODE_UNREACHABLE]);
+			});
+			forgetClaim();
+			// Its invite opened before this claim, so it is over by then.
+			lastClaim.current = { short: key, code, timer: setTimeout(forgetClaim, INVITE_TTL_MS) };
+			return code;
+		},
+		[shell, t, forgetClaim],
+	);
+
 	/** Pair this vault again with the group that replaced its own when another device rotated the
 	 * key: it takes the group's key, and what changed here is re-sealed and merged in one verified
 	 * write. The code has to name this vault's group. See docs/vault-key-rotation.md. */
 	const pairAgain = useCallback(
-		async (pairingCode: string, password: string, opts?: { viaLink?: boolean }) => {
+		async (typed: string, password: string, opts?: { viaLink?: boolean }) => {
 			setError(null);
 			if (await crypto.isLocked()) throw new Error(t`Unlock the vault before pairing it again.`);
-			const code = decodePairingCode(pairingCode.trim());
+			const pairingCode = await resolvePairingInput(typed);
+			const code = decodePairingCode(pairingCode);
 			const group = await storage.getMeta<{ groupKey?: string }>(syncKey("sync.group"));
 			if (group?.groupKey === code.groupKey) {
 				throw new Error(t`This device is already in that sync group.`);
@@ -2722,7 +3270,7 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 					const slot = findPasswordSlot(arrived);
 					const loaded =
 						slot != null &&
-						(await crypto.unwrapVekPassword({
+						(await unwrapPassword({
 							password,
 							saltB64: bytesToBase64(slot.salt),
 							slotIdB64: bytesToBase64(slot.slotId),
@@ -2730,11 +3278,18 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 							wrapIvB64: bytesToBase64(slot.wrapIv),
 							wrappedVekB64: bytesToBase64(slot.wrappedVek),
 							magicVersion: verifierPrefix(),
+							replacesKey: true,
 						}));
 					if (!loaded) throw new Error("the group's vault didn't open with this password");
 					try {
 						const manifest = await rewrapFileKeys(snapshot.manifest, filesOpened, before, password);
-						const own = await mutations.rekeyPayload({ ...snapshot, manifest }, conflictPlaintexts);
+						const rekeyed = await mutations.rekeyPayload(
+							{ ...snapshot, manifest },
+							conflictPlaintexts,
+						);
+						// Keys come from the group's vault only: this device's may have been added after the
+						// rotation, and wrap the key the group no longer uses (docs/security-key-sync.md).
+						const own = { ...rekeyed, settings: withoutUnlockKeys(rekeyed.settings) };
 						const theirs = decodeEntriesPayload(
 							await crypto.decryptWithVek(
 								bytesToBase64(arrived.entriesIv),
@@ -2744,14 +3299,20 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 						// A sync's merge: edits to one entry on both sides stay as versions to choose from.
 						const merged = mergeEntriesPayload(own, theirs);
 						const sealed = await crypto.encryptWithVek(encodeEntriesPayload(merged));
+						// One refused as over an older file wrote nothing.
 						run.wrote = true;
-						await storage.writeVaultBlob(
-							encodeVaultBlob({
-								...arrived,
-								entriesIv: base64ToBytes(sealed.iv),
-								entriesCiphertext: base64ToBytes(sealed.ciphertext),
-							}),
-						);
+						await storage
+							.writeVaultBlob(
+								encodeVaultBlob({
+									...arrived,
+									entriesIv: base64ToBytes(sealed.iv),
+									entriesCiphertext: base64ToBytes(sealed.ciphertext),
+								}),
+							)
+							.catch((e) => {
+								if (e instanceof OlderVaultFileError) run.wrote = false;
+								throw e;
+							});
 						await verifyRekeyedVault(password);
 						run.rekeyed = {
 							conflicts: merged.conflicts ?? [],
@@ -2765,7 +3326,7 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 					} catch (e) {
 						// Only this write is undone: before it, the backup is the last save's.
 						if (run.wrote) {
-							run.restored = await storage.restoreVaultFromBackup().catch(() => false);
+							run.restored = await slotGuard.undoWrite(before).catch(() => false);
 						}
 						throw e;
 					}
@@ -2782,17 +3343,7 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 				}
 				// The host may hold the group's key now: locking makes the next unlock load this vault's.
 				const { before } = run;
-				const ownKeyLoaded =
-					before === undefined ||
-					(await crypto
-						.decryptWithVek(
-							bytesToBase64(before.entriesIv),
-							bytesToBase64(before.entriesCiphertext),
-						)
-						.then(
-							() => true,
-							() => false,
-						));
+				const ownKeyLoaded = before === undefined || (await opensWithLoadedKey(before));
 				if (run.joined || !ownKeyLoaded) {
 					await crypto.lock().catch(() => {});
 					setIsLocked(true);
@@ -2816,6 +3367,7 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 				await crypto.lock().catch(() => {});
 				setIsLocked(true);
 			});
+			forgetClaim();
 			await shell.syncNow?.().catch((e) => {
 				console.warn(
 					"[sync] starting sync after pairing again failed; the next unlock retries:",
@@ -2824,6 +3376,7 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 			});
 		},
 		[
+			forgetClaim,
 			crypto,
 			t,
 			storage,
@@ -2840,6 +3393,10 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 			afterRekey,
 			adoptGroup,
 			loadEntries,
+			resolvePairingInput,
+			unwrapPassword,
+			slotGuard,
+			opensWithLoadedKey,
 		],
 	);
 	const confirmSyncPassword = useCallback(
@@ -2934,7 +3491,7 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 	// rides the in-flight join instead. See docs/multiple-vaults.md.
 	const startJoin = useCallback(
 		(
-			pairingCode: string,
+			typed: string,
 			method: JoinUnlock,
 			label?: string,
 			opts?: { viaLink?: boolean; openIfHeld?: boolean },
@@ -2942,7 +3499,9 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 			if (joinInFlightRef.current) return joinInFlightRef.current;
 			const run = (async () => {
 				setJoinError(null);
-				const code = decodePairingCode(pairingCode.trim()); // validate before creating anything
+				const pairingCode = await resolvePairingInput(typed);
+				const code = decodePairingCode(pairingCode); // validate before creating anything
+				if (pairingCodeExpired(code)) throw new Error(PAIRING_CODE_EXPIRED);
 				// Dedup: a vault already syncs this group, so no duplicate. Peers ignore a removed device
 				// and it still holds the group, so only the link flow, which can tell, may just open it.
 				for (const v of vaults) {
@@ -2965,7 +3524,7 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 						}
 						const name = displayLabel(v, vaults.indexOf(v));
 						throw new Error(
-							t`That code is for ${name}, whose key was changed on another device. Open ${name}, then choose Pair again in Settings > Sync.`,
+							t`That code is for ${name}, whose key was changed on another device. Open ${name}, then choose Pair again in Settings > Sync > Devices, under Advanced.`,
 						);
 					}
 				}
@@ -2980,13 +3539,25 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 			})();
 			joinInFlightRef.current = run;
 			void run
-				.catch(() => {})
+				.then(forgetClaim, () => {})
 				.finally(() => {
 					joinInFlightRef.current = null;
 				});
 			return run;
 		},
-		[vaults, storage, createRecord, shell, selectVault, activeId, crypto, pairAgain, t],
+		[
+			vaults,
+			storage,
+			createRecord,
+			shell,
+			selectVault,
+			activeId,
+			crypto,
+			pairAgain,
+			resolvePairingInput,
+			forgetClaim,
+			t,
+		],
 	);
 
 	// Run the deferred join once the new vault is active (joinGroup is now scoped to it). One-shot.
@@ -3018,11 +3589,59 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 		})();
 	}, [pendingJoin, activeId, registryReady, joinGroup, dropActiveRecord]);
 
+	// Keys added on another device arrive in the synced settings; this device's go out the same way.
+	// Nearly every open has nothing to do, which unlockKeysPending says without reading the file.
+	// The same slots, labels and records are tried once per open: a write that changed nothing on
+	// disk would otherwise refresh into the same state and try again for ever.
+	const unlockKeysTriedRef = useRef<string | null>(null);
+	// Off, keys stay on the device that added them: nothing is published or brought in.
+	const keySync = useFlag("securityKeySync");
+	useEffect(() => {
+		if (!vaultOpen || !keySync) {
+			unlockKeysTriedRef.current = null;
+			return;
+		}
+		if (!unlockKeysPending(webauthnSlots, webauthnKeyLabels, syncedSettings)) return;
+		const attempt = unlockKeysState(
+			webauthnSlots,
+			webauthnKeyLabels,
+			syncedSettings,
+			hasPasswordSlot,
+		);
+		if (attempt === unlockKeysTriedRef.current) return;
+		unlockKeysTriedRef.current = attempt;
+		void syncUnlockKeys();
+	}, [
+		vaultOpen,
+		keySync,
+		webauthnSlots,
+		webauthnKeyLabels,
+		syncedSettings,
+		hasPasswordSlot,
+		syncUnlockKeys,
+	]);
+
+	// This device's roster id, to tell its own keys from those added elsewhere in the key list.
+	const [ownDeviceId, setOwnDeviceId] = useState<string | undefined>(undefined);
+	useEffect(() => {
+		if (!vaultOpen) return;
+		let cancelled = false;
+		void storage
+			.getMeta<string>(syncKey(DEVICE_ID_KEY))
+			.then((id) => {
+				if (!cancelled) setOwnDeviceId(id ?? undefined);
+			})
+			.catch(() => {});
+		return () => {
+			cancelled = true;
+		};
+	}, [vaultOpen, storage, syncKey]);
+
 	const hasWebauthnSlot = webauthnSlots.length > 0;
-	const webauthnKeys = useMemo<WebauthnKeyMeta[]>(
-		() => describeWebauthnKeys(webauthnSlots, webauthnKeyLabels, bytesToBase64),
-		[webauthnSlots, webauthnKeyLabels],
-	);
+	const webauthnKeys = useMemo<WebauthnKeyMeta[]>(() => {
+		const keys = describeWebauthnKeys(webauthnSlots, webauthnKeyLabels, bytesToBase64);
+		return keySync ? describeTravel(keys, syncedSettings, webauthnKeyLabels, ownDeviceId) : keys;
+	}, [keySync, webauthnSlots, webauthnKeyLabels, syncedSettings, ownDeviceId]);
 
 	const state = useMemo<VaultState>(
 		() => ({
@@ -3030,6 +3649,7 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 			isLocked,
 			lockedByUser,
 			lockedAway,
+			vaultOpen,
 			ready,
 			joining: pendingJoin !== null,
 			joinError,
@@ -3043,6 +3663,8 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 			conflicts,
 			error,
 			vaultError,
+			olderVaultFile,
+			restoredCopy,
 			hasWebauthnSlot,
 			hasPasswordSlot,
 			hasRecoveryCode,
@@ -3053,12 +3675,14 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 			biometricEnabled,
 			biometryType,
 			biometryEnrolled,
+			biometricSessionOnly,
 		}),
 		[
 			hasVault,
 			isLocked,
 			lockedByUser,
 			lockedAway,
+			vaultOpen,
 			ready,
 			pendingJoin,
 			joinError,
@@ -3072,6 +3696,8 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 			conflicts,
 			error,
 			vaultError,
+			olderVaultFile,
+			restoredCopy,
 			hasWebauthnSlot,
 			hasPasswordSlot,
 			hasRecoveryCode,
@@ -3082,6 +3708,7 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 			biometricEnabled,
 			biometryType,
 			biometryEnrolled,
+			biometricSessionOnly,
 		],
 	);
 
@@ -3116,6 +3743,7 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 			// What it had moving out to another vault: those entries stay where they landed.
 			await storage.removeMeta(TRANSFER_OUT_KEY(id)).catch(() => {});
 			await storage.removeMeta(TRANSFER_LANDED_KEY(id)).catch(() => {});
+			await storage.removeMeta(RESTORED_COPY_KEY(id)).catch(() => {});
 			// Its backup targets, and the credentials they name. The list itself is VEK-wrapped
 			// state that nothing can read once the vek is gone, but where the platform keeps
 			// credentials OUTSIDE the vault (the desktop's OS credential store) they are plaintext
@@ -3247,6 +3875,8 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 		() => ({
 			unlock,
 			lock,
+			openOlderVaultFile,
+			dismissRestoredCopy,
 			switchVault,
 			createVault,
 			deleteVault,
@@ -3256,6 +3886,7 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 			exportVault,
 			exportKdbx,
 			exportToApp,
+			exportSelection,
 			attachFile,
 			detachFile,
 			renameFile,
@@ -3277,6 +3908,7 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 			setEntriesTags,
 			touchEntry,
 			setEntriesBreach,
+			setEntriesIcon,
 			readConflictVersions,
 			resolveConflict,
 			readEntries,
@@ -3312,6 +3944,8 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 		[
 			unlock,
 			lock,
+			openOlderVaultFile,
+			dismissRestoredCopy,
 			switchVault,
 			createVault,
 			deleteVault,
@@ -3321,6 +3955,7 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 			exportVault,
 			exportKdbx,
 			exportToApp,
+			exportSelection,
 			attachFile,
 			detachFile,
 			renameFile,
@@ -3342,6 +3977,7 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 			setEntriesTags,
 			touchEntry,
 			setEntriesBreach,
+			setEntriesIcon,
 			readConflictVersions,
 			resolveConflict,
 			readEntries,

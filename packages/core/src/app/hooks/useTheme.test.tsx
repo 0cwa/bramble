@@ -13,8 +13,9 @@ const platform = { shell: { setSystemBarsDark, shareColors } } as unknown as Pla
 
 let setMode: ReturnType<typeof useTheme>["setThemeMode"] = () => {};
 let showPalette: ReturnType<typeof useTheme>["showPalette"] = () => {};
+let showTint: ReturnType<typeof useTheme>["showTint"] = () => {};
 function Probe() {
-	({ setThemeMode: setMode, showPalette } = useTheme());
+	({ setThemeMode: setMode, showPalette, showTint } = useTheme());
 	return null;
 }
 
@@ -37,6 +38,8 @@ afterEach(() => {
 	const root = document.documentElement;
 	root.removeAttribute("style");
 	root.removeAttribute("data-reduce-motion");
+	root.removeAttribute("data-tint");
+	root.removeAttribute("data-palette");
 	Reflect.deleteProperty(document, "startViewTransition");
 });
 
@@ -47,6 +50,15 @@ it("tells the shell the theme the user picked, not the OS's", () => {
 
 	act(() => setMode("light"));
 	expect(setSystemBarsDark).toHaveBeenLastCalledWith(false);
+});
+
+it("sets color-scheme to the picked theme, so native popups match it", () => {
+	localStorage.setItem("vault-theme", "dark");
+	mount();
+	expect(document.documentElement.style.colorScheme).toBe("dark");
+
+	act(() => setMode("light"));
+	expect(document.documentElement.style.colorScheme).toBe("light");
 });
 
 it("follows the OS scheme under the system setting", () => {
@@ -108,6 +120,35 @@ describe("the shared colours", () => {
 
 		act(() => setMode("system"));
 		expect(shareColors.mock.lastCall?.[0]?.mode).toBe("system");
+	});
+
+	it("hands over the shown vault's tint, and none for a vault with no colour", () => {
+		mount(true);
+		expect(shareColors.mock.lastCall?.[0]).not.toHaveProperty("tint");
+
+		act(() => showTint("sky"));
+		expect(shareColors.mock.lastCall?.[0]?.tint).toBe("sky");
+		expect(document.documentElement.dataset.tint).toBe("sky");
+
+		act(() => showTint(undefined));
+		expect(shareColors.mock.lastCall?.[0]).not.toHaveProperty("tint");
+		expect(document.documentElement.dataset.tint).toBeUndefined();
+	});
+
+	it("hands over black and white under Legacy, whatever the vault's colour", () => {
+		mount(true);
+		act(() => showTint("sky"));
+		act(() => showPalette("legacy"));
+		expect(shareColors.mock.lastCall?.[0]?.tint).toBe("mono");
+		expect(shareColors.mock.lastCall?.[0]?.light?.card).toBe("#ffffff");
+		act(() => showPalette("bramble"));
+		expect(shareColors.mock.lastCall?.[0]?.tint).toBe("sky");
+	});
+
+	it("starts from the tint last shown, so the menu keeps it across a reload", () => {
+		localStorage.setItem("vault-tint-last", "leaf");
+		mount(true);
+		expect(shareColors.mock.lastCall?.[0]?.tint).toBe("leaf");
 	});
 
 	it("shares nothing from the setup view, which draws no vault's colours", () => {

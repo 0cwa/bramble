@@ -1,5 +1,7 @@
+import { PREF_ICON_FETCH, queuedIconFetches } from "@core/entry-icons/fetch-queue";
 import { effectivePartStamps } from "@core/vault/parts";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { extensionStorage } from "../storage";
 import {
 	type BackgroundHarness,
 	defaultOffscreen,
@@ -16,12 +18,13 @@ import {
 // the decide -> offscreen-encrypt -> write -> index-update glue, which we assert
 // via observable outcomes (a re-query reflects the change + a vault-changed
 // broadcast fires).
+const meta = vi.hoisted(() => new Map<string, unknown>());
 vi.mock("../storage", () => ({
 	extensionStorage: {
 		readVaultBlob: async () => new Uint8Array([1, 2, 3]),
 		writeVaultBlob: async () => {},
-		getMeta: async () => undefined,
-		setMeta: async () => {},
+		getMeta: async (key: string) => meta.get(key),
+		setMeta: async (key: string, value: unknown) => void meta.set(key, value),
 	},
 }));
 
@@ -122,7 +125,7 @@ describe("commit: save a new login (corner prompt, unlocked)", () => {
 		expect(res.resp).toEqual({ ok: true, data: null });
 		expect(vaultChanged(bg)).toBe(true);
 		// Stash cleared so the card doesn't re-surface.
-		expect(bg.state.session["capture.pending.newsite.com"]).toBeUndefined();
+		expect(bg.state.session["capture.pending.5.newsite.com"]).toBeUndefined();
 
 		// The new login is now queryable on its host.
 		const find = await bg.send(
@@ -131,6 +134,39 @@ describe("commit: save a new login (corner prompt, unlocked)", () => {
 		);
 		expect(find.resp.data.logins).toHaveLength(1);
 		expect(find.resp.data.logins[0].secondary).toBe("bob");
+	});
+});
+
+// The vault fetches the icon the next time it is open; the background only adds it to the list.
+describe("commit: a login saved from a page waits for its icon", () => {
+	afterEach(() => meta.clear());
+
+	async function saveOn(host: string) {
+		const bg = await unlocked();
+		const cap = await bg.send(
+			{ type: "CORNER_PROMPT_CAPTURE", payload: { username: "bob", password: "secret" } },
+			pageSender(host, 5),
+		);
+		await bg.send(
+			{
+				type: "CORNER_PROMPT_RESPONSE",
+				payload: { promptId: cap.resp.data.promptId, action: "save" },
+			},
+			pageSender(host, 5),
+		);
+	}
+
+	it("is queued where fetching is on and the pack has no icon for the site", async () => {
+		meta.set(PREF_ICON_FETCH, true);
+		await saveOn("newsite.com");
+		expect(await queuedIconFetches(extensionStorage)).toHaveLength(1);
+	});
+
+	it("isn't when fetching is off, or the pack has the site", async () => {
+		await saveOn("newsite.com");
+		meta.set(PREF_ICON_FETCH, true);
+		await saveOn("github.com");
+		expect(await queuedIconFetches(extensionStorage)).toEqual([]);
 	});
 });
 
@@ -330,7 +366,7 @@ describe("commit: Save as new on the update card", () => {
 	it("adds a second login instead of rotating the single candidate", async () => {
 		const bg = await unlocked();
 		const cap = await bg.send(
-			{ type: "CORNER_PROMPT_CAPTURE", payload: { username: "bob", password: "SECOND" } },
+			{ type: "CORNER_PROMPT_CAPTURE", payload: { username: "alice", password: "SECOND" } },
 			pageSender("example.com", 5),
 		);
 		expect(cap.resp.data.kind).toBe("update-login");
@@ -344,8 +380,41 @@ describe("commit: Save as new on the update card", () => {
 			pageSender("example.com", 5),
 		);
 		expect(res.resp).toEqual({ ok: true, data: null });
-		expect(bg.state.session["capture.pending.example.com"]).toBeUndefined();
+		expect(bg.state.session["capture.pending.5.example.com"]).toBeUndefined();
 
+		const find = await bg.send(
+			{ type: "AUTOFILL_FIND", payload: { hostname: "example.com", hasLogin: true } },
+			extensionSender,
+		);
+		expect(find.resp.data.logins.map((l: any) => l.secondary)).toEqual(["alice", "alice"]);
+		const fetched = await bg.send(
+			{ type: "AUTOFILL_FETCH", payload: { entryId: "login1" } },
+			extensionSender,
+		);
+		expect(fetched.resp.data.username).toBe("alice");
+		expect(fetched.resp.data.password).toBe("pw1");
+	});
+});
+
+describe("commit: another account on the site (#334)", () => {
+	it("is saved new, with the site's login offered to update instead, and leaves it alone", async () => {
+		const bg = await unlocked();
+		const cap = await bg.send(
+			{ type: "CORNER_PROMPT_CAPTURE", payload: { username: "bob", password: "SECOND" } },
+			pageSender("example.com", 5),
+		);
+		expect(cap.resp.data.kind).toBe("save-login");
+		expect(cap.resp.data.others).toEqual([
+			{ id: "login1", name: expect.any(String), username: "alice" },
+		]);
+
+		await bg.send(
+			{
+				type: "CORNER_PROMPT_RESPONSE",
+				payload: { promptId: cap.resp.data.promptId, action: "save" },
+			},
+			pageSender("example.com", 5),
+		);
 		const find = await bg.send(
 			{ type: "AUTOFILL_FIND", payload: { hostname: "example.com", hasLogin: true } },
 			extensionSender,
@@ -355,8 +424,56 @@ describe("commit: Save as new on the update card", () => {
 			{ type: "AUTOFILL_FETCH", payload: { entryId: "login1" } },
 			extensionSender,
 		);
-		expect(fetched.resp.data.username).toBe("alice");
 		expect(fetched.resp.data.password).toBe("pw1");
+	});
+});
+
+describe("commit: the save card's menu, with a username typed on the card", () => {
+	async function capture(bg: BackgroundHarness): Promise<string> {
+		const cap = await bg.send(
+			{ type: "CORNER_PROMPT_CAPTURE", payload: { username: "John", password: "SECOND" } },
+			pageSender("example.com", 5),
+		);
+		expect(cap.resp.data.kind).toBe("save-login");
+		return cap.resp.data.promptId;
+	}
+	const logins = async (bg: BackgroundHarness) =>
+		(
+			await bg.send(
+				{ type: "AUTOFILL_FIND", payload: { hostname: "example.com", hasLogin: true } },
+				extensionSender,
+			)
+		).resp.data.logins.map((l: any) => l.secondary);
+
+	it("updates the login picked under that username", async () => {
+		const bg = await unlocked();
+		const promptId = await capture(bg);
+		await bg.send(
+			{
+				type: "CORNER_PROMPT_RESPONSE",
+				payload: { promptId, action: "update", chosenEntryId: "login1", editedUsername: "alice" },
+			},
+			pageSender("example.com", 5),
+		);
+		expect(await logins(bg)).toEqual(["alice"]);
+		const fetched = await bg.send(
+			{ type: "AUTOFILL_FETCH", payload: { entryId: "login1" } },
+			extensionSender,
+		);
+		expect(fetched.resp.data.password).toBe("SECOND");
+	});
+
+	it("saves Save as new under that username", async () => {
+		const bg = await unlocked();
+		const promptId = await capture(bg);
+		await bg.send(
+			{
+				type: "CORNER_PROMPT_RESPONSE",
+				payload: { promptId, action: "save-new", editedUsername: "john@example.com" },
+			},
+			pageSender("example.com", 5),
+		);
+		expect((await logins(bg)).sort()).toEqual(["alice", "john@example.com"]);
 	});
 });
 

@@ -63,7 +63,7 @@ export function QuickAccessShortcutRow() {
 		<Row
 			icon={<Command className="w-4 h-4 text-primary" />}
 			title={t`Quick Access shortcut`}
-			subtitle={t`Opens Quick Access from any app. Choose the button, then press the keys you want.`}
+			subtitle={t`Opens Quick Access from any app`}
 		>
 			<div className="flex flex-col items-end gap-1">
 				<div className="flex items-center gap-2">
@@ -75,7 +75,11 @@ export function QuickAccessShortcutRow() {
 							aria-label={
 								recording ? t`Press the new shortcut` : t`Change the Quick Access shortcut`
 							}
-							onClick={() => setRecording(true)}
+							onClick={(e) => {
+								// WebKit on macOS doesn't focus a clicked button, so its keys went to the page (#326).
+								e.currentTarget.focus();
+								setRecording(true);
+							}}
 							onKeyDown={recording ? record : undefined}
 							onBlur={() => setRecording(false)}
 						>

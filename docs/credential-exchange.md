@@ -158,6 +158,16 @@ CXF's `key` is PKCS#8 DER. Export wraps the scalar in a fixed 35-byte header
 hands the DER to the Rust core's `passkey_import_pkcs8`, which returns the scalar and a canonical
 COSE public key rather than storing the DER.
 
+**One value Apple's decoder refuses fails the whole transfer**, so export checks what it writes
+rather than trusting the vault, which a `.bramble` import or a sync peer can fill with anything.
+A passkey whose `credentialId` or `userHandle` doesn't come out as unpadded base64url (empty, not
+base64, or a length of 1 mod 4) is left behind with a warning, as one with an unusable key is. A
+`largeBlob` whose `data` fails the same test is left out. A stored `hmacCredentials` among the
+kept extensions is never sent: PRF secrets go out only from the checked `prf`. And the payload is
+written with `wellFormedJson`, which turns a lone surrogate anywhere (a title, a key) into U+FFFD
+rather than the `\udXXX` escape the decoder refuses. The phones' KeePass export writes its JSON
+for the Rust core the same way, since serde_json refuses that escape too.
+
 This one is worth knowing because **both failure modes are quiet**. Sending the raw scalar as `key`
 decodes perfectly on the far side and only fails when the importer tries to use it, which iOS reports
 as "some items could not be imported because they are duplicates or contain unsupported data",
@@ -257,6 +267,11 @@ picker and it applies verbatim here.
   imported logins and passkeys are fillable. Confirm `importEntries` already triggers that path.
 - Worth a `/security-review` pass before release, focused on the token handling (a stale or replayed
   import token must not be able to pull credentials into the wrong vault when multiple vaults exist).
+- With more than one vault, the import screen asks where the transfer goes before it claims the
+  token. Picking a vault other than the open one locks the open one first (`switchVault`), and the
+  claim waits until the picked vault is the active one and `vaultOpen` (unlocked AND its entries
+  loaded): the "already in your vault" check reads whatever is loaded, so a claim made earlier
+  spent the one-shot token against the wrong vault. `ImportShell.transfer.test.tsx`.
 
 ## Phased route
 
@@ -313,8 +328,9 @@ Verified 2026-07-29 on iPhone 17 Pro / iOS 26.4:
   after `simctl install`.
 - **It can be enabled without the Settings UI.** `xcrun simctl spawn <sim> pluginkit -e use -i
   app.bramble.mobile.AutoFillProbe` flips the status flag from blank to `+`. This is a workaround for
-  the sim limitation recorded in `mobile-port.md:804`. Whether AuthenticationServices honours it for
-  the live fill UI is **not** verified; the flag flip is all that was tested.
+  the sim limitation recorded in `mobile-port.md:804`. In an iOS 27.2 simulator
+  AuthenticationServices honours it for the live fill UI (the `e2e/ios/maestro/autofill-*.yaml`
+  flows).
 - **The exchange machinery ships in the sim runtime.** `AuthenticationServicesUI.app` contains
   `PMCredentialExchangeViewController`, and both it and `Passwords.app` reference the
   `...AuthenticationServicesAgent.CredentialExchange` service. `Passwords.app` is present as a

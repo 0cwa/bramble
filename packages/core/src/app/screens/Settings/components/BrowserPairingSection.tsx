@@ -15,13 +15,11 @@ import { relayOrDefault } from "../../../../sync/transport/relay-url";
 import { formatDate } from "../../../../util/format-date";
 import { isVaultEmpty, readVaultContents } from "../../../../vault/vault-empty";
 import { displayLabel } from "../../../../vault/vault-registry";
-import { Puzzle } from "../../../components/icons/Puzzle";
 import { SasDisplay } from "../../../components/SasDisplay";
 import { Button } from "../../../components/ui/button";
 import { InlineConfirm } from "../../../components/ui/inline-confirm";
 import { Modal } from "../../../components/ui/modal";
 import { PasswordField } from "../../../components/ui/password-field";
-import { Row, Section } from "./primitives";
 import { shortKey } from "./sync-log";
 
 /** Matches the link window's lifetime in the app (pairing.rs `LINK_WINDOW`), after which a
@@ -41,7 +39,7 @@ export function BrowserPairingSection() {
 	const { vaults, activeId } = useVaultRegistry();
 	/** Every linked browser, the baseline a new link is told apart from. */
 	const [browsers, setBrowsers] = useState<PairedBrowser[]>([]);
-	/** Those the device list shows, as this vault's sync devices. */
+	/** Those that also sync this vault, listed under Devices as well. */
 	const [syncing, setSyncing] = useState<ReadonlySet<string>>(new Set());
 	/** The Connect dialog is open: a browser pressing Link now reaches this vault. */
 	const [open, setOpen] = useState(false);
@@ -211,8 +209,8 @@ export function BrowserPairingSection() {
 		if (!pairing.armSyncInvite) return; // link only: this platform cannot deliver an invite
 		const relay = relayOrDefault(await storage.getMeta<string>("sync.relay"));
 		const iceUrl = (await storage.getMeta<string>("sync.iceUrl")) ?? undefined;
-		const invite = await inviteDevice(relay, iceUrl || undefined, password, { viaLink: true });
-		await pairing.armSyncInvite(invite, WINDOW_SECONDS * 1000);
+		const { code } = await inviteDevice(relay, iceUrl || undefined, password, { viaLink: true });
+		await pairing.armSyncInvite(code, WINDOW_SECONDS * 1000);
 	};
 
 	/** What this vault holds, for the browser deciding whether to take, combine or ask. */
@@ -290,48 +288,48 @@ export function BrowserPairingSection() {
 		}
 	};
 
-	const unlisted = browsers.filter((b) => !syncing.has(b.publicKey));
-
 	return (
-		<Section icon={<Puzzle className="w-4 h-4" />} title={t`Browser extension`}>
+		<div className="space-y-4 pt-4">
 			{connected !== null && (
 				<p className="text-xs text-primary">
-					<Trans>Connected to {connected}. It is syncing this vault and can fill from it.</Trans>
+					<Trans>Connected to {connected}.</Trans>
 				</p>
 			)}
 			{!open ? (
 				<>
-					<Row
-						icon={<Puzzle className="w-4 h-4 text-primary" />}
-						title={t`Connect a browser`}
-						subtitle={t`Sync this vault to the Bramble extension and fill from it without unlocking twice.`}
-					>
-						<Button variant="secondary" size="sm" onClick={begin}>
-							<Trans>Connect</Trans>
-						</Button>
-					</Row>
-
-					{unlisted.length > 0 && (
-						<div className="space-y-2">
-							{unlisted.map((browser) => (
-								<div
-									key={browser.publicKey}
-									className="flex items-center justify-between gap-3 rounded-lg border border-border/50 px-3 py-2"
-								>
-									<div className="min-w-0">
+					<p className="text-sm">{t`Sync this vault to the Bramble extension.`}</p>
+					{/* Every linked browser, as many as Sync's row counts. One that syncs this vault is under
+					    Devices too: removing it there ends its sync and its link, while Disconnect here
+					    ends only the link. */}
+					{browsers.length > 0 && (
+						<ul className="divide-y divide-border border-y border-border">
+							{browsers.map((browser) => (
+								<li key={browser.publicKey} className="flex items-center gap-3 py-2.5">
+									<div className="min-w-0 flex-1">
 										{/* Self-declared at pairing time, so it is shown as information and
 										    never used to decide anything. */}
-										<p className="text-sm truncate">{browser.label}</p>
+										<p className="text-sm font-medium truncate">{browser.label}</p>
 										{/* The browser's link key, which the browser shows too, beside Desktop app:
 										    how two "Chrome on Mac" rows tell apart (#227). */}
-										<p className="text-xs text-muted-foreground mt-0.5">
+										<p className="text-xs text-muted-foreground">
 											<span className="font-mono">{shortKey(browser.publicKey)}</span>
 											{" · "}
 											<Trans>Connected {formatDate(browser.pairedAt)}</Trans>
+											{syncing.has(browser.publicKey) && (
+												<>
+													{" · "}
+													<Trans>Syncs this vault</Trans>
+												</>
+											)}
 										</p>
 									</div>
 									<InlineConfirm
 										variant="destructiveOutline"
+										prompt={
+											syncing.has(browser.publicKey) ? (
+												<Trans>It stays under Devices until it's removed there.</Trans>
+											) : undefined
+										}
 										confirmLabel={<Trans>Disconnect</Trans>}
 										onConfirm={() => forget(browser.publicKey)}
 										trigger={(arm) => (
@@ -345,10 +343,13 @@ export function BrowserPairingSection() {
 											</Button>
 										)}
 									/>
-								</div>
+								</li>
 							))}
-						</div>
+						</ul>
 					)}
+					<Button variant="primary" size="sm" onClick={begin}>
+						{t`Connect a browser`}
+					</Button>
 				</>
 			) : linkPending ? (
 				<div className="space-y-3 text-center">
@@ -403,8 +404,8 @@ export function BrowserPairingSection() {
 				<div className="space-y-3 text-center">
 					<p className="text-sm text-muted-foreground">
 						<Trans>
-							In the Bramble extension, press Link on the first screen, or open Settings → Desktop
-							app. Both screens will then show the same symbols.
+							In the Bramble extension, press Link on the first screen, or open Settings → Sync →
+							Desktop app.
 						</Trans>
 					</p>
 					<div>
@@ -435,10 +436,7 @@ export function BrowserPairingSection() {
 						<Trans>Confirm it's you</Trans>
 					</h2>
 					<p className="text-xs text-muted-foreground">
-						<Trans>
-							Enter your master password to connect a browser. This vault is copied to it, so the
-							request has to come from you and not just from a device that was already unlocked.
-						</Trans>
+						<Trans>Enter your master password to connect a browser.</Trans>
 					</p>
 					<PasswordField
 						label={t`Master password`}
@@ -467,6 +465,6 @@ export function BrowserPairingSection() {
 					</div>
 				</form>
 			</Modal>
-		</Section>
+		</div>
 	);
 }

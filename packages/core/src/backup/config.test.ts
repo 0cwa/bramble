@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { TRANSFER_INTERRUPTED } from "../adapters/http";
-import type { BackupMetaStore, BackupTargetConfig } from "./config";
+import type { BackupMetaStore, BackupOutcome, BackupTargetConfig } from "./config";
 import {
 	applyBackupOutcomes,
+	applySignIn,
 	BACKUP_CONFIG_KEY,
 	BACKUP_TARGETS_KEY,
 	backupPrefix,
@@ -254,7 +255,7 @@ describe("normalizeS3", () => {
 describe("applyBackupOutcomes and the failure counter", () => {
 	const NOW = 1_700_000_000_000;
 	const base = { ...TARGET, id: "t1" } as BackupTargetConfig;
-	const fold = (t: BackupTargetConfig, outcome: { hash?: string; error?: string }) =>
+	const fold = (t: BackupTargetConfig, outcome: BackupOutcome) =>
 		applyBackupOutcomes([t], new Map([[t.id, outcome]]), NOW)[0] as BackupTargetConfig;
 
 	it("counts consecutive failures and stamps when the last one was", () => {
@@ -277,6 +278,14 @@ describe("applyBackupOutcomes and the failure counter", () => {
 			failures: undefined,
 			failedAt: undefined,
 		});
+	});
+
+	it("a success stores the snapshot record; a success without one keeps the old", () => {
+		const record = { snapshots: ["b/new", "b/old"], olderSnapshots: [] };
+		const done = fold({ ...base, snapshots: ["b/old"] }, { hash: "NEW", record });
+		expect(done).toMatchObject(record);
+		expect(fold(done, { hash: "NEW" })).toMatchObject(record);
+		expect(fold(done, { error: "boom" })).toMatchObject(record);
 	});
 
 	it("does not touch a target with no outcome", () => {
@@ -401,5 +410,40 @@ describe("an interrupted upload", () => {
 		);
 		expect(ok?.lastError).toBeUndefined();
 		expect(ok?.lastBackupAt).toBe(6_000);
+	});
+});
+
+describe("applySignIn", () => {
+	const creds = { iv: "NEW", ciphertext: "NEW" };
+	const signIn = { provider: "gdrive" as const, account: "alice@example.com", creds };
+
+	it("adds a target for the account the user approved", () => {
+		expect(applySignIn([], "t1", signIn)).toEqual([
+			{
+				id: "t1",
+				providerId: "gdrive",
+				provider: "gdrive",
+				frequency: "daily",
+				keep: 30,
+				creds,
+				account: "alice@example.com",
+			},
+		]);
+	});
+
+	it("gives a reconnected target the new credentials and account, and nothing else", () => {
+		const other: BackupTargetConfig = { ...TARGET, id: "t2", provider: "webdav" };
+		const old: BackupTargetConfig = {
+			...TARGET,
+			id: "t1",
+			provider: "gdrive" as const,
+			providerId: "gdrive",
+			account: "old@example.com",
+			lastError: "x",
+			lastBackupAt: 5,
+		};
+		const [updated, untouched] = applySignIn([old, other], "t1", signIn);
+		expect(updated).toEqual({ ...old, creds, account: "alice@example.com", lastError: undefined });
+		expect(untouched).toBe(other);
 	});
 });

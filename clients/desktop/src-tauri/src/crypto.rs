@@ -1,9 +1,9 @@
 //! The vault crypto core, exposed to the webview as Tauri commands.
 //!
 //! Every command is a thin wrapper over `vault_crypto`, which this crate links as an
-//! ordinary cargo dependency. The VEK therefore lives in this process and never crosses
-//! into the webview, which is the desktop equivalent of the extension's offscreen document
-//! and mobile's native plugin. See docs/desktop-port.md.
+//! ordinary cargo dependency. The VEK therefore lives in this process, which is the desktop
+//! equivalent of the extension's offscreen document and mobile's native plugin. It crosses into
+//! the webview only while pairing a device. See docs/desktop-port.md.
 //!
 //! The core's structs already serialize camelCase, so they land on the TS side matching
 //! `@core/adapters/crypto` exactly and need no mapping layer.
@@ -11,9 +11,10 @@
 use base64::{engine::general_purpose::STANDARD as B64, Engine};
 use serde::Serialize;
 use vault_crypto::{
-    CryptoError, EncryptedPayload, KdbxAttachmentFile, MasterEncrypted, OpenedVaultBackup,
-    OutEntry, PasskeyImportResult, PasswordSlotBlob, PortableVault, WrappedFileKey,
+    CryptoError, EncryptedPayload, MasterEncrypted, OpenedVaultBackup, OutEntry,
+    PasskeyImportResult, PasswordSlotBlob, PortableVault, WrappedFileKey,
 };
+use zeroize::Zeroizing;
 
 /// Errors ride to JS as a plain string, which `invoke` rejects with. The core already
 /// sanitizes these (no key material in a message), so passing Display through is safe.
@@ -21,6 +22,11 @@ type CmdResult<T> = Result<T, String>;
 
 fn map<T>(r: Result<T, CryptoError>) -> CmdResult<T> {
     r.map_err(|e| e.to_string())
+}
+
+/// The core returns a new key to its caller. This process keeps it loaded, so the copy is wiped here.
+fn wipe(vek_b64: String) {
+    drop(Zeroizing::new(vek_b64));
 }
 
 // ---- VEK lifecycle ----
@@ -32,13 +38,14 @@ pub fn crypto_is_locked() -> bool {
 
 #[tauri::command]
 pub fn crypto_lock() {
+    crate::biometric::before_lock(false);
     vault_crypto::lock();
     crate::ssh_agent::forget_keys();
 }
 
 #[tauri::command]
-pub fn crypto_generate_vek() -> CmdResult<String> {
-    map(vault_crypto::generate_vek())
+pub fn crypto_generate_vek() -> CmdResult<()> {
+    map(vault_crypto::generate_vek().map(wipe))
 }
 
 #[tauri::command]
@@ -52,8 +59,8 @@ pub fn crypto_export_vek() -> CmdResult<String> {
 }
 
 #[tauri::command]
-pub fn crypto_rotate_vek() -> CmdResult<String> {
-    map(vault_crypto::rotate_vek())
+pub fn crypto_rotate_vek() -> CmdResult<()> {
+    map(vault_crypto::rotate_vek().map(wipe))
 }
 
 // ---- slot material ----
@@ -311,8 +318,15 @@ pub fn crypto_passkey_import_pkcs8(pkcs8_b64: String) -> CmdResult<PasskeyImport
 #[derive(Serialize)]
 pub struct KdbxImport {
     entries: Vec<OutEntry>,
-    attachments: Vec<KdbxAttachmentFile>,
+    attachments: Vec<KdbxGrantedFile>,
     dir: String,
+}
+
+/// An unpacked attachment, as a grant to seal it rather than its path.
+#[derive(Serialize)]
+pub struct KdbxGrantedFile {
+    token: String,
+    size: u64,
 }
 
 /// Open a KDBX4 database. The file rides as base64 rather than a byte array because Tauri's
@@ -337,9 +351,20 @@ pub fn crypto_open_kdbx(
         keyfile,
         dir.clone(),
     ))?;
+    let attachments = opened
+        .attachments
+        .into_iter()
+        .map(|a| {
+            let token = crate::path_grants::grant(crate::path_grants::Use::Read, a.path.into())?;
+            Ok(KdbxGrantedFile {
+                token,
+                size: a.size,
+            })
+        })
+        .collect::<CmdResult<Vec<_>>>()?;
     Ok(KdbxImport {
         entries: opened.entries,
-        attachments: opened.attachments,
+        attachments,
         dir,
     })
 }

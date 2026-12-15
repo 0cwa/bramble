@@ -239,3 +239,15 @@ describe("the vault copy over the link", () => {
 		await vi.waitFor(() => expect(t.sent).toEqual(["msg1"]));
 	});
 });
+
+describe("the handshake over the link", () => {
+	it("is plain KK: the app is offered as local, with no peerKk", async () => {
+		// The pipe never crosses a network, so there is nothing on it to record and break later.
+		const t = transport();
+		const { peers } = await start(t.transport);
+		t.push("hello");
+		expect(peers).toHaveLength(1);
+		expect(peers[0]?.local).toBe(true);
+		expect(peers[0]?.peerKk).toBeUndefined();
+	});
+});

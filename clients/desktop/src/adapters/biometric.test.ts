@@ -34,10 +34,6 @@ beforeEach(() => {
 });
 
 describe("desktopBiometric", () => {
-	it("holds the key natively, so the core never exports or loads it", () => {
-		expect(desktopBiometric.holdsKeyNatively).toBe(true);
-	});
-
 	// Re-arming deletes the old item, which macOS guards with Touch ID: a silent re-arm after every
 	// unlock showed a second, generic Touch ID sheet.
 	it("is never re-armed behind the user's back", () => {
@@ -45,14 +41,14 @@ describe("desktopBiometric", () => {
 	});
 
 	it("arms with the vault id and the gate, never a key", async () => {
-		await desktopBiometric.enable(null, "v1", true);
+		await desktopBiometric.enable("v1", true);
 		expect(h.calls).toEqual([
 			{ cmd: "biometric_enable", args: { vaultId: "v1", allowPasscode: true } },
 		]);
 	});
 
 	it("unlocks in Rust, returns no key, and reports the vault open", async () => {
-		expect(await desktopBiometric.unlock("v1", false)).toBeNull();
+		expect(await desktopBiometric.unlock("v1", false)).toBeUndefined();
 		expect(h.calls).toEqual([
 			{ cmd: "biometric_unlock", args: { vaultId: "v1", allowPasscode: false } },
 		]);
@@ -78,12 +74,27 @@ describe("desktopBiometric", () => {
 		};
 		expect(await desktopBiometric.biometryType?.()).toBe("touchId");
 		expect(await desktopBiometric.isAvailable()).toBe(true);
-		for (const type of ["appleWatch", "touchIdOrWatch", "windowsHello"]) {
+		for (const type of ["appleWatch", "touchIdOrWatch", "windowsHello", "fingerprint"]) {
 			h.replies.biometric_status = { available: true, biometryType: type, biometryEnrolled: true };
 			expect(await desktopBiometric.biometryType?.()).toBe(type);
 		}
 		h.rejects.biometric_status = new Error("no such command");
 		expect(await desktopBiometric.isAvailable()).toBe(false);
 		expect(await desktopBiometric.biometryType?.()).toBe("biometric");
+	});
+
+	it("calls only the fprintd gate session-only, since it holds the key in memory", async () => {
+		h.replies.biometric_status = {
+			available: true,
+			biometryType: "fingerprint",
+			biometryEnrolled: true,
+		};
+		expect(await desktopBiometric.sessionOnly?.()).toBe(true);
+		h.replies.biometric_status = {
+			available: true,
+			biometryType: "touchId",
+			biometryEnrolled: true,
+		};
+		expect(await desktopBiometric.sessionOnly?.()).toBe(false);
 	});
 });

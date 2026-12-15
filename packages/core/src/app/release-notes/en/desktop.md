@@ -1,11 +1,14 @@
 ---
-version: 0.25.0
+version: 0.27.0
 ---
 
-Each vault can now have its own colors, including Catppuccin's palettes.
+Quick Access no longer opens cut off, and adding a security key on Windows works again.
 
-- Give each vault its own colors in Settings → Appearance: Bramble's, or Catppuccin's Frappé, Macchiato or Mocha. The colors follow the vault to your other devices.
-- You can now import from mSecure, using the CSV its Mac or Windows app exports.
-- Imports from 1Password keep the choices in dropdown fields, show dates as dates, and keep websites on items that aren't logins.
-- If another device saves something this version doesn't know yet, it shows with a note to update Bramble instead of stopping your list from loading.
-- If a sync server loses its data, your devices send each other a full copy when they reconnect, so no change goes missing.
+- Quick Access no longer opens cut off at larger text sizes.
+- Give a backup destination a name, and each backup card says where it backs up to.
+- On Windows, adding a security key works again, in one dialog on recent versions, and the tray icon follows the taskbar's light or dark setting.
+- Waterfox links to the desktop app without Firefox installed.
+- Cloud backups shows in Settings again where it had gone missing.
+- A KeePass export opens in KeePassXC even when a value holds a control character.
+- Dark mode's dimmer text is easier to read, and dropdowns follow the Dark or Light theme you picked.
+- Security fixes.

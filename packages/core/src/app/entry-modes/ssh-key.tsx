@@ -7,12 +7,14 @@ import { useFieldArray, useFormContext } from "react-hook-form";
 import type { SshKeyEntry, SshKeyEntryData } from "../../hooks/useVault";
 import { deriveKeyType, normalizeHost, sshFingerprint } from "../../util/ssh";
 import { Button } from "../components/ui/button";
+import { FieldAction } from "../components/ui/field-action";
 import { NotesField } from "../components/ui/notes-field";
 import { SecretArea } from "../components/ui/secret-area";
 import { TextArea } from "../components/ui/text-area";
 import { TextField } from "../components/ui/text-field";
 import { useRevealState } from "../hooks/useRevealState";
 import { DetailField, DetailNotes, DetailValue } from "./DetailField";
+import { NameRow } from "./icon";
 import { ToggleRow } from "./toggle-row";
 import type { EntryDetailBodyProps, EntryMode } from "./types";
 
@@ -69,7 +71,9 @@ function SshKeyFields() {
 
 	return (
 		<>
-			<TextField label={t`Name`} type="text" {...register("name")} />
+			<NameRow>
+				<TextField label={t`Name`} type="text" {...register("name")} />
+			</NameRow>
 			<div>
 				<div className="flex items-center justify-between mb-2">
 					<span className="block text-sm">{t`Hosts`}</span>
@@ -128,15 +132,12 @@ function SshKeyFields() {
 				type={showPassphrase ? "text" : "password"}
 				autoComplete="off"
 				endAdornment={
-					<Button
-						variant="ghost"
-						size="none"
+					<FieldAction
 						onClick={() => setShowPassphrase((v) => !v)}
-						className="p-1.5 rounded-md"
 						aria-label={showPassphrase ? t`Hide passphrase` : t`Show passphrase`}
 					>
 						{showPassphrase ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-					</Button>
+					</FieldAction>
 				}
 				{...register("passphrase")}
 			/>
@@ -226,7 +227,7 @@ function SshKeyDetail({ entry, copied, copy }: EntryDetailBodyProps) {
 								onCopy={() => copy(copyName, host)}
 							>
 								<div className="flex items-center gap-2 text-sm">
-									<Server className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
+									<Server className="w-4 h-4 text-muted-foreground shrink-0" />
 									<span className="truncate font-mono">{host}</span>
 								</div>
 							</DetailField.Item>
@@ -276,14 +277,10 @@ function SshKeyDetail({ entry, copied, copy }: EntryDetailBodyProps) {
 							variant="ghost"
 							size="none"
 							onClick={() => setShowPassphrase((v) => !v)}
-							className="p-1.5 rounded-md"
+							className="p-1.5"
 							aria-label={showPassphrase ? t`Hide passphrase` : t`Show passphrase`}
 						>
-							{showPassphrase ? (
-								<EyeOff className="w-3.5 h-3.5" />
-							) : (
-								<Eye className="w-3.5 h-3.5" />
-							)}
+							{showPassphrase ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
 						</Button>
 					}
 				>

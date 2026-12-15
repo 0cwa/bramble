@@ -18,9 +18,11 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(BiometricVaultPlugin.class);
         registerPlugin(DisplaySettingsPlugin.class);
         registerPlugin(FileSaverPlugin.class);
+        registerPlugin(InstallSourcePlugin.class);
         registerPlugin(NativeCryptoPlugin.class);
         registerPlugin(NativeHttpPlugin.class);
         registerPlugin(ScreenCapturePlugin.class);
+        registerPlugin(SecurityKeyPlugin.class);
         registerPlugin(SensitiveClipboardPlugin.class);
         super.onCreate(savedInstanceState);
         // Draw under the system bars below Android 15 too, as 15+ forces; mobile.css pads (#173).

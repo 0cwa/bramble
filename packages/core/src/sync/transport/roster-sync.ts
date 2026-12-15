@@ -20,6 +20,9 @@ import {
 	authenticateOrHear,
 	currentRoster,
 	inRoster,
+	kkPskFor,
+	letBackOnChange,
+	type PeerAuthOptions,
 	type RosterHandshakeWasm,
 	type Stranger,
 } from "./peer-auth";
@@ -39,10 +42,11 @@ export {
 	verifyRosterEnvelope,
 } from "./roster-judge";
 
+import { REBROADCAST_MS } from "./sync-timing";
+
 export type RosterSyncWasm = NostrWasm & RosterHandshakeWasm & RosterVerifyWasm;
 type Report = (status: string) => void;
 
-const REBROADCAST_MS = 4000;
 /**
  * What an unchanged tick carries instead of the whole envelope: it keeps the peer from being
  * reaped and applies nothing, since every version skips an envelope with neither `entries` nor
@@ -183,6 +187,7 @@ function hearingFor(opts: RosterSyncOptions): Hearing | null {
 }
 
 export async function startRosterSync(opts: RosterSyncOptions): Promise<MeshSession> {
+	const keyed = { ...opts, kkPskB64: await kkPskFor(opts.groupKeyB64) };
 	const peers = new Map<string, AuthedPeer>();
 	const hearing = hearingFor(opts);
 	let timer: ReturnType<typeof setInterval> | undefined;
@@ -196,7 +201,7 @@ export async function startRosterSync(opts: RosterSyncOptions): Promise<MeshSess
 		epochRooms: true, // rotate the (long-lived, high-traffic) sync room per epoch
 		peerSource: opts.peerSource,
 		join: opts.join,
-		onPeer: (peer) => syncPeer(opts, peer, peers, hearing),
+		onPeer: (peer) => syncPeer(keyed, peer, peers, hearing),
 		onStop: () => {
 			if (timer) clearInterval(timer);
 			for (const peer of peers.values()) peer.close();
@@ -212,6 +217,7 @@ export async function startRosterSync(opts: RosterSyncOptions): Promise<MeshSess
 	timer = setInterval(() => {
 		reapStale(opts, peers);
 		void broadcast(opts, peers);
+		void letBackOnChange(opts, [session]).catch(() => {});
 	}, REBROADCAST_MS);
 	opts.report("syncing — listening for peers…");
 	// broadcastNow lets the host push a local edit the instant it lands (see SYNC_BROADCAST_NOW)
@@ -281,7 +287,7 @@ export function reapStale(
 }
 
 async function syncPeer(
-	opts: RosterSyncOptions,
+	opts: RosterSyncOptions & Pick<PeerAuthOptions, "kkPskB64">,
 	peer: PeerSession,
 	peers: Map<string, AuthedPeer>,
 	hearing: Hearing | null,

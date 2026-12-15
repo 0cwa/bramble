@@ -7,6 +7,7 @@ import type {
 	SaveLoginPrompt,
 	UpdateLoginPrompt,
 } from "@core/adapters/autofill";
+import { queueIconFetch, savedWantsIcon } from "@core/entry-icons/fetch-queue";
 import type { Entry, EntryData } from "@core/hooks/useVault";
 import { heldVersions, nextCausal, nextVersion } from "@core/sync";
 import { normalizeEntryData } from "@core/vault/entry-normalize";
@@ -15,13 +16,15 @@ import { withPasswordChangelog } from "@core/vault/password-changelog";
 import type { EncryptedEntry } from "@core/vault-format";
 import { type DedupeOutcome, effectivePort, hostnameMatches, registrableDomain } from "../dedupe";
 import { api } from "../platform-api";
-import { isExtensionSender } from "../sender";
+import { isExtensionDocument } from "../sender";
 import { CORNER_HANDOFF_KEY } from "../session-keys";
+import { extensionStorage } from "../storage";
 import {
 	addLoginEntry,
 	dedupeCapture,
 	getIndexEntry,
 	hydrateAutofillIndexFromDisk,
+	sameSiteAsTop,
 	updateLoginCredentials,
 } from "./autofill-index";
 import { sendToOffscreen } from "./offscreen-client";
@@ -38,6 +41,8 @@ export const CAPTURE_KEY_PREFIX = "capture.pending.";
 interface PendingCapture {
 	promptId: string;
 	etld1: string;
+	/** The tab that captured it: only that tab's top frame is ever offered it. */
+	tabId: number;
 	hostname: string;
 	/** The page's effective port, for the "exact" policy's port pin. */
 	port?: string;
@@ -58,27 +63,53 @@ interface CornerHandoff {
 	chosenEntryId?: string;
 }
 
-function captureStashKey(etld1: string): string {
-	return CAPTURE_KEY_PREFIX + etld1;
+// A parked capture is for the tab that made it, on the same registrable domain (a sign-in on
+// login.example.com landing on www.example.com), and only for a few minutes. Any other tab, any
+// frame inside the page, or the same tab much later gets nothing.
+const CAPTURE_TTL_MS = 5 * 60 * 1000;
+
+function captureStashKey(tabId: number, etld1: string): string {
+	return `${CAPTURE_KEY_PREFIX}${tabId}.${etld1}`;
 }
 
-async function readPendingCapture(etld1: string): Promise<PendingCapture | null> {
+async function readPendingCapture(tabId: number, etld1: string): Promise<PendingCapture | null> {
 	try {
-		const key = captureStashKey(etld1);
+		const key = captureStashKey(tabId, etld1);
 		const r = await api.storage.session.get(key);
 		const v = r[key] as PendingCapture | undefined;
-		return v ?? null;
+		if (!v) return null;
+		if (!(Date.now() - v.capturedAt < CAPTURE_TTL_MS)) {
+			await api.storage.session.remove(key);
+			return null;
+		}
+		return v;
+	} catch {
+		return null;
+	}
+}
+
+/** The tab and registrable domain a top-frame sender's parked capture is under, or null for any
+ *  other sender: a sub-frame, or anything outside a tab. Read from the verified sender only. */
+function stashScope(
+	sender: chrome.runtime.MessageSender,
+): { tabId: number; etld1: string; hostname: string } | null {
+	const tabId = sender.tab?.id;
+	if (tabId === undefined || sender.frameId !== 0) return null;
+	try {
+		const src = sender.origin ?? sender.url ?? sender.tab?.url ?? "";
+		const hostname = src ? new URL(src).hostname : "";
+		return hostname ? { tabId, etld1: registrableDomain(hostname), hostname } : null;
 	} catch {
 		return null;
 	}
 }
 
 async function writePendingCapture(capture: PendingCapture): Promise<void> {
-	await api.storage.session.set({ [captureStashKey(capture.etld1)]: capture });
+	await api.storage.session.set({ [captureStashKey(capture.tabId, capture.etld1)]: capture });
 }
 
-async function clearPendingCapture(etld1: string): Promise<void> {
-	await api.storage.session.remove(captureStashKey(etld1));
+async function clearPendingCapture(tabId: number, etld1: string): Promise<void> {
+	await api.storage.session.remove(captureStashKey(tabId, etld1));
 }
 
 /** Dedupe outcome for a capture. A signup forces a fresh save unless its suggestion is already saved. */
@@ -103,6 +134,8 @@ function buildCornerPayload(
 	locked: boolean,
 ): CornerPromptPayload | null {
 	if (outcome.kind === "exact") return null;
+	const choices = (logins: LoginIndexEntry[]) =>
+		logins.map((c) => ({ id: c.id, name: c.name, username: c.username }));
 	if (outcome.kind === "save") {
 		const payload: SaveLoginPrompt = {
 			kind: "save-login",
@@ -111,6 +144,7 @@ function buildCornerPayload(
 			locked,
 			username: capture.username,
 			password: capture.password,
+			...(outcome.others?.length ? { others: choices(outcome.others) } : {}),
 		};
 		return payload;
 	}
@@ -119,11 +153,7 @@ function buildCornerPayload(
 		promptId: capture.promptId,
 		hostname: capture.hostname,
 		locked,
-		candidates: outcome.candidates.map((c) => ({
-			id: c.id,
-			name: c.name,
-			username: c.username,
-		})),
+		candidates: choices(outcome.candidates),
 		newPassword: capture.password,
 		newUsername: capture.username,
 	};
@@ -182,6 +212,9 @@ async function commitCornerSave(
 		username,
 		password: capture.password,
 	} satisfies LoginIndexEntry);
+	// The vault fetches its icon the next time it is open, where fetching is on.
+	const login = { type: "login", urls: [`https://${capture.hostname}`] };
+	if (savedWantsIcon(login)) await queueIconFetch(extensionStorage, [id]).catch(() => {});
 	await broadcastVaultChanged();
 }
 
@@ -257,10 +290,13 @@ async function commitCornerUpdate(capture: PendingCapture, chosenEntryId: string
 	await broadcastVaultChanged();
 }
 
-/** Dedupe a capture and, if it warrants a prompt, stash it and show the corner card. */
+/** Dedupe a capture and, if it warrants a prompt, stash it and show the corner card. The card is
+ *  drawn only when the tab's top page is on the capture's site (`topIsSameSite`): a page that
+ *  frames another site's sign-in must not get that sign-in's card, values and all, in its own
+ *  document. The stash still waits for the tab to reach the site. */
 async function dispatchCornerPromptForCapture(
 	capture: PendingCapture,
-	tabId: number | undefined,
+	topIsSameSite = true,
 ): Promise<CornerPromptPayload | null> {
 	const offerToSave = await getOfferToSavePref();
 	if (!offerToSave) return null;
@@ -271,18 +307,17 @@ async function dispatchCornerPromptForCapture(
 	const outcome = captureOutcome(capture);
 	const payload = buildCornerPayload(capture, outcome, locked);
 	if (!payload) {
-		await clearPendingCapture(capture.etld1);
+		await clearPendingCapture(capture.tabId, capture.etld1);
 		return null;
 	}
 	await writePendingCapture(capture);
-	if (tabId !== undefined) {
-		// SPA path: if the page navigated away, the next load's CORNER_PROMPT_QUERY picks up the stash.
-		// Target the top frame (where the corner card renders) so the captured password never
-		// reaches a sub-frame's content script.
-		await api.tabs
-			.sendMessage(tabId, { type: "CORNER_PROMPT_SHOW", payload }, { frameId: 0 })
-			.catch(() => {});
-	}
+	if (!topIsSameSite) return null;
+	// SPA path: if the page navigated away, the next load's CORNER_PROMPT_QUERY picks up the stash.
+	// Target the top frame (where the corner card renders) so the captured password never
+	// reaches a sub-frame's content script.
+	await api.tabs
+		.sendMessage(capture.tabId, { type: "CORNER_PROMPT_SHOW", payload }, { frameId: 0 })
+		.catch(() => {});
 	return payload;
 }
 
@@ -304,6 +339,8 @@ async function cornerPromptCapture(
 		}
 	} catch {}
 	if (!hostname) return { ok: false, error: "no verifiable origin on sender" };
+	const tabId = sender.tab?.id;
+	if (tabId === undefined) return { ok: true, data: null };
 	const { username, password, newLogin, generated } = message.payload as {
 		username: string;
 		password: string;
@@ -315,6 +352,7 @@ async function cornerPromptCapture(
 	const capture: PendingCapture = {
 		promptId: globalThis.crypto.randomUUID(),
 		etld1,
+		tabId,
 		hostname,
 		port,
 		username,
@@ -323,7 +361,7 @@ async function cornerPromptCapture(
 		newLogin: newLogin === true,
 		generated: generated === true,
 	};
-	const dispatched = await dispatchCornerPromptForCapture(capture, sender.tab?.id);
+	const dispatched = await dispatchCornerPromptForCapture(capture, sameSiteAsTop(sender));
 	return { ok: true, data: dispatched };
 }
 
@@ -331,17 +369,13 @@ async function cornerPromptQuery(
 	_message: any,
 	sender: chrome.runtime.MessageSender,
 ): Promise<MessageEnvelope> {
-	// Page-load poll: surface a capture stashed by a previous page that navigated away.
-	let hostname = "";
-	try {
-		const src = sender.origin ?? sender.url ?? sender.tab?.url ?? "";
-		if (src) hostname = new URL(src).hostname;
-	} catch {}
-	if (!hostname) return { ok: true, data: null };
+	// Page-load poll: surface a capture stashed by a previous page in this tab that navigated away.
+	const scope = stashScope(sender);
+	if (!scope) return { ok: true, data: null };
 	const offerToSave = await getOfferToSavePref();
 	if (!offerToSave) return { ok: true, data: null };
-	const etld1 = registrableDomain(hostname);
-	const capture = await readPendingCapture(etld1);
+	const { tabId, etld1 } = scope;
+	const capture = await readPendingCapture(tabId, etld1);
 	if (!capture) return { ok: true, data: null };
 	// Re-run dedupe against the current index (hydrate first, else every
 	// recurring entry would mis-label as a fresh save).
@@ -350,7 +384,7 @@ async function cornerPromptQuery(
 	const outcome = captureOutcome(capture);
 	const payload = buildCornerPayload(capture, outcome, locked);
 	if (!payload) {
-		await clearPendingCapture(etld1);
+		await clearPendingCapture(tabId, etld1);
 		return { ok: true, data: null };
 	}
 	return { ok: true, data: payload };
@@ -362,29 +396,26 @@ async function cornerPromptResponse(
 ): Promise<MessageEnvelope> {
 	try {
 		const response = message.payload as CornerPromptResponse;
-		// Hostname (and stash key) from the verified sender; promptId guards
-		// against a stale prompt committing across an unlock cycle.
-		let hostname = "";
-		try {
-			const src = sender.origin ?? sender.url ?? sender.tab?.url ?? "";
-			if (src) hostname = new URL(src).hostname;
-		} catch {}
-		const etld1 = hostname ? registrableDomain(hostname) : "";
-		const capture = etld1 ? await readPendingCapture(etld1) : null;
+		// Tab, hostname and stash key from the verified sender (the card is drawn in the top frame
+		// only); promptId guards against a stale prompt committing across an unlock cycle.
+		const scope = stashScope(sender);
+		if (!scope) return { ok: true, data: null };
+		const { tabId, etld1, hostname } = scope;
+		const capture = await readPendingCapture(tabId, etld1);
 		if (!capture || capture.promptId !== response.promptId) {
 			// Stale or missing prompt: honor dismiss/never but commit nothing.
-			if (response.action === "never" && hostname) await appendNeverSaveSite(hostname);
-			if (etld1) await clearPendingCapture(etld1);
+			if (response.action === "never") await appendNeverSaveSite(hostname);
+			await clearPendingCapture(tabId, etld1);
 			return { ok: true, data: null };
 		}
 
 		if (response.action === "dismiss") {
-			await clearPendingCapture(etld1);
+			await clearPendingCapture(tabId, etld1);
 			return { ok: true, data: null };
 		}
 		if (response.action === "never") {
 			await appendNeverSaveSite(hostname);
-			await clearPendingCapture(etld1);
+			await clearPendingCapture(tabId, etld1);
 			return { ok: true, data: null };
 		}
 		if (response.action === "save-unlock-first") {
@@ -409,7 +440,7 @@ async function cornerPromptResponse(
 						await commitCornerSave(unlockCapture, undefined);
 					}
 				} finally {
-					await clearPendingCapture(etld1);
+					await clearPendingCapture(tabId, etld1);
 				}
 				return { ok: true, data: null };
 			}
@@ -439,7 +470,7 @@ async function cornerPromptResponse(
 				}
 			} finally {
 				// Always clear, else a lingering stash re-surfaces the card on every reload.
-				await clearPendingCapture(etld1);
+				await clearPendingCapture(tabId, etld1);
 			}
 			return { ok: true, data: null };
 		}
@@ -447,9 +478,9 @@ async function cornerPromptResponse(
 			// "Save as new" on the update card: the user overruled dedupe, so don't re-run it.
 			await hydrateAutofillIndexFromDisk();
 			try {
-				await commitCornerSave(capture, undefined);
+				await commitCornerSave(capture, response.editedUsername || undefined);
 			} finally {
-				await clearPendingCapture(etld1);
+				await clearPendingCapture(tabId, etld1);
 			}
 			return { ok: true, data: null };
 		}
@@ -459,9 +490,12 @@ async function cornerPromptResponse(
 			}
 			await hydrateAutofillIndexFromDisk();
 			try {
-				await commitCornerUpdate(capture, response.chosenEntryId);
+				await commitCornerUpdate(
+					response.editedUsername ? { ...capture, username: response.editedUsername } : capture,
+					response.chosenEntryId,
+				);
 			} finally {
-				await clearPendingCapture(etld1);
+				await clearPendingCapture(tabId, etld1);
 			}
 			return { ok: true, data: null };
 		}
@@ -511,7 +545,7 @@ async function cornerFlushHandoff(): Promise<MessageEnvelope> {
 				saved = "save";
 			}
 		} finally {
-			await clearPendingCapture(handoff.capture.etld1);
+			await clearPendingCapture(handoff.capture.tabId, handoff.capture.etld1);
 		}
 		// The corner card is long gone by the time this lands, so tell the UI that just unlocked
 		// to confirm it. Best-effort: no receiver is fine.
@@ -532,7 +566,7 @@ async function cornerFlushHandoff(): Promise<MessageEnvelope> {
 
 /** True for the save card's Username frame: our corner-field.html, framed in a tab. */
 function isCornerFieldFrame(sender: chrome.runtime.MessageSender): boolean {
-	if (!isExtensionSender(sender) || sender.tab?.id === undefined || !sender.frameId) return false;
+	if (!isExtensionDocument(sender) || sender.tab?.id === undefined || !sender.frameId) return false;
 	try {
 		return new URL(sender.url ?? "").pathname === "/corner-field.html";
 	} catch {

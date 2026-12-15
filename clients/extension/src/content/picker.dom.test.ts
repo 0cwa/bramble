@@ -20,6 +20,15 @@ vi.mock("./content-api", () => ({
 	},
 }));
 
+const vouch = vi.hoisted(() => ({ visible: true, justVisible: false }));
+vi.mock("./visibility-vouch", () => ({
+	vouchVisibility: () => ({
+		visible: () => vouch.visible,
+		justVisible: () => vouch.justVisible,
+		stop: () => {},
+	}),
+}));
+
 let teardown: (() => void) | null = null;
 vi.mock("./lifecycle", () => ({
 	onTeardown: (cb: () => void) => {
@@ -741,5 +750,50 @@ describe("picker: the shadow fallback", () => {
 		expect(picker.handleKey(key("Enter"))).toBe(true);
 
 		expect(picks).toEqual([]);
+	});
+
+	// A pointer-events: none decoy painted over the menu passes every hit test; only the browser's
+	// own visibility check sees it. Keys still fill.
+	it("refuses a click the browser can't vouch for, says to use the keyboard, and takes Enter", () => {
+		const { field, picks } = setup();
+		freezeClock();
+		const { host, row, mousedown } = fallBack(field);
+		field.focus();
+		trustHost(field, () => ({}), host);
+		clock += 600;
+		vouch.visible = false;
+		try {
+			mousedown(trustedMousedown(row));
+			expect(picks).toEqual([]);
+			const hint = row.closest(".tp-dropdown")?.querySelector(".tp-hint");
+			expect(hint?.textContent).toBe("pickerUseKeyboard");
+
+			expect(picker.handleKey(key("ArrowDown"))).toBe(true);
+			expect(picker.handleKey(key("Enter"))).toBe(true);
+			expect(picks).toEqual([[MATCH.id, false]]);
+		} finally {
+			vouch.visible = true;
+		}
+	});
+
+	// A decoy lifted a moment before the click: the browser vouches again, but the user aimed at
+	// whatever the decoy showed.
+	it("refuses a click just after the browser starts vouching, without the keyboard hint", () => {
+		const { field, picks } = setup();
+		freezeClock();
+		const { host, row, mousedown } = fallBack(field);
+		field.focus();
+		trustHost(field, () => ({}), host);
+		clock += 600;
+		vouch.justVisible = true;
+		try {
+			mousedown(trustedMousedown(row));
+			expect(picks).toEqual([]);
+			expect(row.closest(".tp-dropdown")?.querySelector(".tp-hint")).toBeNull();
+		} finally {
+			vouch.justVisible = false;
+		}
+		mousedown(trustedMousedown(row));
+		expect(picks).toEqual([[MATCH.id, false]]);
 	});
 });

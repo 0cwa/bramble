@@ -12,6 +12,7 @@ import type { HttpTransport } from "../adapters/http";
 import type { PairingAdapter } from "../adapters/pairing";
 import type { SecurityKeyPinAdapter } from "../adapters/security-key";
 import type { ShellAdapter } from "../adapters/shell";
+import type { SlotMarkAdapter } from "../adapters/slot-marks";
 import type { SshAgentAdapter } from "../adapters/ssh-agent";
 import type { StorageAdapter } from "../adapters/storage";
 import { type CapabilityKey, can, type Surface, surfaceOf, type Target } from "../flags";
@@ -29,6 +30,10 @@ export interface Platform {
 	/** A security key's PIN typed into Bramble itself, where the platform talks to the key
 	 * directly (desktop on macOS and Linux). Undefined where the OS or browser asks for it. */
 	securityKeyPin?: SecurityKeyPinAdapter;
+	/** Where Windows asks for a security key's PIN in its own dialog, how many of them adding a key
+	 * takes: 1 where that dialog also reads the key's secret (webauthn.dll API 8), else 2. Desktop
+	 * on Windows only; the add form says what to expect. */
+	securityKeyAddPrompts?: 1 | 2;
 	/** OS-driven credential exchange (FIDO CXP). iOS 26+ only; undefined elsewhere. */
 	exchange?: CredentialExchangeAdapter;
 	/** Pairing with a browser extension over a local channel. Desktop only; undefined
@@ -54,6 +59,9 @@ export interface Platform {
 	/** The SSH agent's settings and requests. Desktop only; where it is undefined the Settings
 	 * section and the request cards do not render. See docs/ssh-agent.md. */
 	sshAgent?: SshAgentAdapter;
+	/** Where the mark of each vault's unlock methods is kept, outside its file (vault/slot-mark).
+	 * Desktop and mobile; the extension has no store a process writing its vault couldn't write too. */
+	slotMarks?: SlotMarkAdapter;
 }
 
 const PlatformContext = createContext<Platform | null>(null);

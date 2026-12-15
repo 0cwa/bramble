@@ -16,13 +16,13 @@
 import { createTarget, runBackup } from "@core/backup";
 import { planBackup } from "@core/backup/archive";
 import {
-	type BackupSecrets,
 	type BackupTargetConfig,
 	backupTargetsKeyFor,
 	forAuthenticatingTransport,
 	keyVaultIdFor,
 	metaListCache,
 	migrateBackupTargetsToVaults,
+	storedTagKey,
 	targetPrefixFor,
 	toProviderConfig,
 } from "@core/backup/config";
@@ -79,6 +79,14 @@ async function listVaults(): Promise<VaultBackup[]> {
 
 let running = false;
 
+// Tags each vault's cached attachment list, from the OS credential store: the list itself sits in
+// a plain file, and a locked vault's backup carries what it names (see metaListCache).
+const LIST_TAG_KEY = "backup.attachmentListKey";
+const listTagKey = storedTagKey({
+	get: () => invoke<string | null>("secure_get", { key: LIST_TAG_KEY }),
+	set: (value) => invoke("secure_set", { key: LIST_TAG_KEY, value }),
+});
+
 /** Run whatever is due. Safe to call at any time; it no-ops unless a target is due and changed. */
 export async function runDueBackups(): Promise<void> {
 	if (running) return;
@@ -90,7 +98,7 @@ export async function runDueBackups(): Promise<void> {
 			// One VEK in the shell, the active vault's; any other vault's list cannot be read, and
 			// is the one cached at its last unlock, valid only while its bytes are unchanged.
 			decryptWithVek: (iv, ct) => desktopCrypto.decryptWithVek(iv, ct),
-			listCache: metaListCache(desktopStorage, vault.id),
+			listCache: metaListCache(desktopStorage, vault.id, listTagKey),
 		}),
 	);
 	try {
@@ -110,11 +118,11 @@ export async function runDueBackups(): Promise<void> {
 				// Only reached for a VEK-wrapped target (the OS-held ones never come through here).
 				// The Rust side holds one VEK for the active vault, so a locked vault yields null,
 				// which the runner treats as "not yet" rather than as a failure.
-				decryptSecrets: async (_vaultId, creds) => {
+				openCreds: async (_vaultId, creds) => {
 					try {
-						return JSON.parse(
-							await desktopCrypto.decryptWithVek(creds.iv, creds.ciphertext),
-						) as BackupSecrets;
+						return {
+							plaintext: await desktopCrypto.decryptWithVek(creds.iv, creds.ciphertext),
+						};
 					} catch {
 						return null;
 					}
@@ -131,12 +139,14 @@ export async function runDueBackups(): Promise<void> {
 							? desktopBackupCreds.transport(vaultId, t)
 							: desktopBackupCreds.transportWithSecrets(t, secrets),
 					);
-					await runBackup(target, await planner.body(vault), {
+					const done = await runBackup(target, await planner.body(vault), {
 						fingerprint: await planner.fingerprint(vault),
 						prefix: targetPrefixFor(t, vault.id, vault.isDefault),
 						keep: t.keep,
 						vaultId: keyVaultIdFor(t, vault.id),
+						record: t,
 					});
+					return done.record;
 				},
 			},
 			Date.now(),

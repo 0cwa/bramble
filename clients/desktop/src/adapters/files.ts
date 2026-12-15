@@ -79,13 +79,15 @@ function createDesktopSealer(vaultId: string): FileSealer {
 				});
 				return { file, scrub: null };
 			}
-			// Desktop picks through the native dialog, which yields a path, so a picked file's
-			// bytes never cross into the webview.
-			if (source.kind !== "path") throw new Error(`desktop seals from a path, got ${source.kind}`);
+			// Desktop picks through the native dialog, and the shell keeps the path: a picked
+			// file's bytes never cross into the webview, and the webview never names a path.
+			if (source.kind !== "granted") {
+				throw new Error(`desktop seals a file its shell granted, got ${source.kind}`);
+			}
 			return invoke<SealResult>("files_seal", {
 				vaultId,
 				token,
-				srcPath: source.path,
+				source: source.token,
 				metaJson,
 				scrub: opts?.scrub ?? false,
 			});
@@ -112,10 +114,10 @@ function createDesktopSealer(vaultId: string): FileSealer {
 }
 
 async function pick(): Promise<PickedAttachment | null> {
-	const picked = await invoke<{ path: string; name: string; size: number } | null>("files_pick");
+	const picked = await invoke<{ token: string; name: string; size: number } | null>("files_pick");
 	if (!picked) return null;
 	return {
-		source: { kind: "path", path: picked.path, size: picked.size },
+		source: { kind: "granted", token: picked.token, size: picked.size },
 		name: picked.name,
 		mime: mimeFor(picked.name),
 	};
@@ -135,11 +137,12 @@ export const desktopFiles: FileAdapter = {
 				}),
 				sealer,
 				transferStatus: (hashes) => askBlobStatus(vaultId, hashes),
-				// Decrypted by the shell into its cache and opened with the OS default app. The
-				// copy is deleted on lock, not here: the other app reads it after this returns.
+				// Decrypted by the shell into its cache, then opened with the OS default app if it
+				// is a document or picture, else shown in its folder. The copy is deleted on lock,
+				// not here: the other app reads it after this returns.
 				present: async (record: FileRecord) => {
 					const meta = await sealer.describe(record);
-					await invoke<void>("files_open", {
+					const how = await invoke<"opened" | "shown">("files_open", {
 						vaultId,
 						hash: record.hash,
 						token: globalThis.crypto.randomUUID(),
@@ -148,6 +151,7 @@ export const desktopFiles: FileAdapter = {
 						fekIv: record.fekIv,
 						noncePrefix: record.noncePrefix,
 					});
+					return how === "shown" ? "shown" : undefined;
 				},
 				pick,
 			};

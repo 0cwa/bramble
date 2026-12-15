@@ -15,6 +15,15 @@ levels of support:
 Plain (unencrypted) exports — Bitwarden JSON, 1Password 1PUX, Proton Pass — go
 through their own parsers with no decryption step and are not covered here.
 
+Those parsers run in a module worker, one per file (`core/import/parse-off-thread.ts`,
+`parse-worker.ts`). On the extension every page of the add-on shares one thread, so a
+parse on the import page would freeze the popup with it. Leaving the screen or picking
+another file ends the worker, and the memory it took goes with it. The worker's one
+crypto call, converting a Proton passkey's PKCS#8 key, is answered by the page. A
+parser refuses a file with a plain `Error`, whose message the user sees; anything else
+(a worker that stopped, V8's "Map maximum size exceeded") shows "Couldn't read this
+file." Where no worker can start, the file is parsed on the page.
+
 Every one of them, encrypted or not, lands in the same place: `ImportShell` runs
 `splitAlreadyImported` (`core/vault/entry-identity.ts`) over the parsed entries
 before the preview, so re-importing a file adds nothing and says how many it
@@ -87,10 +96,14 @@ A backup (plain VLT1, or the ZIP with attachments) merges like an export. Code:
   writes a record with the moved key. Nothing is decrypted to disk, and a large backup is
   read a piece at a time. This call is VEK-scoped (on the extension it is in `USE_VEK`).
 - **What stays behind is counted.** Local-only entries (the hidden unlock key) belong to
-  the device that made the backup and are skipped. An entry that won't open, or a file
-  whose key won't open, whose bytes aren't in the file, or that is on no entry the import
-  brings, is counted and shown in the preview. A file whose bytes don't match their hash
-  at import time stops the whole import, as a file that can't be sealed does.
+  the device that made the backup and are skipped. An unlock key the file doesn't mark
+  local-only, or one in a portable export's plain entries, is left out too (counted, as left
+  out or skipped): any app can write a .bramble, and an unlock key is only ever made on the
+  device it unlocks, where Settings → Security is the one screen that lists it. An entry
+  that won't open, or a file whose key won't open, whose bytes aren't in the file, or that
+  is on no entry the import brings, is counted and shown in the preview. A file whose bytes
+  don't match their hash at import time stops the whole import, as a file that can't be
+  sealed does.
 - **A backup of this vault adds only what it lost.** Entry ids belong to a vault and outlive
   every edit, so a backup entry whose id the open vault still shows is left out (counted with
   the duplicates) and never even opened: the vault's copy is the same or newer, and the
@@ -149,18 +162,27 @@ Following KeePass rules exactly:
 - **Final keys**: `cipher_key = SHA256(master_seed || transformed)`;
   `hmac_base = SHA512(master_seed || transformed || 0x01)`.
 
+The derivation takes the file's own settings, up to the ceiling (a minute or so of one core),
+so it never runs where other work waits: the extension opens the database in a module worker of
+the importing page (`crypto/kdbx-open.ts`), never in the crypto host, and ends it after; the
+phones on a queue (iOS) or thread (Android) of the plugin's own, not Capacitor's shared one;
+desktop in an async Tauri command, on a pool thread.
+
 ## Authentication and the wrong-password signal
 
 Before any payload is decrypted, the outer header is authenticated:
 
-- `SHA256(header)` must match the stored header hash (integrity).
+- `SHA256(header)` must match the stored header hash (integrity). It needs no key, so it is
+  checked before the derivation and a damaged header fails at once.
 - An HMAC-SHA256 over the header (keyed from `hmac_base`) must verify. A wrong
   password produces the wrong key and so a failed HMAC, which surfaces as
   `WrongCredential`. This is how a wrong password is detected, without leaking
   timing.
 
 The body is then read as HMAC-verified blocks, decrypted (AES-CBC/Pkcs7 or
-ChaCha20), and gunzipped if compressed.
+ChaCha20), and gunzipped if compressed. Gunzipping stops at 200 MB, the zip
+importers' ceiling: a payload that inflates past it is refused as
+`KDBX_TOO_LARGE`, with its own message.
 
 ## Inner XML and what gets emitted
 
@@ -172,6 +194,12 @@ the keystream and emission is decided separately.
 
 Only top-level current entries are emitted. Excluded: History revisions, entries
 under the Recycle Bin group, and those entries' attachments with them.
+
+Each entry also carries its folders below the root group as a `Group` string,
+which the importer turns into tags. A path keeps at most 64 levels and 1 KiB of
+folder names, outermost first, and all paths together may not outgrow the XML
+they came from. Attributes are read without quick-xml's duplicate-name check, so
+every step of the walk costs time in proportion to the bytes it reads.
 
 ## Test coverage
 

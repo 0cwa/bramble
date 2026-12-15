@@ -51,6 +51,10 @@ const loginWith = (name: string, over: Partial<LoginEntryData> = {}): LoginEntry
 	...over,
 });
 
+/** A site the pack has no icon for, and an icon fetched from it. */
+const SITE = "https://tiny-shop.example/login";
+const ICON = { type: "image/png", data: "iVBORw0KGgo=" } as const;
+
 type Mutation = [string, (h: ReturnType<typeof harness>, s: VaultEntries) => Promise<VaultEntries>];
 
 /** Every entry mutation. Each rebuilds the state it persists, so each is its own chance to drop
@@ -95,6 +99,15 @@ const ENTRY_MUTATIONS: Mutation[] = [
 		async (h: ReturnType<typeof harness>, s: VaultEntries) => {
 			const a = await h.mutations.add(s, login("x"));
 			return h.mutations.setTags(a, [a.entries[0]!.id], { add: ["work"] });
+		},
+	],
+	[
+		"setIcons",
+		async (h: ReturnType<typeof harness>, s: VaultEntries) => {
+			const a = await h.mutations.add(s, loginWith("x", { urls: [SITE] }));
+			return h.mutations.setIcons(a, [
+				{ id: a.entries[0]!.id, site: "tiny-shop.example", icon: ICON },
+			]);
 		},
 	],
 	[
@@ -244,6 +257,16 @@ describe("createEntryMutations", () => {
 		expect(e.lastUsedAt).toBe(1000);
 	});
 
+	it("update leaves an entry from before dates were kept without a createdAt, not as just added", async () => {
+		const h = harness(() => 5000);
+		const added = await h.mutations.add(empty(), login("a"));
+		const { createdAt: _createdAt, ...undated } = added.entries[0]!;
+		const legacy = { ...added, entries: [undated] };
+		const next = await h.mutations.update(legacy, undated.id, login("a2"));
+		expect(next.entries[0]?.name).toBe("a2");
+		expect(next.entries[0]?.createdAt).toBeUndefined();
+	});
+
 	it("touch bumps lastUsedAt without changing updatedAt", async () => {
 		let t = 1000;
 		const h = harness(() => t);
@@ -318,6 +341,55 @@ describe("createEntryMutations", () => {
 		expect(compareHlc(next.stamps.get(id)!, a.stamps.get(id)!)).toBe(0);
 		const [onDisk] = (await h.mutations.readEntriesPayload()).entries;
 		expect(onDisk!.ciphertext).toContain('"leaked":true');
+	});
+
+	// Unlike a breach result, a fetched icon syncs: it is an edit, restamped, with updatedAt kept.
+	it("setIcons saves a fetched icon as an edit that syncs", async () => {
+		let t = 1000;
+		const h = harness(() => t);
+		const a = await h.mutations.add(empty(), loginWith("a", { urls: [SITE] }));
+		const id = a.entries[0]!.id;
+		t = 9000;
+		const next = await h.mutations.setIcons(a, [{ id, site: "tiny-shop.example", icon: ICON }]);
+		expect(next.entries[0]).toMatchObject({
+			icon: { source: "fetched", ...ICON },
+			updatedAt: 1000,
+		});
+		expect(compareHlc(next.stamps.get(id)!, a.stamps.get(id)!)).toBeGreaterThan(0);
+		const [onDisk] = (await h.mutations.readEntriesPayload()).entries;
+		expect(onDisk!.ciphertext).toContain('"source":"fetched"');
+	});
+
+	it("setIcons removes an automatic icon when the fetch found none", async () => {
+		const h = harness();
+		const a = await h.mutations.add(
+			empty(),
+			loginWith("a", { urls: [SITE], icon: { source: "fetched", ...ICON } }),
+		);
+		const id = a.entries[0]!.id;
+		const next = await h.mutations.setIcons(a, [{ id, site: "tiny-shop.example", icon: null }]);
+		expect(next.entries[0]).not.toHaveProperty("icon");
+	});
+
+	it("setIcons leaves the user's icon, a login now for another site, and a gone entry", async () => {
+		const h = harness();
+		const a = await h.mutations.importMany(empty(), [
+			loginWith("mine", { urls: [SITE], icon: { source: "builtin", key: "github.com" } }),
+			loginWith("moved", { urls: ["https://other-shop.example"] }),
+			loginWith("same", { urls: [SITE], icon: { source: "fetched", ...ICON } }),
+		]);
+		const [mine, moved, same] = a.entries.map((e) => e.id) as [string, string, string];
+		const writes = h.writes();
+		const site = "tiny-shop.example";
+		expect(
+			await h.mutations.setIcons(a, [
+				{ id: mine, site, icon: ICON },
+				{ id: moved, site, icon: ICON },
+				{ id: same, site, icon: ICON },
+				{ id: "gone", site, icon: ICON },
+			]),
+		).toBe(a);
+		expect(h.writes()).toBe(writes);
 	});
 
 	it("setBreaches no-ops for an unknown id or a non-login", async () => {
@@ -395,6 +467,20 @@ describe("createEntryMutations", () => {
 		const bad = { type: "card", name: "x" } as unknown as EntryData;
 		await expect(h.mutations.importMany(empty(), [bad])).rejects.toThrow(/entry failed validation/);
 		expect(h.writes()).toBe(0);
+	});
+
+	it("keeps a newer type's own fields, but not shared fields out of shape", async () => {
+		const h = harness();
+		const wifi = { type: "wifi", name: "Home", network: { ssid: "home" }, tags: ["w"] };
+		const next = await h.mutations.importMany(empty(), [wifi as unknown as EntryData]);
+		expect(next.entries[0]).toMatchObject(wifi);
+		for (const shared of [{ customFields: [null] }, { tags: "work" }, { notes: 5 }, { name: 5 }]) {
+			const bad = { ...wifi, ...shared } as unknown as EntryData;
+			await expect(h.mutations.importMany(empty(), [bad])).rejects.toThrow(
+				/entry failed validation/,
+			);
+		}
+		expect(h.writes()).toBe(1);
 	});
 
 	it("rejects invalid entry data before writing", async () => {
@@ -490,6 +576,14 @@ describe("createEntryMutations", () => {
 				ownVault: true,
 			});
 			expect(historyOf(next.entries[0])).toEqual(["old-0", "old-1"]);
+		});
+
+		it("dates an undated entry from a file, but not one moving between the user's own vaults", async () => {
+			const { mutations } = harness(() => 5000);
+			const fromFile = await mutations.importMany(empty(), [login("a")]);
+			expect(fromFile.entries[0]?.createdAt).toBe(5000);
+			const moved = await mutations.importMany(empty(), [login("a")], [], { ownVault: true });
+			expect(moved.entries[0]?.createdAt).toBeUndefined();
 		});
 
 		it("still holds it to the cap", async () => {
@@ -925,6 +1019,19 @@ describe("createEntryMutations: synced settings survive entry writes", () => {
 		const rec = cleared.settings?.["pref.aliasProvider"];
 		expect(rec?.value).toBeNull();
 		expect(compareHlc(rec!.hlc, set.settings!["pref.aliasProvider"]!.hlc)).toBeGreaterThan(0);
+	});
+
+	// A security key's removal must outrank its add from a device whose clock is ahead, on every
+	// build, so the write is stamped after the value it replaces (docs/security-key-sync.md).
+	it("setSetting stamps after the value it replaces, even one from a clock far ahead", async () => {
+		const h = harness();
+		const ahead = { wall: 1000 + 4 * 60_000, counter: 0, node: "zzz-fast" };
+		const current = {
+			...empty(),
+			settings: { "unlockKey:x": { hlc: ahead, value: { slot: "s" } } },
+		};
+		const next = await h.mutations.setSetting(current, "unlockKey:x", { removed: true });
+		expect(compareHlc(next.settings!["unlockKey:x"]!.hlc, ahead)).toBeGreaterThan(0);
 	});
 
 	it("setSetting leaves entries untouched", async () => {

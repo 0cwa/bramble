@@ -35,7 +35,8 @@ import { blobArrived } from "@core/sync/blob-arrivals";
 import { answerBlobStatus } from "@core/sync/blob-status";
 import { mergeRosterIntoGroup, withSyncGroupLock } from "@core/sync/group-lock";
 import { mayEnroll, mergeRosters } from "@core/sync/roster";
-import { syncKeyFor, vaultSyncGroups } from "@core/sync/sync-keys";
+import type { ShortCode } from "@core/sync/short-code";
+import { noteSyncStart, syncKeyFor, vaultSyncGroups } from "@core/sync/sync-keys";
 import {
 	type BlobSyncSession,
 	startBlobSync,
@@ -50,9 +51,12 @@ import {
 import type { MeshSession } from "@core/sync/transport/peer-session";
 import { relayOrDefault } from "@core/sync/transport/relay-url";
 import { judgeRosterEnvelope, startRosterSync } from "@core/sync/transport/roster-sync";
+import { claimShortCode as claimOverRelay } from "@core/sync/transport/short-code-courier";
+import { checkSlotMark } from "@core/vault/slot-mark";
 import { parseRegistry, VAULT_REGISTRY_KEY } from "@core/vault/vault-registry";
 import { mobileCrypto } from "../adapters/crypto";
 import { mobileFiles } from "../adapters/files";
+import { mobileSlotMarks } from "../adapters/slot-marks";
 import { mobileStorage } from "../adapters/storage";
 import { notifyExternalChange, onVaultStateChange } from "../adapters/vault-session";
 import { nativeSyncCrypto, type SyncCrypto } from "../native-crypto";
@@ -288,6 +292,7 @@ export async function startEnrollInvite(opts: {
 	recoverySlots?: WireRecoverySlot[];
 	/** The material to admission-sign the joiner (a password vault). */
 	admission?: Admission;
+	shortCode?: { code: ShortCode; pairingCode: string };
 }): Promise<void> {
 	const { admission } = opts;
 	const wasm = await loadSyncCrypto();
@@ -336,6 +341,10 @@ export async function startEnrollInvite(opts: {
 			emit({ kind: "enroll-failed", message });
 		},
 		onEnrollAttemptFailed: (message) => emit({ kind: "enroll-attempt-failed", message }),
+		shortCode: opts.shortCode,
+		onShortCodeWrongTry: (triesLeft) => emit({ kind: "short-code-wrong-try", triesLeft }),
+		onShortCodeWithdrawn: () => emit({ kind: "short-code-withdrawn" }),
+		onShortCodeEnded: () => emit({ kind: "short-code-ended" }),
 		relayUrl: opts.relayUrl,
 		iceUrl: opts.iceUrl,
 		groupKeyB64: opts.groupKeyB64,
@@ -385,6 +394,11 @@ async function addJoiner(vaultId: string, entryJson: string): Promise<void> {
 	} catch (e) {
 		report(`sync: could not add the new device to the roster (${(e as Error).message})`);
 	}
+}
+
+/** Fetch the full pairing code from the device showing this short one. */
+export async function claimShortCode(code: ShortCode): Promise<string> {
+	return claimOverRelay({ code, wasm: await loadSyncCrypto(), report });
 }
 
 export async function startEnrollJoin(opts: {
@@ -504,9 +518,12 @@ function makeBlobStore(vaultId: string) {
 	return createEntriesBlobStore({
 		crypto: mobileCrypto,
 		storage: pinned,
-		readDecodedBlob: async () => ({
-			blob: decodeVaultBlob(await mobileStorage.readVaultBlob(vaultId)),
-		}),
+		// A merge never seals new entries into a file whose unlock methods were put back.
+		readDecodedBlob: async () => {
+			const blob = decodeVaultBlob(await mobileStorage.readVaultBlob(vaultId));
+			await checkSlotMark(mobileSlotMarks, vaultId, blob);
+			return { blob };
+		},
 		// The backstop behind the id pinning above: merges are the one writer that can be holding a
 		// key belonging to a different vault, because the VEK here is process-global.
 		verifyVekBeforeWrite: true,
@@ -625,7 +642,11 @@ async function startRoster(): Promise<void> {
 				}
 			});
 		},
+	}).catch(async (e) => {
+		await noteSyncStart(mobileStorage, vaultId, relay, false);
+		throw e;
 	});
+	await noteSyncStart(mobileStorage, vaultId, relay, true);
 	if (gen !== sessionGen) return; // torn down while the session started
 	// Its own failure, reported: entry sync carries on without it.
 	try {

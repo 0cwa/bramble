@@ -85,10 +85,11 @@ export function hostSpecificity(hostnames: readonly string[], pageHostname: stri
 	return best;
 }
 
-/** Result of matching a captured credential against the index: identical, new, or update-an-existing. */
+/** Result of matching a captured credential against the index: identical, new, or update-an-existing.
+ *  `others` are the site's logins for other accounts, which the save card can still update. */
 export type DedupeOutcome =
 	| { kind: "exact" }
-	| { kind: "save" }
+	| { kind: "save"; others?: LoginIndexEntry[] }
 	| { kind: "update"; candidates: LoginIndexEntry[] };
 
 /** Classify a captured credential vs the vault index. Null index (locked) degrades to save. */
@@ -104,20 +105,41 @@ export function dedupeCapture(
 	for (const entry of index.values()) {
 		if (entry.type !== "login") continue;
 		if (!hostnameMatches(entry, hostname, port)) continue;
-		if (entry.username === username && entry.password === password) {
+		if (sameUsername(entry.username, username) && entry.password === password) {
 			return { kind: "exact" };
 		}
 		candidates.push(entry);
 	}
 	if (candidates.length === 0) return { kind: "save" };
+	const sameUser = (e: LoginIndexEntry) => sameUsername(e.username, username);
 	// Same-username matches float to the top, then the closest host.
-	candidates.sort((a, b) => {
-		const aMatch = a.username === username ? 0 : 1;
-		const bMatch = b.username === username ? 0 : 1;
-		return (
-			aMatch - bMatch ||
-			hostSpecificity(a.hostnames, hostname) - hostSpecificity(b.hostnames, hostname)
-		);
-	});
-	return { kind: "update", candidates };
+	candidates.sort(
+		(a, b) =>
+			Number(!sameUser(a)) - Number(!sameUser(b)) ||
+			hostSpecificity(a.hostnames, hostname) - hostSpecificity(b.hostnames, hostname),
+	);
+	// Only a login saved for this very host is offered as an update. Any host under the site can
+	// capture a login, and its card follows the tab to the site's other hosts, so one saved for
+	// another host is left to the save card's menu, where picking it is a deliberate choice.
+	const here = candidates.filter((c) => hostSpecificity(c.hostnames, hostname) === 0);
+	// A password-change page names no account, so every login is a candidate. A username does:
+	// its own logins are updates (#334).
+	if (!username.trim()) {
+		return here.length > 0
+			? { kind: "update", candidates: here }
+			: { kind: "save", others: candidates };
+	}
+	const mine = here.filter(sameUser);
+	if (mine.length > 0) return { kind: "update", candidates: mine };
+	// The site's only login, saved without a username or with this password, is this account
+	// renamed or named at last. Among several, that may be another account's: the user picks.
+	const only = candidates.length === 1 && here.length === 1 ? here[0]! : null;
+	if (only && (!only.username.trim() || only.password === password)) {
+		return { kind: "update", candidates: here };
+	}
+	return { kind: "save", others: candidates };
+}
+
+function sameUsername(a: string, b: string): boolean {
+	return a.trim().toLowerCase() === b.trim().toLowerCase();
 }

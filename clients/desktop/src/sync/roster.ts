@@ -40,7 +40,7 @@ import { blobArrived } from "@core/sync/blob-arrivals";
 import { answerBlobStatus } from "@core/sync/blob-status";
 import { mergeRosterIntoGroup, withSyncGroupLock } from "@core/sync/group-lock";
 import { activeDevices, mayEnroll, mergeRosters } from "@core/sync/roster";
-import { syncKeyFor } from "@core/sync/sync-keys";
+import { noteSyncStart, syncKeyFor } from "@core/sync/sync-keys";
 import {
 	type BlobSyncSession,
 	startBlobSync,
@@ -49,9 +49,11 @@ import {
 import type { MeshSession } from "@core/sync/transport/peer-session";
 import { relayOrDefault } from "@core/sync/transport/relay-url";
 import { judgeRosterEnvelope, startRosterSync } from "@core/sync/transport/roster-sync";
+import { checkSlotMark } from "@core/vault/slot-mark";
 import { parseRegistry, VAULT_REGISTRY_KEY } from "@core/vault/vault-registry";
 import { desktopCrypto } from "../adapters/crypto";
 import { desktopFiles } from "../adapters/files";
+import { desktopSlotMarks } from "../adapters/slot-marks";
 import { desktopStorage } from "../adapters/storage";
 import { notifyExternalChange, onVaultStateChange } from "../adapters/vault-session";
 import { desktopSyncCrypto } from "../sync-crypto";
@@ -230,9 +232,12 @@ function makeBlobStore(vaultId: string) {
 	return createEntriesBlobStore({
 		crypto: desktopCrypto,
 		storage: pinned,
-		readDecodedBlob: async () => ({
-			blob: decodeVaultBlob(await desktopStorage.readVaultBlob(vaultId)),
-		}),
+		// A merge never seals new entries into a file whose unlock methods were put back.
+		readDecodedBlob: async () => {
+			const blob = decodeVaultBlob(await desktopStorage.readVaultBlob(vaultId));
+			await checkSlotMark(desktopSlotMarks, vaultId, blob);
+			return { blob };
+		},
 		// The backstop behind the pinning above: merges are the one writer that can be holding a
 		// key belonging to a different vault, because the VEK is process-global.
 		verifyVekBeforeWrite: true,
@@ -366,9 +371,16 @@ async function startRoster(): Promise<void> {
 
 	await loadLinkDevices();
 	void endRemovedLinks(vaultId).catch(() => {});
+	// A browser on this machine syncs over the link only, never the relay.
+	const relaySession = await startRosterSync({ ...common, skipPeer: onTheLink }).catch(
+		async (e) => {
+			await noteSyncStart(desktopStorage, vaultId, relay, false);
+			throw e;
+		},
+	);
+	await noteSyncStart(desktopStorage, vaultId, relay, true);
 	rosterSessions = [
-		// A browser on this machine syncs over the link only, never the relay.
-		await startRosterSync({ ...common, skipPeer: onTheLink }),
+		relaySession,
 		// Browsers paired to this app, over the pipe they already have. Started second so a relay
 		// failure does not cost the local peers, which are the ones that work offline.
 		await startRosterSync({

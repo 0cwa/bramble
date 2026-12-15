@@ -63,6 +63,7 @@ import {
 	closeRelayed,
 	installRelayClient,
 	keyToRelayed,
+	relayedHasHighlight,
 	relayedPickerIsLive,
 	relayedPickerIsOpen,
 	repositionRelayed,
@@ -86,6 +87,13 @@ import type {
 	MatchSummary,
 	QueryResult,
 } from "./types";
+import {
+	isBrowserReplacement,
+	isUserInput,
+	placedByUser,
+	typedQuery,
+	watchUserInput,
+} from "./user-input";
 
 /** The entries a field's kind would show, before the typed-login filter and the card carry. */
 function entriesForKind(
@@ -134,6 +142,9 @@ let autofillHintShown = false;
 // Set when the user explicitly closes the popover; suppresses redisplay from
 // re-queries until they re-engage (focus, type, or mousedown on a field).
 let silenceAutoOpen = false;
+// Set while the answer to a pick's refresh is out. Whatever the user does next drops an answer in
+// flight (cancelOperations), so a menu opened before it lands asks again.
+let refreshOut = false;
 // Field to re-surface on the next query response even if it isn't focused. Set when the vault
 // unlocks while a "Vault locked" picker is open: unlocking via the toolbar/pop-out moves focus
 // off the page, so focusedCandidate() is null. See issue #20.
@@ -211,7 +222,6 @@ function documentIsVisible(): boolean {
 const frameRelay = installFrameRelay({ window, document });
 // The field a relayed picker belongs to; picker.anchorField() is null in that mode.
 let relayedField: HTMLInputElement | null = null;
-let relayedHighlight = false;
 
 function rectOf(field: HTMLInputElement): RelayRect {
 	const r = field.getBoundingClientRect();
@@ -272,7 +282,6 @@ function anchorField(): HTMLInputElement | null {
 
 function dropRelayed(collapse = false): void {
 	relayedField = null;
-	relayedHighlight = false;
 	relayFallback = null;
 	if (relayedPickerIsOpen()) {
 		closeRelayed(collapse);
@@ -418,13 +427,13 @@ function handleRelayedKey(e: KeyboardEvent): boolean {
 	}
 	// Ctrl/Cmd+Enter opens the highlighted row's details, the same secondary action the local
 	// picker offers. It must not fall through to the plain Enter fill below.
-	if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && relayedHighlight) {
+	if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && relayedHasHighlight()) {
 		e.preventDefault();
 		keyToRelayed("Enter", true);
 		return true;
 	}
 	// Enter only picks when a row is highlighted; otherwise the form submits normally.
-	if (e.key === "Enter" && relayedHighlight) {
+	if (e.key === "Enter" && relayedHasHighlight()) {
 		e.preventDefault();
 		keyToRelayed("Enter");
 		return true;
@@ -829,7 +838,10 @@ function applySelectResponse(
 	refreshMarks();
 	// Refresh the cache so the site's "last used" carry reaches the next menu open. `silenceAutoOpen`
 	// is set by the pick, so the result updates the cache without reopening the panel.
-	if (intent.refresh) queryAutofill();
+	if (intent.refresh) {
+		refreshOut = true;
+		queryAutofill();
+	}
 	if (!filled || !data.payload.autoSubmit || !passwordField) return true;
 	const generation = ++submitGeneration;
 	setTimeout(() => {
@@ -871,11 +883,9 @@ const aliasStateFor = new WeakMap<HTMLInputElement, AliasRowState>();
 function isAliasBox(field: HTMLInputElement): boolean {
 	if (aliasStateFor.has(field)) return true;
 	// Cheap refusals first: this runs on keystrokes in any text box once a provider is set.
-	if (!cachedResult?.aliasReady || field.value || field.readOnly || field.disabled) return false;
-	const hasExistingLogins = cachedResult.locked
-		? cachedResult.hasPotentialMatch
-		: cachedResult.logins.length > 0;
-	return shouldSuggestAlias(field, { hasExistingLogins });
+	if (!cachedResult?.aliasReady || cachedResult.locked) return false;
+	if (field.value || field.readOnly || field.disabled) return false;
+	return shouldSuggestAlias(field, { hasExistingLogins: cachedResult.logins.length > 0 });
 }
 
 function focusedAliasBox(): HTMLInputElement | null {
@@ -1068,27 +1078,20 @@ function showLoginPicker(field: HTMLInputElement, logins: MatchSummary[]): void 
 	});
 }
 
+// Locked, the page is told nothing about the vault, so whether this site has a saved login is
+// unknown. Every site is treated as one that might: the same rows and marks everywhere.
+const LOCKED_HAS_LOGINS = true;
+
 /**
  * What to show on `field` while the vault is locked. Generating a strong password needs no vault,
  * so a signup field still gets the suggestion (picking it fills and offers an "Unlock & Save"
  * corner prompt), and the rest of an account-creation form gets nothing at all. Anything else
  * falls back to the "Vault locked" unlock row.
  */
-function showLockedPicker(field: HTMLInputElement, hasPotentialMatch: boolean): void {
-	const suggest = maybeSuggest(field, hasPotentialMatch);
+function showLockedPicker(field: HTMLInputElement): void {
+	const suggest = maybeSuggest(field, LOCKED_HAS_LOGINS);
 	if (suggest) {
 		showMatchesFor([], field, { suggest: { password: suggest.password } });
-		return;
-	}
-	// A signup form's email field, where an alias could be made if the vault were open. The rest
-	// of a creation form still gets nothing, but this field now has something behind the lock, so
-	// suppressing the unlock row would leave the user no way to reach it from here. Unlocking is
-	// what saving the new login is about to ask for anyway.
-	if (
-		cachedResult?.aliasReady &&
-		shouldSuggestAlias(field, { hasExistingLogins: hasPotentialMatch })
-	) {
-		showLockedFor(field);
 		return;
 	}
 	if (!isCreationField(field)) showLockedFor(field);
@@ -1127,7 +1130,7 @@ function selectMatch(
 	isAuto: boolean,
 	otpOnly = false,
 	into: HTMLInputElement | null = anchorField(),
-	pageIsLive: () => boolean = documentIsActive,
+	shortcut = false,
 ): Promise<boolean> {
 	const target = into;
 	const identity = !!cachedResult?.identities?.some((entry) => entry.id === entryId);
@@ -1157,8 +1160,10 @@ function selectMatch(
 	dropRelayed(true);
 	return safeRequest<AutofillSelectResponse>({
 		type: "AUTOFILL_SELECT",
-		payload: section ? { entryId, slots, langs } : { entryId, isAuto, otpOnly },
-	}).then((response) => applySelectResponse(intent, response, pageIsLive));
+		payload: section
+			? { entryId, slots, langs }
+			: { entryId, isAuto, otpOnly, ...(shortcut ? { shortcut } : {}) },
+	}).then((response) => applySelectResponse(intent, response));
 }
 
 /**
@@ -1317,6 +1322,9 @@ async function freshMatches(otp: boolean): Promise<MatchSummary[] | null> {
 	return otp ? (otps ?? []) : logins;
 }
 
+/** The shortcut chooses for the user, so it passes over a login whose own autofill is off. */
+const shortcutMayChoose = (match: MatchSummary): boolean => match.autofillEnabled !== false;
+
 /**
  * The fill shortcut (#215): fill this page's login, the one `shortcutPick` chooses, or on a 2FA
  * field the code of the site's first login that has one. Every frame of the tab gets it; only the
@@ -1333,15 +1341,15 @@ async function fillFromShortcut(): Promise<void> {
 		return;
 	}
 	if (focused && currentTargetKind(focused) === "otp" && isOnScreen(focused)) {
-		const [first] = (await freshMatches(true)) ?? [];
-		if (first) fillAndReport(focused, first.id, first.name, { otpOnly: true });
+		const [first] = ((await freshMatches(true)) ?? []).filter(shortcutMayChoose);
+		if (first) fillAndReport(focused, first.id, first.name, { otpOnly: true, shortcut: true });
 		return;
 	}
 	const into = loginTarget();
 	if (!into) return;
-	const logins = await freshMatches(false);
+	const logins = (await freshMatches(false))?.filter(shortcutMayChoose);
 	const pick = logins && shortcutPick(logins, getPageFields().login.username?.value ?? "");
-	if (pick) fillAndReport(into, pick.id, pick.name);
+	if (pick) fillAndReport(into, pick.id, pick.name, { shortcut: true });
 }
 
 /** What the in-field mark would offer here: the one-time hint and the number of entries behind it. */
@@ -1355,10 +1363,9 @@ type FieldOffer = { hint: string; count: number };
  * user configured. It must also not appear where the panel would refuse to draw: a signup form's
  * email box with no alias provider is the main one.
  *
- * Locked and unlocked differ only in what "has a login" means: locked, the page only knows
- * `hasPotentialMatch`; unlocked, the hint is drawn only for a login the field can actually offer.
- * The count is the entries this field would list; a suggestion or an alias is not an entry, and a
- * locked vault does not know how many there are.
+ * Locked, nothing is known of the vault, so every login field gets the unlock hint; unlocked, the
+ * hint is drawn only for a login the field can actually offer. The count is the entries this
+ * field would list; a suggestion or an alias is not an entry, and a locked vault does not say.
  */
 function offerFor(field: HTMLInputElement): FieldOffer | null {
 	if (!cachedResult) return null;
@@ -1378,12 +1385,12 @@ function offerFor(field: HTMLInputElement): FieldOffer | null {
 			return n > 0 ? { hint: t("hintOtp"), count: n } : null;
 		}
 	}
-	const anyLogins = locked ? cachedResult.hasPotentialMatch : cachedResult.logins.length > 0;
+	const anyLogins = locked ? LOCKED_HAS_LOGINS : cachedResult.logins.length > 0;
 	const suggestion = maySuggestPassword(field, anyLogins);
 	if (suggestion) return { hint: t("hintGeneratedPassword"), count: 0 };
-	const alias = cachedResult.aliasReady === true && shouldSuggestAlias(field);
+	const alias = !locked && cachedResult.aliasReady === true && shouldSuggestAlias(field);
 	if (isCreationField(field) && !alias) return null;
-	if (locked) return anyLogins || alias ? { hint: t("hintLocked"), count: 0 } : null;
+	if (locked) return { hint: t("hintLocked"), count: 0 };
 	const visible = visibleLoginsForField(field, cachedResult.logins);
 	if (visible.length > 0) return { hint: t("hintLogins"), count: visible.length };
 	return alias ? { hint: t("hintAlias"), count: 0 } : null;
@@ -1504,9 +1511,11 @@ function fillAndReport(
 	field: HTMLInputElement,
 	entryId: string,
 	name: string,
-	opts?: { otpOnly?: boolean },
+	opts?: { otpOnly?: boolean; shortcut?: boolean },
 ): void {
-	void selectMatch(entryId, false, opts?.otpOnly === true, field).then((filled) => {
+	const otpOnly = opts?.otpOnly === true;
+	const shortcut = opts?.shortcut === true;
+	void selectMatch(entryId, false, otpOnly, field, shortcut).then((filled) => {
 		if (filled) affordance.flash(field, name);
 		else if (field.isConnected) affordance.flash(field, t("hudFillRefused"));
 	});
@@ -1536,19 +1545,6 @@ function applyAutofillTrigger(trigger: AutofillTrigger): void {
 	if (trigger !== "focus") removePicker();
 	// Icon mode draws a mark on every field with something to offer; the other modes draw none.
 	refreshMarks();
-}
-
-/**
- * Fill the login the user chose in Bramble's own window for this page (#215). Top frame only, like
- * a desktop fill. The page has no focus while that window is in front, so a visible page will do,
- * as for a launch. False when there is no login form here, or the login isn't one of this page's.
- */
-async function fillChosenLogin(entryId: string): Promise<boolean> {
-	const into = loginTarget();
-	if (!into) return false;
-	const logins = await freshMatches(false);
-	if (!logins?.some((login) => login.id === entryId)) return false;
-	return selectMatch(entryId, false, false, into, documentIsVisible);
 }
 
 /** Apply a row density. Only an already-open menu needs to change: the mark does not depend on
@@ -1606,6 +1602,7 @@ function handleResult(result: QueryResult | undefined): void {
 		return;
 	}
 	cachedResult = result;
+	refreshOut = false;
 	if (result.launch) launchWatch = true;
 	if (claimLaunch()) return;
 	// Rides on the query so the suggestion below has a settings-shaped password to draw at once.
@@ -1633,14 +1630,15 @@ function handleResult(result: QueryResult | undefined): void {
 
 	// Quiet modes never open the panel from a query. The exception is a pending re-show: the user
 	// opened the list explicitly (or clicked unlock from it), so the answer they were waiting for
-	// should land where they asked. A plain re-query must not close a panel they just opened.
+	// should land where they asked. A plain re-query must not close a panel they just opened, and a
+	// panel they have open on this field shows the answer, as in focus mode.
 	if (autofillTrigger !== "focus" && !pending) {
 		engageMark(target);
-		return;
+		if (!pickerIsOpen() || anchorField() !== target) return;
 	}
 
 	if (result.locked) {
-		showLockedPicker(target, result.hasPotentialMatch);
+		showLockedPicker(target);
 		return;
 	}
 
@@ -1759,7 +1757,7 @@ function openPickerFor(field: HTMLInputElement): void {
 		return;
 	}
 	if (cachedResult.locked) {
-		showLockedPicker(field, cachedResult.hasPotentialMatch);
+		showLockedPicker(field);
 		return;
 	}
 	const kind = fieldKind(getPageFields(), field);
@@ -1816,6 +1814,8 @@ function openPickerFor(field: HTMLInputElement): void {
 	// visible and one that does not is removed by showLoginPicker. The old unconditional "get out
 	// of the way" removed the menu before the filter could be seen.
 	showLoginPicker(field, cachedResult.logins);
+	// Opened before a pick's refresh landed: the cache still has the order from before the pick.
+	if (refreshOut) queryAutofill();
 }
 
 // Nodes that can hold, or turn into, a fillable field. A batch that moves
@@ -2100,8 +2100,7 @@ if (frameRelay.isTop()) {
 			if (!field) return;
 			fillAndReport(field, entryId, entryName(entryId) ?? "", { otpOnly });
 		},
-		onHighlight: (active, label) => {
-			relayedHighlight = active;
+		onHighlight: (_active, label) => {
 			if (label) affordance.announce(label);
 		},
 		onPopout: () => {
@@ -2176,6 +2175,14 @@ document.addEventListener(
 
 try {
 	api.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+		// The passkey provider asks the focused tab whether it holds the frame a cross-origin
+		// request came from (background/webauthn-proxy-init.ts). Only a frame of that origin says so.
+		if (message?.type === "PASSKEY_FRAME_HERE") {
+			if (message.origin !== location.origin) return false;
+			sendResponse(true);
+			return false;
+		}
+
 		if (message?.type === "CORNER_FIELD") {
 			sendResponse(handleCornerField(message.payload));
 			return false;
@@ -2259,13 +2266,6 @@ try {
 			return false;
 		}
 
-		if (message?.type === "AUTOFILL_FILL_ENTRY") {
-			const entryId = (message.payload as { entryId?: unknown } | undefined)?.entryId;
-			if (window !== window.top || typeof entryId !== "string") return false;
-			void fillChosenLogin(entryId).then((ok) => sendResponse({ ok }));
-			return true;
-		}
-
 		if (message?.type === "VAULT_LOCK_STATE") {
 			// Either direction invalidates local response and delayed-submit work. A lock→unlock
 			// ABA cannot revive a request that began before the transition: cancellation invalidates
@@ -2282,7 +2282,7 @@ try {
 				// field (or keep the strong-password suggestion, which needs no vault), or hide stale
 				// matches when focus has left. A fresh lock invalidates any pending unlock.
 				if (pickerIsOpen()) {
-					if (focused) showLockedPicker(focused, cachedResult?.hasPotentialMatch ?? false);
+					if (focused) showLockedPicker(focused);
 					else removePicker();
 				}
 				// The marks stay, now offering the unlock.
@@ -2390,12 +2390,15 @@ function bootstrap(): void {
 
 	// Surface/dismiss as the user types in an already-focused field (focusin
 	// doesn't fire then).
+	watchUserInput();
 	document.addEventListener(
 		"input",
 		(e) => {
 			// fillForm dispatches synthetic input/change events; reacting would
-			// reopen the dropdown the user just dismissed. Only trust real events.
-			if (!e.isTrusted) return;
+			// reopen the dropdown the user just dismissed. Only the person's own typing counts, or
+			// the browser's own autofill: page script's execCommand typing is trusted too, and
+			// letting it narrow the list would let a page read the rows off the picker's size.
+			if (!isUserInput(e) && !isBrowserReplacement(e)) return;
 			cancelOperations();
 			const target = composedTarget(e);
 			// What the person typed stays as typed; the browser's own autofill doesn't count.
@@ -2411,15 +2414,20 @@ function bootstrap(): void {
 			}
 			silenceAutoOpen = false;
 			// Record what the user actually typed, as opposed to whatever the field merely
-			// holds (a pre-filled remembered value, an autofocus default): only a real
-			// keystroke here should narrow the login picker's filter. Chrome's password
+			// holds (a pre-filled remembered value, an autofocus default, a value page script
+			// put there): only their own keystrokes narrow the login picker's filter, and only
+			// in a field they moved into themselves. Otherwise a page could choose the filter and
+			// read how many saved usernames it matches off the picker. Chrome's password
 			// manager and the browser's own autocomplete fill a field with a trusted
 			// `insertReplacementText` input; that is the browser, not the user, and a
 			// browser-filled username that differs from the saved entry must not hide the
 			// site's mark.
 			const browserFilled = (e as InputEvent).inputType === "insertReplacementText";
-			if (browserFilled) typedUsernameQuery.delete(target);
-			else if (target.value) typedUsernameQuery.set(target, target.value);
+			const query =
+				browserFilled || !placedByUser(target)
+					? undefined
+					: typedQuery(typedUsernameQuery.get(target), e as InputEvent, target.value);
+			if (query) typedUsernameQuery.set(target, query);
 			else typedUsernameQuery.delete(target);
 			if (!cachedResult) {
 				queryAutofill();

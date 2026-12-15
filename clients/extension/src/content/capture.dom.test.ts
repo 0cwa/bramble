@@ -10,6 +10,19 @@ vi.mock("./lifecycle", () => ({
 	onTeardown: () => {},
 }));
 
+// jsdom never marks an event trusted, so keep capture's document listeners and hand them events
+// that are, the way a browser would.
+const docListeners = new Map<string, EventListener>();
+const nativeAddEventListener = document.addEventListener.bind(document);
+document.addEventListener = ((
+	type: string,
+	listener: EventListenerOrEventListenerObject,
+	options?: boolean | AddEventListenerOptions,
+) => {
+	if (typeof listener === "function") docListeners.set(type, listener);
+	nativeAddEventListener(type, listener, options);
+}) as typeof document.addEventListener;
+
 const {
 	maybeCommitCapture,
 	noteGeneratedPassword,
@@ -21,6 +34,23 @@ const {
 	resetCaptureState,
 } = await import("./capture");
 const { invalidatePageFields } = await import("./field-model");
+const { isUserInput, noteBeforeInput } = await import("./user-input");
+document.addEventListener = nativeAddEventListener;
+
+/** `event` as the browser would deliver it to `target`: trusted. */
+function trusted<T extends Event>(event: T, target: EventTarget): T {
+	return new Proxy(event, {
+		get(inner, property) {
+			if (property === "isTrusted") return true;
+			if (property === "target") return target;
+			if (property === "composedPath") return () => [target];
+			const value = Reflect.get(inner, property, inner);
+			return typeof value === "function" ? value.bind(inner) : value;
+		},
+	});
+}
+const deliver = (type: string, event: Event, target: EventTarget) =>
+	docListeners.get(type)?.(trusted(event, target));
 
 // jsdom has no layout, so isRendered() would treat every element as 0x0. Give
 // them a box; visibility is then driven by display/visibility/opacity alone.
@@ -214,6 +244,111 @@ it("saves the email, not the first name, from a signup that asks for both", () =
 	expect(captures()[0]?.username).toBe("jordan@example.com");
 });
 
+// document.execCommand("insertText") is a trusted input with no beforeinput before it, so page
+// script could type a login for the user and raise the save card with nobody there.
+describe("only the person's own typing counts as an edit", () => {
+	let pass: HTMLInputElement;
+	beforeEach(() => {
+		resetCaptureState();
+		document.body.innerHTML = `
+			<form id="f">
+				<input id="user" name="username" type="text" autocomplete="username" />
+				<input id="pass" name="password" type="password" autocomplete="current-password" />
+			</form>`;
+		(document.getElementById("user") as HTMLInputElement).value = "mallory";
+		pass = document.getElementById("pass") as HTMLInputElement;
+		pass.value = "Evil-Pw-0verwritten!";
+	});
+	const input = (inputType: string) =>
+		deliver("input", new InputEvent("input", { bubbles: true, inputType }), pass);
+
+	it("ignores trusted input that no beforeinput on the field preceded", () => {
+		input("insertText");
+		onSubmit();
+		expect(captures()).toHaveLength(0);
+	});
+
+	it("ignores input after the person typed into another field", () => {
+		const before = new InputEvent("beforeinput", { inputType: "insertText" });
+		noteBeforeInput(trusted(before, document.getElementById("user")!));
+		input("insertText");
+		onSubmit();
+		expect(captures()).toHaveLength(0);
+	});
+
+	it("counts typing, pasting and dropping, each of which fires beforeinput first", () => {
+		for (const inputType of ["insertText", "insertFromPaste", "insertFromDrop"]) {
+			resetCaptureState();
+			safeSendMessage.mockClear();
+			noteBeforeInput(trusted(new InputEvent("beforeinput", { inputType }), pass));
+			input(inputType);
+			onSubmit();
+			expect(captures(), inputType).toHaveLength(1);
+		}
+	});
+
+	// One insertion fires one beforeinput and one input. A script insert right after a keystroke
+	// would otherwise ride on the keystroke's beforeinput and pass for the person.
+	it("counts one input per beforeinput, so a script insert after a keystroke isn't the person's", () => {
+		pass.value = "typed-by-me-1";
+		noteBeforeInput(trusted(new InputEvent("beforeinput", { inputType: "insertText" }), pass));
+		input("insertText");
+		pass.value = "Evil-Pw-0verwritten!";
+		input("insertText");
+		onSubmit();
+		expect(captures()[0]?.password).toBe("typed-by-me-1");
+	});
+
+	it("gives every listener the same answer for the one input a beforeinput vouches for", () => {
+		noteBeforeInput(trusted(new InputEvent("beforeinput", { inputType: "insertText" }), pass));
+		const first = trusted(new InputEvent("input", { inputType: "insertText" }), pass);
+		expect(isUserInput(first)).toBe(true);
+		expect(isUserInput(first)).toBe(true);
+		expect(isUserInput(trusted(new InputEvent("input", { inputType: "insertText" }), pass))).toBe(
+			false,
+		);
+	});
+
+	// Page script can cancel the person's beforeinput and execCommand its own text in its place, or
+	// insert its own from inside that beforeinput before the person's lands. Either input is trusted
+	// and comes first after a real beforeinput, but it isn't the insertion that beforeinput announced.
+	it("ignores an input whose beforeinput was cancelled", () => {
+		const before = new InputEvent("beforeinput", {
+			inputType: "insertText",
+			data: "x",
+			cancelable: true,
+		});
+		before.preventDefault();
+		noteBeforeInput(trusted(before, pass));
+		const after = trusted(new InputEvent("input", { inputType: "insertText", data: "x" }), pass);
+		expect(isUserInput(after)).toBe(false);
+	});
+
+	it("ignores an input that isn't the insertion its beforeinput announced", () => {
+		for (const [inputType, data] of [
+			["insertText", "probe"],
+			["insertFromPaste", "x"],
+		] as const) {
+			noteBeforeInput(
+				trusted(new InputEvent("beforeinput", { inputType: "insertText", data: "x" }), pass),
+			);
+			const after = trusted(new InputEvent("input", { inputType, data }), pass);
+			expect(isUserInput(after), `${inputType} ${data}`).toBe(false);
+		}
+		noteBeforeInput(
+			trusted(new InputEvent("beforeinput", { inputType: "insertText", data: "x" }), pass),
+		);
+		const real = trusted(new InputEvent("input", { inputType: "insertText", data: "x" }), pass);
+		expect(isUserInput(real)).toBe(true);
+	});
+
+	it("still counts the browser's own autofill", () => {
+		input("insertReplacementText");
+		onSubmit();
+		expect(captures()).toHaveLength(1);
+	});
+});
+
 describe("existing submit paths still emit synchronously", () => {
 	beforeEach(() => {
 		document.body.innerHTML = `
@@ -234,8 +369,13 @@ describe("existing submit paths still emit synchronously", () => {
 	});
 
 	it("emits from the document-level submit listener", () => {
-		document.getElementById("f")?.dispatchEvent(new Event("submit", { bubbles: true }));
+		deliver("submit", new Event("submit", { bubbles: true }), document.getElementById("f")!);
 		expect(captures()).toHaveLength(1);
+	});
+
+	it("ignores a submit page script dispatched itself", () => {
+		document.getElementById("f")?.dispatchEvent(new Event("submit", { bubbles: true }));
+		expect(captures()).toHaveLength(0);
 	});
 
 	it("emits on Enter inside the password field", () => {
@@ -321,7 +461,7 @@ describe("a suggested password is captured again on submit", () => {
 		document.body.insertAdjacentHTML("beforeend", `<form id="search"><input name="q" /></form>`);
 		const search = document.getElementById("search") as HTMLFormElement;
 		const submit = (form: HTMLElement) =>
-			form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+			deliver("submit", new Event("submit", { bubbles: true, cancelable: true }), form);
 		submit(search);
 		expect(captures()).toHaveLength(0);
 		submit(document.getElementById("f") as HTMLElement);

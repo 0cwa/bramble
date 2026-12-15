@@ -1,6 +1,9 @@
 ---
 import LegalLayout from "@/layouts/LegalLayout.astro";
 import { SITE } from "@/consts";
+import { changedOn, gateStatus, resolveGates } from "@/doc-gates";
+import { formatPostDate } from "@/posts";
+import source from "./privacy.astro?raw";
 
 const CLOUDFLARE = "https://www.cloudflare.com/privacypolicy/";
 
@@ -31,7 +34,7 @@ const vendors = [
 		name: "Stripe",
 		use: "Card payments for the mailbox, and working out sales tax",
 		limits:
-			"It is never given your account number: a payment carries a random reference, deleted once the payment arrives. We never see your card, and don't keep your email. For a Bitcoin or Monero payment, it gets only your country (and province in Canada) and the amount.",
+			"It is never given your account number: a payment carries a random reference, deleted once the payment arrives. We never see your card, and don't keep your email. With auto-renew on, Stripe keeps your card until you turn it off. For a Bitcoin or Monero payment, it gets only your country (and province in Canada) and the amount.",
 		policy: "https://stripe.com/privacy",
 	},
 	{
@@ -106,13 +109,22 @@ const yours = [
 		],
 	},
 ];
+
+const description = resolveGates(
+	`Bramble is a local-first password manager. It stores everything encrypted on your device. Its network use is limited to optional, off-by-default features you control (a password breach check, peer-to-peer sync between your own devices, a mailbox that holds encrypted changes for devices that are never online together, encrypted backups to a storage provider you choose, and email aliases from a provider you already use), plus an update check in the desktop and mobile apps that you can turn off.`,
+	gateStatus,
+);
+// The policy changes when a release switches text that waits for it, so the date moves then.
+const POSTED = new Date("2026-12-11T00:00:00Z");
+const switched = changedOn(source, gateStatus, "privacy.astro");
+const effective = switched && switched > POSTED ? switched : POSTED;
 ---
 
 <LegalLayout
 	title="Privacy Policy"
-	description="Bramble is a local-first password manager. It stores everything encrypted on your device. Its network use is limited to optional, off-by-default features you control (a password breach check, peer-to-peer sync between your own devices, a mailbox that holds encrypted changes for devices that are never online together, encrypted backups to a storage provider you choose, and email aliases from a provider you already use), plus an update check in the desktop and mobile apps that you can turn off."
+	description={description}
 	path="/privacy"
-	meta="Effective date: 4 December 2026"
+	meta={`Effective date: ${formatPostDate(effective)}`}
 >
 	<p class="lead">
 		<strong>The short version:</strong> Bramble is a local-first password manager, available as a
@@ -251,8 +263,8 @@ const yours = [
 	<h2>Update checks (desktop and mobile apps)</h2>
 	<p>
 		The desktop app is installed directly rather than from a store, so it looks for new versions
-		itself. A few seconds after it opens, it downloads a small file from bramble.sh that names the
-		latest version. You can turn this off in Settings → About, under Updates, with "Check for updates when
+		itself. A few seconds after it opens, and then once a day for as long as it keeps running, it
+		downloads a small file from bramble.sh that names the latest version. You can turn this off in Settings → About, under Updates, with "Check for updates when
 		Bramble opens"; you can still check by hand from the same place, or from the app menu.
 	</p>
 	<p>
@@ -449,7 +461,7 @@ const yours = [
 			payment server keeps its invoices for the same purpose; once a payment arrives, nothing there
 			names an account.
 		</li>
-		<li data-ff="autorenew">
+		<li>
 			<strong>Auto-renew, if you turn it on.</strong> It's off unless you switch it on for an
 			account, and only for cards. While it's on, Stripe keeps your card and its billing address on
 			a customer record that holds no account number. Stripe's checkout puts the email and name you
@@ -457,7 +469,7 @@ const yours = [
 			record of each card payment keeps what you entered there, as for any card purchase. Bramble
 			keeps a link between the customer record and the account, with how many months each renewal
 			buys and the country and province of the card's billing address, for tax. That gives up, for that account only, the 120-day limit above, until
-			you turn auto-renew off. Turning it off, a dispute, deleting the account, or a card that keeps
+			you turn auto-renew off. Turning it off, a refund, a dispute, deleting the account, or a card that keeps
 			failing deletes the customer record and the card at Stripe and the link at Bramble straight
 			away. Each renewal is then kept like any purchase.
 		</li>

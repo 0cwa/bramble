@@ -1,7 +1,7 @@
 /** @vitest-environment happy-dom */
 import { act, cleanup } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { type BackupTargetConfig, backupTargetsKeyFor } from "../backup/config";
+import { type BackupTargetConfig, backupTargetsKeyFor, sealedSecrets } from "../backup/config";
 import type { Platform } from "../context/PlatformContext";
 import { mountBackup } from "../test/vault-harness";
 import { VAULT_REGISTRY_KEY } from "../vault/vault-registry";
@@ -48,7 +48,7 @@ function makePlatform(opts: { unattended: boolean; targets?: BackupTargetConfig[
 		},
 		crypto: {
 			decryptWithVek: vi.fn(async () =>
-				JSON.stringify({ username: "admin", password: "app-password" }),
+				sealedSecrets({ username: "admin", password: "app-password" }, wrapped()),
 			),
 			encryptWithVek: vi.fn(async () => ({ iv: "IV2", ciphertext: "CT2" })),
 		},
@@ -95,6 +95,40 @@ describe("credential upgrade", () => {
 		const { platform, backupCreds, store } = makePlatform({ unattended: true });
 		(platform.crypto.decryptWithVek as ReturnType<typeof vi.fn>).mockRejectedValue(
 			new Error("aead::Error"),
+		);
+		mountBackup(platform);
+		await act(async () => {});
+		await act(async () => {});
+
+		expect(backupCreds.save).not.toHaveBeenCalled();
+		const saved = store.get(backupTargetsKeyFor(VAULT)) as BackupTargetConfig[];
+		expect(saved[0]?.creds).toEqual({ iv: "IV", ciphertext: "CT" });
+	});
+
+	// Sealed for another address than the target now names: the store would pin it to that one.
+	it("leaves a credential sealed for another address where it is", async () => {
+		const { platform, backupCreds, store } = makePlatform({ unattended: true });
+		(platform.crypto.decryptWithVek as ReturnType<typeof vi.fn>).mockResolvedValue(
+			sealedSecrets(
+				{ username: "admin", password: "app-password" },
+				{ provider: "webdav", serverUrl: "https://elsewhere.example/dav/" },
+			),
+		);
+		mountBackup(platform);
+		await act(async () => {});
+		await act(async () => {});
+
+		expect(backupCreds.save).not.toHaveBeenCalled();
+		const saved = store.get(backupTargetsKeyFor(VAULT)) as BackupTargetConfig[];
+		expect(saved[0]?.creds).toEqual({ iv: "IV", ciphertext: "CT" });
+	});
+
+	// The store would pin it to whatever address the target names now: it is sealed with its own
+	// first, while the vault is open (useOldFormBackupCreds), and moves after that.
+	it("leaves a credential from before addresses went in where it is", async () => {
+		const { platform, backupCreds, store } = makePlatform({ unattended: true });
+		(platform.crypto.decryptWithVek as ReturnType<typeof vi.fn>).mockResolvedValue(
+			JSON.stringify({ username: "admin", password: "app-password" }),
 		);
 		mountBackup(platform);
 		await act(async () => {});

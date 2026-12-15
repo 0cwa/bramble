@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import type { BackupFrequency, BackupTargetConfig } from "./config";
+import {
+	type BackupFrequency,
+	type BackupSecrets,
+	type BackupTargetConfig,
+	MOVED_CREDS_ERROR,
+	sealedSecrets,
+} from "./config";
 import { runScheduledBackups, type ScheduledBackupDeps, type VaultBackup } from "./run";
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -32,10 +38,13 @@ function harness(
 		vaults?: VaultBackup[];
 		uploadFail?: Set<string>;
 		locked?: Set<string>;
+		/** What a target's credentials open to, by target id; sealed for a bare S3 target if absent. */
+		sealed?: Record<string, string>;
 	} = {},
 ) {
 	const store: Record<string, BackupTargetConfig[]> = { ...byVault };
 	const uploaded: { vaultId: string; id: string; blob: Uint8Array }[] = [];
+	const secretsOf: Record<string, unknown> = {};
 	const deps: ScheduledBackupDeps = {
 		listVaults: async () => opts.vaults ?? ONE_VAULT,
 		loadTargets: async (vaultId) => store[vaultId] ?? [],
@@ -43,14 +52,27 @@ function harness(
 			store[vaultId] = targets;
 		},
 		hashVault: async (v) => opts.hashes?.[v.id] ?? "CUR",
-		decryptSecrets: async (vaultId) =>
-			opts.locked?.has(vaultId) ? null : { accessKeyId: "k", secretAccessKey: "s" },
-		upload: async (vaultId, t, _secrets, vault) => {
+		openCreds: async (vaultId, creds) =>
+			opts.locked?.has(vaultId)
+				? null
+				: {
+						plaintext:
+							opts.sealed?.[creds.iv] ??
+							sealedSecrets({ accessKeyId: "k", secretAccessKey: "s" }, { provider: "s3" }),
+					},
+		upload: async (vaultId, t, secrets, vault) => {
 			if (opts.uploadFail?.has(t.id)) throw new Error("upload boom");
 			uploaded.push({ vaultId, id: t.id, blob: vault.blob });
+			secretsOf[t.id] = secrets;
+			return { snapshots: [`snap-${uploaded.length}`, ...(t.snapshots ?? [])], olderSnapshots: [] };
 		},
 	};
-	return { deps, uploaded, current: (vaultId: string) => store[vaultId] ?? [] };
+	return {
+		deps,
+		uploaded,
+		secretsOf,
+		current: (vaultId: string) => store[vaultId] ?? [],
+	};
 }
 
 const TWO_VAULTS: VaultBackup[] = [
@@ -74,6 +96,29 @@ describe("runScheduledBackups", () => {
 		expect(saved?.lastBackupAt).toBe(NOW);
 		expect(saved?.lastVaultHash).toBe("CUR");
 		expect(saved?.lastError).toBeUndefined();
+	});
+
+	// The next prune deletes only what this record names, so it has to outlive the run.
+	it("keeps what the upload says the folder holds of this device's snapshots", async () => {
+		const h = harness({
+			v1: [
+				target("a", "daily", { lastVaultHash: "OLD", snapshots: ["snap-0"], olderSnapshots: [] }),
+			],
+		});
+		await runScheduledBackups(h.deps, NOW);
+		expect(h.current("v1")[0]).toMatchObject({
+			snapshots: ["snap-1", "snap-0"],
+			olderSnapshots: [],
+		});
+	});
+
+	it("keeps the record it had when an upload fails", async () => {
+		const h = harness(
+			{ v1: [target("a", "daily", { lastVaultHash: "OLD", snapshots: ["snap-0"] })] },
+			{ uploadFail: new Set(["a"]) },
+		);
+		await runScheduledBackups(h.deps, NOW);
+		expect(h.current("v1")[0]?.snapshots).toEqual(["snap-0"]);
 	});
 
 	// The issue-#49 invariant: a target belongs to one vault, and only ever sees that vault's blob.
@@ -132,7 +177,7 @@ describe("runScheduledBackups", () => {
 		const h = harness({
 			v1: [target("a", "daily", { lastVaultHash: "OLD", creds: { wrap: "os" } })],
 		});
-		h.deps.decryptSecrets = async () => {
+		h.deps.openCreds = async () => {
 			throw new Error("must not be asked to decrypt an OS-held credential");
 		};
 		const res = await runScheduledBackups(h.deps, NOW);
@@ -185,7 +230,7 @@ describe("runScheduledBackups", () => {
 
 	it("records a credential-decrypt error as a failed target", async () => {
 		const h = harness({ v1: [target("a", "daily", { lastVaultHash: "OLD" })] });
-		h.deps.decryptSecrets = async () => {
+		h.deps.openCreds = async () => {
 			throw new Error("bad creds");
 		};
 		const res = await runScheduledBackups(h.deps, NOW);
@@ -303,5 +348,68 @@ describe("runScheduledBackups never makes a partial backup", () => {
 		h.deps.hashVault = async () => "SAME";
 		await runScheduledBackups(h.deps, NOW);
 		expect(h.current("v1")[0]?.waiting).toBeUndefined();
+	});
+});
+
+// The address a target names is stored in the clear beside its sealed credentials, so it is only
+// trusted when the credentials were sealed for it.
+describe("credentials and the address they were sealed for", () => {
+	const S3 = { provider: "s3", endpoint: "https://s3.example.com/path" } as const;
+	const SECRETS: BackupSecrets = { accessKeyId: "k", secretAccessKey: "s" };
+
+	it("are used for that address", async () => {
+		const h = harness(
+			{ v1: [target("a", "daily", { ...S3, lastVaultHash: "OLD" })] },
+			{
+				sealed: {
+					a: sealedSecrets(SECRETS, { provider: "s3", endpoint: "https://s3.example.com" }),
+				},
+			},
+		);
+		const res = await runScheduledBackups(h.deps, NOW);
+		expect(res.succeeded).toEqual([{ vaultId: "v1", id: "a" }]);
+		expect(h.secretsOf.a).toEqual(SECRETS);
+	});
+
+	it("are refused for any other address or provider, and nothing is sent", async () => {
+		const elsewhere = sealedSecrets(SECRETS, { provider: "s3", endpoint: "https://other.example" });
+		const webdav = sealedSecrets(
+			{ username: "u", password: "p" },
+			{
+				provider: "webdav",
+				serverUrl: "https://s3.example.com",
+			},
+		);
+		const dropbox = sealedSecrets({ refreshToken: "r" }, { provider: "dropbox" });
+		const h = harness(
+			{
+				v1: ["a", "b", "c"].map((id) => target(id, "daily", { ...S3, lastVaultHash: "OLD" })),
+			},
+			{ sealed: { a: elsewhere, b: webdav, c: dropbox } },
+		);
+		const res = await runScheduledBackups(h.deps, NOW);
+		expect(h.uploaded).toEqual([]);
+		expect(res.failed.map((f) => f.error)).toEqual([
+			MOVED_CREDS_ERROR,
+			MOVED_CREDS_ERROR,
+			MOVED_CREDS_ERROR,
+		]);
+		expect(h.current("v1").map((t) => t.lastError)).toEqual([
+			MOVED_CREDS_ERROR,
+			MOVED_CREDS_ERROR,
+			MOVED_CREDS_ERROR,
+		]);
+	});
+
+	// Only the open vault can tell them from a copy put back (bindOldFormCreds), so it seals them
+	// again with their address first, and a run leaves them for later, as it would a locked vault's.
+	it("sealed before the address went in with them are left for the open vault", async () => {
+		const t = target("a", "daily", { ...S3, lastVaultHash: "OLD" });
+		const h = harness({ v1: [t] }, { sealed: { a: JSON.stringify(SECRETS) } });
+		const res = await runScheduledBackups(h.deps, NOW);
+		expect(res.skipped).toBe(1);
+		expect(res.failed).toEqual([]);
+		expect(h.uploaded).toEqual([]);
+		expect(h.current("v1")).toEqual([t]);
 	});
 });

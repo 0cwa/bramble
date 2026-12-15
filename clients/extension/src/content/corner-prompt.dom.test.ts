@@ -4,11 +4,23 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // Anti-clickjacking on the passkey card: a page could fade or cover the card while it sits under
 // the cursor, turning an ordinary click into consent to sign in or save a passkey.
 
-const h = vi.hoisted(() => ({ legible: true, sent: [] as unknown[] }));
+const h = vi.hoisted(() => ({
+	legible: true,
+	vouched: true,
+	justVouched: false,
+	sent: [] as unknown[],
+}));
 
 vi.mock("./legibility", () => ({
 	EARLY_CLICK_MS: 500,
 	hostIsTrustworthy: () => h.legible,
+}));
+vi.mock("./visibility-vouch", () => ({
+	vouchVisibility: () => ({
+		visible: () => h.vouched,
+		justVisible: () => h.justVouched,
+		stop: () => {},
+	}),
 }));
 vi.mock("./lifecycle", () => ({
 	isExtensionAlive: () => true,
@@ -57,6 +69,8 @@ const approve = (root: ShadowRoot) =>
 beforeEach(() => {
 	vi.useFakeTimers();
 	h.legible = true;
+	h.vouched = true;
+	h.justVouched = false;
 	h.sent = [];
 });
 
@@ -86,6 +100,194 @@ describe("passkey card consent", () => {
 		expect(h.sent).toEqual([
 			{ type: "PASSKEY_PROMPT_RESPONSE", payload: { promptId: "p1", approved: true } },
 		]);
+	});
+});
+
+// The same rules hold for saving a login and for rotating one: a page that fakes a login can
+// otherwise get its password saved, or put over a real one, by a click aimed at something else.
+describe("save and update consent", () => {
+	const update = {
+		kind: "update-login" as const,
+		promptId: "p5",
+		hostname: "example.com",
+		locked: false,
+		candidates: [{ id: "e1", name: "Example", username: "alice" }],
+		newPassword: "pw2",
+	};
+	const updated = {
+		type: "CORNER_PROMPT_RESPONSE",
+		payload: { promptId: "p5", action: "update", chosenEntryId: "e1" },
+	};
+	/** A pointer click (detail 1), or the click a key press on a focused button makes (detail 0). */
+	const press = (root: ShadowRoot, action: string, detail: number) =>
+		root
+			.querySelector(`[data-tp-action="${action}"]`)
+			?.dispatchEvent(new MouseEvent("click", { bubbles: true, composed: true, detail }));
+
+	it("ignores Update in the first moments after the card appears", () => {
+		const root = mount(update);
+		press(root, "update", 1);
+		expect(h.sent).toEqual([]);
+		vi.advanceTimersByTime(600);
+		press(root, "update", 1);
+		expect(h.sent).toEqual([updated]);
+	});
+
+	it("ignores Update on a card the page has hidden or covered", () => {
+		const root = mount(update);
+		vi.advanceTimersByTime(1000);
+		h.legible = false;
+		press(root, "update", 1);
+		press(root, "save-new", 1);
+		expect(h.sent).toEqual([]);
+	});
+
+	it("refuses a click the browser can't vouch for, says to use the keyboard, and takes Enter", () => {
+		const root = mount(update);
+		vi.advanceTimersByTime(1000);
+		h.vouched = false;
+		press(root, "update", 1);
+		expect(h.sent).toEqual([]);
+		expect(root.querySelector(".tp-hint")?.textContent).toBe("cardUseKeyboard");
+		press(root, "update", 0);
+		expect(h.sent).toEqual([updated]);
+	});
+
+	it("refuses a click just after the browser starts vouching, without the keyboard hint", () => {
+		const root = mount(update);
+		vi.advanceTimersByTime(1000);
+		h.justVouched = true;
+		press(root, "update", 1);
+		expect(h.sent).toEqual([]);
+		expect(root.querySelector(".tp-hint")).toBeNull();
+		h.justVouched = false;
+		press(root, "update", 1);
+		expect(h.sent).toEqual([updated]);
+	});
+
+	it("restarts the clock when the page moves the card", () => {
+		const root = mount(update);
+		const host = document.getElementById("bramble-corner-prompt");
+		if (!host) throw new Error("no card");
+		let y = 16;
+		vi.spyOn(host, "getBoundingClientRect").mockImplementation(
+			() => ({ x: 900, y, width: 360, height: 200 }) as DOMRect,
+		);
+		vi.advanceTimersByTime(1000);
+		// Moved under a click the page expects.
+		y = 400;
+		vi.advanceTimersByTime(50);
+		press(root, "update", 1);
+		expect(h.sent).toEqual([]);
+		vi.advanceTimersByTime(600);
+		press(root, "update", 1);
+		expect(h.sent).toEqual([updated]);
+	});
+
+	it("restarts the clock when a hidden card is shown again", () => {
+		const root = mount(update);
+		vi.advanceTimersByTime(1000);
+		h.legible = false;
+		vi.advanceTimersToNextFrame();
+		h.legible = true;
+		press(root, "update", 1);
+		expect(h.sent).toEqual([]);
+		vi.advanceTimersByTime(600);
+		press(root, "update", 1);
+		expect(h.sent).toEqual([updated]);
+	});
+
+	it("refuses a click on a card moved since the last frame", () => {
+		const root = mount(update);
+		const host = document.getElementById("bramble-corner-prompt");
+		if (!host) throw new Error("no card");
+		let y = 16;
+		vi.spyOn(host, "getBoundingClientRect").mockImplementation(
+			() => ({ x: 900, y, width: 360, height: 200 }) as DOMRect,
+		);
+		vi.advanceTimersByTime(1000);
+		// Moved on the way to the click, which lands before the next frame.
+		y = 400;
+		press(root, "update", 1);
+		expect(h.sent).toEqual([]);
+		vi.advanceTimersByTime(600);
+		press(root, "update", 1);
+		expect(h.sent).toEqual([updated]);
+	});
+
+	it("restarts the clock when a button moves inside a card that stays put", () => {
+		const root = mount(update);
+		const button = root.querySelector('[data-tp-action="update"]');
+		if (!button) throw new Error("no Update");
+		let x = 200;
+		Object.defineProperty(button, "offsetLeft", { get: () => x });
+		vi.advanceTimersByTime(1000);
+		// The page's `direction: rtl` on the host, inherited inside, swaps the buttons' places.
+		x = 20;
+		vi.advanceTimersByTime(50);
+		press(root, "update", 1);
+		expect(h.sent).toEqual([]);
+		vi.advanceTimersByTime(600);
+		press(root, "update", 1);
+		expect(h.sent).toEqual([updated]);
+	});
+
+	it("counts from a frame that saw the card, however long the page kept it from being drawn", () => {
+		const root = mount(update);
+		vi.advanceTimersByTime(1000);
+		h.legible = false;
+		vi.advanceTimersToNextFrame();
+		// Shown, then the page holds the main thread: the click waits in the queue while no frame
+		// draws the card.
+		h.legible = true;
+		const later = performance.now() + 800;
+		vi.setSystemTime(Date.now() + 800);
+		const now = vi.spyOn(performance, "now").mockReturnValue(later);
+		press(root, "update", 1);
+		expect(h.sent).toEqual([]);
+		now.mockRestore();
+		vi.advanceTimersByTime(600);
+		press(root, "update", 1);
+		expect(h.sent).toEqual([updated]);
+	});
+
+	it("holds Show to the same rules, as it puts the password on screen", () => {
+		const root = mount({
+			kind: "save-login",
+			promptId: "p2",
+			hostname: "example.com",
+			locked: false,
+			username: "alice",
+			password: "pw",
+		});
+		const shown = () => root.querySelector<HTMLInputElement>("#tp-password")?.type === "text";
+		press(root, "toggle-password", 1);
+		expect(shown()).toBe(false);
+		vi.advanceTimersByTime(1000);
+		h.vouched = false;
+		press(root, "toggle-password", 1);
+		expect(shown()).toBe(false);
+		expect(root.querySelector(".tp-hint")).not.toBeNull();
+		h.vouched = true;
+		press(root, "toggle-password", 1);
+		expect(shown()).toBe(true);
+	});
+
+	it("refuses an unvouched click on a passkey card too", () => {
+		const root = mount();
+		vi.advanceTimersByTime(1000);
+		h.vouched = false;
+		press(root, "passkey-approve", 1);
+		expect(h.sent).toEqual([]);
+		expect(root.querySelector(".tp-hint")).not.toBeNull();
+	});
+
+	it("lets a dismiss through anyway", () => {
+		const root = mount(update);
+		h.vouched = false;
+		h.legible = false;
+		press(root, "dismiss", 1);
+		expect(document.getElementById("bramble-corner-prompt")).toBeNull();
 	});
 });
 
@@ -119,6 +321,8 @@ describe("save card username", () => {
 
 	function card(payload: CornerPromptPayload = save) {
 		const root = mount(payload);
+		// Past the moments a click is refused in, as a person reading the card would be.
+		vi.advanceTimersByTime(600);
 		const box = root.querySelector<HTMLInputElement>("#tp-username");
 		const frame = root.querySelector<HTMLIFrameElement>("iframe.tp-field");
 		if (!box || !frame) throw new Error("card has no Username box");
@@ -136,6 +340,18 @@ describe("save card username", () => {
 	const response = (extra: Record<string, unknown>) => ({
 		type: "CORNER_PROMPT_RESPONSE",
 		payload: { promptId: "p2", ...extra },
+	});
+
+	// Another host of the site (a sign-in on login. landing on www.) never had the login, so its
+	// document holds neither value; only the Username frame, which it can't read, shows it.
+	it("puts neither value in the page on another host than the one that captured it", () => {
+		const { root, box, id } = card({ ...save, hostname: "login.example.com" });
+		expect(box.value).toBe("");
+		expect(box.hidden).toBe(true);
+		expect(root.querySelector("#tp-password")).toBeNull();
+		expect(root.querySelector('[data-tp-action="toggle-password"]')).toBeNull();
+		expect(root.innerHTML).not.toContain("alice");
+		expect(handleCornerField({ id, op: "open" })).toEqual({ ok: true, data: { value: "alice" } });
 	});
 
 	it("leaves a read-only box in the page and loads the frame beside it, unseen", () => {
@@ -332,6 +548,90 @@ describe("update card with two logins for the site", () => {
 	});
 });
 
+// Another account signed in on a site with saved logins is a save, but the menu can still turn
+// the card into the site's logins to update one of them (#334).
+describe("save card with the site's other logins", () => {
+	const save = {
+		kind: "save-login" as const,
+		promptId: "p4",
+		hostname: "example.com",
+		locked: false,
+		username: "bob@example.com",
+		password: "new-pw",
+		others: [
+			{ id: "a", name: "Example", username: "alice@example.com" },
+			{ id: "c", name: "Example", username: "carol@example.com" },
+		],
+	};
+
+	function card(payload: CornerPromptPayload) {
+		const root = mount(payload);
+		vi.advanceTimersByTime(1000);
+		const click = (action: string) =>
+			root.querySelector<HTMLElement>(`[data-tp-action="${action}"]`)?.click();
+		return { root, click };
+	}
+
+	/** Opens the update card from the save card's menu, as a person would. */
+	async function updateCard(typed?: string) {
+		const { root, click } = card(save);
+		const frame = root.querySelector<HTMLIFrameElement>("iframe.tp-field");
+		const id = new URL(frame?.src ?? "").searchParams.get("id") ?? "";
+		const pings: { n?: number }[] = [];
+		Object.defineProperty(frame, "contentWindow", {
+			value: { postMessage: (m: { n?: number }) => pings.push(m) },
+		});
+		if (typed !== undefined) handleCornerField({ id, op: "value", value: typed });
+		click("toggle-menu");
+		click("update-existing");
+		if (typed !== undefined)
+			handleCornerField({ id, op: "value", value: typed, flush: pings[0]?.n });
+		await vi.advanceTimersByTimeAsync(0);
+		expect(h.sent).toEqual([]);
+		const update = document.getElementById("bramble-corner-prompt")?.shadowRoot;
+		if (!update) throw new Error("card not mounted");
+		vi.advanceTimersByTime(1000);
+		return update;
+	}
+
+	const reply = (extra: Record<string, unknown>) => [
+		{ type: "CORNER_PROMPT_RESPONSE", payload: { promptId: "p4", ...extra } },
+	];
+
+	it("offers them from its menu, then updates the one picked", async () => {
+		const root = await updateCard();
+		const ids = [...root.querySelectorAll<HTMLInputElement>('input[name="tp-update-target"]')];
+		expect(ids.map((i) => i.value)).toEqual(["a", "c"]);
+		ids[1]?.click();
+		root.querySelector<HTMLElement>('[data-tp-action="update"]')?.click();
+		expect(h.sent).toEqual(
+			reply({ action: "update", chosenEntryId: "c", editedUsername: "bob@example.com" }),
+		);
+	});
+
+	it("keeps a username typed on the save card, for Update and Save as new", async () => {
+		let root = await updateCard("carol.s@example.com");
+		expect(root.querySelector('[data-tp-text="carol.s@example.com"]')).not.toBeNull();
+		root.querySelector<HTMLInputElement>('input[value="c"]')?.click();
+		root.querySelector<HTMLElement>('[data-tp-action="update"]')?.click();
+		expect(h.sent).toEqual(
+			reply({ action: "update", chosenEntryId: "c", editedUsername: "carol.s@example.com" }),
+		);
+
+		h.sent.length = 0;
+		root = await updateCard("dave@example.com");
+		root.querySelector<HTMLElement>('[data-tp-action="save-new"]')?.click();
+		expect(h.sent).toEqual(reply({ action: "save-new", editedUsername: "dave@example.com" }));
+	});
+
+	it("leaves the menu as it was when there are none", () => {
+		const { root, click } = card({ ...save, others: undefined });
+		click("toggle-menu");
+		expect(root.querySelector('[data-tp-action="update-existing"]')).toBeNull();
+		expect(root.querySelector('[data-tp-action="never"]')).not.toBeNull();
+	});
+});
+
 describe("save card survives the page replacing its body", () => {
 	const save = {
 		kind: "save-login" as const,
@@ -355,6 +655,46 @@ describe("save card survives the page replacing its body", () => {
 		document.body.innerHTML = "<h1>Welcome</h1>";
 		await flush();
 		expect(document.querySelector(CARD)).not.toBeNull();
+	});
+
+	it("waits again before taking a save once it is put back", async () => {
+		const root = mount(save);
+		const click = async () => {
+			root.querySelector<HTMLElement>('[data-tp-action="save"]')?.click();
+			await flush();
+		};
+		vi.advanceTimersByTime(1000);
+		await swapBody();
+		await click();
+		expect(h.sent).toEqual([]);
+		vi.advanceTimersByTime(600);
+		await click();
+		expect(h.sent).toHaveLength(1);
+	});
+
+	it("stops watching a card the page has taken away for good", async () => {
+		const raf = vi.spyOn(globalThis, "requestAnimationFrame");
+		mount(save);
+		for (let i = 0; i < 6; i++) await swapBody();
+		vi.advanceTimersByTime(100);
+		raf.mockClear();
+		vi.advanceTimersByTime(100);
+		expect(raf).not.toHaveBeenCalled();
+	});
+
+	it("waits again on a passkey card the page took out and put back itself", () => {
+		const root = mount();
+		const host = document.getElementById("bramble-corner-prompt");
+		if (!host) throw new Error("no card");
+		vi.advanceTimersByTime(1000);
+		host.remove();
+		vi.advanceTimersByTime(100);
+		document.body.append(host);
+		approve(root);
+		expect(h.sent).toEqual([]);
+		vi.advanceTimersByTime(600);
+		approve(root);
+		expect(h.sent).toHaveLength(1);
 	});
 
 	it("stays gone once the user has answered", async () => {

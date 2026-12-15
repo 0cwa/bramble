@@ -1,24 +1,34 @@
 // The authentication every ongoing session runs on a fresh peer, whatever it then carries: swap
 // device static keys, check the peer is in the CURRENT roster, then complete Noise KK keyed by
-// those statics. A relay is not in the roster, so it can never complete it. Shared by entry sync
-// and blob sync so the two cannot drift into two ideas of who may connect. See docs/p2p-sync.md.
+// those statics, with a key from the group key mixed in (KKpsk2) when the peer's build speaks it.
+// A relay is not in the roster, so it can never complete it. Shared by entry sync and blob sync so
+// the two cannot drift into two ideas of who may connect. See docs/p2p-sync.md and
+// docs/post-quantum.md.
 
+import { base64ToBytes, bytesToBase64 } from "../../util/bytes";
 import { withTimeout } from "../../util/with-timeout";
 import { decodeRoster, type RosterPayload } from "..";
+import { deriveKkPsk } from "../nostr";
 import { type Awaitable, type PumpWasm, runInitiator, runResponder } from "./handshake";
-import type { PeerSession } from "./mesh";
+import { AWAY_MS, type PeerSession } from "./mesh";
 
 /** The Noise KK roster-auth + transport exports. Returns are Awaitable so the native
  * plugin (async bridge) and the in-webview WASM module share one interface. */
 export interface RosterHandshakeWasm extends PumpWasm {
+	/** With `pskB64`, the session is KKpsk2: both ends must pass the same key. */
 	handshake_start_initiator(
 		privB64: string,
 		remotePubB64: string,
+		pskB64?: string,
 	): Awaitable<{
 		sessionId: number;
 		message: string;
 	}>;
-	handshake_start_responder(privB64: string, remotePubB64: string): Awaitable<number>;
+	handshake_start_responder(
+		privB64: string,
+		remotePubB64: string,
+		pskB64?: string,
+	): Awaitable<number>;
 	handshake_encrypt(sessionId: number, plaintext: string): Awaitable<string>;
 	handshake_decrypt(sessionId: number, ciphertextB64: string): Awaitable<string>;
 	/** Drop a session's keys. Every host has it; a stand-in may not. */
@@ -33,6 +43,8 @@ const HANDSHAKE_TIMEOUT_MS = 15_000;
 export interface PeerAuthOptions {
 	devicePrivB64: string;
 	devicePubB64: string;
+	/** Mixed into the handshake with a peer whose build speaks KKpsk2. See deriveKkPsk. */
+	kkPskB64: string;
 	roster: RosterPayload;
 	/** Read this device's roster (JSON), so a revocation applies to a live session. */
 	fetchLocalRoster?: () => Promise<string>;
@@ -66,15 +78,54 @@ export interface Stranger {
 	close(): void;
 }
 
+/** Hear it out now, or leave it alone for `awayMs`; 0 closes it plainly, so it knocks again. */
+export type GateVerdict = "hear" | { awayMs: number };
+
 /** Who to hear out: asked before any handshake with a peer the roster doesn't hold. */
 export interface HearingGate {
-	mayHear(peerPub: string, roster: RosterPayload): Awaitable<boolean>;
-	/** The handshake with a peer `mayHear` let through failed. */
+	verdict(peerPub: string, roster: RosterPayload): Awaitable<GateVerdict>;
+	/** The handshake with a peer the gate let through failed. */
 	abandon?(peerPub: string): void;
 }
 
 export function inRoster(roster: RosterPayload, pubkey: string): boolean {
 	return roster.devices.some((d) => d.publicKey === pubkey);
+}
+
+/** A roster's fingerprint, to tell whether it changed since a decision made against it. The decode
+ * fixes key order, so equal rosters give equal fingerprints. */
+export function rosterFingerprint(roster: RosterPayload): number {
+	const s = JSON.stringify(roster);
+	let h = 0x811c9dc5;
+	for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 0x01000193);
+	return h >>> 0;
+}
+
+/** This device's roster as stored now, or null when it isn't wired or can't be read. */
+export async function readRoster(
+	opts: Pick<PeerAuthOptions, "fetchLocalRoster">,
+): Promise<RosterPayload | null> {
+	if (!opts.fetchLocalRoster) return null;
+	try {
+		return decodeRoster(await opts.fetchLocalRoster());
+	} catch {
+		return null;
+	}
+}
+
+/** While a session leaves a device alone for a time, let it back as soon as this device's roster
+ * changes, which may change the answer. One read for all the sessions; one that fails lets nobody
+ * back. */
+export async function letBackOnChange(
+	opts: Pick<PeerAuthOptions, "fetchLocalRoster">,
+	sessions: { turningAway?(): boolean; letBack?(roster: number): void }[],
+): Promise<void> {
+	const turning = sessions.filter((s) => s.turningAway?.());
+	if (turning.length === 0) return;
+	const roster = await readRoster(opts);
+	if (!roster) return;
+	const fingerprint = rosterFingerprint(roster);
+	for (const s of turning) s.letBack?.(fingerprint);
 }
 
 /** The CURRENT roster membership, read fresh each time (fetchLocalRoster hits storage) so a
@@ -83,18 +134,41 @@ export function inRoster(roster: RosterPayload, pubkey: string): boolean {
 export async function currentRoster(
 	opts: Pick<PeerAuthOptions, "roster" | "fetchLocalRoster">,
 ): Promise<RosterPayload> {
-	if (!opts.fetchLocalRoster) return opts.roster;
-	try {
-		return decodeRoster(await opts.fetchLocalRoster());
-	} catch {
-		return opts.roster;
-	}
+	return (await readRoster(opts)) ?? opts.roster;
 }
 
-/** Whether a claimed key could be one: base64 as long as this device's own. A relay frame that
- * arrived first, or any other string, isn't worth a handshake. */
+/** Whether a claimed key could be one: base64 as long as this device's own and padded the same, so
+ * as many bytes. A relay frame that arrived first, or any other string, isn't worth a handshake. */
 function keyShaped(claimed: string, own: string): boolean {
-	return claimed.length === own.length && /^[A-Za-z0-9+/]+={0,2}$/.test(claimed);
+	const padding = (b64: string) => /=*$/.exec(b64)?.[0];
+	return (
+		claimed.length === own.length &&
+		padding(claimed) === padding(own) &&
+		/^[A-Za-z0-9+/]+={0,2}$/.test(claimed)
+	);
+}
+
+/** `kkPskB64` for the sessions of the group with this key. */
+export async function kkPskFor(groupKeyB64: string): Promise<string> {
+	return bytesToBase64(await deriveKkPsk(base64ToBytes(groupKeyB64)));
+}
+
+/** The key to mix into the handshake with this peer: none for a build from before KKpsk2, said in
+ * the log, and none on the local link. A current peer and no key to hand is an error, never plain
+ * KK, as is a session from neither the mesh nor the link. */
+function kkPsk(opts: PeerAuthOptions, peer: PeerSession, peerPub: string): string | undefined {
+	if (!peer.peerKk) {
+		if (peer.local) return undefined;
+		throw new Error("a session from neither the mesh nor the local link");
+	}
+	if (peer.peerKk() >= 2) {
+		if (!opts.kkPskB64) throw new Error("no pre-shared key for a peer that speaks KKpsk2");
+		return opts.kkPskB64;
+	}
+	opts.report(
+		`${peerPub.slice(0, 8)} runs an older version: syncing without post-quantum protection`,
+	);
+	return undefined;
 }
 
 /** Swap keys, check the roster, and finish the handshake: with members, and with a peer the roster
@@ -133,21 +207,30 @@ async function authenticate(
 		const roster = await currentRoster(opts);
 		const member = inRoster(roster, peerPub);
 		if (!member) {
-			const shaped = keyShaped(peerPub, pub);
-			if (!(shaped && gate && (await gate.mayHear(peerPub, roster)))) {
-				if (shaped) opts.report(`⚠ ${peerPub.slice(0, 8)} not in roster, ignoring`);
+			// Not worth a skip either: between two members on relay-forward, a stray frame can arrive
+			// first and be read as the claim.
+			if (!keyShaped(peerPub, pub)) {
 				peer.close();
+				return null;
+			}
+			const verdict = gate ? await gate.verdict(peerPub, roster) : { awayMs: AWAY_MS };
+			if (verdict !== "hear") {
+				opts.report(`⚠ ${peerPub.slice(0, 8)} not in roster, ignoring`);
+				// Left alone for its wait, so its next hello isn't another connection.
+				if (verdict.awayMs > 0 && peer.skip) peer.skip(verdict.awayMs, rosterFingerprint(roster));
+				else peer.close();
 				return null;
 			}
 			heard = peerPub;
 		}
+		const psk = kkPsk(opts, peer, peerPub);
 		const sess = await withTimeout(
 			pub < peerPub
 				? runInitiator(wasm, channel, async () =>
-						track(await wasm.handshake_start_initiator(priv, peerPub)),
+						track(await wasm.handshake_start_initiator(priv, peerPub, psk)),
 					)
 				: runResponder(wasm, channel, async () =>
-						track(await wasm.handshake_start_responder(priv, peerPub)),
+						track(await wasm.handshake_start_responder(priv, peerPub, psk)),
 					),
 			HANDSHAKE_TIMEOUT_MS,
 			"handshake",

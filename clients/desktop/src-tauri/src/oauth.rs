@@ -53,10 +53,12 @@ const DROPBOX: ProviderMeta = ProviderMeta {
     token_url: "https://api.dropboxapi.com/oauth2/token",
     client_id: "z3dojxeco2znshq",
     client_secret_b64: None,
+    // account_info.read: which account signed in. Dropbox grants only the scopes asked for.
     scopes: &[
         "files.content.write",
         "files.content.read",
         "files.metadata.read",
+        "account_info.read",
     ],
     auth_params: &[("token_access_type", "offline")],
     api_origins: &[
@@ -150,9 +152,10 @@ pub async fn bind(p: Provider) -> Res<(TcpListener, String)> {
     Ok((listener, format!("http://127.0.0.1:{port}/")))
 }
 
-/// The page the browser lands on. Bramble's own look (the setup screen's "Vault ready": a 64 px
-/// primary tile, a 24 px medium title, a 14 px muted line, values from `@vault/theme`), following
-/// the OS theme since it can't know the app's. Self-contained: the listener closes after it.
+/// The page the browser lands on. Bramble's own look (the setup screen's "Vault ready": a check in
+/// the tint on a quiet round tile, a bold title, a muted line, the app's greys from
+/// packages/core/src/styles/theme.css), following the OS theme since it can't know the app's.
+/// Self-contained: the listener closes after it.
 fn page(signed_in: bool) -> String {
     let (title, body, icon) = if signed_in {
         (
@@ -173,19 +176,26 @@ fn page(signed_in: bool) -> String {
             .replace('>', "&gt;")
     };
     let (title, body) = (escape(crate::i18n::t(title)), escape(crate::i18n::t(body)));
+    // As the app's finished screens (GlyphHeader.tsx's DoneMark): a check in the tint on a quiet
+    // tile. A failure's cross is the page's own ink.
+    let tone = if signed_in {
+        "var(--ink)"
+    } else {
+        "var(--foreground)"
+    };
     format!(
         r#"<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>{title}</title>
 <style>
-:root {{ color-scheme: light dark; --background: oklch(98.5% 0 0); --foreground: oklch(20.5% 0 0); --primary: oklch(20.5% 0 0); --primary-foreground: #fff; --muted-foreground: oklch(52% 0 0); }}
-@media (prefers-color-scheme: dark) {{ :root {{ --background: oklch(20.5% 0 0); --foreground: oklch(97% 0 0); --primary: oklch(97% 0 0); --primary-foreground: oklch(20.5% 0 0); --muted-foreground: oklch(70.8% 0 0); }} }}
+:root {{ color-scheme: light dark; --background: #fff; --foreground: oklch(21% 0.0144 255); --muted: oklch(55% 0.024 255 / 0.13); --muted-foreground: oklch(52% 0.0192 255); --ink: oklch(43% 0.10875 12); }}
+@media (prefers-color-scheme: dark) {{ :root {{ --background: oklch(22.5% 0.0096 255); --foreground: oklch(97% 0.0048 255); --muted: oklch(70% 0.024 255 / 0.2); --muted-foreground: oklch(76% 0.0192 255); --ink: oklch(82% 0.075 12); }} }}
 * {{ box-sizing: border-box; }}
-body {{ margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 24px; font: 16px/1.5 ui-sans-serif, system-ui, sans-serif; color: var(--foreground); background: var(--background) linear-gradient(to bottom right, var(--background), var(--background), color-mix(in oklab, var(--primary) 5%, transparent)); }}
+body {{ margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 24px; font: 16px/1.5 ui-sans-serif, system-ui, sans-serif; color: var(--foreground); background: var(--background); }}
 main {{ width: 100%; max-width: 36rem; text-align: center; }}
-.icon {{ display: inline-flex; align-items: center; justify-content: center; width: 64px; height: 64px; border-radius: 16px; margin-bottom: 16px; color: var(--primary-foreground); background: linear-gradient(to bottom right, var(--primary), color-mix(in oklab, var(--primary) 80%, transparent)); }}
-h1 {{ margin: 0 0 8px; font-size: 24px; line-height: 32px; font-weight: 500; }}
-p {{ margin: 0; font-size: 14px; line-height: 20px; color: var(--muted-foreground); }}
+.icon {{ display: inline-flex; align-items: center; justify-content: center; width: 56px; height: 56px; border-radius: 50%; margin-bottom: 14px; color: {tone}; background: var(--muted); }}
+h1 {{ margin: 0 0 6px; font-size: 24px; line-height: 30px; font-weight: 700; letter-spacing: -0.012em; }}
+p {{ margin: 0; font-size: 15px; line-height: 22px; color: var(--muted-foreground); }}
 </style>
-<main><div class="icon"><svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">{icon}</svg></div><h1>{title}</h1><p>{body}</p></main>"#
+<main><div class="icon"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">{icon}</svg></div><h1>{title}</h1><p>{body}</p></main>"#
     )
 }
 
@@ -215,37 +225,77 @@ async fn respond(stream: &mut TcpStream, status: &str, signed_in: bool) {
     let _ = stream.shutdown().await;
 }
 
-/// Wait for the provider to send the browser back with a code for `state`. Other requests (a
-/// favicon) are answered and ignored; a wrong state or a refusal ends the sign-in.
+/// How long one connection to the sign-in listener may take to send its request.
+const REQUEST_MS: u64 = if cfg!(test) { 300 } else { 5_000 };
+
+/// What one connection to the sign-in listener asked for, once it gave the right `state`.
+type Answer = (TcpStream, HashMap<String, String>);
+
+/// Read one connection's request under its own deadline. A request that isn't the provider's
+/// redirect (a favicon), or that gives the wrong `state`, is answered here and goes no further.
+async fn screen(mut stream: TcpStream, state: &str) -> Option<Answer> {
+    let target = tokio::time::timeout(
+        Duration::from_millis(REQUEST_MS),
+        request_target(&mut stream),
+    )
+    .await
+    .ok()??;
+    let url = reqwest::Url::parse(&format!("http://127.0.0.1{target}")).ok()?;
+    let q: HashMap<String, String> = url.query_pairs().into_owned().collect();
+    if !q.contains_key("code") && !q.contains_key("error") {
+        respond(&mut stream, "404 Not Found", false).await;
+        return None;
+    }
+    if q.get("state").map(String::as_str) != Some(state) {
+        respond(&mut stream, "400 Bad Request", false).await;
+        return None;
+    }
+    Some((stream, q))
+}
+
+/// Ends a task when dropped: a sign-in that is replaced or times out lets go of its port.
+struct Stop(tauri::async_runtime::JoinHandle<()>);
+
+impl Drop for Stop {
+    fn drop(&mut self) {
+        self.0.abort();
+    }
+}
+
+/// Wait for the provider to send the browser back with a code for `state`. Each connection is
+/// read on its own, so one that says nothing holds up no other. Anything without the right
+/// `state` is answered and ignored; a refusal with it ends the sign-in.
 pub async fn await_code(listener: TcpListener, state: &str, wait: Duration) -> Res<String> {
-    let sign_in = async {
+    let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<Res<Answer>>();
+    let expected = state.to_string();
+    let _accepting = Stop(tauri::async_runtime::spawn(async move {
         loop {
-            let (mut stream, _) = listener
-                .accept()
-                .await
-                .map_err(|e| format!("sign-in listener: {e}"))?;
-            let Some(target) = request_target(&mut stream).await else {
-                continue;
+            let stream = match listener.accept().await {
+                Ok((stream, _)) => stream,
+                Err(e) => {
+                    let _ = tx.send(Err(format!("sign-in listener: {e}")));
+                    return;
+                }
             };
-            let Ok(url) = reqwest::Url::parse(&format!("http://127.0.0.1{target}")) else {
-                continue;
-            };
-            let q: HashMap<String, String> = url.query_pairs().into_owned().collect();
-            if !q.contains_key("code") && !q.contains_key("error") {
-                respond(&mut stream, "404 Not Found", false).await;
-                continue;
-            }
-            if q.get("state").map(String::as_str) != Some(state) {
-                respond(&mut stream, "400 Bad Request", false).await;
-                return Err("Sign-in could not be verified (state mismatch).".to_string());
-            }
-            if let Some(error) = q.get("error") {
-                respond(&mut stream, "200 OK", false).await;
-                return Err(format!("Sign-in was cancelled or failed: {error}"));
-            }
-            respond(&mut stream, "200 OK", true).await;
-            return Ok(q["code"].clone());
+            let (tx, expected) = (tx.clone(), expected.clone());
+            tauri::async_runtime::spawn(async move {
+                if let Some(answer) = screen(stream, &expected).await {
+                    let _ = tx.send(Ok(answer));
+                }
+            });
         }
+    }));
+    let sign_in = async {
+        let (mut stream, q) = rx
+            .recv()
+            .await
+            .ok_or_else(|| "sign-in listener closed".to_string())??;
+        if let Some(error) = q.get("error") {
+            respond(&mut stream, "200 OK", false).await;
+            return Err(format!("Sign-in was cancelled or failed: {error}"));
+        }
+        respond(&mut stream, "200 OK", true).await;
+        Ok(q["code"].clone())
     };
     tokio::time::timeout(wait, sign_in)
         .await
@@ -297,14 +347,21 @@ async fn token_request(
     Err((status, detail))
 }
 
-/// Trade an authorization code (+ PKCE verifier) for the long-lived refresh token.
+/// What a code is traded for: the long-lived refresh token kept for backups, and an access token
+/// to ask the provider whose they are.
+pub struct Tokens {
+    pub refresh: Zeroizing<String>,
+    pub access: Zeroizing<String>,
+}
+
+/// Trade an authorization code (+ PKCE verifier) for its tokens.
 pub async fn exchange(
     p: Provider,
     token_url: &str,
     code: &str,
     verifier: &str,
     redirect: &str,
-) -> Res<Zeroizing<String>> {
+) -> Res<Tokens> {
     let body = token_request(
         p,
         token_url,
@@ -317,10 +374,67 @@ pub async fn exchange(
     )
     .await
     .map_err(|(status, detail)| format!("Sign-in failed ({status}). {detail}"))?;
-    body.get("refresh_token")
-        .and_then(|v| v.as_str())
-        .map(|t| Zeroizing::new(t.to_string()))
-        .ok_or_else(|| "The provider didn't return a refresh token. Try connecting again.".into())
+    let token = |name: &str| {
+        body.get(name)
+            .and_then(|v| v.as_str())
+            .map(|t| Zeroizing::new(t.to_string()))
+    };
+    match (token("refresh_token"), token("access_token")) {
+        (Some(refresh), Some(access)) => Ok(Tokens { refresh, access }),
+        _ => Err("The provider didn't return a refresh token. Try connecting again.".into()),
+    }
+}
+
+/// Where a provider says whose a token is. Must match `@core/backup/oauth`.
+pub fn account_url(p: Provider) -> &'static str {
+    match p {
+        Provider::Gdrive => {
+            "https://www.googleapis.com/drive/v3/about?fields=user(emailAddress,displayName)"
+        }
+        Provider::Dropbox => "https://api.dropboxapi.com/2/users/get_current_account",
+    }
+}
+
+pub const ACCOUNT_UNKNOWN: &str =
+    "Couldn't tell which account signed in. Connect again to try once more.";
+
+/// The account an access token signed in, as its provider names it: its email, else its display
+/// name. A sign-in is used only for the account the user then approves, because a code is bound to
+/// the sign-in's state and PKCE challenge, never to who signed in.
+pub async fn account(p: Provider, url: &str, access: &str) -> Res<String> {
+    let client = reqwest::Client::builder()
+        .redirect(reqwest::redirect::Policy::none())
+        .connect_timeout(Duration::from_secs(20))
+        .timeout(Duration::from_secs(60))
+        .build()
+        .map_err(|e| format!("http client: {e}"))?;
+    let request = match p {
+        Provider::Gdrive => client.get(url),
+        Provider::Dropbox => client.post(url),
+    };
+    let res = request
+        .bearer_auth(access)
+        .send()
+        .await
+        .map_err(|_| ACCOUNT_UNKNOWN.to_string())?;
+    if !res.status().is_success() {
+        return Err(ACCOUNT_UNKNOWN.into());
+    }
+    let body: serde_json::Value =
+        serde_json::from_slice(&res.bytes().await.unwrap_or_default()).unwrap_or_default();
+    let text = |v: &serde_json::Value| {
+        v.as_str()
+            .map(str::trim)
+            .filter(|t| !t.is_empty())
+            .map(str::to_string)
+    };
+    let label = match p {
+        Provider::Gdrive => {
+            text(&body["user"]["emailAddress"]).or_else(|| text(&body["user"]["displayName"]))
+        }
+        Provider::Dropbox => text(&body["email"]).or_else(|| text(&body["name"]["display_name"])),
+    };
+    label.ok_or_else(|| ACCOUNT_UNKNOWN.into())
 }
 
 /// Access tokens minted from stored refresh tokens, by credential account, until shortly before
@@ -403,11 +517,21 @@ pub(crate) mod test_support {
     pub fn fake_token_server(
         replies: Vec<(u16, &'static str)>,
     ) -> (String, std::sync::Arc<std::sync::Mutex<Vec<String>>>) {
+        let (url, seen, _) = fake_server(replies);
+        (url, seen)
+    }
+
+    type Recorded = std::sync::Arc<std::sync::Mutex<Vec<String>>>;
+
+    /// As fake_token_server, also recording each request's line and headers.
+    pub fn fake_server(replies: Vec<(u16, &'static str)>) -> (String, Recorded, Recorded) {
         use std::io::{Read, Write};
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let url = format!("http://{}/token", listener.local_addr().unwrap());
         let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let heads = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
         let record = seen.clone();
+        let record_head = heads.clone();
         std::thread::spawn(move || {
             for (status, body) in replies {
                 let Ok((mut s, _)) = listener.accept() else {
@@ -433,6 +557,7 @@ pub(crate) mod test_support {
                                 .lock()
                                 .unwrap()
                                 .push(text[end + 4..end + 4 + len].to_string());
+                            record_head.lock().unwrap().push(text[..end].to_string());
                             break;
                         }
                     }
@@ -447,7 +572,7 @@ pub(crate) mod test_support {
                 s.write_all(reply.as_bytes()).unwrap();
             }
         });
-        (url, seen)
+        (url, seen, heads)
     }
 }
 
@@ -468,6 +593,27 @@ mod tests {
         assert!(core.contains(meta(Provider::Gdrive).client_id));
         assert!(core.contains(meta(Provider::Gdrive).client_secret_b64.unwrap()));
         assert!(core.contains(meta(Provider::Dropbox).client_id));
+        // Each provider's scopes, in core's order, are one of core's scope lists.
+        let lists: Vec<Vec<&str>> = core
+            .split("scopes: [")
+            .skip(1)
+            .map(|rest| {
+                let list = &rest[..rest.find(']').unwrap()];
+                list.split('"').skip(1).step_by(2).collect()
+            })
+            .collect();
+        for p in [Provider::Gdrive, Provider::Dropbox] {
+            assert!(core.contains(account_url(p)), "{}", account_url(p));
+            assert!(
+                lists.contains(&meta(p).scopes.to_vec()),
+                "{:?}",
+                meta(p).scopes
+            );
+        }
+        // Asking Dropbox which account signed in needs this; it grants only the scopes asked for.
+        assert!(meta(Provider::Dropbox)
+            .scopes
+            .contains(&"account_info.read"));
     }
 
     #[test]
@@ -583,20 +729,74 @@ mod tests {
     }
 
     #[test]
-    fn refuses_a_wrong_state() {
+    fn refuses_a_wrong_state_and_keeps_waiting() {
         block_on(async {
             let (listener, redirect) = bind(Provider::Gdrive).await.unwrap();
             let addr = addr_of(&redirect);
-            let client =
-                tauri::async_runtime::spawn(async move { get(&addr, "/?state=evil&code=C").await });
-            let err = await_code(listener, "s", Duration::from_secs(5))
+            let client = tauri::async_runtime::spawn(async move {
+                let refused = [
+                    get(&addr, "/?state=evil&code=C").await,
+                    get(&addr, "/?error=Visit%20evil.example&state=evil").await,
+                ];
+                (refused, get(&addr, "/?state=s&code=C3").await)
+            });
+            let code = await_code(listener, "s", Duration::from_secs(5))
                 .await
-                .unwrap_err();
-            assert!(err.contains("could not be verified"), "{err}");
-            assert!(client
+                .unwrap();
+            assert_eq!(code, "C3");
+            let (refused, signed_in) = client.await.unwrap();
+            for reply in refused {
+                assert!(reply.starts_with("HTTP/1.1 400"), "{reply}");
+                assert!(reply.contains(&crate::i18n::t("oauth.not_signed_in")));
+            }
+            assert!(signed_in.contains(&crate::i18n::t("oauth.signed_in")));
+        });
+    }
+
+    #[test]
+    fn a_connection_that_says_nothing_holds_up_no_other_and_is_closed() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        block_on(async {
+            let (listener, redirect) = bind(Provider::Gdrive).await.unwrap();
+            let addr = addr_of(&redirect);
+            let client = tauri::async_runtime::spawn(async move {
+                let silent = tokio::net::TcpStream::connect(&addr).await.unwrap();
+                let mut partial = tokio::net::TcpStream::connect(&addr).await.unwrap();
+                partial
+                    .write_all(b"GET /?state=s&code=X HTTP/1.1\r\n")
+                    .await
+                    .unwrap();
+                get(&addr, "/?state=s&code=C4").await;
+                [silent, partial]
+            });
+            let started = std::time::Instant::now();
+            let code = await_code(listener, "s", Duration::from_secs(5))
                 .await
-                .unwrap()
-                .contains(&crate::i18n::t("oauth.not_signed_in")));
+                .unwrap();
+            assert_eq!(code, "C4");
+            assert!(started.elapsed() < Duration::from_millis(REQUEST_MS));
+            for mut held in client.await.unwrap() {
+                let mut buf = [0u8; 64];
+                let read = tokio::time::timeout(Duration::from_secs(2), held.read(&mut buf)).await;
+                assert!(matches!(read, Ok(Ok(0)) | Ok(Err(_))), "{read:?}");
+            }
+        });
+    }
+
+    #[test]
+    fn a_sign_in_that_ends_lets_go_of_its_port() {
+        block_on(async {
+            let (listener, redirect) = bind(Provider::Gdrive).await.unwrap();
+            let addr = addr_of(&redirect);
+            let waiting = await_code(listener, "s", Duration::from_secs(5));
+            assert!(tokio::time::timeout(Duration::from_millis(50), waiting)
+                .await
+                .is_err());
+            let deadline = std::time::Instant::now() + Duration::from_secs(2);
+            while tokio::net::TcpStream::connect(&addr).await.is_ok() {
+                assert!(std::time::Instant::now() < deadline, "still listening");
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
         });
     }
 
@@ -656,7 +856,7 @@ mod tests {
             200,
             r#"{"access_token":"AT","refresh_token":"RT","expires_in":3599}"#,
         )]);
-        let refresh = block_on(exchange(
+        let tokens = block_on(exchange(
             Provider::Gdrive,
             &url,
             "CODE",
@@ -664,7 +864,8 @@ mod tests {
             "http://127.0.0.1:9/",
         ))
         .unwrap();
-        assert_eq!(*refresh, "RT");
+        assert_eq!(*tokens.refresh, "RT");
+        assert_eq!(*tokens.access, "AT");
         let f = form(&seen.lock().unwrap()[0]);
         assert_eq!(f["grant_type"], "authorization_code");
         assert_eq!(f["code"], "CODE");
@@ -692,15 +893,82 @@ mod tests {
     #[test]
     fn exchange_without_refresh_token_fails() {
         let (url, _) = fake_token_server(vec![(200, r#"{"access_token":"AT"}"#)]);
-        let err = block_on(exchange(
+        let Err(err) = block_on(exchange(
             Provider::Gdrive,
             &url,
             "C",
             "V",
             "http://127.0.0.1:9/",
-        ))
-        .unwrap_err();
+        )) else {
+            panic!("no refresh token should fail")
+        };
         assert!(err.contains("didn't return a refresh token"), "{err}");
+    }
+
+    #[test]
+    fn exchange_without_access_token_fails() {
+        let (url, _) = fake_token_server(vec![(200, r#"{"refresh_token":"RT"}"#)]);
+        assert!(block_on(exchange(
+            Provider::Gdrive,
+            &url,
+            "C",
+            "V",
+            "http://127.0.0.1:9/"
+        ))
+        .is_err());
+    }
+
+    #[test]
+    fn account_is_asked_of_each_provider_with_the_access_token() {
+        use super::test_support::fake_server;
+        for (p, method, reply, expected) in [
+            (
+                Provider::Gdrive,
+                "GET ",
+                r#"{"user":{"emailAddress":"alice@example.com","displayName":"Alice"}}"#,
+                "alice@example.com",
+            ),
+            (
+                Provider::Gdrive,
+                "GET ",
+                r#"{"user":{"displayName":"Alice"}}"#,
+                "Alice",
+            ),
+            (
+                Provider::Dropbox,
+                "POST ",
+                r#"{"email":"bob@example.com","name":{"display_name":"Bob"}}"#,
+                "bob@example.com",
+            ),
+            (
+                Provider::Dropbox,
+                "POST ",
+                r#"{"email":" ","name":{"display_name":"Bob"}}"#,
+                "Bob",
+            ),
+        ] {
+            let (url, _, heads) = fake_server(vec![(200, reply)]);
+            assert_eq!(block_on(account(p, &url, "AT")).unwrap(), expected);
+            let head = heads.lock().unwrap()[0].to_ascii_lowercase();
+            assert!(head.starts_with(&method.to_ascii_lowercase()), "{head}");
+            assert!(head.contains("authorization: bearer at"), "{head}");
+        }
+    }
+
+    #[test]
+    fn an_account_with_no_name_or_a_refused_lookup_fails() {
+        for (status, reply) in [
+            (200, r#"{"user":{}}"#),
+            (200, r#"{"user":{"emailAddress":""}}"#),
+            (200, "not json"),
+            (401, r#"{"user":{"emailAddress":"a@example.com"}}"#),
+        ] {
+            let (url, _) = fake_token_server(vec![(status, reply)]);
+            assert_eq!(
+                block_on(account(Provider::Gdrive, &url, "AT")).unwrap_err(),
+                ACCOUNT_UNKNOWN
+            );
+        }
     }
 
     #[test]

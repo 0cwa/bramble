@@ -22,6 +22,10 @@ const PORT = Number(process.env.PORT ?? 7400);
 // moved between peers did not pass through here. Off unless asked for.
 const STATS = process.env.RELAY_STATS === "1";
 let eventBytes = 0;
+// And, per recent event, how many other sockets it reached: a test can then show a message went
+// to nobody instead of waiting to see that nothing answered.
+const fanouts = new Map();
+const MAX_FANOUTS = 10_000;
 
 // Cheap abuse guards (kept in parity with cf-worker): a signaling blob is a few
 // KB of encrypted SDP/ICE, so reject larger frames before parsing, and bound
@@ -165,7 +169,9 @@ function secretEnv(name) {
 }
 
 let TURN_SECRET = "";
-const TURN_TTL_SECONDS = Number(process.env.TURN_TTL_SECONDS ?? 7200);
+const TURN_TTL_SECONDS = Number(process.env.TURN_TTL_SECONDS ?? 9000);
+// Say in each TURN answer how long it lives, which apps read as leave to reuse it. See ../README.md.
+const TURN_REUSE = process.env.TURN_REUSE === "1";
 const ICE_REQUESTS_PER_MINUTE = Number(process.env.ICE_REQUESTS_PER_MINUTE ?? 20);
 // For an ICE request without a live ticket (an app predating tickets, or a device on another
 // relay); with ICE_REQUIRE_TICKET=1 those get STUN only. In parity with cf-worker.
@@ -316,7 +322,7 @@ function mintIceServers(requester, ticketed) {
 		iceServers: ICE_SERVERS.map((server) =>
 			server.urls.some(isTurnUrl) ? { ...server, username, credential } : server,
 		),
-		ttl: TURN_TTL_SECONDS,
+		...(TURN_REUSE ? { ttl: TURN_TTL_SECONDS, reuse: true } : {}),
 	};
 }
 
@@ -363,9 +369,10 @@ let connSeq = 0;
 // Plain HTTP for the health probe, the ICE mint and (in tests) the byte count; the WS server
 // shares the same listener and handles the Upgrade handshake itself.
 const httpServer = createServer((req, res) => {
-	if (STATS && req.url === "/stats") {
+	if (STATS && req.url.split("?")[0] === "/stats") {
+		const id = new URL(req.url, "http://relay").searchParams.get("event");
 		res.writeHead(200, { "content-type": "application/json" });
-		res.end(JSON.stringify({ eventBytes }));
+		res.end(JSON.stringify(id ? { eventBytes, fanout: fanouts.get(id) ?? null } : { eventBytes }));
 		return;
 	}
 	if (req.method === "POST" && req.url.split("?")[0] === "/ice-servers") {
@@ -546,6 +553,10 @@ wss.on("connection", (ws, req) => {
 						break;
 					}
 				}
+			}
+			if (STATS) {
+				fanouts.set(event.id, fanout);
+				if (fanouts.size > MAX_FANOUTS) fanouts.delete(fanouts.keys().next().value);
 			}
 			if (DEBUG) {
 				const room = Array.isArray(event.tags)

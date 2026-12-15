@@ -7,7 +7,7 @@ import { desktopDeviceLabel } from "@core/util/device-label";
 import { getVersion } from "@tauri-apps/api/app";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { save } from "@tauri-apps/plugin-dialog";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import { onSyncEvent, onSyncStatus } from "../sync/bus";
 import {
 	signRoster,
@@ -25,6 +25,7 @@ import {
 } from "../sync/roster";
 import {
 	approveEnrollment,
+	claimShortCode,
 	getPendingEnrollApproval,
 	resetSyncState,
 	startEnrollInvite,
@@ -32,7 +33,7 @@ import {
 	stopEnrollInvite,
 	stopSync,
 } from "../sync/transport";
-import { connectBackupOAuth } from "./backup-connect";
+import { connectBackupOAuth, pendingBackupSignIn, settleBackupSignIn } from "./backup-connect";
 import { consumePendingPasskeys } from "./pending-passkeys";
 import { desktopStorage } from "./storage";
 import { streamInto } from "./stream";
@@ -59,11 +60,31 @@ export function registerOpenSetup(fn: (screen?: OptionsScreen) => void): void {
 	openSetupScreen = fn;
 }
 
+/** Window focus as the app's "active", reported now and on every change. */
+export function onWindowFocus(cb: (active: boolean) => void): () => void {
+	const win = getCurrentWindow();
+	let disposed = false;
+	void win
+		.isFocused()
+		.then((focused) => {
+			if (!disposed) cb(focused);
+		})
+		.catch(() => {});
+	const stop = win.onFocusChanged(({ payload: focused }) => cb(focused));
+	return () => {
+		disposed = true;
+		void stop.then((off) => off());
+	};
+}
+
 export const desktopShell: ShellAdapter = {
 	appName: "Bramble",
 
-	// Google Drive and Dropbox: signed in from Rust, which keeps the refresh token.
+	// Google Drive and Dropbox: signed in from Rust, which keeps the refresh token once the user
+	// approves the account it names.
 	connectBackupOAuth,
+	pendingBackupSignIn,
+	settleBackupSignIn,
 
 	// The webview's user agent describes WKWebView, so sniffing it named this app "Browser on
 	// Mac": wrong, and indistinguishable from a real browser in the device list.
@@ -80,23 +101,30 @@ export const desktopShell: ShellAdapter = {
 	// Only macOS has the AutoFill extension that leaves passkeys behind.
 	...(/Macintosh|Mac OS X/.test(navigator.userAgent) ? { consumePendingPasskeys } : {}),
 
-	// The dialog plugin picks the path; the bytes go through our own command rather than
-	// the fs plugin, so there is no filesystem scope to configure and widen over time.
+	// fprintd scans only for the focused window, so "Unlock on open" waits for focus on Linux.
+	...(/Linux/.test(navigator.userAgent) ? { onAppStateChange: onWindowFocus } : {}),
+
+	// The shell asks where in its own save dialog and keeps the path, handing back a grant to
+	// write it once. The bytes go through our own commands rather than the fs plugin, so there is
+	// no filesystem scope to configure and widen over time.
 	exportBytes: async (suggestedName, bytes, _mimeType) => {
-		const path = await save({ defaultPath: suggestedName });
-		if (!path) return;
+		const target = await invoke<string | null>("shell_choose_save", { suggestedName });
+		if (!target) return;
 		if (bytes instanceof Uint8Array) {
-			await invoke<void>("shell_export_bytes", { path, bytes: Array.from(bytes) });
+			await invoke<void>("shell_export_bytes", { target, bytes: Array.from(bytes) });
 			return;
 		}
 		// A KeePass export the shell already wrote: copied there, not read back through here.
 		if (bytes.path) {
-			await invoke<void>("files_export_kdbx", { src: bytes.path, path });
+			await invoke<void>("files_export_kdbx", { src: bytes.path, target });
 			return;
 		}
 		// A backup of any size, written a chunk at a time to a file beside the chosen one and
 		// renamed into place only once whole: a cut-off export never takes the chosen name.
-		await streamInto(await invoke<number>("shell_export_open", { path, size: bytes.size }), bytes);
+		await streamInto(
+			await invoke<number>("shell_export_open", { target, size: bytes.size }),
+			bytes,
+		);
 	},
 
 	// No browser tab to read. Same as mobile.
@@ -231,6 +259,7 @@ export const desktopShell: ShellAdapter = {
 	syncNow: restartRosterSync,
 	startEnrollInvite,
 	startEnrollJoin,
+	claimShortCode,
 	approveEnrollment,
 	getPendingEnrollApproval,
 	mailboxSyncNow: () => mailboxDriver.syncNow(),

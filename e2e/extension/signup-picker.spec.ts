@@ -2,11 +2,13 @@ import type { BrowserContext, Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
 import {
 	configureAliasProvider,
+	contentScriptCaughtUp,
 	createVault,
 	lock,
 	openPopup,
 	seedExampleLogin,
 	waitOutPickerClickGuard,
+	watchContentScript,
 } from "./helpers";
 
 // What the picker offers on a form that CREATES a credential rather than fills one. The user is
@@ -140,10 +142,12 @@ async function expectPickerOn(page: Page, field: string): Promise<void> {
 	}).toPass({ timeout: 20_000 });
 }
 
-/** Click `field` and assert nothing mounts, outliving the iframe readiness fallback (~700ms). */
+/** Click `field` and assert nothing mounts, once the content script has the answer to whatever
+ *  the click asked: a picker it called for would be up by then. */
 async function expectNoPickerOn(page: Page, field: string): Promise<void> {
+	await expect(() => watchContentScript(page)).toPass();
 	await page.locator(field).click();
-	await page.waitForTimeout(1500);
+	await contentScriptCaughtUp(page);
 	await expect(page.locator(HOST)).not.toBeAttached();
 }
 
@@ -167,15 +171,9 @@ test("offers nothing on a signup form's email field while locked", async ({
 	await expectNoPickerOn(page, "#email");
 });
 
-// The exception to everything above, and the reason it is worth stating twice: once an alias
-// provider is configured, the signup form's email box DOES have something behind the lock, so
-// suppressing the row would leave no way to reach it from the field that wants one.
-//
-// This broke twice during development and the unit tests passed through both times: first the
-// hint that survives locking was erased BY locking, then it was written by a screen that a device
-// receiving the provider over sync never opens. Both were only visible in a real browser, which
-// is why the case lives here. See docs/synced-settings.md.
-test("offers the unlock row on a signup form's email field once a provider is configured", async ({
+// Locked, every page gets the same answer, so a configured alias provider changes nothing here
+// either: whether the user has one is the vault's to keep (docs/autofill.md).
+test("offers nothing on a signup form's email field while locked, even with a provider", async ({
 	context,
 	extensionId,
 }) => {
@@ -192,7 +190,7 @@ test("offers the unlock row on a signup form's email field once a provider is co
 	// Same control as the case above: the password box proves the script is live and has
 	// classified the page, so the email box below is a decision rather than a dead script.
 	await expectPickerOn(page, "#pass");
-	await expectPickerOn(page, "#email");
+	await expectNoPickerOn(page, "#email");
 });
 
 /** A fresh, unlocked vault with an alias provider, and a tab serving the pages above. */

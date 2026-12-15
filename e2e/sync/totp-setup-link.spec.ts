@@ -1,4 +1,5 @@
 import type { Page } from "@playwright/test";
+import { entryRow, toAppHeader } from "../extension/helpers";
 import { createVault, expect, PW, test } from "./fixtures";
 
 // A 2FA setup link handed to Bramble (Set Up Codes In on iOS and macOS, Android's chooser).
@@ -55,7 +56,7 @@ test("a setup link saves on one tap, and the same link opens again after a lock"
 	await expect(page.getByLabel("Name", { exact: true })).toHaveValue("GitHub");
 	await page.getByRole("button", { name: "Save new login" }).click();
 	await expect(page.getByText("Saved GitHub with its 2FA code")).toBeVisible();
-	await expect(page.getByRole("button", { name: "Open GitHub", exact: true })).toBeVisible();
+	await expect(entryRow(page, "GitHub")).toBeVisible();
 
 	// The field report: lock, open the same link, unlock, and nothing was offered.
 	await lock(page);
@@ -69,10 +70,10 @@ test("a setup link saves on one tap, and the same link opens again after a lock"
 		"true",
 	);
 	await page.getByRole("button", { name: "Replace the 2FA code in GitHub" }).click();
-	await expect(page.getByText("Replace its code?")).toBeVisible();
+	// The question beside it shows only where it fits (from 640px); a phone gets the button alone.
 	await page.getByRole("button", { name: "Replace", exact: true }).click();
 	await expect(page.getByText("2FA code added to GitHub")).toBeVisible();
-	await expect(page.getByText("Verification code (TOTP)")).toBeVisible();
+	await expect(page.getByText("Verification code", { exact: true })).toBeVisible();
 });
 
 test("the same link opened twice without a lock offers it twice", async ({ mobile }) => {
@@ -84,6 +85,29 @@ test("the same link opened twice without a lock offers it twice", async ({ mobil
 	await page.getByRole("button", { name: "Go back" }).click();
 	await expect(setupScreen(page)).toHaveCount(0);
 
+	await openLink(page);
+	await expect(setupScreen(page)).toBeVisible();
+});
+
+// Leaving for Import and back remounts the app; a key already shown must not come back.
+test("a setup screen backed out of stays closed after the app remounts", async ({ mobile }) => {
+	const { page } = mobile;
+	await freshVault(page);
+
+	await openLink(page);
+	await expect(setupScreen(page)).toBeVisible();
+	await page.getByRole("button", { name: "Go back" }).click();
+	await expect(setupScreen(page)).toHaveCount(0);
+
+	await toAppHeader(page);
+	await page.getByRole("button", { name: "Settings", exact: true }).click();
+	await page.getByRole("button", { name: "Backups", exact: true }).click();
+	await page.getByRole("button", { name: "Import from another manager" }).click();
+	await page.getByRole("button", { name: "Close import" }).click();
+	await expect(page.getByRole("button", { name: "Lock vault", exact: true })).toBeVisible();
+	await expect(setupScreen(page)).toHaveCount(0);
+
+	// A link opened after that still opens.
 	await openLink(page);
 	await expect(setupScreen(page)).toBeVisible();
 });

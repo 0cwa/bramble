@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { lock, popupUrl, unlock } from "../extension/helpers";
+import { framesPass, lock, popupUrl, unlock } from "../extension/helpers";
 import {
 	createVault,
 	enterCode,
@@ -11,7 +11,14 @@ import {
 	test,
 	useLocalRelay,
 } from "./fixtures";
-import { MAILBOX, mailboxRound, SYNCED, syncUntil, useLocalMailbox } from "./mailbox-helpers";
+import {
+	MAILBOX,
+	mailboxRound,
+	SYNCED,
+	syncUntil,
+	toMailboxPage,
+	useLocalMailbox,
+} from "./mailbox-helpers";
 
 // A browser that was away while the vault's colors changed several times on another device
 // catches up through the mailbox. Its open window draws where the changes ended, once, rather than
@@ -47,6 +54,7 @@ test("a catch-up through the mailbox draws the vault's colors once", async ({ ex
 	await useLocalMailbox(ext.page);
 	await ext2.page.goto(popupUrl(ext2.extensionId));
 	await gotoSync(ext2.page);
+	await toMailboxPage(ext2.page);
 	await expect(ext2.page.getByText(MAILBOX)).toBeVisible({ timeout: 90_000 });
 	await syncUntil(ext2.page, () => expect(ext2.page.getByText(SYNCED)).toBeVisible());
 	await syncUntil(ext.page, () => expect(ext.page.getByText(SYNCED)).toBeVisible());
@@ -91,8 +99,9 @@ test("a catch-up through the mailbox draws the vault's colors once", async ({ ex
 	await expect
 		.poll(() => b.evaluate(() => document.documentElement.style.getPropertyValue("--background")))
 		.not.toBe("");
-	// Long enough for any further step of a playback to show.
-	await b.waitForTimeout(2_000);
+	// The round has merged what it brought in one write, and the window draws it a frame on: a
+	// playback of earlier steps would have drawn them by now.
+	await framesPass(b);
 
 	const drawn = await b.evaluate(() => (window as unknown as { __drawn: string[] }).__drawn);
 	expect(drawn).toEqual(["bramble", "catppuccin"]);

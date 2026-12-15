@@ -1,9 +1,10 @@
-# Desktop biometric unlock: Touch ID, Apple Watch and Windows Hello
+# Desktop biometric unlock: Touch ID, Apple Watch, Windows Hello and fprintd
 
-Plan for unlocking the desktop app with Touch ID or an Apple Watch on macOS and Windows Hello on
-Windows instead of the master password. Asked for repeatedly, most recently in #180, which also
-covered the browser extension; that half shipped separately (the extension's passkey unlock gained
-"Unlock on open"). The Apple Watch came with #291, for Macs without a Touch ID keyboard.
+Plan for unlocking the desktop app with Touch ID or an Apple Watch on macOS, Windows Hello on
+Windows and a fingerprint on Linux instead of the master password. Asked for repeatedly, most
+recently in #180, which also covered the browser extension; that half shipped separately (the
+extension's passkey unlock gained "Unlock on open"). The Apple Watch came with #291, for Macs
+without a Touch ID keyboard.
 
 Status: **built 2026-11-03; Windows Hello and Touch ID both work in the app.** Core flag and
 labels, the desktop adapter, the Rust module, the macOS gate and the Windows Hello gate. On a
@@ -19,6 +20,9 @@ The Apple Watch (#291, 2026-11-29) is built but not tried on a device: the Mac i
 Touch ID and no watch. Unit tests cover the labels, the policies and that macOS accepts every access
 control; whether a watch opens each kind of item, and the silent upgrade of older items, need a Mac
 with a watch.
+
+Linux, a fingerprint through fprintd that holds the key only for the session, is built.
+[Linux](#linux) says what was tried on a real reader and what was not.
 
 ## What already exists
 
@@ -38,7 +42,7 @@ The same as mobile. Per vault, the VEK is cached on the device in a place the OS
 after Touch ID or Windows Hello. It is a convenience in front of the vault, not a slot in it:
 nothing is added to the vault file, other devices know nothing about it, and the master password
 keeps working. Losing the gate (new fingerprints, Windows Hello reset) costs a password unlock,
-never the vault.
+never the vault. Linux has no such place; see [Linux](#linux).
 
 ## The key stays in Rust
 
@@ -49,16 +53,8 @@ key ever entering the webview. That is item 4 of
 desktop is where it is worth most: that doc ranks macOS and Linux first because they have real
 swap and real core dumps.
 
-Mobile keeps today's shape until that item lands for it. The interface gains one flag:
-
-```ts
-/** The gate reads the VEK from, and installs it into, the native crypto session itself. */
-holdsKeyNatively?: boolean;
-```
-
-`enableBiometricUnlock` skips `crypto.exportVek()` and `unlockVekWithBiometric` skips
-`crypto.unlockWithVek()` when it is set. When item 4 moves mobile over, the flag becomes the only
-behaviour and goes away.
+Desktop was the first to work this way, behind a `holdsKeyNatively` flag on `BiometricUnlock`.
+Mobile followed on 2026-12-10 and the flag is gone: no gate hands the key to JS.
 
 ## Native commands
 
@@ -120,6 +116,10 @@ The iOS design (`clients/mobile/ios/App/App/BiometricVault.swift`), in Rust:
   iOS offers its passcode-only gate because a phone's passcode is the everyday unlock, which a Mac
   password typed at login is not. The watch is not that: macOS releases the item only after the
   unlocked watch on the user's wrist approves.
+- A Touch ID lockout still counts as enrolled, as on iOS: macOS wants the login password first,
+  after too many tries or on its own timer, and answers `canEvaluatePolicy` with -8. Reported as
+  missing, Settings showed the switch off with "Set up Touch ID", which read as the setting turned
+  off by itself. Offered, the unlock button says how to get out of it.
 - The modality is what can answer now: `touchId`, `appleWatch`, or `touchIdOrWatch` when both can
   (and when neither, so the greyed-out switch names both ways to turn it on). With the lid closed,
   a MacBook reports the watch.
@@ -164,19 +164,72 @@ bound to the Hello check cryptographically rather than trusting a yes/no answer:
   and flashing in the taskbar, and `KeyCredentialManager` takes no owner window. The fix, as in
   KeePassXC: once a request starts, find the dialog by its window class
   (`Credential Dialog Xaml Host`) and raise it, which Bramble may do because it is the foreground
-  app when it asks. Confirmed in the app on the Windows VM: the dialog now comes forward.
+  app when it asks. Confirmed in the app on the Windows VM: the dialog now comes forward. Any
+  program can make a window with that class name, so only one whose program is
+  `CredentialUIBroker.exe` in the system directory is raised (the owner a Windows 11 VM reported
+  for the real dialog); others are passed over.
 
 Crate: `windows` (already in the tree at 0.62) with the `Foundation`, `Security_Credentials`,
 `Security_Cryptography` and `Storage_Streams` features.
 
 ## Linux
 
-Not offered. There is no hardware-backed equivalent: fprintd behind polkit is a yes/no answer the
-app would have to trust, not something that protects the key.
+**Decision (2026-12-10):** a fingerprint through fprintd that holds the key only for the session,
+with the trade-off spelled out in Settings. Built in `biometric_linux.rs`.
+
+Tried on NixOS (dwl, Wayland) with a Synaptics reader: after an idle auto-lock the unlock screen
+shows "Touch the fingerprint reader" and an enrolled finger opens the vault. After the Lock button,
+a screen lock or an app restart, only the master password does. Three wrong fingers wipe the key.
+Not tried: sleep (that machine does not suspend), GNOME, KDE and the Flatpak.
+
+There is no hardware-backed equivalent. fprintd only answers whether a finger matched, and Secret
+Service and the kernel keyring hand their secrets to any program running as the user, so nothing
+is stored. The VEK stays in the app's memory while the vault is locked, and the fingerprint only
+decides when it goes back into the session. That is weaker than macOS and Windows, where a locked
+vault's key is not in the app at all.
+
+- **fprintd directly**, on the system bus through zbus (already in the tree), fingerprint only.
+  polkit was the other way, and is not used: it needs an action file installed as root, which an
+  AppImage or a Flatpak can't ship, and it accepts the login password too, which is mostly a
+  weaker master password (the macOS decision above).
+- **Offered only when fprintd and logind both answer**, since the wipes on screen lock and before
+  sleep come from logind. A Flatpak needs both names in its permissions, or the switch hides.
+- **Session only.** After every start, the master password opens the vault. Nothing goes to disk,
+  Secret Service or the kernel keyring.
+- **Kept through an idle auto-lock only.** With the switch on, the inactivity auto-lock moves the
+  VEK from the slot into a cache in the desktop process, in `mlock`ed memory of its own: it sits
+  idle while locked, so it would otherwise be a swap candidate. The process is non-dumpable
+  ([vek-residency-hardening.md](vek-residency-hardening.md), item 3), which keeps other non-root
+  processes out.
+- **Every other lock wipes it:** the Lock button, the screen locking, another user taking the
+  screen, sleep, a failed-scan limit and a time cap. For sleep, a logind delay inhibitor holds
+  suspend until `PrepareForSleep` has wiped the cache, so it never reaches a hibernation image.
+- **Unlock** claims the default device and verifies any enrolled finger. Only `verify-match` from
+  the current owner of `net.reactivated.Fprint`, on the device the app claimed and while its own
+  verify runs, counts, since the system bus lets any process send the app a signal. A scan runs
+  only while the app's window has focus, so the reader stays free for the lock screen and sudo. If
+  the reader is busy, missing, or has no finger enrolled, the master password is the way in.
+- **Core.** The Settings switch can't follow `isEnabled`, which is false after every start: it
+  needs a stored preference, while `isEnabled` keeps telling the unlock screen whether a key is
+  cached. The passcode-fallback row hides, as for Windows Hello, and `BiometryType` gains a
+  fingerprint label.
+- **Copy.** The Settings row says in one short line that the key stays in memory while locked, and
+  that a restart needs the master password.
+
+As built, three details differ from the list above:
+
+- **Arming lives in memory.** Rust cannot tell which vault a password unlock opened, so the core
+  arms the gate again after every password unlock while the stored switch is on. The cache keeps
+  a key at an idle lock only if it hashes to the armed one.
+- **The unlock screen listens instead of asking.** While the window has focus, the screen runs a
+  scan beside the password field with no time limit, and starts another after a miss. Focus loss
+  ends the scan. "Unlock on open" is hidden, since a scan is already running whenever it could
+  fire.
+- **Limits.** Three failed scans and 8 hours after the idle lock wipe the key, and so does a clock
+  set back.
 
 ## Core and UI changes
 
-- `BiometricUnlock.holdsKeyNatively`, honoured in `vault/biometric-unlock.ts`.
 - `BiometryType` gains `"windowsHello"`, with its own label where Touch ID has one.
 - The desktop flags enable `biometricPasscodeFallback` on macOS only.
 - `clients/desktop/src/adapters/biometric.ts` maps the commands to the interface and is wired
@@ -190,6 +243,7 @@ app would have to trust, not something that protects the key.
 2. Windows Hello, tested on a real Windows machine: first that two signatures over one challenge
    match, then the prompt's placement over the app window.
 3. The spotlight prompt.
+4. Linux, after item 3 of vek-residency-hardening.md, tested with a real fingerprint reader. Built.
 
 Paired extension unlock through the desktop ("Deferred: extension unlock delegation" in
 desktop-port.md) builds on this, but also needs desktop sync first.

@@ -2,19 +2,23 @@ import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import type { Page } from "@playwright/test";
-import { lock, popupUrl, unlock } from "../extension/helpers";
+import { lock, popupUrl, toVaultList, unlock } from "../extension/helpers";
 import {
 	addLogin,
 	createVault,
 	expect,
 	gotoSync,
 	invite,
+	openAdvanced,
 	type Peer,
 	PW,
 	pairWithPhone,
+	phoneEvents,
+	relayFanout,
 	reopenMobile,
 	test,
 	useLocalRelay,
+	wireMark,
 } from "./fixtures";
 
 // Settings > Security > Rotate secret, with the devices it leaves behind (docs/vault-key-rotation.md).
@@ -33,14 +37,15 @@ async function rotate(page: Page): Promise<string> {
 	return code;
 }
 
-/** Settings > Sync > Pair again, with a code from the device that rotated. */
+/** Settings > Sync > Devices > Advanced > Pair again, with a code from the device that rotated. */
 async function pairAgain(page: Page, code: string): Promise<void> {
 	await gotoSync(page);
+	await openAdvanced(page);
 	await page.getByRole("button", { name: "Pair again" }).click();
 	const dialog = page.getByRole("dialog");
-	const paste = dialog.getByRole("button", { name: /Paste code instead/i });
+	const paste = dialog.getByRole("button", { name: /Enter code instead/i });
 	if (await paste.isVisible().catch(() => false)) await paste.click();
-	await dialog.getByPlaceholder(/Paste the code from your other device/i).fill(code);
+	await dialog.getByPlaceholder(/Type the 16-digit code/i).fill(code);
 	await dialog.getByLabel(/Master password/i).fill(PW);
 	await dialog.getByRole("button", { name: "Pair again" }).click();
 }
@@ -55,7 +60,7 @@ const toList = (page: Page) => page.getByRole("button", { name: "Go to vault" })
 
 const back = (page: Page) =>
 	page
-		.getByRole("button", { name: /^(Back|Go back)/i })
+		.getByRole("button", { name: /^(Back|Go back)$/i })
 		.first()
 		.click();
 
@@ -81,11 +86,19 @@ test("a device cut off by a rotation pairs again and keeps what it changed", asy
 	await back(popup);
 	await addLogin(popup, "Laptop after rotation");
 
-	// Nothing passes either way now, in a phone that still thinks it is in the group.
+	// Nothing passes either way now, in a phone that still thinks it is in the group: what it says
+	// on the relay reaches no one, so no one can answer it either.
 	await reopenMobile(mobile);
+	const mark = await wireMark(mobile.page);
 	await unlock(mobile.page, PW);
 	await addLogin(mobile.page, "Phone after rotation");
-	await mobile.page.waitForTimeout(10_000);
+	await expect
+		.poll(async () => {
+			const sent = await phoneEvents(mobile.page, mark);
+			const heard = await Promise.all(sent.map(relayFanout));
+			return sent.length > 0 && heard.every((n) => n !== null) ? heard.every((n) => n === 0) : null;
+		})
+		.toBe(true);
 	await expect(mobile.page.getByText("Laptop after rotation")).toBeHidden();
 	await expect(popup.getByText("Phone after rotation")).toBeHidden();
 
@@ -98,9 +111,9 @@ test("a device cut off by a rotation pairs again and keeps what it changed", asy
 		.getByRole("button", { name: /Join a device/i })
 		.first()
 		.click();
-	const paste = mobile.page.getByRole("button", { name: /Paste code instead/i });
+	const paste = mobile.page.getByRole("button", { name: /Enter code instead/i });
 	if (await paste.isVisible().catch(() => false)) await paste.click();
-	await mobile.page.getByPlaceholder(/Paste the code from your other device/i).fill(code);
+	await mobile.page.getByPlaceholder(/Type the 16-digit code/i).fill(code);
 	await mobile.page.getByLabel(/Master password/i).fill(PW);
 	await mobile.page.getByRole("button", { name: /Join vault/i }).click();
 	await expect(mobile.page.getByText(/choose Pair again in Settings > Sync/i)).toBeVisible();
@@ -122,7 +135,7 @@ test("a device cut off by a rotation pairs again and keeps what it changed", asy
 		"Laptop after rotation",
 		"Phone after rotation",
 	];
-	await back(mobile.page);
+	await toVaultList(mobile.page);
 	for (const name of everything) {
 		await expect(mobile.page.getByText(name)).toBeVisible({ timeout: 60_000 });
 		await expect(popup.getByText(name)).toBeVisible({ timeout: 60_000 });
@@ -181,9 +194,7 @@ test("attachments keep opening after a rotation, and on a device that pairs agai
 	await gotoSync(ext.page);
 	await useLocalRelay(ext.page);
 	await ext2.page.getByRole("button", { name: /Join a device/i }).click();
-	await ext2.page
-		.getByPlaceholder(/Paste the code from your other device/i)
-		.fill(await invite(ext.page));
+	await ext2.page.getByPlaceholder(/Type the 16-digit code/i).fill(await invite(ext.page));
 	await ext2.page.getByLabel(/Master password/i).fill(PW);
 	await ext2.page.getByRole("button", { name: /Join vault/i }).click();
 	await approve(ext.page);

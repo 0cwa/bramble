@@ -10,12 +10,11 @@ import type {
 	DesktopVaultSummary,
 } from "@core/adapters/desktop-link";
 import type { PairingSas } from "@core/sync/pairing-sas";
-import { api, disconnectReason } from "./platform-api";
+import { api, disconnectReason, replyError } from "./platform-api";
 
 async function dispatch<T = unknown>(type: string, extra?: Record<string, unknown>): Promise<T> {
 	const res = await api.runtime.sendMessage({ type, ...extra });
-	// The router answers a throw with String(err); the screen wants the words alone.
-	if (!res?.ok) throw new Error(String(res?.error ?? `${type} failed`).replace(/^Error: /, ""));
+	if (!res?.ok) throw replyError(res, `${type} failed`);
 	return res.data as T;
 }
 
@@ -206,23 +205,17 @@ function releaseLinkProxy(): void {
 
 const adapter: DesktopLinkAdapter = {
 	status: () => dispatch<DesktopLinkStatus>("DESKTOP_LINK_STATUS"),
-	// The code goes straight through to the background and is never stored here.
-	pair: (code) =>
-		withNativeProxy(async (via) => void (await dispatch("DESKTOP_LINK_PAIR", { code, via }))),
 	// The emoji link spans two calls on one pipe, so the lent port stays open past the answer.
 	start: async () => {
 		linkProxy?.close();
 		linkProxy = openNativeProxy();
 		await linkProxy?.ready;
-		const started = await dispatch<{ id: string; sas: PairingSas } | { legacy: true }>(
-			"DESKTOP_LINK_START",
-			{ via: linkProxy?.via },
-		).catch((e) => {
+		return dispatch<{ id: string; sas: PairingSas }>("DESKTOP_LINK_START", {
+			via: linkProxy?.via,
+		}).catch((e) => {
 			releaseLinkProxy();
 			throw e;
 		});
-		if ("legacy" in started) releaseLinkProxy();
-		return started;
 	},
 	cancel: async (id) => {
 		try {

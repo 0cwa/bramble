@@ -1,7 +1,8 @@
 import { rmSync } from "node:fs";
 import { type BrowserContext, test as base, chromium, type Page } from "@playwright/test";
-import { launchExtensionContext } from "../extension/fixtures";
-import { popupUrl } from "../extension/helpers";
+import { BLOB_TICK_MS, REBROADCAST_MS } from "../../packages/core/src/sync/transport/sync-timing";
+import { launchPeerBrowser } from "../extension/fixtures";
+import { popupUrl, toAppHeader } from "../extension/helpers";
 
 /**
  * Two REAL peers pairing over WebRTC through a real signaling relay.
@@ -23,6 +24,9 @@ import { popupUrl } from "../extension/helpers";
 export const RELAY_URL = process.env.SYNC_RELAY_URL ?? "ws://localhost:7400";
 /** The mobile SPA dev server, also started by the config. */
 const MOBILE_URL = process.env.MOBILE_APP_URL ?? "http://localhost:5199";
+/** The phone build at a phone's size: wider, it shows the vault's two panes, with no Back from an
+ * entry. */
+export const PHONE_SIZE = { width: 390, height: 844 };
 
 /** Event bytes the local relay has forwarded so far (RELAY_STATS, set by the sync config). */
 export async function relayedBytes(): Promise<number> {
@@ -35,6 +39,157 @@ export async function relayedBytes(): Promise<number> {
 	}
 	return stats.eventBytes;
 }
+
+/** How many other sockets the relay passed event `id` to; null until it has seen it. */
+export async function relayFanout(id: string): Promise<number | null> {
+	const url = `${RELAY_URL.replace(/^ws/, "http").replace(/\/?$/, "/stats")}?event=${id}`;
+	const stats = (await (await fetch(url)).json()) as { fanout?: number | null };
+	return stats.fanout ?? null;
+}
+
+/** One message the phone sent or got: over the data channel to another device, or as a frame on
+ *  the relay's socket. `id` is the event's, for an event it published. */
+interface WireFrame {
+	via: "dc" | "ws";
+	dir: ">" | "<";
+	bytes: number;
+	head: string;
+	id?: string;
+}
+
+/** Records the phone's sync traffic from before its page loads, in `window.__wire`. */
+function recordWire(context: BrowserContext): Promise<void> {
+	return context.addInitScript(() => {
+		const wire: WireFrame[] = [];
+		(window as unknown as { __wire: WireFrame[] }).__wire = wire;
+		const size = (d: unknown) =>
+			typeof d === "string"
+				? d.length
+				: d instanceof ArrayBuffer
+					? d.byteLength
+					: ArrayBuffer.isView(d)
+						? d.byteLength
+						: d instanceof Blob
+							? d.size
+							: 0;
+		const note = (via: WireFrame["via"], dir: WireFrame["dir"], d: unknown) => {
+			const head = typeof d === "string" ? d.slice(0, 12) : "";
+			const frame: WireFrame = { via, dir, bytes: size(d), head };
+			if (via === "ws" && dir === ">" && head.startsWith('["EVENT"')) {
+				try {
+					frame.id = JSON.parse(d as string)[1].id;
+				} catch {}
+			}
+			wire.push(frame);
+		};
+		const dcSend = RTCDataChannel.prototype.send;
+		RTCDataChannel.prototype.send = function (this: RTCDataChannel, d: never) {
+			note("dc", ">", d);
+			return dcSend.call(this, d);
+		};
+		const hear = (ch: RTCDataChannel) =>
+			ch.addEventListener("message", (e) => note("dc", "<", e.data));
+		const Peer = window.RTCPeerConnection;
+		if (Peer) {
+			const open = Peer.prototype.createDataChannel;
+			Peer.prototype.createDataChannel = function (this: RTCPeerConnection, ...a: never[]) {
+				const ch = open.apply(this, a);
+				hear(ch);
+				return ch;
+			};
+			const Heard = function (this: unknown, ...a: never[]) {
+				const pc = new Peer(...a);
+				pc.addEventListener("datachannel", (e) => hear(e.channel));
+				return pc;
+			} as unknown as typeof RTCPeerConnection;
+			Heard.prototype = Peer.prototype;
+			Object.setPrototypeOf(Heard, Peer);
+			window.RTCPeerConnection = Heard;
+		}
+		const wsSend = WebSocket.prototype.send;
+		WebSocket.prototype.send = function (this: WebSocket, d: never) {
+			note("ws", ">", d);
+			return wsSend.call(this, d);
+		};
+		const Socket = window.WebSocket;
+		const Heard = function (this: unknown, ...a: never[]) {
+			const ws = new Socket(...a);
+			ws.addEventListener("message", (e) => note("ws", "<", e.data));
+			return ws;
+		} as unknown as typeof WebSocket;
+		Heard.prototype = Socket.prototype;
+		Object.setPrototypeOf(Heard, Socket);
+		window.WebSocket = Heard;
+	});
+}
+
+/** How far the phone's recorded traffic has got: pass it to the waits below as their start. */
+export function wireMark(page: Page): Promise<number> {
+	return page.evaluate(() => (window as unknown as { __wire: unknown[] }).__wire.length);
+}
+
+/** The phone's traffic since `mark`. */
+function wireSince(page: Page, mark: number): Promise<WireFrame[]> {
+	return page.evaluate(
+		(from) => (window as unknown as { __wire: WireFrame[] }).__wire.slice(from),
+		mark,
+	);
+}
+
+const isEvent = (f: WireFrame) => f.via === "dc" || f.head.startsWith('["EVENT"');
+/** A message carries something (an envelope, a receipt) when it is over 32 bytes on the data
+ *  channel, or a relay event over 1,500. A heartbeat is 24 bytes there, or a relay event of ~690. */
+const isNews = (f: WireFrame) => isEvent(f) && f.bytes > (f.via === "dc" ? 32 : 1500);
+const isBeat = (f: WireFrame) => isEvent(f) && !isNews(f);
+
+/** Resolves once the phone and the device it syncs with have nothing left to tell each other.
+ *  A device sends a heartbeat only when its envelope for the other hasn't changed, so two each way
+ *  since the last message that carried something (the first may be a receipt) means both are
+ *  done. */
+export async function syncSettled(page: Page, mark = 0): Promise<void> {
+	await expect
+		.poll(
+			async () => {
+				const wire = await wireSince(page, mark);
+				const after = wire.slice(wire.findLastIndex(isNews) + 1).filter(isBeat);
+				return (
+					after.filter((f) => f.dir === ">").length >= 2 &&
+					after.filter((f) => f.dir === "<").length >= 2
+				);
+			},
+			{ timeout: 60_000, message: "the phone and its peer never settled into heartbeats" },
+		)
+		.toBe(true);
+}
+
+/** Resolves once the phone has sent something since `mark`: its envelope for a change it made. */
+export async function phoneSentNews(page: Page, mark: number): Promise<void> {
+	await expect
+		.poll(async () => (await wireSince(page, mark)).some((f) => f.dir === ">" && isNews(f)), {
+			timeout: 30_000,
+			message: "the phone never sent its change",
+		})
+		.toBe(true);
+}
+
+/** Resolves once `ticks` of the phone's sync clock have passed since `mark`, counted by the
+ *  heartbeats it sent: the app's time, not the test's. */
+export async function phoneTicks(page: Page, mark: number, ticks: number): Promise<void> {
+	await expect
+		.poll(
+			async () => (await wireSince(page, mark)).filter((f) => f.dir === ">" && isBeat(f)).length,
+			{ timeout: ticks * REBROADCAST_MS * 3, message: `the phone never ticked ${ticks} times` },
+		)
+		.toBeGreaterThanOrEqual(ticks);
+}
+
+/** The ids of the events the phone has published to the relay since `mark`. */
+export async function phoneEvents(page: Page, mark: number): Promise<string[]> {
+	return (await wireSince(page, mark)).flatMap((f) => (f.dir === ">" && f.id ? [f.id] : []));
+}
+
+/** Roster-sync ticks in one blob-sync tick: a file announcement or pull rides each of these. */
+export const TICKS_PER_BLOB_TICK = Math.ceil(BLOB_TICK_MS / REBROADCAST_MS);
 
 /** Master password shared by both peers' vaults (the joiner must prove the same one). */
 export const PW = "Zx9-mQ2-vLp7-wK4-tR8";
@@ -55,7 +210,8 @@ export interface Peer {
  */
 async function launchMobilePeer(): Promise<Peer> {
 	const browser = await chromium.launch();
-	const context = await browser.newContext();
+	const context = await browser.newContext({ viewport: PHONE_SIZE });
+	await recordWire(context);
 	const page = await context.newPage();
 	await page.goto(MOBILE_URL, { waitUntil: "domcontentloaded" });
 	await page.locator("#root").waitFor();
@@ -71,25 +227,27 @@ async function launchMobilePeer(): Promise<Peer> {
  * therefore sets it through the Advanced panel once the vault exists.
  */
 async function launchExtensionPeer(): Promise<Peer & { profileDir: string }> {
-	const { context, extensionId, profileDir } = await launchExtensionContext();
+	const { context, extensionId, profileDir } = await launchPeerBrowser();
 	const page = await context.newPage();
 	await page.goto(`chrome-extension://${extensionId}/options.html`);
 	await page.locator("#root").waitFor();
 	return { context, page, extensionId, profileDir };
 }
 
+type ExtensionPeer = Peer & { extensionId: string; profileDir: string };
+
 /** One extension peer for the life of a test, in a profile of its own. */
-async function useExtensionPeer(use: (peer: Peer & { extensionId: string }) => Promise<void>) {
+async function useExtensionPeer(use: (peer: ExtensionPeer) => Promise<void>) {
 	const peer = await launchExtensionPeer();
-	await use(peer as Peer & { extensionId: string });
+	await use(peer as ExtensionPeer);
 	await peer.context.close();
 	rmSync(peer.profileDir, { recursive: true, force: true });
 }
 
 export const test = base.extend<{
-	ext: Peer & { extensionId: string };
+	ext: ExtensionPeer;
 	/** A second browser, for the tests that pair two extensions rather than one and a phone. */
-	ext2: Peer & { extensionId: string };
+	ext2: ExtensionPeer;
 	mobile: Peer;
 }>({
 	// biome-ignore lint/correctness/noEmptyPattern: Playwright requires the fixtures destructuring param.
@@ -136,11 +294,37 @@ export async function createVault(page: Page, password = PW): Promise<void> {
 	await page.getByRole("button", { name: /I've saved it/i }).click();
 }
 
-/** Open Settings -> Sync on an unlocked peer. */
+/** Open Settings -> Sync -> Devices on an unlocked peer. Released builds show Device sync on the
+ * Sync tab itself; this one lists the tab's parts, each a page. */
 export async function gotoSync(page: Page): Promise<void> {
+	await toAppHeader(page);
 	await page.getByRole("button", { name: "Settings" }).click();
 	await page.getByRole("button", { name: "Sync", exact: true }).click();
-	await expect(page.getByRole("heading", { name: /Device sync/i })).toBeVisible();
+	await openDevicesPage(page);
+}
+
+/** The Devices page's rows, one per device in the group: each has its own menu. */
+export const deviceRows = (page: Page) => page.getByRole("button", { name: /^Options for / });
+
+/** On the Devices page: paired, with `devices` in the group (this one included). */
+export async function expectPaired(page: Page, devices: number, timeout = 90_000): Promise<void> {
+	await expect(page.getByText(/^Synced( |$)/)).toBeVisible({ timeout });
+	await expect(deviceRows(page)).toHaveCount(devices, { timeout });
+}
+
+/** The Devices page's Advanced (the relays, the sync log, Pair again), opened if it is closed. */
+export async function openAdvanced(page: Page): Promise<void> {
+	const advanced = page.getByRole("button", { name: "Advanced" }).first();
+	if ((await advanced.getAttribute("aria-expanded")) !== "true") await advanced.click();
+}
+
+/** From the Sync tab, the Devices page (this build), or the tab as it is (released builds). */
+export async function openDevicesPage(page: Page): Promise<void> {
+	const row = page.getByRole("button", { name: /^Devices/ });
+	const heading = page.getByRole("heading", { name: /^(Devices|Device sync)$/i });
+	await expect(row.or(heading).first()).toBeVisible();
+	if (await row.isVisible()) await row.click();
+	await expect(heading).toBeVisible();
 }
 
 /** The relay the sync config starts. Checked against the code itself, so pointing the suite at
@@ -152,7 +336,7 @@ const LOCAL_RELAY_HOST = "localhost:7400";
  * vault exists: creating the first one resets the relay (see launchExtensionPeer).
  */
 export async function useLocalRelay(page: Page): Promise<void> {
-	// Device sync's, which comes before the Mailbox card's.
+	// The Devices page's (released builds: Device sync's, which comes before the Mailbox card's).
 	await page
 		.getByRole("button", { name: /Advanced/i })
 		.first()
@@ -167,24 +351,45 @@ export function pairingCodeField(page: Page) {
 	return page.locator('textarea[readonly], input[readonly][value^="bramble-pair-"]');
 }
 
+/** The short code an inviter shows under the QR, when it has one. */
+export const shortCodeField = (page: Page) => page.getByRole("textbox", { name: "Short code" });
+
 /**
- * Run the inviter flow from the Sync panel and return the pairing code. Re-auth included: adding
- * a device is authorised by the master password, not just an unlocked session.
- *
- * Only the inviter needs the relay configured, because the code carries it, so the code is
- * decoded and must name the local relay. Otherwise a spec would be silently exercising
- * production infrastructure.
+ * The full pairing code on an open invite. This build keeps it behind "Show full code" when a
+ * short code is shown; released ones show it outright.
  */
-export async function invite(page: Page): Promise<string> {
+export async function fullCode(page: Page): Promise<string> {
+	const field = pairingCodeField(page);
+	const show = page.getByRole("button", { name: /Show full code/i });
+	await expect(field.or(show).first()).toBeVisible();
+	if ((await show.isVisible()) && (await show.getAttribute("aria-expanded")) !== "true") {
+		await show.click();
+	}
+	await expect(field).toBeVisible();
+	return field.inputValue();
+}
+
+/** Open an invite from the Sync panel. Re-auth included: adding a device is authorised by the
+ * master password, not just an unlocked session. */
+async function openInvite(page: Page): Promise<void> {
 	await page
 		.getByRole("button", { name: /^Add a device$/i })
 		.last()
 		.click();
 	await page.locator('input[type="password"]').first().fill(PW);
 	await page.getByRole("button", { name: "Continue", exact: true }).click();
-	const codeField = pairingCodeField(page);
-	await expect(codeField).toBeVisible();
-	const code = await codeField.inputValue();
+}
+
+/**
+ * Run the inviter flow and return the full pairing code.
+ *
+ * Only the inviter needs the relay configured, because the code carries it, so the code is
+ * decoded and must name the local relay. Otherwise a spec would be silently exercising
+ * production infrastructure.
+ */
+export async function invite(page: Page): Promise<string> {
+	await openInvite(page);
+	const code = await fullCode(page);
 	expect(code).toMatch(/^bramble-pair-1\./);
 	const { relay } = JSON.parse(
 		Buffer.from(code.replace("bramble-pair-1.", ""), "base64").toString("utf8"),
@@ -193,12 +398,28 @@ export async function invite(page: Page): Promise<string> {
 	return code;
 }
 
+/** Run the inviter flow and return the short code, which must name the local relay after @. */
+export async function inviteShort(page: Page): Promise<string> {
+	await openInvite(page);
+	const field = shortCodeField(page);
+	await expect(field).toBeVisible();
+	const code = await field.inputValue();
+	expect(code).toMatch(/^\d{4}-\d{4}-\d{4}-\d{4} @ /);
+	expect(code, "the short code must name the local relay").toContain(LOCAL_RELAY_HOST);
+	return code;
+}
+
 /** Enter a pairing code on a joiner already on the join form, taking the paste path where a
  * camera scanner is offered first. */
 export async function enterCode(joiner: Page, code: string): Promise<void> {
-	const paste = joiner.getByRole("button", { name: /Paste code instead/i });
-	if (await paste.isVisible().catch(() => false)) await paste.click();
-	await joiner.getByPlaceholder(/Paste the code from your other device/i).fill(code);
+	// This build's join card or a released one's ("Paste code instead"): mixed-versions drives both.
+	const paste = joiner.getByRole("button", { name: /^(Enter|Paste) code instead$/i });
+	const field = joiner.getByPlaceholder(
+		/^(Type the 16-digit code|Paste the code from your other)/i,
+	);
+	await expect(paste.or(field).first()).toBeVisible();
+	if (await paste.isVisible()) await paste.click();
+	await field.fill(code);
 	await joiner.getByLabel(/Master password/i).fill(PW);
 	await joiner.getByRole("button", { name: /Join vault/i }).click();
 }

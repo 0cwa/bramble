@@ -7,10 +7,10 @@ import { APP_ID, adbShell, expect, test } from "./fixtures";
  * outside the WebView: `dumpsys biometric` proves the OS raised a prompt, the DOM's "Verifying…"
  * proves the app asked for it unprompted.
  *
- * ONE MANUAL STEP: arming the gate needs a real fingerprint (the Keystore key is
- * `setUserAuthenticationRequired`, and a physical sensor cannot be driven from adb —
- * `cmd fingerprint fingerdown` is virtual-sensor-only). The test says when to touch and waits;
- * nothing after that needs a finger. On an emulator `adb emu finger touch 1` closes the gap.
+ * TWO TOUCHES: arming the gate and opening the vault with it, near the end, need a real fingerprint
+ * (the Keystore key is `setUserAuthenticationRequired`, and a physical sensor cannot be driven from
+ * adb — `cmd fingerprint fingerdown` is virtual-sensor-only). The test says when to touch and
+ * waits. On an emulator `adb emu finger touch 1` closes the gap.
  *
  * Device gotchas: clicks are `force`, because the soft keyboard resizes the viewport and
  * Playwright's stability check then times out on perfectly tappable buttons; and KEYCODE_BACK
@@ -20,6 +20,9 @@ import { APP_ID, adbShell, expect, test } from "./fixtures";
  *
  * MUTATES the device: creates its own vault and deletes it at the end.
  */
+
+// A tap that can't land fails here, not at the end of the whole test.
+test.use({ actionTimeout: 30_000 });
 
 // Long enough for a prompt to appear, and how long we watch for one that must not.
 const SETTLE_MS = 4_000;
@@ -78,7 +81,8 @@ test("'Unlock on open' raises the gate by itself, once, and only when it should"
 	const openSecuritySettings = async () => {
 		await page.getByRole("button", { name: "Settings" }).click({ force: true });
 		await page.getByRole("button", { name: "Security", exact: true }).click({ force: true });
-		await expect(page.getByText("Biometric unlock", { exact: true })).toBeVisible();
+		// The section's heading and its row both read "Biometric unlock": wait for the switch.
+		await expect(page.getByRole("button", { name: "Biometric unlock", exact: true })).toBeVisible();
 	};
 
 	try {
@@ -92,8 +96,9 @@ test("'Unlock on open' raises the gate by itself, once, and only when it should"
 			.click({ force: true });
 		await page.getByLabel("Vault name").fill(label);
 		await page.getByLabel("Master password", { exact: true }).fill(STRONG_PW);
+		// Enter, not the button: with the keyboard up, a forced tap can land beside it.
 		await page.getByLabel("Confirm master password").fill(STRONG_PW);
-		await page.getByRole("button", { name: "Create vault", exact: true }).click({ force: true });
+		await page.getByLabel("Confirm master password").press("Enter");
 		await page.getByRole("button", { name: /I've saved it/i }).click({ force: true });
 		await expect(lockButton).toBeVisible({ timeout: 60_000 });
 		created = true;
@@ -102,10 +107,19 @@ test("'Unlock on open' raises the gate by itself, once, and only when it should"
 		await openSecuritySettings();
 		await expect(autoRow).toBeHidden();
 
-		// --- arm the gate (the one manual step) ---
+		// --- arm the gate (the first touch) ---
 		await page
 			.getByRole("button", { name: "Biometric unlock", exact: true })
 			.click({ force: true });
+		// Turning it on asks for the master password first, and a wrong one raises no prompt.
+		const master = page.getByLabel("Master password", { exact: true });
+		await master.fill(`${STRONG_PW}-wrong`);
+		await master.press("Enter");
+		await expect(page.getByText("Incorrect master password")).toBeVisible();
+		await pause(SETTLE_MS);
+		expect(gateIsUp()).toBe(false);
+		await master.fill(STRONG_PW);
+		await master.press("Enter");
 		await expect.poll(gateIsUp, { timeout: 20_000 }).toBe(true);
 		console.log("\n>>> TOUCH THE FINGERPRINT SENSOR to arm the gate (waiting)…\n");
 		await expect(autoRow).toBeVisible({ timeout: TOUCH_TIMEOUT });
@@ -147,6 +161,13 @@ test("'Unlock on open' raises the gate by itself, once, and only when it should"
 		await pause(SETTLE_MS);
 		expect(gateIsUp()).toBe(false);
 		await expect(verifying).toBeHidden();
+
+		// --- the gate opens the vault (the second touch): the plugin loads the key itself, and the
+		// vault's contents only decrypt with the right one ---
+		await biometricButton.click({ force: true });
+		await expect.poll(gateIsUp, { timeout: 20_000 }).toBe(true);
+		console.log("\n>>> TOUCH THE FINGERPRINT SENSOR to unlock (waiting)…\n");
+		await expect(lockButton).toBeVisible({ timeout: TOUCH_TIMEOUT });
 	} finally {
 		if (created) {
 			try {
@@ -163,8 +184,10 @@ test("'Unlock on open' raises the gate by itself, once, and only when it should"
 					.last()
 					.click({ force: true });
 				await expect(page.getByText(/Choose a vault|Welcome to Bramble/i).first()).toBeVisible();
-			} catch {
-				// Leave it rather than flailing: a stray e2e-* vault is obvious and harmless.
+			} catch (e) {
+				// Leave it rather than flailing, but say so: a stray e2e-* vault is harmless, and this
+				// is the only sign of why it's there.
+				console.warn(`[cleanup] the ${label} vault is still on the device:`, e);
 			}
 		}
 	}

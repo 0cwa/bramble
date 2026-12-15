@@ -110,10 +110,9 @@ struct SealedFrame {
 #[derive(Deserialize)]
 #[serde(tag = "op", rename_all = "camelCase", rename_all_fields = "camelCase")]
 enum Request {
-    /// Metadata for a hostname. Never answers with a secret.
+    /// Metadata for a hostname. Never answers with a secret: a credential reaches the browser
+    /// only in a fill the user asks for in the panel.
     Query { hostname: String },
-    /// The credential for one entry, which is the call that hands one over.
-    Fetch { id: String },
     /// The invite a browser needs to join this vault's sync group.
     ///
     /// Answered ONLY while the user has an invite armed, which means they clicked the button and
@@ -125,13 +124,8 @@ enum Request {
     /// the browser that paired in the open Connect dialog, and only while unlocked.
     VaultSummary,
     /// This app's sync device public key, so a browser can work out whether the vault it is
-    /// looking at is one this app shares.
-    ///
-    /// Answered whether or not the vault is locked, unlike everything else here, and that is
-    /// safe rather than an oversight: the key identifies this DEVICE, not any vault, and it is
-    /// published in the roster to every group member already. Nothing about which vault is open
-    /// leaves the app; the browser compares it against its own rosters and draws its own
-    /// conclusion.
+    /// looking at is one this app shares. Only while unlocked, like everything else here: the
+    /// browser keeps the key it heard last for when the app is locked.
     SyncIdentity,
     /// The hostname of the page this browser is looking at, reported when it changes.
     ///
@@ -205,13 +199,6 @@ struct Answer {
     /// Set for a vault-summary request, and only then.
     #[serde(skip_serializing_if = "Option::is_none")]
     summary: Option<VaultSummary>,
-    /// Set for a fetch, and only then.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    username: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    password: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    totp: Option<String>,
     /// Set for a caps request, and only then.
     #[serde(skip_serializing_if = "Option::is_none")]
     caps: Option<Vec<String>>,
@@ -276,8 +263,8 @@ fn forget_page(peer_id: &str, link: u64) {
     }
 }
 
-/// Each reporting browser and its page, the most recent first.
-fn reports_newest_first() -> Vec<(String, String)> {
+/// Each reporting browser and its page, the most recent first, with the connection it came on.
+fn reports_newest_first() -> Vec<(String, String, u64)> {
     let Ok(map) = reported().lock() else {
         return Vec::new();
     };
@@ -285,23 +272,23 @@ fn reports_newest_first() -> Vec<(String, String)> {
     reports.sort_by(|a, b| b.1.seq.cmp(&a.1.seq));
     reports
         .into_iter()
-        .map(|(peer, r)| (peer.clone(), r.hostname.clone()))
+        .map(|(peer, r)| (peer.clone(), r.hostname.clone(), r.link))
         .collect()
 }
 
 /// The browser a panel fill is for: the most recent reporter whose pairing is complete. One still
 /// pairing reports too, and must not take the fill from one that has finished.
-fn fill_target() -> Option<(String, String)> {
+fn fill_target() -> Option<(String, String, u64)> {
     reports_newest_first()
         .into_iter()
-        .find(|(peer, _)| listed_peer(peer))
+        .find(|(peer, _, _)| listed_peer(peer))
 }
 
 /// Where a fill from the panel would land, as the browser last reported it. Empty when no
 /// browser is connected or it is not on a page worth naming.
 #[tauri::command]
 pub fn spotlight_active_tab() -> Option<String> {
-    fill_target().map(|(_, host)| host)
+    fill_target().map(|(_, host, _)| host)
 }
 
 /// Fill an entry on the page in front of the user, through a browser that need not be unlocked.
@@ -322,7 +309,7 @@ pub fn spotlight_request_fill(id: String) -> Result<(), String> {
     }
     let entry = index_store::secret_for(&id).ok_or("unknown entry")?;
     // The browser that last reported a page is the one being filled; with none, nothing is sent.
-    let (peer_id, page) = fill_target().ok_or("no browser page")?;
+    let (peer_id, page, link) = fill_target().ok_or("no browser page")?;
     if !listed_peer(&peer_id) {
         return Err(PAIRING_PENDING.into());
     }
@@ -336,14 +323,26 @@ pub fn spotlight_request_fill(id: String) -> Result<(), String> {
     {
         return Err(format!("that entry is not for {page}"));
     }
+    // The code as of now, never the authenticator key: a code is good for one sign-in.
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_err(|e| e.to_string())?
+        .as_secs();
+    let code = entry
+        .totp
+        .as_deref()
+        .and_then(crate::totp::Totp::parse)
+        .map(|t| t.code_at(now));
     let frame = serde_json::json!({
         "fill": {
             "username": entry.username,
             "password": entry.password,
-            "totp": entry.totp,
+            "code": code,
         }
     });
-    queue(&peer_id, frame, false)?;
+    // Only over the connection that reported the page. Another connection under the same key
+    // (a copy of the browser's key, connecting after it) never reported anything.
+    queue_on(&peer_id, link, frame)?;
     log::info!("panel fill: asked the browser on {page}");
     Ok(())
 }
@@ -550,6 +549,23 @@ pub fn link_sync_send(peer_id: String, frame: String, room: Option<String>) -> R
         body["room"] = serde_json::Value::String(room);
     }
     queue(&peer_id, body, false)
+}
+
+/// Send a fill, only while `link` is still the browser's connection and its pairing complete.
+/// Checked again here under the outbox lock, since either can change after the target was picked.
+fn queue_on(peer_id: &str, link: u64, body: serde_json::Value) -> Result<(), String> {
+    let boxes = outboxes().lock().map_err(|_| "outbox lock poisoned")?;
+    let outbox = boxes.get(peer_id).ok_or("no such peer")?;
+    if outbox.link != link {
+        return Err("the browser that reported the page has gone".into());
+    }
+    if !pairing::listed(&outbox.root, peer_id) {
+        return Err(PAIRING_PENDING.into());
+    }
+    outbox
+        .tx
+        .send(body.to_string())
+        .map_err(|_| "link closed".to_string())
 }
 
 /// Queue a frame for one browser. A file frame goes only to a connection that said it speaks
@@ -793,9 +809,7 @@ fn read_loop(
             // Before the lock gate in answer_for: what a connection speaks says nothing about
             // any vault, and a browser reconnecting to a locked app still needs to learn it.
             Ok(Request::Caps { caps }) => answer_caps(peer_id, link, &caps),
-            Ok(Request::Query { .. } | Request::Fetch { .. })
-                if !pairing::listed(root, peer_id) =>
-            {
+            Ok(Request::Query { .. }) if !pairing::listed(root, peer_id) => {
                 Answer::error(PAIRING_PENDING)
             }
             // Says nothing about any vault either; the webview's sync ignores it while locked.
@@ -831,22 +845,18 @@ fn read_loop(
 
 fn answer_for(request: Request, peer_id: &str) -> Answer {
     // Locked means locked, for metadata as much as for secrets: which sites you hold accounts
-    // for is worth protecting on its own. SyncIdentity is the one exception, handled first,
-    // because it says nothing about any vault.
-    if vault_crypto::is_locked() && !matches!(request, Request::SyncIdentity) {
+    // for is worth protecting on its own, and so is which sync group this app is in.
+    if vault_crypto::is_locked() {
         return Answer::error("locked");
     }
     match request {
-        // Before the lock gate below, deliberately: see the variant's comment.
-        Request::SyncIdentity => {
-            return match sync_identity().lock().ok().and_then(|s| s.clone()) {
-                Some(public_key) => Answer {
-                    identity: Some(public_key),
-                    ..Answer::ok()
-                },
-                None => Answer::error("no identity"),
-            };
-        }
+        Request::SyncIdentity => match sync_identity().lock().ok().and_then(|s| s.clone()) {
+            Some(public_key) => Answer {
+                identity: Some(public_key),
+                ..Answer::ok()
+            },
+            None => Answer::error("no identity"),
+        },
         Request::VaultSummary => match vault_summary_for(peer_id) {
             Some(summary) => Answer {
                 summary: Some(summary),
@@ -866,18 +876,6 @@ fn answer_for(request: Request, peer_id: &str) -> Answer {
         Request::Query { hostname } => Answer {
             matches: Some(index_store::query(&hostname)),
             ..Answer::ok()
-        },
-        Request::Fetch { id } => match index_store::secret_for(&id) {
-            Some(entry) => {
-                crate::autolock::touch();
-                Answer {
-                    username: Some(entry.username),
-                    password: Some(entry.password),
-                    totp: entry.totp,
-                    ..Answer::ok()
-                }
-            }
-            None => Answer::error("unknown entry"),
         },
         // Both handled before this, in read_loop: relayed or recorded, not answered.
         Request::Sync { .. } => Answer::error("sync frames are not answered"),
@@ -926,7 +924,10 @@ fn reply(stream: &mut ipc::Stream, reply: &Reply) -> std::io::Result<()> {
 /// cannot complete the handshake has no business learning whether it failed because no
 /// pairing was open, because the code was wrong, or because its key is not allowlisted.
 fn serve(root: &Path, stream: &mut ipc::Stream) -> Result<(), String> {
-    let Some(first) = read_frame(stream).map_err(|e| format!("read hello: {e}"))? else {
+    // A connection that never says hello would otherwise hold its thread for as long as it
+    // stays open. A browser says it as soon as it connects.
+    let Some(first) = read_frame_within(stream, Duration::from_millis(HELLO_MS), || false) else {
+        ipc::shutdown(stream);
         return Ok(());
     };
     let hello: Hello = serde_json::from_slice(&first).map_err(|e| format!("bad hello: {e}"))?;
@@ -1034,6 +1035,9 @@ struct PendingLink {
 }
 
 static NEXT_PENDING: AtomicU64 = AtomicU64::new(1);
+
+/// How long a connection may take to say hello.
+const HELLO_MS: u64 = if cfg!(test) { 300 } else { 30_000 };
 
 /// How long one emoji-link handshake message may take. Bounds how long a relaying attacker can
 /// spend searching for matching emoji, and frees the window if a browser stalls.
@@ -1334,7 +1338,7 @@ fn confirm_link(
 /// What "bind" means, and what keeps other accounts off it, is `ipc`'s business: a socket file
 /// in this directory on unix, a named pipe with a one-SID DACL on Windows.
 pub fn listen(root: &Path) -> std::io::Result<()> {
-    let listener = ipc::Listener::bind(root)?;
+    let mut listener = ipc::Listener::bind(root)?;
 
     let root = root.to_path_buf();
     thread::spawn(move || {
@@ -1365,6 +1369,9 @@ pub fn listen(root: &Path) -> std::io::Result<()> {
                         log::warn!("socket connection refused: {e}");
                     }
                 }
+                // Not left to the drop: on Windows that waits behind every other pipe whose
+                // browser has not read its last answer.
+                ipc::shutdown(&stream);
             });
         }
     });
@@ -1448,7 +1455,7 @@ mod tests {
 
         // No dialog open: KK authenticates from the allowlist alone.
         let app_pub = pairing::public_key(dir.path()).unwrap();
-        let start = handshake::handshake_start_initiator(client_priv, app_pub).unwrap();
+        let start = handshake::handshake_start_initiator(client_priv, app_pub, None).unwrap();
 
         let mut client = Client::connect(dir.path());
         client.send(serde_json::json!({
@@ -1467,7 +1474,7 @@ mod tests {
         let (client_priv, client_pub) = linked_client(dir);
 
         let app_pub = pairing::public_key(dir.path()).unwrap();
-        let start = handshake::handshake_start_initiator(client_priv, app_pub).unwrap();
+        let start = handshake::handshake_start_initiator(client_priv, app_pub, None).unwrap();
         let mut client = Client::connect(dir.path());
         client.send(serde_json::json!({
             "kind": "hello", "v": 1, "publicKey": client_pub
@@ -1510,7 +1517,7 @@ mod tests {
 
         fn connect(dir: &TempDir, (client_priv, client_pub): (String, String)) -> Self {
             let app_pub = pairing::public_key(dir.path()).unwrap();
-            let start = handshake::handshake_start_initiator(client_priv, app_pub).unwrap();
+            let start = handshake::handshake_start_initiator(client_priv, app_pub, None).unwrap();
             let mut client = Client::connect(dir.path());
             client.send(serde_json::json!({
                 "kind": "hello", "v": 1, "publicKey": client_pub
@@ -1884,6 +1891,22 @@ mod tests {
     }
 
     #[test]
+    fn a_connection_that_never_says_hello_is_closed() {
+        let _g = pairing::test_lock();
+        let dir = started();
+        let mut client = Client::connect(dir.path());
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let mut byte = [0u8; 1];
+            let _ = tx.send(client.stream.read(&mut byte).map_err(|e| e.kind()));
+        });
+        let read = rx
+            .recv_timeout(std::time::Duration::from_secs(5))
+            .expect("still open");
+        assert!(!matches!(read, Ok(n) if n > 0), "{read:?}");
+    }
+
+    #[test]
     fn a_hello_for_a_key_it_does_not_hold_learns_nothing() {
         // The refusal is sealed, so naming someone else's key gets the bare refusal any failed
         // handshake gets: nothing says whether that key is linked anywhere here.
@@ -1893,7 +1916,8 @@ mod tests {
         pairing::forget_peer(dir.path(), &linked_pub).unwrap();
         let impostor = handshake::handshake_generate_keypair().unwrap();
         let app_pub = pairing::public_key(dir.path()).unwrap();
-        let start = handshake::handshake_start_initiator(impostor.private_key, app_pub).unwrap();
+        let start =
+            handshake::handshake_start_initiator(impostor.private_key, app_pub, None).unwrap();
 
         let mut client = Client::connect(dir.path());
         client.send(serde_json::json!({ "kind": "hello", "v": 1, "publicKey": linked_pub }));
@@ -1971,6 +1995,7 @@ mod tests {
             password: "hunter2".into(),
             totp: None,
             subdomain_match: None,
+            ..Default::default()
         }]);
 
         let answer = ask(
@@ -1990,7 +2015,7 @@ mod tests {
     }
 
     #[test]
-    fn a_fill_over_the_link_counts_as_activity_and_a_query_does_not() {
+    fn a_query_over_the_link_is_not_activity() {
         let _g = pairing::test_lock();
         vault_crypto::unlock_with_vek(vault_crypto::generate_vek().unwrap()).unwrap();
         index_store::set(vec![index_store::IndexEntry {
@@ -2002,6 +2027,7 @@ mod tests {
             password: "hunter2".into(),
             totp: None,
             subdomain_match: None,
+            ..Default::default()
         }]);
 
         std::thread::sleep(std::time::Duration::from_millis(2));
@@ -2014,9 +2040,6 @@ mod tests {
         );
         // A page can ask on its own, so a query is not the user doing anything.
         assert!(crate::autolock::last_activity_ms() < before);
-
-        answer_for(Request::Fetch { id: "a".into() }, "peer");
-        assert!(crate::autolock::last_activity_ms() >= before);
         index_store::clear();
         vault_crypto::lock();
     }
@@ -2035,6 +2058,7 @@ mod tests {
             password: "hunter2".into(),
             totp: None,
             subdomain_match: None,
+            ..Default::default()
         }]);
 
         let answer = ask(
@@ -2047,6 +2071,22 @@ mod tests {
         assert_eq!(answer["ok"], false);
         assert_eq!(answer["error"], "locked");
         index_store::clear();
+    }
+
+    #[test]
+    fn the_sync_identity_is_told_only_while_unlocked() {
+        let _g = pairing::test_lock();
+        let dir = started();
+        link_set_sync_identity("device-pub".into());
+        vault_crypto::lock();
+        let locked = ask(&dir, serde_json::json!({ "op": "syncIdentity" }));
+        assert_eq!(locked["error"], "locked", "{locked}");
+        assert!(!locked.to_string().contains("device-pub"), "{locked}");
+
+        vault_crypto::unlock_with_vek(vault_crypto::generate_vek().unwrap()).unwrap();
+        let unlocked = ask(&dir, serde_json::json!({ "op": "syncIdentity" }));
+        assert_eq!(unlocked["identity"], "device-pub", "{unlocked}");
+        vault_crypto::lock();
     }
 
     #[test]
@@ -2161,7 +2201,10 @@ mod tests {
     /// Wait until the most recent reporter is `want` (peer id and page), or nobody reported.
     /// The most recent reporter and its page, listed or not.
     fn reported_page() -> Option<(String, String)> {
-        reports_newest_first().into_iter().next()
+        reports_newest_first()
+            .into_iter()
+            .next()
+            .map(|(peer, host, _)| (peer, host))
     }
 
     fn await_reported(want: Option<(&str, &str)>) {
@@ -2224,6 +2267,7 @@ mod tests {
             password: "hunter2".into(),
             totp: None,
             subdomain_match: None,
+            ..Default::default()
         }]);
     }
 
@@ -2234,7 +2278,7 @@ mod tests {
     }
 
     #[test]
-    fn a_pending_browser_gets_no_credentials_until_its_pairing_is_complete() {
+    fn a_pending_browser_learns_nothing_until_its_pairing_is_complete() {
         // Served for the claim and the copy only: a pairing abandoned part way had nothing else.
         let _g = pairing::test_lock();
         let dir = started();
@@ -2245,13 +2289,35 @@ mod tests {
         link.send(serde_json::json!({ "op": "query", "hostname": "github.com" }));
         let refused = link.recv();
         assert_eq!(refused["ok"], false, "{refused}");
-        link.send(serde_json::json!({ "op": "fetch", "id": "gh" }));
-        assert_eq!(link.recv()["ok"], false);
 
         link.send(serde_json::json!({ "op": "linkComplete" }));
         assert_eq!(link.recv()["ok"], true);
+        link.send(serde_json::json!({ "op": "query", "hostname": "github.com" }));
+        let answered = link.recv();
+        assert_eq!(answered["matches"][0]["id"], "gh", "{answered}");
+        index_store::clear();
+        vault_crypto::lock();
+        handshake::handshake_close(link.session_id);
+    }
+
+    #[test]
+    fn a_linked_browser_cannot_ask_for_a_credential() {
+        // Only the panel's fill, which the user asks for, hands one over.
+        let _g = pairing::test_lock();
+        let dir = started();
+        github_indexed();
+        let mut link = Linked::connect(&dir, pending_client(&dir));
+        link.await_registered(true);
+        link.send(serde_json::json!({ "op": "linkComplete" }));
+        assert_eq!(link.recv()["ok"], true);
+
+        std::thread::sleep(std::time::Duration::from_millis(2));
+        let before = crate::autolock::now_ms();
         link.send(serde_json::json!({ "op": "fetch", "id": "gh" }));
-        assert_eq!(link.recv()["password"], "hunter2");
+        let answer = link.recv();
+        assert_eq!(answer["ok"], false, "{answer}");
+        assert!(!answer.to_string().contains("hunter2"), "{answer}");
+        assert!(crate::autolock::last_activity_ms() < before);
         index_store::clear();
         vault_crypto::lock();
         handshake::handshake_close(link.session_id);
@@ -2318,6 +2384,91 @@ mod tests {
         vault_crypto::lock();
         handshake::handshake_close(a.session_id);
         handshake::handshake_close(b.session_id);
+    }
+
+    // A copy of a browser's key, connecting after it, takes over that key's connection. It has
+    // reported no page, so the panel's fill is not sent to it.
+    #[test]
+    fn a_fill_goes_only_over_the_connection_that_reported_the_page() {
+        let _g = pairing::test_lock();
+        let dir = started();
+        github_indexed();
+        let keys = linked_client(&dir);
+        let mut real = Linked::connect(&dir, keys.clone());
+        real.await_registered(true);
+        real.send(serde_json::json!({ "op": "activeTab", "hostname": "github.com" }));
+        await_reported(Some((&real.public_key, "github.com")));
+        let connection = || {
+            link_sync_peers()
+                .iter()
+                .find(|p| p.peer_id == real.public_key)
+                .map(|p| p.link)
+        };
+        let first = connection();
+        let mut copy = Linked::connect(&dir, keys);
+        // Not `await_registered`: the key already is, on the connection being replaced.
+        for _ in 0..200 {
+            if connection() != first {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+
+        assert_eq!(
+            spotlight_request_fill("gh".into()),
+            Err("the browser that reported the page has gone".to_string())
+        );
+        assert_eq!(next_after_marker(&mut copy, "marker")["sync"], "marker");
+
+        // What it reports itself is what the panel names, and where a fill then goes.
+        copy.send(serde_json::json!({ "op": "activeTab", "hostname": "github.com" }));
+        for _ in 0..200 {
+            if spotlight_request_fill("gh".into()).is_ok() {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        assert_eq!(copy.recv()["fill"]["password"], "hunter2");
+        index_store::clear();
+        vault_crypto::lock();
+        handshake::handshake_close(real.session_id);
+        handshake::handshake_close(copy.session_id);
+    }
+
+    // The code is good for one sign-in; the key would make every code from now on.
+    #[test]
+    fn a_fill_carries_the_code_never_the_authenticator_key() {
+        let _g = pairing::test_lock();
+        let dir = started();
+        unlocked();
+        index_store::set(vec![index_store::IndexEntry {
+            id: "gh".into(),
+            kind: "login".into(),
+            name: "GitHub".into(),
+            hostnames: vec!["github.com".into()],
+            username: "octocat".into(),
+            password: "hunter2".into(),
+            totp: Some("otpauth://totp/GitHub?secret=JBSWY3DPEHPK3PXP".into()),
+            subdomain_match: None,
+            ..Default::default()
+        }]);
+        let mut link = Linked::open(&dir);
+        link.send(serde_json::json!({ "op": "activeTab", "hostname": "github.com" }));
+        await_reported(Some((&link.public_key, "github.com")));
+
+        spotlight_request_fill("gh".into()).expect("fill");
+
+        let frame = link.recv();
+        let code = frame["fill"]["code"].as_str().expect("a code");
+        assert!(
+            code.len() == 6 && code.bytes().all(|b| b.is_ascii_digit()),
+            "{code}"
+        );
+        assert!(frame["fill"].get("totp").is_none(), "{frame}");
+        assert!(!frame.to_string().contains("JBSWY3DPEHPK3PXP"), "{frame}");
+        index_store::clear();
+        vault_crypto::lock();
+        handshake::handshake_close(link.session_id);
     }
 
     #[test]
@@ -2791,6 +2942,8 @@ mod tests {
             .stream
             .write_all(&(body.len() as u32).to_le_bytes())
             .and_then(|_| a.client.stream.write_all(&body));
+        #[cfg(windows)]
+        a.client.stream.assume_flushed();
         std::thread::sleep(std::time::Duration::from_millis(200));
         let pending = link_pair_pending().expect("B still pending");
         assert_eq!(pending.sas_hash_b64, b.material);
@@ -2801,6 +2954,38 @@ mod tests {
         window_cancel(None);
         handshake::handshake_close(a.session_id);
         handshake::handshake_close(b.session_id);
+    }
+
+    /// A dropped Windows pipe waits its turn behind every other one for its browser to read.
+    #[cfg(windows)]
+    #[test]
+    fn a_browser_that_stops_reading_does_not_keep_a_refused_one_connected() {
+        let _g = pairing::test_lock();
+        let dir = started();
+        let pause = || std::thread::sleep(std::time::Duration::from_millis(200));
+        link_window_begin();
+        let mut deaf = LinkClient::start(&dir).expect("link");
+        await_pending(true);
+        link_pair_answer(true);
+        pause();
+        window_cancel(None);
+        pause();
+        // The app has answered "refused", unread, and was still listening for this.
+        deaf.send(serde_json::json!({ "op": "linkConfirm" }));
+        pause();
+
+        let mut client = Client::connect(dir.path());
+        client.send(serde_json::json!({ "kind": "pair", "v": 1, "label": "x" }));
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let mut byte = [0u8; 1];
+            let _ = tx.send(client.stream.read(&mut byte).map_err(|e| e.kind()));
+        });
+        let read = rx
+            .recv_timeout(std::time::Duration::from_secs(5))
+            .expect("still open");
+        assert!(!matches!(read, Ok(n) if n > 0), "{read:?}");
+        handshake::handshake_close(deaf.session_id);
     }
 
     #[test]

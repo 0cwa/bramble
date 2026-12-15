@@ -29,19 +29,15 @@ export function buildCryptoAdapter(
 		async generateVek() {
 			// `await` the call itself (not just the module): the native plugin returns
 			// a promise, and the hook must fire only after the VEK is actually loaded.
-			const vek = await (await getWasm()).generate_vek();
+			await (await getWasm()).generate_vek();
 			onUnlocked?.();
-			return vek;
 		},
 		async unlockWithVek(vekB64) {
 			await (await getWasm()).unlock_with_vek(vekB64);
 			onUnlocked?.();
 		},
-		async exportVek() {
-			return (await getWasm()).export_vek();
-		},
 		async rotateVek() {
-			return (await getWasm()).rotate_vek();
+			await (await getWasm()).rotate_vek();
 		},
 		async lock() {
 			await (await getWasm()).lock();

@@ -34,12 +34,22 @@ vi.mock("./offscreen-client", () => ({
 	ensureOffscreen: vi.fn(async () => {}),
 	markOffscreenKey: vi.fn(),
 }));
+const { extensionOnlyHandlers } = vi.hoisted(() => ({ extensionOnlyHandlers: new Set<unknown>() }));
 vi.mock("./router", () => ({
 	on: vi.fn(),
 	onPrefix: vi.fn(),
-	extensionOnly: (fn: unknown) => fn,
+	extensionOnly: (fn: unknown) => {
+		extensionOnlyHandlers.add(fn);
+		return fn;
+	},
 	setReady: vi.fn(),
 }));
+const keepalive = vi.hoisted(() => ({
+	keepEventPageAlive: vi.fn(),
+	releaseEventPage: vi.fn(),
+	eventPageKeptAlive: vi.fn(() => false),
+}));
+vi.mock("./event-page-keepalive", () => keepalive);
 vi.mock("../offscreen-core", () => ({ setSyncBridge: vi.fn() }));
 vi.mock("./sync-clock", () => ({ witnessStamp: vi.fn(async () => {}), witnessStamps: vi.fn() }));
 
@@ -65,6 +75,7 @@ function stubChrome(
 			getURL: (p: string) => `https://bramble-test.example/${p}`,
 		},
 	});
+	return { local, session };
 }
 
 async function loadSync() {
@@ -91,6 +102,16 @@ afterEach(() => {
 	vi.unstubAllGlobals();
 	vi.clearAllMocks();
 });
+
+type Handler = (m: unknown) => Promise<{ ok: boolean; data?: unknown; error?: string }>;
+/** The handler ./sync registers for `type`, from a fresh import. */
+async function handler(type: string): Promise<Handler> {
+	await loadSync();
+	const { on } = await import("./router");
+	const call = vi.mocked(on).mock.calls.find((c) => c[0] === type);
+	if (!call) throw new Error(`no ${type} handler`);
+	return call[1] as unknown as Handler;
+}
 
 describe("maybeStartSync (per-vault)", () => {
 	it("syncs the active vault's group, not the primary's", async () => {
@@ -131,6 +152,33 @@ describe("maybeStartSync (per-vault)", () => {
 
 		const started = sendToOffscreen.mock.calls.some((c) => c[0].type === "SYNC_ROSTER_SYNC");
 		expect(started).toBe(false);
+	});
+
+	it("records why sync didn't start for the Devices page, and clears it once it does", async () => {
+		stubChrome(
+			{
+				[VAULT_REGISTRY_KEY]: two,
+				"sync.group:b": { groupKey: "GROUP_B", roster: roster("b") },
+				"sync.deviceKeypair:b": { privateKey: "bpriv", publicKey: "bpub" },
+				"sync.relay": "relay.example.com",
+			},
+			{ [ACTIVE_VAULT_SESSION_KEY]: "b", "sync.openedVault": "b" },
+		);
+		const stopped = async () =>
+			(await chrome.storage.local.get("sync.stopped:b"))["sync.stopped:b"];
+		sendToOffscreen.mockImplementation(async (m) =>
+			m.type === "SYNC_ROSTER_SYNC"
+				? { ok: false, error: "Error: the relay URL isn't valid" }
+				: { ok: true },
+		);
+		const { maybeStartSync, stopSync } = await loadSync();
+		await maybeStartSync();
+		expect(await stopped()).toBe("relay");
+
+		sendToOffscreen.mockImplementation(async () => ({ ok: true }));
+		await stopSync();
+		await maybeStartSync();
+		expect(await stopped()).toBeUndefined();
 	});
 
 	it("does not resume a held sync start after stopSync wins", async () => {
@@ -662,14 +710,6 @@ describe("one merge at a time per vault", () => {
 // A device in a sync group must never mint a new identity: a fresh key would make it a stranger to
 // every peer, with no way back short of re-pairing.
 describe("sync identity for a vault in a group", () => {
-	type Handler = (m: unknown) => Promise<{ ok: boolean; data?: unknown; error?: string }>;
-	async function handler(type: string): Promise<Handler> {
-		await loadSync();
-		const { on } = await import("./router");
-		const call = vi.mocked(on).mock.calls.find((c) => c[0] === type);
-		if (!call) throw new Error(`no ${type} handler`);
-		return call[1] as unknown as Handler;
-	}
 	const one = addVault(EMPTY_REGISTRY, { id: "a", label: "", createdAt: 1 });
 	const own = (sigKey?: string) => ({
 		devices: [
@@ -739,5 +779,211 @@ describe("sync identity for a vault in a group", () => {
 		const res = await (await handler("SYNC_SIGNING_PUBKEY"))({});
 		expect(res.ok).toBe(false);
 		expect(generated()).toHaveLength(0);
+	});
+});
+
+// The private halves are sealed under the vault's key: opened while it's unlocked, never stored plain.
+describe("sync keys at rest", () => {
+	const one = addVault(EMPTY_REGISTRY, { id: "a", label: "", createdAt: 1 });
+	const vek = (fill: number) => btoa(String.fromCharCode(...new Uint8Array(32).fill(fill)));
+	const DEVICE = { privateKey: "DEVICE-SECRET", publicKey: "DEVICE-PUB" };
+	const SIGNING = { secretKey: "SIGNING-SECRET", publicKey: "SIGNING-PUB" };
+	const GROUP = { "sync.group:a": { groupKey: "G", roster: roster("a") } };
+
+	async function load(local: Record<string, unknown>, vekB64: string | null = vek(7)) {
+		const stores = stubChrome(
+			{ [VAULT_REGISTRY_KEY]: one, ...local },
+			{
+				[ACTIVE_VAULT_SESSION_KEY]: "a",
+				"sync.openedVault": "a",
+				...(vekB64 ? { "vault.vek:a": vekB64 } : {}),
+			},
+		);
+		const sync = await loadSync();
+		await (await import("./vek-store")).vekStoreHydration;
+		const { on } = await import("./router");
+		// The router mock outlives resetModules: the latest registration is this load's.
+		const handle = (type: string) =>
+			vi
+				.mocked(on)
+				.mock.calls.filter((c) => c[0] === type)
+				.at(-1)?.[1] as unknown as Handler;
+		sendToOffscreen.mockImplementation(async (m) => {
+			if (m.type === "SYNC_GENERATE_KEYPAIR") return { ok: true, data: DEVICE } as never;
+			if (m.type === "SYNC_GENERATE_SIGNING_KEY") return { ok: true, data: SIGNING } as never;
+			return { ok: true };
+		});
+		return { ...stores, sync, handle };
+	}
+	/** Storage holding both keys, made and sealed under `vek(7)`. */
+	async function sealedKeys() {
+		const { local, handle } = await load({});
+		await handle("SYNC_DEVICE_PUBKEY")({});
+		await handle("SYNC_SIGNING_PUBKEY")({});
+		sendToOffscreen.mockClear();
+		return local;
+	}
+	const sent = (type: string) =>
+		sendToOffscreen.mock.calls.map((c) => c[0]).filter((m) => m.type === type);
+
+	it("stores new keys sealed, never plain", async () => {
+		const local = await sealedKeys();
+		expect(local["sync.deviceKeypair:a"]).toEqual({
+			publicKey: DEVICE.publicKey,
+			sealed: [expect.any(String)],
+		});
+		expect(local["sync.signingKey:a"]).toEqual({
+			publicKey: SIGNING.publicKey,
+			sealed: [expect.any(String)],
+		});
+		expect(JSON.stringify(local)).not.toMatch(/DEVICE-SECRET|SIGNING-SECRET/);
+	});
+
+	it("opens them to start sync and to sign", async () => {
+		const { sync, handle } = await load({ ...(await sealedKeys()), ...GROUP });
+		await sync.maybeStartSync();
+		expect(sent("SYNC_ROSTER_SYNC")[0]?.payload).toMatchObject({
+			devicePrivB64: DEVICE.privateKey,
+			devicePubB64: DEVICE.publicKey,
+		});
+		await handle("SYNC_SIGN_ENTRY")({ payload: { canonical: "entry" } });
+		expect(sent("SYNC_ROSTER_SIGN")[0]?.payload).toEqual({
+			secretB64: SIGNING.secretKey,
+			message: "entry",
+		});
+	});
+
+	it("give their public keys while the vault is locked, and nothing else", async () => {
+		const { sync, handle } = await load({ ...(await sealedKeys()), ...GROUP }, null);
+		expect(await handle("SYNC_DEVICE_PUBKEY")({})).toEqual({ ok: true, data: DEVICE.publicKey });
+		expect(await handle("SYNC_SIGN_ENTRY")({ payload: { canonical: "entry" } })).toEqual({
+			ok: false,
+			error: "unlock this vault first",
+		});
+		await sync.maybeStartSync();
+		expect(sent("SYNC_ROSTER_SYNC")).toEqual([]);
+		expect(sent("SYNC_ROSTER_SIGN")).toEqual([]);
+	});
+
+	it("can't be read under another vault key, and aren't replaced in a group that knows them", async () => {
+		const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+		const signed = {
+			"sync.group:a": {
+				groupKey: "G",
+				roster: {
+					...roster("a"),
+					devices: [{ ...roster("a").devices[0], publicKey: DEVICE.publicKey, sigKey: "S" }],
+				},
+			},
+		};
+		const { sync, handle } = await load({ ...(await sealedKeys()), ...signed }, vek(8));
+		expect(await handle("SYNC_DEVICE_PUBKEY")({})).toEqual({
+			ok: false,
+			error: "this device's sync key can't be read",
+		});
+		expect(await handle("SYNC_SIGNING_PUBKEY")({})).toEqual({
+			ok: false,
+			error: "this device's signing key can't be read",
+		});
+		await sync.maybeStartSync();
+		expect(sent("SYNC_ROSTER_SYNC")).toEqual([]);
+		expect(sendToOffscreen.mock.calls.some((c) => c[0].type?.startsWith("SYNC_GENERATE_"))).toBe(
+			false,
+		);
+		warn.mockRestore();
+	});
+
+	it("are made again out of a group when they can't be read", async () => {
+		const { local, handle } = await load(await sealedKeys(), vek(8));
+		sendToOffscreen.mockImplementation(async (m) => {
+			if (m.type === "SYNC_GENERATE_KEYPAIR") {
+				return { ok: true, data: { privateKey: "NEW-SECRET", publicKey: "NEW-PUB" } } as never;
+			}
+			if (m.type === "SYNC_GENERATE_SIGNING_KEY") {
+				return {
+					ok: true,
+					data: { secretKey: "NEW-SIGNING", publicKey: "NEW-SIGNING-PUB" },
+				} as never;
+			}
+			return { ok: true };
+		});
+		expect(await handle("SYNC_DEVICE_PUBKEY")({})).toEqual({ ok: true, data: "NEW-PUB" });
+		expect(await handle("SYNC_SIGNING_PUBKEY")({})).toEqual({ ok: true, data: "NEW-SIGNING-PUB" });
+		expect(local["sync.deviceKeypair:a"]).toEqual({
+			publicKey: "NEW-PUB",
+			sealed: [expect.any(String)],
+		});
+		await handle("SYNC_SIGN_ENTRY")({ payload: { canonical: "entry" } });
+		expect(sent("SYNC_ROSTER_SIGN")[0]?.payload).toEqual({
+			secretB64: "NEW-SIGNING",
+			message: "entry",
+		});
+	});
+
+	it("aren't given out, or kept, when a new one can't be stored", async () => {
+		const { local, session, handle } = await load({});
+		Object.assign(chrome.storage.local, {
+			set: vi.fn(async () => {
+				throw new Error("QUOTA_BYTES quota exceeded");
+			}),
+		});
+		expect(await handle("SYNC_DEVICE_PUBKEY")({})).toEqual({
+			ok: false,
+			error: "QUOTA_BYTES quota exceeded",
+		});
+		expect(local).not.toHaveProperty("sync.deviceKeypair:a");
+		expect(JSON.stringify(session)).not.toContain(DEVICE.privateKey);
+	});
+
+	it("seals an older version's plain key the first time sync opens it", async () => {
+		const { local, sync } = await load({ "sync.deviceKeypair:a": DEVICE, ...GROUP });
+		await sync.maybeStartSync();
+		expect(sent("SYNC_ROSTER_SYNC")[0]?.payload?.devicePrivB64).toBe(DEVICE.privateKey);
+		expect(local["sync.deviceKeypair:a"]).toEqual({
+			publicKey: DEVICE.publicKey,
+			sealed: [expect.any(String)],
+		});
+	});
+});
+
+describe("a short-code claim", () => {
+	const claim = {
+		type: "SYNC_SHORT_CODE_CLAIM",
+		payload: { room: "4821", secret: "73914562830", relayUrl: null },
+	};
+
+	it("is taken only from the extension's own pages", async () => {
+		stubChrome();
+		expect(extensionOnlyHandlers.has(await handler("SYNC_SHORT_CODE_CLAIM"))).toBe(true);
+	});
+
+	it("goes to the sync host, keeping the event page awake until it answers", async () => {
+		stubChrome();
+		sendToOffscreen.mockImplementation(async () => {
+			expect(keepalive.keepEventPageAlive).toHaveBeenCalled();
+			expect(keepalive.releaseEventPage).not.toHaveBeenCalled();
+			return { ok: true, data: "bramble-pair-1.e30=" } as never;
+		});
+		const res = await (await handler("SYNC_SHORT_CODE_CLAIM"))(claim);
+		expect(res).toEqual({ ok: true, data: "bramble-pair-1.e30=" });
+		expect(sendToOffscreen).toHaveBeenCalledWith(claim);
+		expect(keepalive.releaseEventPage).toHaveBeenCalledOnce();
+	});
+
+	it("lets the event page sleep again when the claim fails", async () => {
+		stubChrome();
+		sendToOffscreen.mockImplementation(async () => {
+			throw new Error("offscreen gone");
+		});
+		await expect((await handler("SYNC_SHORT_CODE_CLAIM"))(claim)).rejects.toThrow("offscreen gone");
+		expect(keepalive.releaseEventPage).toHaveBeenCalledOnce();
+	});
+
+	it("leaves the event page awake for whatever kept it awake before", async () => {
+		stubChrome();
+		keepalive.eventPageKeptAlive.mockReturnValueOnce(true);
+		sendToOffscreen.mockResolvedValue({ ok: true, data: "bramble-pair-1.e30=" } as never);
+		await (await handler("SYNC_SHORT_CODE_CLAIM"))(claim);
+		expect(keepalive.releaseEventPage).not.toHaveBeenCalled();
 	});
 });

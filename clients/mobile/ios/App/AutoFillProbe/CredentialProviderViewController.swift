@@ -11,30 +11,249 @@ import UIKit
 // App Group) and show it. Nothing about the vault - names, usernames, passwords - is
 // readable before the user authenticates. The crypto is the shared Rust core
 // (VaultCryptoFFI); the master-password path runs Argon2id natively (no biometrics
-// needed). UI is SwiftUI styled from the app's design tokens. docs/mobile-port.md.
+// needed). UI is SwiftUI drawn as the app draws (AutofillTheme.swift, shared with macOS):
+// its colours in light and dark, its tint, tiles and typefaces. docs/mobile-port.md.
 
 // Localized lookup from the extension's String Catalog (Localizable.xcstrings).
 // Interpolations become format keys (%@, %lld) that the catalog translates.
 private func loc(_ key: String.LocalizationValue) -> String { String(localized: key) }
 
-// --- design tokens (app dark theme; oklch grayscale converted to sRGB) ---
+// --- design tokens (AutofillTheme.swift: the app's colours, light and dark by the system's) ---
 
 extension Color {
-	fileprivate init(rgb: UInt32) {
+	fileprivate init(light: RGBA, dark: RGBA) {
 		self.init(
-			.sRGB, red: Double((rgb >> 16) & 0xff) / 255, green: Double((rgb >> 8) & 0xff) / 255,
-			blue: Double(rgb & 0xff) / 255)
+			uiColor: UIColor { traits in
+				let c = traits.userInterfaceStyle == .dark ? dark : light
+				return UIColor(red: c.r, green: c.g, blue: c.b, alpha: c.a)
+			})
 	}
 }
 private enum Theme {
-	static let background = Color(rgb: 0x17_17_17)
-	static let card = Color(rgb: 0x21_21_21)
-	static let input = Color(rgb: 0x2A_2A_2A)
-	static let chip = Color(rgb: 0x2E_2E_2E)
-	static let border = Color(rgb: 0x36_36_36)
-	static let foreground = Color(rgb: 0xF5_F5_F5)
-	static let muted = Color(rgb: 0xA1_A1_A1)
-	static let destructive = Color(rgb: 0xF8_71_71)
+	static let background = Color(light: Palette.light.background, dark: Palette.dark.background)
+	static let card = Color(light: Palette.light.card, dark: Palette.dark.card)
+	static let foreground = Color(light: Palette.light.foreground, dark: Palette.dark.foreground)
+	static let muted = Color(light: Palette.light.muted, dark: Palette.dark.muted)
+	static let border = Color(light: Palette.light.border, dark: Palette.dark.border)
+	static let fill = Color(light: Palette.light.fill, dark: Palette.dark.fill)
+	static let fieldBorder = Color(light: Palette.light.fieldBorder, dark: Palette.dark.fieldBorder)
+	static let primary = Color(light: Palette.light.primary, dark: Palette.dark.primary)
+	static let onPrimary = Color(light: Palette.light.onPrimary, dark: Palette.dark.onPrimary)
+	static let destructive = Color(light: Palette.light.destructive, dark: Palette.dark.destructive)
+	/// The open vault's tint (its colour, which the app leaves with its copy), or Bramble's own: words
+	/// that act. The glyph is in the text's colour, as in the app.
+	static var ink: Color {
+		let color = SheetVault.color
+		return Color(light: Tint.ink(color, dark: false), dark: Tint.ink(color, dark: true))
+	}
+
+	/// An entry's soft tile and its letters, by its name, as in the app's list.
+	static func tile(_ name: String) -> (fill: Color, ink: Color) {
+		let light = EntryTile.colors(name, dark: false)
+		let dark = EntryTile.colors(name, dark: true)
+		return (Color(light: light.fill, dark: dark.fill), Color(light: light.ink, dark: dark.ink))
+	}
+}
+
+extension Font {
+	/// The text style's size in Inter, which grows with Dynamic Type as the style does; the
+	/// system's font if the bundled ones didn't load.
+	fileprivate static func app(_ style: Font.TextStyle, weight: Int = 400) -> Font {
+		guard BrambleFonts.ready else { return .system(style).weight(systemWeight(weight)) }
+		return .custom(BrambleFonts.name(weight: weight), size: pointSize(style), relativeTo: style)
+	}
+
+	/// Nunito, bold, for a title.
+	fileprivate static func heading(_ style: Font.TextStyle) -> Font {
+		guard BrambleFonts.ready else { return .system(style).weight(.bold) }
+		return .custom(BrambleFonts.name(weight: 700, heading: true), size: pointSize(style), relativeTo: style)
+	}
+
+	/// Each style's size at the default Dynamic Type size (Large).
+	private static func pointSize(_ style: Font.TextStyle) -> CGFloat {
+		switch style {
+		case .largeTitle: 34
+		case .title: 28
+		case .title2: 22
+		case .title3: 20
+		case .headline, .body: 17
+		case .callout: 16
+		case .subheadline: 15
+		case .footnote: 13
+		case .caption: 12
+		case .caption2: 11
+		@unknown default: 17
+		}
+	}
+
+	private static func systemWeight(_ weight: Int) -> Font.Weight {
+		weight >= 700 ? .bold : weight >= 600 ? .semibold : weight >= 500 ? .medium : .regular
+	}
+}
+
+/// The app's pill: black on light, white on dark; or, not filled, an outline.
+private struct PillButtonStyle: ButtonStyle {
+	var filled = true
+	func makeBody(configuration: Configuration) -> some View {
+		configuration.label
+			.font(.app(.subheadline, weight: 600))
+			.frame(maxWidth: .infinity).padding(.vertical, 13)
+			.foregroundColor(filled ? Theme.onPrimary : Theme.foreground)
+			.background(filled ? Theme.primary : Color.clear)
+			.clipShape(Capsule())
+			.overlay(filled ? nil : RoundedRectangle(cornerRadius: 999).strokeBorder(Theme.border, lineWidth: 1))
+			.opacity(configuration.isPressed ? 0.85 : 1)
+			.scaleEffect(configuration.isPressed ? 0.98 : 1)
+			.contentShape(Capsule())
+	}
+}
+
+/// Words that act, in the tint, as the app's Cancel and links are.
+private struct TextButtonStyle: ButtonStyle {
+	func makeBody(configuration: Configuration) -> some View {
+		configuration.label
+			.font(.app(.body, weight: 500))
+			.foregroundColor(Theme.ink)
+			.opacity(configuration.isPressed ? 0.6 : 1)
+			.contentShape(Rectangle())
+	}
+}
+
+/// The app's field: a soft fill inside an edge that clears 3:1. A search field is a pill. The edge
+/// is drawn inside the shape, as a CSS border is.
+private struct FieldBox: ViewModifier {
+	var pill = false
+	func body(content: Content) -> some View {
+		let shape = RoundedRectangle(cornerRadius: pill ? 999 : 14, style: pill ? .circular : .continuous)
+		return content
+			.padding(.horizontal, pill ? 16 : 14).padding(.vertical, 12)
+			.background(Theme.fill, in: shape)
+			.overlay(shape.strokeBorder(Theme.fieldBorder, lineWidth: 1))
+	}
+}
+
+/// A sheet's top line: the glyph, its title in Nunito, and Cancel in the tint; a hairline under.
+private struct SheetHeader: View {
+	let title: Text
+	let onCancel: () -> Void
+
+	init(title: LocalizedStringKey, onCancel: @escaping () -> Void) {
+		self.title = Text(title)
+		self.onCancel = onCancel
+	}
+
+	/// Titled by what the person saved (an item's name), which is not to be translated.
+	init(verbatim: String, onCancel: @escaping () -> Void) {
+		title = Text(verbatim: verbatim)
+		self.onCancel = onCancel
+	}
+
+	var body: some View {
+		VStack(spacing: 0) {
+			VStack(alignment: .leading, spacing: 10) {
+				if let vault = VaultTag.name { VaultTag(name: vault, switchable: true) }
+				HStack(spacing: 10) {
+					Glyph(size: 26)
+					title.font(.heading(.title3)).foregroundColor(Theme.foreground)
+						.sheetTitle()
+					Spacer()
+					Button("Cancel", action: onCancel).buttonStyle(TextButtonStyle())
+				}
+			}
+			.sheetTitleRow()
+			.padding(.horizontal, 20).padding(.top, 16).padding(.bottom, 12)
+			Rectangle().fill(Theme.border).frame(height: 1)
+		}
+	}
+}
+
+/// The vault the sheet has open, for the views drawn after it is chosen: its tint, its name, and the
+/// vaults its menu offers (none for a request that names its vault).
+private enum SheetVault {
+	static var id: String?
+	static var color: String?
+	static var name: String?
+	/// Whether the phone has copies of other vaults, so the sheets name this one.
+	static var several = false
+	static var menu: [(id: String, name: String)] = []
+	static var choose: (String) -> Void = { _ in }
+}
+
+/// The vault a sheet reads and saves to, at its top left once there is more than one: its name beside
+/// a dot in its colour, so it's clear where a login goes. Where `switchable`, a menu of every vault.
+private struct VaultTag: View {
+	let name: String
+	var switchable = false
+	@ScaledMetric private var dot: CGFloat = 8
+
+	/// The open vault's name, while there are others to tell it from.
+	static var name: String? {
+		SheetVault.several ? (SheetVault.name ?? String(localized: "Unnamed vault")) : nil
+	}
+
+	var body: some View {
+		if switchable, !SheetVault.menu.isEmpty {
+			Menu {
+				VaultMenuItems()
+			} label: {
+				HStack(spacing: 6) {
+					label
+					Image(systemName: "chevron.down").font(.app(.caption2, weight: 600)).foregroundColor(Theme.muted)
+				}
+			}
+			.accessibilityLabel(Text("\(name), choose a different vault"))
+		} else {
+			label
+				.accessibilityElement(children: .ignore)
+				.accessibilityLabel(Text("Vault: \(name)"))
+		}
+	}
+
+	private var label: some View {
+		HStack(spacing: 6) {
+			Circle().fill(Theme.ink).frame(width: dot, height: dot)
+			Text(verbatim: name).font(.app(.footnote, weight: 600)).foregroundColor(Theme.foreground)
+				.lineLimit(1)
+		}
+	}
+}
+
+/// Every vault, for a vault menu, with the open one ticked. Choosing another opens it in the sheet.
+private struct VaultMenuItems: View {
+	var body: some View {
+		Picker(selection: Binding(get: { SheetVault.id ?? "" }, set: { SheetVault.choose($0) })) {
+			ForEach(SheetVault.menu, id: \.id) { vault in
+				Text(verbatim: vault.name).tag(vault.id)
+			}
+		} label: {
+			EmptyView()
+		}
+		.pickerStyle(.inline)
+	}
+}
+
+/// The unlock screen's title, as the app's: the vault's name, and with others to switch to, a pill
+/// that opens the vault menu.
+private struct VaultTitle: View {
+	var body: some View {
+		let name = SheetVault.name ?? "Bramble"
+		if SheetVault.menu.isEmpty {
+			Text(verbatim: name).font(.heading(.title)).foregroundColor(Theme.foreground)
+				.multilineTextAlignment(.center)
+		} else {
+			Menu {
+				VaultMenuItems()
+			} label: {
+				HStack(spacing: 4) {
+					Text(verbatim: name).font(.heading(.title)).foregroundColor(Theme.foreground).lineLimit(1)
+					Image(systemName: "chevron.down").font(.app(.title3)).foregroundColor(Theme.muted)
+				}
+				.padding(.leading, 14).padding(.trailing, 10).padding(.vertical, 2)
+				.background(Theme.fill, in: Capsule())
+			}
+			.accessibilityLabel(Text("\(name), choose a different vault"))
+		}
+	}
 }
 
 // Decoded once: the header redraws on every keystroke.
@@ -106,38 +325,44 @@ extension View {
 	fileprivate func sheetTitleRow() -> some View { dynamicTypeSize(...DynamicTypeSize.accessibility1) }
 }
 
+/// The app's list row: a round tile in the entry's own colour, the name over its username, and a
+/// hairline under it from where the text starts.
 private struct RowView: View {
-	let cred: Cred
-	@ScaledMetric private var avatar: CGFloat = 40
+	let name: String
+	/// The line under the name: a login's username, a card's last digits.
+	let detail: String
+	@ScaledMetric private var avatar: CGFloat = 38
 	@Environment(\.dynamicTypeSize) private var typeSize
 	var body: some View {
+		let tile = Theme.tile(name)
 		HStack(spacing: 12) {
 			// At the accessibility sizes the initials give their width to the name.
 			if !typeSize.isAccessibilitySize {
-				Text(initials(cred.name))
-					.font(.subheadline.weight(.semibold))
-					.foregroundColor(Theme.foreground)
+				Text(initials(name))
+					.font(.app(.caption, weight: 600))
+					.foregroundColor(tile.ink)
 					.frame(width: avatar, height: avatar)
-					.background(Theme.chip)
-					.clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+					.background(tile.fill)
+					.clipShape(Circle())
 			}
 			VStack(alignment: .leading, spacing: 2) {
-				Text(cred.name).font(.callout.weight(.semibold)).foregroundColor(Theme.foreground)
-				Text(breakable(cred.username)).font(.subheadline).foregroundColor(Theme.muted)
+				Text(name).font(.app(.callout, weight: 600)).foregroundColor(Theme.foreground)
+				Text(breakable(detail)).font(.app(.subheadline)).foregroundColor(Theme.muted)
 					.lineLimit(typeSize.isAccessibilitySize ? nil : 1)
 			}
 			Spacer(minLength: 0)
 		}
-		.padding(12)
-		.background(Theme.card)
-		.clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-		.overlay(
-			RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Theme.border, lineWidth: 1))
+		.padding(.vertical, 10)
+		.contentShape(Rectangle())
+		.overlay(alignment: .bottom) {
+			Rectangle().fill(Theme.border).frame(height: 1)
+				.padding(.leading, typeSize.isAccessibilitySize ? 0 : avatar + 12)
+		}
 	}
 }
 
 private struct CredentialListView: View {
-	@ScaledMetric private var avatar: CGFloat = 40
+	@ScaledMetric private var avatar: CGFloat = 38
 	let matches: [Cred]
 	let all: [Cred]
 	let requestedHost: String?
@@ -145,6 +370,8 @@ private struct CredentialListView: View {
 	/// Nil where a new login has nothing to fill (a one-time-code field).
 	let onNew: (() -> Void)?
 	let onCancel: () -> Void
+	let title: LocalizedStringKey
+	let newLabel: LocalizedStringKey
 	@State private var showAll = false
 	@State private var query = ""
 	// Search text per login, lowercased once here instead of on every keystroke.
@@ -152,8 +379,11 @@ private struct CredentialListView: View {
 
 	init(
 		matches: [Cred], all: [Cred], requestedHost: String?, onSelect: @escaping (Cred) -> Void,
-		onNew: (() -> Void)?, onCancel: @escaping () -> Void
+		onNew: (() -> Void)?, onCancel: @escaping () -> Void, title: LocalizedStringKey = "Bramble",
+		newLabel: LocalizedStringKey = "New login"
 	) {
+		self.title = title
+		self.newLabel = newLabel
 		self.matches = matches
 		self.all = all
 		self.requestedHost = requestedHost
@@ -219,38 +449,19 @@ private struct CredentialListView: View {
 
 	var body: some View {
 		VStack(spacing: 0) {
-			HStack(spacing: 10) {
-				Glyph(size: 26)
-				Text("Bramble").font(.title3.weight(.semibold)).foregroundColor(Theme.foreground)
-					.sheetTitle()
-				Spacer()
-				Button("Cancel", action: onCancel).foregroundColor(Theme.muted)
-			}
-			.sheetTitleRow()
-			.padding(.horizontal, 20)
-			.padding(.top, 16)
-			.padding(.bottom, 12)
-			Rectangle().fill(Theme.border).frame(height: 1).opacity(0.6)
+			SheetHeader(title: title, onCancel: onCancel)
 
 			if all.isEmpty && onNew == nil {
 				Spacer()
 				Text("No logins saved yet.\nAdd one in Bramble.")
-					.font(.footnote).foregroundColor(Theme.muted).multilineTextAlignment(.center).padding(24)
+					.font(.app(.footnote)).foregroundColor(Theme.muted).multilineTextAlignment(.center).padding(24)
 				Spacer()
 			} else {
-				if !all.isEmpty { searchField }
+				if !all.isEmpty { SearchField(query: $query, placeholder: "Search logins") }
 				List {
-					ForEach(items) { item in
-						itemView(item)
-							.listRowInsets(EdgeInsets(top: 5, leading: 20, bottom: 5, trailing: 20))
-							.listRowSeparator(.hidden)
-							.listRowBackground(Theme.background)
-					}
+					ForEach(items) { item in itemView(item).sheetRow() }
 				}
-				.listStyle(.plain)
-				.modifier(ClearListBackground())
-				.environment(\.defaultMinListRowHeight, 0)
-				.safeAreaInset(edge: .bottom) { Color.clear.frame(height: 14) }
+				.sheetList()
 			}
 		}
 		.frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -261,44 +472,52 @@ private struct CredentialListView: View {
 	private func itemView(_ item: Item) -> some View {
 		switch item {
 		case .label(let text):
-			sectionLabel(text)
+			SectionLabel(text: text)
 		case .login(let cred):
-			Button { onSelect(cred) } label: { RowView(cred: cred) }.buttonStyle(.plain)
+			Button { onSelect(cred) } label: { RowView(name: cred.name, detail: cred.username) }.buttonStyle(.plain)
 		case .newLogin:
 			Button { onNew?() } label: {
+				// As the app's "Create new vault" row: a dashed round tile, the words beside it.
 				HStack(spacing: 12) {
-					Image(systemName: "plus").font(.body.weight(.semibold))
-						.foregroundColor(Theme.foreground)
-						.frame(width: avatar, height: avatar).background(Theme.chip)
-						.clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+					Image(systemName: "plus").font(.app(.body, weight: 600))
+						.foregroundColor(Theme.muted)
+						.frame(width: avatar, height: avatar)
+						.overlay(Circle().strokeBorder(Theme.fieldBorder, style: StrokeStyle(lineWidth: 1, dash: [3, 3])))
 						.accessibilityHidden(true)
-					Text("New login").font(.callout.weight(.semibold)).foregroundColor(Theme.foreground)
+					Text(newLabel).font(.app(.callout, weight: 600)).foregroundColor(Theme.foreground)
 					Spacer(minLength: 0)
 				}
-				.padding(12).background(Theme.card)
-				.clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-				.overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Theme.border, lineWidth: 1))
-				.padding(.top, 12)
+				.padding(.vertical, 10)
+				.contentShape(Rectangle())
+				.overlay(alignment: .bottom) {
+					Rectangle().fill(Theme.border).frame(height: 1).padding(.leading, avatar + 12)
+				}
+				.padding(.top, 8)
 			}
 			.buttonStyle(.plain)
 		case .showAll(let count):
 			Button { showAll = true } label: {
 				Text("Show all items (\(count) more)")
-					.font(.subheadline.weight(.medium))
-					.foregroundColor(Theme.muted)
+					.font(.app(.subheadline, weight: 500))
+					.foregroundColor(Theme.ink)
 					.frame(maxWidth: .infinity, alignment: .leading)
-					.padding(.vertical, 5)
+					.padding(.vertical, 12)
 			}
 			.buttonStyle(.plain)
 		}
 	}
+}
 
-	// Styled to match the master-password field on the unlock screen rather than using
-	// `.searchable`, which needs a NavigationStack this hosted view does not have.
-	private var searchField: some View {
+// Styled to match the master-password field on the unlock screen rather than using
+// `.searchable`, which needs a NavigationStack this hosted view does not have.
+private struct SearchField: View {
+	@Binding var query: String
+	let placeholder: LocalizedStringKey
+	var body: some View {
 		HStack(spacing: 8) {
-			Image(systemName: "magnifyingglass").font(.subheadline).foregroundColor(Theme.muted)
-			TextField("Search logins", text: $query)
+			Image(systemName: "magnifyingglass").font(.app(.subheadline)).foregroundColor(Theme.muted)
+			TextField(placeholder, text: $query)
+				.font(.app(.body))
 				.autocorrectionDisabled()
 				.textInputAutocapitalization(.never)
 				.foregroundColor(Theme.foreground)
@@ -311,17 +530,18 @@ private struct CredentialListView: View {
 				.accessibilityLabel("Clear search")
 			}
 		}
-		.padding(10)
-		.background(Theme.input)
-		.clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-		.overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(Theme.border, lineWidth: 1))
+		// The app's search: a pill.
+		.modifier(FieldBox(pill: true))
 		.padding(.horizontal, 20)
 		.padding(.top, 12)
 	}
+}
 
-	private func sectionLabel(_ text: String) -> some View {
+private struct SectionLabel: View {
+	let text: String
+	var body: some View {
 		Text(text)
-			.font(.footnote.weight(.medium)).foregroundColor(Theme.muted).padding(.top, 16)
+			.font(.app(.footnote)).foregroundColor(Theme.muted).padding(.top, 16).padding(.bottom, 2)
 			.frame(maxWidth: .infinity, alignment: .leading)
 	}
 }
@@ -332,21 +552,34 @@ private struct ClearListBackground: ViewModifier {
 	}
 }
 
+extension View {
+	/// A row of a sheet's list: the page's margins, no system separator (rows draw their own hairline).
+	fileprivate func sheetRow() -> some View {
+		listRowInsets(EdgeInsets(top: 0, leading: 20, bottom: 0, trailing: 20))
+			.listRowSeparator(.hidden)
+			.listRowBackground(Theme.background)
+	}
+
+	/// A sheet's list on the sheet's own background, rows as tall as their content.
+	fileprivate func sheetList() -> some View {
+		listStyle(.plain)
+			.modifier(ClearListBackground())
+			.environment(\.defaultMinListRowHeight, 0)
+			.safeAreaInset(edge: .bottom) { Color.clear.frame(height: 14) }
+	}
+}
+
 // --- new login (a sign-up form: make the login here, fill it, and leave it for the app to save) ---
 
-// The password a new login starts with. The extension can't reach the app's generator, so this
-// mirrors its defaults: 20 characters from every class, one of each guaranteed. randomElement and
-// shuffled draw from SystemRandomNumberGenerator, the OS CSPRNG, without modulo bias.
-private enum PasswordGenerator {
-	static func generate() -> String {
-		let classes = [
-			"abcdefghijklmnopqrstuvwxyz", "ABCDEFGHIJKLMNOPQRSTUVWXYZ", "0123456789", "!@#$%^&*()_+-=[]{}|;:,.<>?",
-		]
-		let pool = classes.joined()
-		var out = classes.compactMap { $0.randomElement() }
-		while out.count < 20, let c = pool.randomElement() { out.append(c) }
-		return String(out.shuffled())
-	}
+/// The generator settings the app mirrors to the App Group; the app's defaults before it has.
+private func generatorSettings() -> GeneratorSettings {
+	UserDefaults(suiteName: BrambleVault.appGroup)?.data(forKey: BrambleVault.generatorKey)
+		.flatMap { try? JSONDecoder().decode(GeneratorSettings.self, from: $0) } ?? GeneratorSettings()
+}
+
+/// A password as the person's own generator makes one.
+private func newPassword() -> String {
+	PasswordGenerator.preferred(settings: generatorSettings()) { EffWordlist.bundled }
 }
 
 private struct NewLoginView: View {
@@ -355,22 +588,13 @@ private struct NewLoginView: View {
 	let onSave: (_ name: String, _ username: String, _ password: String) -> Bool
 	let onCancel: () -> Void
 	@State private var username = ""
-	@State private var password = PasswordGenerator.generate()
+	@State private var password = newPassword()
 	@State private var failed = false
 	@FocusState private var usernameFocused: Bool
 
 	var body: some View {
 		VStack(spacing: 0) {
-			HStack(spacing: 10) {
-				Glyph(size: 26)
-				Text("New login").font(.title3.weight(.semibold)).foregroundColor(Theme.foreground)
-					.sheetTitle()
-				Spacer()
-				Button("Cancel", action: onCancel).foregroundColor(Theme.muted)
-			}
-			.sheetTitleRow()
-			.padding(.horizontal, 20).padding(.top, 16).padding(.bottom, 12)
-			Rectangle().fill(Theme.border).frame(height: 1).opacity(0.6)
+			SheetHeader(title: "New login", onCancel: onCancel)
 			ScrollView {
 				VStack(alignment: .leading, spacing: 16) {
 					field("Name") { TextField("", text: $name).accessibilityLabel(Text("Name")) }
@@ -382,27 +606,22 @@ private struct NewLoginView: View {
 						HStack(spacing: 8) {
 							TextField("", text: $password).font(.system(.subheadline, design: .monospaced))
 								.accessibilityLabel(Text("Password"))
-							Button { password = PasswordGenerator.generate() } label: {
-								Image(systemName: "arrow.clockwise").font(.subheadline).foregroundColor(Theme.muted)
+							Button { password = newPassword() } label: {
+								Image(systemName: "arrow.clockwise").font(.app(.subheadline)).foregroundColor(Theme.muted)
 							}
 							.buttonStyle(.plain)
 							.accessibilityLabel(Text("Generate new"))
 						}
 					}
 					if failed {
-						Text("Couldn't save this login.").font(.footnote).foregroundColor(Theme.destructive)
+						Text("Couldn't save this login.").font(.app(.footnote)).foregroundColor(Theme.destructive)
 					}
-					Button {
+					Button("Save and fill") {
 						failed = !onSave(
 							name.trimmingCharacters(in: .whitespacesAndNewlines),
 							username.trimmingCharacters(in: .whitespacesAndNewlines), password)
-					} label: {
-						Text("Save and fill").font(.subheadline.weight(.semibold))
-							.frame(maxWidth: .infinity).padding(.vertical, 12)
-							.foregroundColor(.black).background(Theme.foreground)
-							.clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
 					}
-					.buttonStyle(.plain)
+					.buttonStyle(PillButtonStyle())
 					.disabled(password.isEmpty)
 					.opacity(password.isEmpty ? 0.5 : 1)
 				}
@@ -417,66 +636,220 @@ private struct NewLoginView: View {
 	private func field(_ label: LocalizedStringKey, @ViewBuilder input: () -> some View) -> some View {
 		VStack(alignment: .leading, spacing: 6) {
 			// The field carries the same label for VoiceOver.
-			Text(label).font(.footnote.weight(.medium)).foregroundColor(Theme.muted)
+			Text(label).font(.app(.footnote)).foregroundColor(Theme.muted)
 				.accessibilityHidden(true)
 			input()
+				.font(.app(.body))
 				.autocorrectionDisabled()
 				.textInputAutocapitalization(.never)
 				.foregroundColor(Theme.foreground)
-				.padding(10)
-				.background(Theme.input)
-				.clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-				.overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(Theme.border, lineWidth: 1))
+				.modifier(FieldBox())
 		}
 	}
 }
 
-// "Fill and save" confirmation, styled like the app's own cards rather than a system alert.
-private struct AssociationPromptView: View {
-	let cred: Cred
-	let site: String
-	let onConfirm: () -> Void
-	let onDecline: () -> Void
+// A question with its answers, styled like the app's own cards rather than a system alert: the
+// first answer a black pill, the others in words.
+private struct PromptCard: View {
+	let title: String
+	let message: String
+	let answers: [(label: String, action: () -> Void)]
 
 	var body: some View {
 		ZStack {
 			Theme.background.opacity(0.88).ignoresSafeArea()
-			VStack(alignment: .leading, spacing: 18) {
-				Text(loc("Save to Bramble?"))
-					.font(.title3.weight(.semibold)).foregroundColor(Theme.foreground)
-				Text(loc("Add \(site) to “\(cred.name)” so Bramble offers it here automatically?"))
-					.font(.subheadline).foregroundColor(Theme.foreground)
+			// The app's dialog: round, its title in Nunito.
+			VStack(alignment: .leading, spacing: 16) {
+				if let vault = VaultTag.name { VaultTag(name: vault) }
+				Text(title)
+					.font(.heading(.title3)).foregroundColor(Theme.foreground)
+				Text(message)
+					.font(.app(.subheadline)).foregroundColor(Theme.muted)
 					.fixedSize(horizontal: false, vertical: true)
-				Button(action: onConfirm) {
-					Text(loc("Fill and save")).font(.subheadline.weight(.semibold))
-						.frame(maxWidth: .infinity).padding(.vertical, 12)
-						.foregroundColor(.black).background(Theme.foreground)
-						.clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+				ForEach(answers.indices, id: \.self) { i in
+					if i == 0 {
+						Button(answers[i].label, action: answers[i].action).buttonStyle(PillButtonStyle())
+					} else {
+						Button(answers[i].label, action: answers[i].action).buttonStyle(TextButtonStyle())
+							.frame(maxWidth: .infinity)
+					}
 				}
-				.buttonStyle(.plain)
-				Button(action: onDecline) {
-					Text(loc("Just fill")).font(.subheadline.weight(.medium))
-						.frame(maxWidth: .infinity).padding(.vertical, 12)
-						.foregroundColor(Theme.foreground)
-						.clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-						.overlay(
-							RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(
-								Theme.border, lineWidth: 1))
-				}
-				.buttonStyle(.plain)
 			}
-			.padding(20).background(Theme.card)
-			.clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-			.overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(Theme.border, lineWidth: 1))
+			.padding(22).background(Theme.card)
+			.clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
+			.overlay(RoundedRectangle(cornerRadius: 26, style: .continuous).strokeBorder(Theme.border, lineWidth: 1))
+			.shadow(color: .black.opacity(0.25), radius: 24, y: 12)
 			.padding(.horizontal, 24)
 		}
+	}
+}
+
+// --- save (iOS 26.2): what the person sees once the vault is open ---
+
+/// What happened, briefly, before the sheet closes itself.
+private struct SavedView: View {
+	let message: String
+	var body: some View {
+		VStack(spacing: 12) {
+			Image(systemName: "checkmark.circle.fill").font(.app(.largeTitle)).foregroundColor(Theme.ink)
+				.accessibilityHidden(true)
+			Text(message).font(.heading(.title3)).foregroundColor(Theme.foreground)
+		}
+		.frame(maxWidth: .infinity, maxHeight: .infinity)
+		.overlay(alignment: .topLeading) {
+			if let vault = VaultTag.name { VaultTag(name: vault).padding(.horizontal, 20).padding(.top, 16) }
+		}
+		.background(Theme.background.ignoresSafeArea())
+	}
+}
+
+// --- insert (iOS 18): pick an item, then the value to put in the field ---
+
+private struct InsertPickerView: View {
+	let items: [InsertItem]
+	let onSelect: (InsertItem) -> Void
+	let onCancel: () -> Void
+	@State private var query = ""
+	private let haystacks: [String]
+
+	init(items: [InsertItem], onSelect: @escaping (InsertItem) -> Void, onCancel: @escaping () -> Void) {
+		self.items = items
+		self.onSelect = onSelect
+		self.onCancel = onCancel
+		haystacks = items.map { "\($0.name) \($0.detail)".lowercased() }
+	}
+
+	private enum Row: Identifiable {
+		case label(String)
+		case item(InsertItem)
+
+		var id: String {
+			switch self {
+			case .label(let text): return "label:\(text)"
+			case .item(let item): return "item:\(item.id)"
+			}
+		}
+	}
+
+	// Each kind under its own heading; a search keeps the headings, as the matches can be of any kind.
+	private var rows: [Row] {
+		let tokens = query.lowercased().split(whereSeparator: { $0.isWhitespace })
+		let shown = tokens.isEmpty
+			? items : zip(items, haystacks).filter { _, hay in tokens.allSatisfy { hay.contains($0) } }.map(\.0)
+		if shown.isEmpty {
+			return [.label(items.isEmpty ? loc("Nothing saved yet.") : loc("Nothing matching \(query)"))]
+		}
+		return [(InsertItem.Kind.login, loc("Logins")), (.card, loc("Cards")), (.identity, loc("Identities"))]
+			.flatMap { kind, title -> [Row] in
+				let group = shown.filter { $0.kind == kind }
+				return group.isEmpty ? [] : [.label(title)] + group.map(Row.item)
+			}
+	}
+
+	var body: some View {
+		VStack(spacing: 0) {
+			SheetHeader(title: "Bramble", onCancel: onCancel)
+			if !items.isEmpty { SearchField(query: $query, placeholder: "Search") }
+			List {
+				ForEach(rows) { row in
+					Group {
+						switch row {
+						case .label(let text):
+							SectionLabel(text: text)
+						case .item(let item):
+							Button { onSelect(item) } label: { RowView(name: item.name, detail: item.detail) }
+								.buttonStyle(.plain)
+						}
+					}
+					.sheetRow()
+				}
+			}
+			.sheetList()
+		}
+		.frame(maxWidth: .infinity, maxHeight: .infinity)
+		.background(Theme.background.ignoresSafeArea())
+	}
+}
+
+private func fieldLabel(_ field: ItemField) -> String {
+	switch field.key {
+	case "username": return loc("Username")
+	case "password": return loc("Password")
+	case "totp": return loc("One-time code")
+	case "cardholder": return loc("Cardholder name")
+	case "number": return loc("Card number")
+	case "expiry": return loc("Expires")
+	case "cvv": return loc("CVV")
+	case "name": return loc("Name")
+	case "email": return loc("Email")
+	case "phone": return loc("Phone")
+	case "company": return loc("Company")
+	case "street": return loc("Street address")
+	case "city": return loc("City")
+	case "region": return loc("Region")
+	case "postalCode": return loc("Postal code")
+	case "country": return loc("Country or region")
+	case "birthday": return loc("Birthday")
+	default: return field.label ?? ""
+	}
+}
+
+private struct InsertFieldsView: View {
+	let item: InsertItem
+	let onInsert: (ItemField) -> Void
+	/// Back to the list.
+	let onCancel: () -> Void
+
+	var body: some View {
+		VStack(spacing: 0) {
+			SheetHeader(verbatim: item.name, onCancel: onCancel)
+			List {
+				ForEach(item.fields.indices, id: \.self) { i in
+					Button { onInsert(item.fields[i]) } label: { FieldRow(field: item.fields[i]) }
+						.buttonStyle(.plain)
+						.sheetRow()
+				}
+			}
+			.sheetList()
+		}
+		.frame(maxWidth: .infinity, maxHeight: .infinity)
+		.background(Theme.background.ignoresSafeArea())
+	}
+}
+
+/// A value's name over the value as the list shows it (a secret masked, a code live).
+private struct FieldRow: View {
+	let field: ItemField
+	@Environment(\.dynamicTypeSize) private var typeSize
+
+	var body: some View {
+		VStack(alignment: .leading, spacing: 2) {
+			Text(fieldLabel(field)).font(.app(.footnote)).foregroundColor(Theme.muted)
+			if field.key == "totp" {
+				TimelineView(.periodic(from: .now, by: 1)) { context in value(at: context.date) }
+			} else {
+				value(at: Date())
+			}
+		}
+		.padding(.vertical, 10)
+		.frame(maxWidth: .infinity, alignment: .leading)
+		.contentShape(Rectangle())
+		.overlay(alignment: .bottom) { Rectangle().fill(Theme.border).frame(height: 1) }
+		.accessibilityElement(children: .combine)
+	}
+
+	private func value(at now: Date) -> some View {
+		let shown = InsertText.shown(field, now: now)
+		return Text(breakable(shown)).font(.app(.body)).foregroundColor(Theme.foreground)
+			.lineLimit(typeSize.isAccessibilitySize ? nil : 3)
+			.accessibilityLabel(shown == InsertText.mask ? Text("Hidden") : Text(verbatim: shown))
 	}
 }
 
 // --- passkey picker (only when several stored passkeys match one get() request) ---
 
 private struct PasskeyPickerView: View {
-	@ScaledMetric private var avatar: CGFloat = 40
+	@ScaledMetric private var avatar: CGFloat = 38
 	@Environment(\.dynamicTypeSize) private var typeSize
 	let choices: [Passkey]
 	let onSelect: (Passkey) -> Void
@@ -484,38 +857,29 @@ private struct PasskeyPickerView: View {
 
 	var body: some View {
 		VStack(spacing: 0) {
-			HStack(spacing: 10) {
-				Glyph(size: 26)
-				Text("Choose a passkey").font(.title3.weight(.semibold))
-					.foregroundColor(Theme.foreground)
-					.sheetTitle()
-				Spacer()
-				Button("Cancel", action: onCancel).foregroundColor(Theme.muted)
-			}
-			.sheetTitleRow()
-			.padding(.horizontal, 20).padding(.top, 16).padding(.bottom, 12)
-			Rectangle().fill(Theme.border).frame(height: 1).opacity(0.6)
+			SheetHeader(title: "Choose a passkey", onCancel: onCancel)
 			ScrollView {
-				VStack(alignment: .leading, spacing: 10) {
+				VStack(alignment: .leading, spacing: 0) {
 					ForEach(choices, id: \.credentialId) { pk in
 						Button { onSelect(pk) } label: {
 							HStack(spacing: 12) {
-								Image(systemName: "person.badge.key.fill").font(.body)
+								Image(systemName: "person.badge.key.fill").font(.app(.body))
 									.foregroundColor(Theme.foreground)
-									.frame(width: avatar, height: avatar).background(Theme.chip)
-									.clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+									.frame(width: avatar, height: avatar).background(Theme.fill)
+									.clipShape(Circle())
 								VStack(alignment: .leading, spacing: 2) {
 									Text(pk.userName.isEmpty ? pk.rpId : pk.userName)
-										.font(.callout.weight(.semibold)).foregroundColor(Theme.foreground)
-									Text(breakable(pk.rpId)).font(.subheadline).foregroundColor(Theme.muted)
+										.font(.app(.callout, weight: 600)).foregroundColor(Theme.foreground)
+									Text(breakable(pk.rpId)).font(.app(.subheadline)).foregroundColor(Theme.muted)
 										.lineLimit(typeSize.isAccessibilitySize ? nil : 1)
 								}
 								Spacer(minLength: 0)
 							}
-							.padding(12).background(Theme.card)
-							.clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-							.overlay(
-								RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Theme.border, lineWidth: 1))
+							.padding(.vertical, 10)
+							.contentShape(Rectangle())
+							.overlay(alignment: .bottom) {
+								Rectangle().fill(Theme.border).frame(height: 1).padding(.leading, avatar + 12)
+							}
 						}
 						.buttonStyle(.plain)
 					}
@@ -533,6 +897,7 @@ private struct PasskeyPickerView: View {
 private final class UnlockModel: ObservableObject {
 	@Published var busy = false
 	@Published var error: String?
+	@Published var focusPassword = false
 	let hasBiometric: Bool
 	let biometricLabel: String
 	let biometricSymbol: String
@@ -553,8 +918,9 @@ private final class UnlockModel: ObservableObject {
 	}
 }
 
-// Mirrors the app's auth screen: glyph, heading, then a card with (when a cached key
-// exists) a Face ID / passcode button and the master-password field + Unlock button.
+// Mirrors the app's unlock screen: the glyph, the vault's name in Nunito (a menu of the others when
+// there are several), what it asks for, then (when a cached key exists) a Face ID / passcode pill and
+// the master-password field. One surface, no card behind the form.
 private struct UnlockView: View {
 	@ObservedObject var model: UnlockModel
 	@Environment(\.dynamicTypeSize) private var typeSize
@@ -565,21 +931,24 @@ private struct UnlockView: View {
 	var body: some View {
 		VStack(spacing: 0) {
 			HStack {
-				Button("Cancel", action: model.onCancel).foregroundColor(Theme.muted)
 				Spacer()
+				Button("Cancel", action: model.onCancel).buttonStyle(TextButtonStyle())
 			}
 			.padding(.horizontal, 20)
 			.padding(.top, 16)
 
 			ScrollView {
-				VStack(alignment: .leading, spacing: 20) {
-					HStack { Spacer(); Glyph(size: 64); Spacer() }.padding(.top, 24)
-					Text("Enter your master password to unlock your vault")
-						.font(.title2)
-						.foregroundColor(Theme.foreground)
+				VStack(spacing: 0) {
+					Glyph(size: 64).padding(.top, 24).padding(.bottom, 14)
+					VaultTitle().disabled(model.busy)
+					Text("Unlock your vault to proceed")
+						.font(.app(.callout))
+						.foregroundColor(Theme.muted)
+						.multilineTextAlignment(.center)
 						.fixedSize(horizontal: false, vertical: true)
+						.padding(.top, 4).padding(.bottom, 24)
 
-					VStack(spacing: 18) {
+					VStack(spacing: 12) {
 						if model.hasBiometric {
 							Button {
 								model.error = nil
@@ -587,13 +956,11 @@ private struct UnlockView: View {
 								model.onBiometric()
 							} label: {
 								IconAndLabel {
-									Image(systemName: model.biometricSymbol).font(.subheadline)
-									Text("Unlock with \(model.biometricLabel)").font(.subheadline.weight(.semibold))
+									Image(systemName: model.biometricSymbol)
+									Text("Unlock with \(model.biometricLabel)")
 								}
-								.frame(maxWidth: .infinity).padding(.vertical, 12)
-								.background(Theme.foreground).foregroundColor(.black)
-								.clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
 							}
+							.buttonStyle(PillButtonStyle())
 							.disabled(model.busy)
 						}
 
@@ -601,10 +968,12 @@ private struct UnlockView: View {
 						// a label over it instead.
 						VStack(alignment: .leading, spacing: 6) {
 							if typeSize.isAccessibilitySize {
-								Text("Master password").font(.footnote).foregroundColor(Theme.muted)
+								Text("Master password").font(.app(.footnote)).foregroundColor(Theme.muted)
 									.accessibilityHidden(true)
 							}
-							HStack(spacing: 8) {
+							HStack(spacing: 10) {
+								Image(systemName: "lock").font(.app(.subheadline)).foregroundColor(Theme.muted)
+									.accessibilityHidden(true)
 								Group {
 									if showPassword {
 										TextField(placeholder, text: $password)
@@ -612,6 +981,7 @@ private struct UnlockView: View {
 										SecureField(placeholder, text: $password)
 									}
 								}
+								.font(.app(.body))
 								.accessibilityLabel(Text("Master password"))
 								.textContentType(.password)
 								.autocorrectionDisabled()
@@ -621,46 +991,29 @@ private struct UnlockView: View {
 								.onSubmit(submit)
 								Button { showPassword.toggle() } label: {
 									Image(systemName: showPassword ? "eye.slash" : "eye")
-										.font(.subheadline).foregroundColor(Theme.muted)
+										.font(.app(.subheadline)).foregroundColor(Theme.muted)
 								}
 							}
-							.padding(12)
-							.background(Theme.input)
-							.clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-							.overlay(
-								RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(Theme.border, lineWidth: 1))
+							.modifier(FieldBox())
 						}
 
 						if let error = model.error {
-							Text(error).font(.footnote).foregroundColor(Theme.destructive)
+							Text(error).font(.app(.footnote)).foregroundColor(Theme.destructive)
 								.frame(maxWidth: .infinity, alignment: .leading)
 						}
 
+						// With Face ID offered first, the password's button is the outline beside it.
 						Button(action: submit) {
 							IconAndLabel {
 								if model.busy {
-									ProgressView().tint(model.hasBiometric ? Theme.foreground : .black)
-								} else {
-									Image(systemName: "asterisk").font(.subheadline.weight(.bold))
+									ProgressView().tint(model.hasBiometric ? Theme.foreground : Theme.onPrimary)
 								}
-								Text("Unlock Vault").font(.subheadline.weight(.semibold))
+								Text("Unlock Vault")
 							}
-							.frame(maxWidth: .infinity).padding(.vertical, 12)
-							.foregroundColor(model.hasBiometric ? Theme.foreground : .black)
-							.background(model.hasBiometric ? Color.clear : Theme.foreground)
-							.clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-							.overlay(
-								model.hasBiometric
-									? RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(
-										Theme.border, lineWidth: 1) : nil)
 						}
+						.buttonStyle(PillButtonStyle(filled: !model.hasBiometric))
 						.disabled(model.busy || password.isEmpty)
 					}
-					.padding(20)
-					.background(Theme.card)
-					.clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-					.overlay(
-						RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Theme.border, lineWidth: 1))
 				}
 				.padding(.horizontal, 24)
 				.padding(.bottom, 24)
@@ -673,6 +1026,7 @@ private struct UnlockView: View {
 			// viewDidAppear, not here: .onAppear is too early for the Keychain to present it.
 			if !model.hasBiometric { focused = true }
 		}
+		.onReceive(model.$focusPassword) { if $0 { focused = true } }
 	}
 
 	private var placeholder: LocalizedStringKey {
@@ -684,6 +1038,53 @@ private struct UnlockView: View {
 		model.error = nil
 		model.busy = true
 		model.onPassword(password)
+	}
+}
+
+// --- save + generate types (iOS 26.2) ---
+
+extension Cred: SaveCandidate {}
+
+/// A save request in the terms AutofillSave reads.
+private struct SaveRequest {
+	let hosts: [String]
+	let name: String
+	let url: String
+	let username: String
+	let password: String
+	let event: SaveEvent
+
+	@available(iOS 26.2, *)
+	init(_ request: ASSavePasswordRequest) {
+		hosts = AutofillMatch.hosts([request.serviceIdentifier])
+		let host = hosts.first ?? ""
+		// A website is named by its host, as New login names it; an app by its own name.
+		let appName = [request.title, request.serviceIdentifier.displayName]
+			.compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }.first { !$0.isEmpty }
+		name = host.isEmpty ? appName ?? "" : host
+		url = host.isEmpty ? "" : "https://\(host)"
+		username = request.credential.user
+		password = request.credential.password
+		switch request.event {
+		case .userInitiated: event = .userInitiated
+		case .generatedPasswordFilled: event = .generatedPasswordFilled
+		default: event = .formDidDisappear
+		}
+	}
+
+	var pending: PendingLogin {
+		PendingLogin(name: name, url: url, username: username, password: password)
+	}
+}
+
+@available(iOS 26.2, *)
+extension PasswordGenerator.Kind {
+	fileprivate var system: ASGeneratedPassword.Kind {
+		switch self {
+		case .strong: return .strong
+		case .alphanumeric: return .alphanumeric
+		case .passphrase: return .passphrase
+		}
 	}
 }
 
@@ -706,7 +1107,17 @@ class CredentialProviderViewController: ASCredentialProviderViewController {
 	private var pendingPasskey: PasskeyGet?
 	// Set while satisfying a passkey create(); onUnlocked() branches to the registration path.
 	private var pendingPasskeyCreate: PasskeyCreate?
+	// Set while answering a save (iOS 26.2): onUnlocked() decides against the open vault.
+	private var pendingSave: SaveRequest?
+	// Set while choosing text to insert (iOS 18+): onUnlocked() lists the vault's items.
+	private var pendingInsert = false
 	private var model: UnlockModel?
+	// The vault copy this request opened (AutofillCopies), and the copies its menu offers; none when
+	// the request named its vault (a suggestion, a passkey a sign-in lists).
+	private var copy: VaultCopy?
+	private var copies: [VaultCopy] = []
+	// The sheet is on screen, so a prompt can be put up at once (viewDidAppear has run).
+	private var appeared = false
 	// An unlock screen is up and still owes its automatic biometric prompt (fired in viewDidAppear).
 	private var pendingAutoBiometric = false
 	private var pendingNotice: (String, String)?
@@ -716,16 +1127,19 @@ class CredentialProviderViewController: ASCredentialProviderViewController {
 	override func prepareCredentialList(for serviceIdentifiers: [ASCredentialServiceIdentifier]) {
 		// Safari passes the full page URL here (e.g. https://github.com/login), while the
 		// stored services are bare hostnames; normalize both to a host so they compare.
-		pendingHosts = serviceIdentifiers.map { AutofillMatch.normalizeHost($0.identifier) }.filter { !$0.isEmpty }
+		pendingHosts = AutofillMatch.hosts(serviceIdentifiers)
 		pendingRecordId = nil
 		pendingOneTimeCode = false
+		openCopy()
 		resume()
 	}
 
 	override func prepareInterfaceToProvideCredential(for credentialIdentity: ASPasswordCredentialIdentity) {
+		let (vaultId, recordId) = untag(credentialIdentity.recordIdentifier ?? "")
 		pendingHosts = []
-		pendingRecordId = credentialIdentity.recordIdentifier
+		pendingRecordId = recordId
 		pendingOneTimeCode = false
+		openCopy(vaultId: vaultId)
 		resume()
 	}
 
@@ -735,9 +1149,10 @@ class CredentialProviderViewController: ASCredentialProviderViewController {
 	override func prepareOneTimeCodeCredentialList(
 		for serviceIdentifiers: [ASCredentialServiceIdentifier]
 	) {
-		pendingHosts = serviceIdentifiers.map { AutofillMatch.normalizeHost($0.identifier) }.filter { !$0.isEmpty }
+		pendingHosts = AutofillMatch.hosts(serviceIdentifiers)
 		pendingRecordId = nil
 		pendingOneTimeCode = true
+		openCopy()
 		resume()
 	}
 
@@ -761,16 +1176,14 @@ class CredentialProviderViewController: ASCredentialProviderViewController {
 	override func provideCredentialWithoutUserInteraction(
 		for credentialIdentity: ASPasswordCredentialIdentity
 	) {
+		let (vaultId, recordId) = untag(credentialIdentity.recordIdentifier ?? "")
+		openCopy(vaultId: vaultId)
 		guard let vek = loadSession(), (try? unlockWithVek(vekB64: vek)) != nil else {
 			cancel(.userInteractionRequired)
 			return
 		}
 		saveSession(vek)  // slide the keep-unlocked window, as the interactive path does
-		guard let bundle = loadBundle(),
-			let json = try? decryptWithVek(ivB64: bundle.iv, ciphertextB64: bundle.ct),
-			let creds = try? JSONDecoder().decode([Cred].self, from: Data(json.utf8)),
-			let cred = creds.first(where: { $0.recordId == credentialIdentity.recordIdentifier })
-		else {
+		guard let cred = loadLogins()?.first(where: { $0.recordId == recordId }) else {
 			cancel(.userInteractionRequired)
 			return
 		}
@@ -806,6 +1219,8 @@ class CredentialProviderViewController: ASCredentialProviderViewController {
 			cancel(.userInteractionRequired)
 			return
 		}
+		let id = identity.credentialID.base64EncodedString()
+		openCopy(vaultId: untag(identity.recordIdentifier ?? "").vaultId, credentialIds: [id])
 		guard req.userVerificationPreference != .required,
 			let vek = loadSession(), (try? unlockWithVek(vekB64: vek)) != nil
 		else {
@@ -813,7 +1228,6 @@ class CredentialProviderViewController: ASCredentialProviderViewController {
 			return
 		}
 		saveSession(vek)
-		let id = identity.credentialID.base64EncodedString()
 		guard let pk = loadPasskeyBundle().first(where: { $0.credentialId == id && $0.rpId == identity.relyingPartyIdentifier })
 		else {
 			cancel(.userInteractionRequired)
@@ -830,9 +1244,11 @@ class CredentialProviderViewController: ASCredentialProviderViewController {
 			let identity = req.credentialIdentity as? ASPasskeyCredentialIdentity
 		else {
 			if #available(iOS 18.0, *), credentialRequest is ASOneTimeCodeCredentialRequest {
+				let (vaultId, recordId) = untag(credentialRequest.credentialIdentity.recordIdentifier ?? "")
 				pendingHosts = []
-				pendingRecordId = credentialRequest.credentialIdentity.recordIdentifier
+				pendingRecordId = recordId
 				pendingOneTimeCode = true
+				openCopy(vaultId: vaultId)
 				resume()
 			} else if let pwd = credentialRequest.credentialIdentity as? ASPasswordCredentialIdentity {
 				prepareInterfaceToProvideCredential(for: pwd)
@@ -848,9 +1264,11 @@ class CredentialProviderViewController: ASCredentialProviderViewController {
 		if #available(iOS 18.0, *), case .assertion(let input) = req.extensionInput {
 			prf = prfGet(input.prf)
 		}
+		let chosen = identity.credentialID.base64EncodedString()
 		pendingPasskey = PasskeyGet(
 			rpId: identity.relyingPartyIdentifier, clientDataHash: req.clientDataHash,
-			allowed: [], chosen: identity.credentialID.base64EncodedString(), prf: prf)
+			allowed: [], chosen: chosen, prf: prf)
+		openCopy(vaultId: untag(identity.recordIdentifier ?? "").vaultId, credentialIds: [chosen])
 		showUnlock()
 	}
 
@@ -866,11 +1284,12 @@ class CredentialProviderViewController: ASCredentialProviderViewController {
 		pendingOneTimeCode = false
 		var prf: PrfGet?
 		if #available(iOS 18.0, *) { prf = prfGet(requestParameters.extensionInput?.prf) }
+		let allowed = requestParameters.allowedCredentials.map { $0.base64EncodedString() }
 		pendingPasskey = PasskeyGet(
 			rpId: requestParameters.relyingPartyIdentifier,
 			clientDataHash: requestParameters.clientDataHash,
-			allowed: requestParameters.allowedCredentials.map { $0.base64EncodedString() },
-			chosen: nil, prf: prf)
+			allowed: allowed, chosen: nil, prf: prf)
+		openCopy(credentialIds: allowed)
 		showUnlock()
 	}
 
@@ -976,6 +1395,7 @@ class CredentialProviderViewController: ASCredentialProviderViewController {
 		pendingPasskeyCreate = PasskeyCreate(
 			rpId: identity.relyingPartyIdentifier, userName: identity.userName,
 			userHandle: identity.userHandle, clientDataHash: req.clientDataHash, prf: prf)
+		openCopy()
 		showUnlock()
 	}
 
@@ -992,13 +1412,10 @@ class CredentialProviderViewController: ASCredentialProviderViewController {
 			return
 		}
 		// Durable path: hand the credential to the main app to merge into the vault (it owns the
-		// vault + sync). Immediate path: also write the derived caches the extension can reach so
-		// the new passkey is usable for sign-in right away, before the app reconciles - otherwise
-		// the user would have to open Bramble before they could use what they just created. Both
-		// are byte-for-byte what the main app's setIndex rebuild produces, so reconciliation on
-		// next unlock is idempotent. See docs/passkey-provider.md.
+		// vault + sync). A sign-in reads it from there too until then (loadPasskeyBundle), and the OS
+		// gets its identity now, so the new passkey works right away rather than only once the user
+		// has opened Bramble. See docs/passkey-provider.md.
 		stashPendingPasskey(reg, req: req)
-		appendToPasskeyBundle(reg, req: req)
 		registerPasskeyIdentity(reg, req: req)
 		let credential: ASPasskeyRegistrationCredential
 		if #available(iOS 18.0, *), let prf = req.prf {
@@ -1019,7 +1436,8 @@ class CredentialProviderViewController: ASCredentialProviderViewController {
 	}
 
 	// The extension can't write the vault, so encrypt the new credential under the VEK and
-	// append it to the App Group handoff; the main app drains + persists it on next launch.
+	// append it to the App Group handoff; the main app drains + persists it on next launch. Until
+	// then a sign-in finds it there (loadPasskeyBundle).
 	@available(iOS 17.0, *)
 	private func stashPendingPasskey(_ reg: PasskeyRegistration, req: PasskeyCreate) {
 		// Mirrors core's PasskeyCredential (all base64 fields STANDARD, as elsewhere).
@@ -1042,51 +1460,7 @@ class CredentialProviderViewController: ASCredentialProviderViewController {
 		AppGroupHandoff.append(["iv": enc.iv, "ciphertext": enc.ciphertext], to: .passkeys)
 	}
 
-	// Immediate-use bridge #1: append the new passkey to the (VEK-encrypted) assertion bundle so
-	// a sign-in can find it before the main app reconciles. Same StoredPasskey shape the main app
-	// writes (all STANDARD base64); the main app's next setIndex rebuild reproduces it exactly.
-	@available(iOS 17.0, *)
-	private func appendToPasskeyBundle(_ reg: PasskeyRegistration, req: PasskeyCreate) {
-		// Locked against the app republishing the bundle mid-append, which would revert it.
-		AppGroupHandoff.locked { appendToPasskeyBundleLocked(reg, req: req) }
-	}
-
-	@available(iOS 17.0, *)
-	private func appendToPasskeyBundleLocked(_ reg: PasskeyRegistration, req: PasskeyCreate) {
-		let defaults = UserDefaults(suiteName: BrambleVault.appGroup)
-		// [String: Any], not [String: String]: `alg` is a number, and the stricter cast would
-		// return nil for a bundle containing one, silently dropping every passkey already in it.
-		var list: [[String: Any]] = []
-		if let data = defaults?.data(forKey: BrambleVault.passkeyBundleKey),
-			let d = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
-			let iv = d["iv"] as? String, let ct = d["ciphertext"] as? String,
-			let json = try? decryptWithVek(ivB64: iv, ciphertextB64: ct),
-			let existing = (try? JSONSerialization.jsonObject(with: Data(json.utf8))) as? [[String: Any]]
-		{
-			list = existing
-		}
-		list.append([
-			"credentialId": reg.credentialId,
-			"rpId": req.rpId,
-			"userName": req.userName,
-			"userHandle": req.userHandle.base64EncodedString(),
-			"privateKey": reg.privateKey,
-			// We only ever mint ES256; imported EdDSA passkeys reach this bundle from the main
-			// app's setIndex rebuild, not from here.
-			"alg": -7,
-			"prf": prfSecrets(reg),
-		])
-		guard let plain = try? JSONSerialization.data(withJSONObject: list),
-			let str = String(data: plain, encoding: .utf8),
-			let enc = try? encryptWithVek(plaintext: str),
-			let blob = try? JSONSerialization.data(withJSONObject: [
-				"iv": enc.iv, "ciphertext": enc.ciphertext,
-			])
-		else { return }
-		defaults?.set(blob, forKey: BrambleVault.passkeyBundleKey)
-	}
-
-	// Immediate-use bridge #2: register the new credential's OS identity so iOS offers Bramble for
+	// Immediate use: register the new credential's OS identity so iOS offers Bramble for
 	// this site's sign-in right away. saveCredentialIdentities is an additive UPSERT (we only know
 	// this one credential); the main app's authoritative replaceCredentialIdentities (full set from
 	// the vault) supersedes it on next unlock.
@@ -1095,7 +1469,8 @@ class CredentialProviderViewController: ASCredentialProviderViewController {
 		guard let credID = Data(base64Encoded: reg.credentialId) else { return }
 		let identity = ASPasskeyCredentialIdentity(
 			relyingPartyIdentifier: req.rpId, userName: req.userName,
-			credentialID: credID, userHandle: req.userHandle, recordIdentifier: reg.credentialId)
+			credentialID: credID, userHandle: req.userHandle,
+			recordIdentifier: bundleVaultId().map { AutofillCopies.tag($0, reg.credentialId) } ?? reg.credentialId)
 		let store = ASCredentialIdentityStore.shared
 		store.getState { state in
 			guard state.isEnabled else { return }
@@ -1103,17 +1478,25 @@ class CredentialProviderViewController: ASCredentialProviderViewController {
 		}
 	}
 
-	// Decrypt the passkey bundle (empty if none / not unlocked). VEK must already be loaded.
+	// Decrypt the passkey bundle (empty if none / not unlocked), with the passkeys minted here that
+	// the app hasn't taken in yet. Only the app writes the bundle, whole: a passkey added to it here
+	// was lost when the app wrote it again first. VEK must already be loaded.
 	private func loadPasskeyBundle() -> [Passkey] {
-		guard
-			let data = UserDefaults(suiteName: BrambleVault.appGroup)?.data(
-				forKey: BrambleVault.passkeyBundleKey),
-			let d = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
-			let iv = d["iv"] as? String, let ct = d["ciphertext"] as? String,
+		var bundle: [Passkey] = []
+		if let iv = copy?.passkeyIv, let ct = copy?.passkeyCiphertext,
 			let json = try? decryptWithVek(ivB64: iv, ciphertextB64: ct),
 			let creds = try? JSONDecoder().decode([Passkey].self, from: Data(json.utf8))
-		else { return [] }
-		return creds
+		{
+			bundle = creds
+		}
+		// Another vault's records don't open under this VEK, and are left out.
+		let pending: [Passkey] = AppGroupHandoff.peek(.passkeys).compactMap { record in
+			guard let iv = record["iv"], let ct = record["ciphertext"],
+				let json = try? decryptWithVek(ivB64: iv, ciphertextB64: ct)
+			else { return nil }
+			return try? JSONDecoder().decode(Passkey.self, from: Data(json.utf8))
+		}
+		return AppGroupHandoff.withPending(bundle, pending) { $0.credentialId }
 	}
 
 	private func showUnlock(message: String? = nil) {
@@ -1130,6 +1513,8 @@ class CredentialProviderViewController: ASCredentialProviderViewController {
 		// Never re-fire the gate for a cache we just retired, and never talk over a message.
 		pendingAutoBiometric = m.hasBiometric && message == nil
 		host(UnlockView(model: m))
+		// Already on screen (another vault chosen from the menu): viewDidAppear won't come again.
+		if appeared { DispatchQueue.main.async { [weak self] in self?.autoBiometric() } }
 	}
 
 	// Fire the Face ID / passcode prompt HERE, not from the view's .onAppear: that runs while
@@ -1139,12 +1524,20 @@ class CredentialProviderViewController: ASCredentialProviderViewController {
 	// dismissing. See docs/mobile-port.md (the "not running foreground" gotcha).
 	override func viewDidAppear(_ animated: Bool) {
 		super.viewDidAppear(animated)
+		appeared = true
 		// An alert needs the view on screen, which prepareInterface runs before.
 		if let (title, message) = pendingNotice {
 			pendingNotice = nil
 			showError(title, message)
 			return
 		}
+		// Focus asked for in .onAppear is lost when the sheet isn't up yet, as under Insert.
+		if let m = model, !m.hasBiometric { m.focusPassword = true }
+		autoBiometric()
+	}
+
+	/// The unlock screen's own Face ID / passcode prompt, once per screen.
+	private func autoBiometric() {
 		guard pendingAutoBiometric, let m = model else { return }
 		pendingAutoBiometric = false
 		m.busy = true
@@ -1257,8 +1650,13 @@ class CredentialProviderViewController: ASCredentialProviderViewController {
 
 	// VEK is loaded in the native core; decrypt the bundle and show the list (or fill).
 	private func onUnlocked() {
-		// Start / slide the keep-unlocked window (no-op if the feature is off).
-		if let vek = try? exportVek() { saveSession(vek) }
+		model = nil  // the unlock screen is done, so its busy no longer holds the menu
+		// Start / slide the keep-unlocked window (no-op if the feature is off), and open what was
+		// sealed for this vault while it was locked.
+		if let vek = try? exportVek() {
+			saveSession(vek)
+			unsealPending(vek)
+		}
 		// A passkey get() / create() takes a separate path (the login bundle is irrelevant).
 		if pendingPasskey != nil {
 			if #available(iOS 17.0, *) { handlePasskeyUnlocked() } else { cancel(.failed) }
@@ -1268,27 +1666,7 @@ class CredentialProviderViewController: ASCredentialProviderViewController {
 			if #available(iOS 17.0, *) { handlePasskeyCreateUnlocked() } else { cancel(.failed) }
 			return
 		}
-		guard let bundle = loadBundle() else {
-			let pending = pendingOneTimeCode ? [] : loadPendingLogins()
-			showList(
-				matches: closestFirst(pending.filter { matchesRequested($0) }), all: pending,
-				requestedHost: pendingHosts.first)
-			return
-		}
-		do {
-			let json = try decryptWithVek(ivB64: bundle.iv, ciphertextB64: bundle.ct)
-			let saved = (try? JSONDecoder().decode([Cred].self, from: Data(json.utf8))) ?? []
-			var creds = Self.withPending(saved, loadPendingLogins())
-			// A code request can only be satisfied by a login whose key actually generates one,
-			// so don't offer the rest (a password-only entry would just dead-end).
-			if pendingOneTimeCode { creds = creds.filter { Totp.generate($0.totp) != nil } }
-			if let rid = pendingRecordId, let c = creds.first(where: { $0.recordId == rid }) {
-				select(c)
-			} else {
-				let matches = closestFirst(creds.filter { matchesRequested($0) })
-				showList(matches: matches, all: creds, requestedHost: pendingHosts.first)
-			}
-		} catch {
+		guard var creds = loadLogins() else {
 			// The gate opened but its VEK does not decrypt this bundle: the cache belongs to another
 			// vault, or to an install before this one. The underlying error is a Rust aead failure
 			// and means nothing to anyone, so retire the cache and ask for the master password.
@@ -1296,6 +1674,24 @@ class CredentialProviderViewController: ASCredentialProviderViewController {
 			showUnlock(
 				message: String(
 					localized: "This device's saved key is out of date. Enter your master password."))
+			return
+		}
+		if let save = pendingSave {
+			if #available(iOS 26.2, *) { decideSave(save, logins: creds, interactive: true) } else { cancel(.failed) }
+			return
+		}
+		if pendingInsert {
+			if #available(iOS 18.0, *) { showInsert(creds) } else { cancel(.failed) }
+			return
+		}
+		// A code request can only be satisfied by a login whose key actually generates one,
+		// so don't offer the rest (a password-only entry would just dead-end).
+		if pendingOneTimeCode { creds = creds.filter { Totp.generate($0.totp) != nil } }
+		if let rid = pendingRecordId, let c = creds.first(where: { $0.recordId == rid }) {
+			select(c)
+		} else {
+			let matches = closestFirst(creds.filter { matchesRequested($0) })
+			showList(matches: matches, all: creds, requestedHost: pendingHosts.first)
 		}
 	}
 
@@ -1323,18 +1719,10 @@ class CredentialProviderViewController: ASCredentialProviderViewController {
 	}
 
 	// Queue it for the app before filling: a password on the site but saved nowhere would lock the
-	// user out of the account they are making. Checked back from the queue, since append can't fail loudly.
+	// user out of the account they are making.
 	private func saveNewLogin(name: String, username: String, password: String) -> Bool {
 		let url = associationHost().map { "https://\($0)" } ?? ""
-		guard
-			let json = try? JSONSerialization.data(withJSONObject: [
-				"name": name, "url": url, "username": username, "password": password,
-			]),
-			let plaintext = String(data: json, encoding: .utf8),
-			let enc = try? encryptWithVek(plaintext: plaintext)
-		else { return false }
-		AppGroupHandoff.append(["iv": enc.iv, "ciphertext": enc.ciphertext], to: .logins)
-		guard AppGroupHandoff.peek(.logins).contains(where: { $0["iv"] == enc.iv }) else { return false }
+		guard queue(PendingLogin(name: name, url: url, username: username, password: password)) else { return false }
 		complete(
 			Cred(
 				recordId: "", name: name, username: username, password: password, services: [], totp: nil,
@@ -1342,31 +1730,58 @@ class CredentialProviderViewController: ASCredentialProviderViewController {
 		return true
 	}
 
-	// Logins made with "New login" that the app hasn't saved yet, so signing in right after signing
-	// up finds them. Another vault's don't decrypt and are skipped.
-	private func loadPendingLogins() -> [Cred] {
+	// --- the pending-login queue (the app adds or updates each record, then removes it) ---
+
+	/// Hand a login to the app, checked back from the queue since append can't fail loudly; then drop
+	/// the records it replaces: `replacing`, and any earlier one it tells again (PendingLogin.replaces).
+	private func queue(_ login: PendingLogin, replacing: Set<String> = []) -> Bool {
+		guard let plaintext = login.json, let enc = try? encryptWithVek(plaintext: plaintext) else { return false }
+		AppGroupHandoff.append(["iv": enc.iv, "ciphertext": enc.ciphertext], to: .logins)
+		guard AppGroupHandoff.peek(.logins).contains(where: { $0["iv"] == enc.iv }) else { return false }
+		let told = loadPending().filter { $0.iv != enc.iv && login.replaces($0.login) }.map(\.iv)
+		let stale = replacing.union(told)
+		if !stale.isEmpty { AppGroupHandoff.remove(ivs: stale, from: .logins) }
+		return true
+	}
+
+	/// The queue's records this vault's key opens, oldest first. Another vault's are skipped, and a
+	/// sealed one until it is unsealed.
+	private func loadPending() -> [(iv: String, login: PendingLogin)] {
 		AppGroupHandoff.peek(.logins).compactMap { record in
 			guard let iv = record["iv"], let ct = record["ciphertext"],
 				let json = try? decryptWithVek(ivB64: iv, ciphertextB64: ct),
-				let d = (try? JSONSerialization.jsonObject(with: Data(json.utf8))) as? [String: String],
-				let password = d["password"], !password.isEmpty
+				let login = PendingLogin(json: json)
 			else { return nil }
-			let username = d["username"] ?? ""
-			let url = d["url"] ?? ""
-			return Cred(
-				recordId: "pending:\(iv)", name: (d["name"] ?? "").isEmpty ? username : d["name"]!,
-				username: username, password: password, services: url.isEmpty ? [] : [url], totp: nil,
-				subdomainMatch: nil)
+			return (iv, login)
 		}
 	}
 
-	// The saved logins plus the pending ones, minus any the app has saved since.
-	private static func withPending(_ saved: [Cred], _ pending: [Cred]) -> [Cred] {
-		var out = saved
-		for p in pending where !out.contains(where: { $0.password == p.password && $0.username == p.username }) {
-			out.append(p)
+	/// The saved logins with the queue laid over them, so signing in right after signing up, or after
+	/// a password change, finds what the app hasn't saved yet. Nil when the bundle doesn't open under
+	/// the loaded VEK.
+	private func loadLogins() -> [Cred]? {
+		var saved: [Cred] = []
+		if let copy {
+			guard let json = try? decryptWithVek(ivB64: copy.iv, ciphertextB64: copy.ciphertext) else { return nil }
+			saved = (try? JSONDecoder().decode([Cred].self, from: Data(json.utf8))) ?? []
 		}
-		return out
+		return AutofillSave.withPending(saved, loadPending()) { base, iv, login in
+			Cred(
+				recordId: base?.recordId ?? "pending:\(iv)",
+				name: base?.name ?? (login.name.isEmpty ? login.username : login.name),
+				username: base?.username ?? login.username, password: login.password,
+				services: base?.services ?? (login.url.isEmpty ? [] : [login.url]), totp: base?.totp,
+				subdomainMatch: base?.subdomainMatch, fields: base?.fields)
+		}
+	}
+
+	/// Sealed logins this vault's key opens become ordinary pending ones (AutofillSeal), so everything
+	/// after reads one kind.
+	private func unsealPending(_ vekB64: String) {
+		guard #available(iOS 26.0, *), let vek = Data(base64Encoded: vekB64) else { return }
+		AutofillSeal.unsealQueue(vek: vek) { text in
+			(try? encryptWithVek(plaintext: text)).map { ["iv": $0.iv, "ciphertext": $0.ciphertext] }
+		}
 	}
 
 	/// Finish with whatever this request asked of the chosen login: its password, or a freshly
@@ -1389,13 +1804,19 @@ class CredentialProviderViewController: ASCredentialProviderViewController {
 
 	private func promptToAssociate(_ cred: Cred, site: String) {
 		host(
-			AssociationPromptView(
-				cred: cred, site: site,
-				onConfirm: { [weak self] in
-					self?.stashPendingAssociation(cred, uri: "https://\(site)", label: site)
-					self?.complete(cred)
-				},
-				onDecline: { [weak self] in self?.complete(cred) }))
+			PromptCard(
+				title: loc("Save to Bramble?"),
+				message: loc("Add \(site) to “\(cred.name)” so Bramble offers it here automatically?"),
+				answers: [
+					(
+						loc("Fill and save"),
+						{ [weak self] in
+							self?.stashPendingAssociation(cred, uri: "https://\(site)", label: site)
+							self?.complete(cred)
+						}
+					),
+					(loc("Just fill"), { [weak self] in self?.complete(cred) }),
+				]))
 	}
 
 	private func stashPendingAssociation(_ cred: Cred, uri: String, label: String) {
@@ -1413,6 +1834,8 @@ class CredentialProviderViewController: ASCredentialProviderViewController {
 	}
 
 	private func complete(_ cred: Cred) {
+		// So the save the OS asks for once this login is sent needs no sheet.
+		if #available(iOS 26.2, *) { RecentFills.record(username: cred.username, password: cred.password) }
 		extensionContext.completeRequest(
 			withSelectedCredential: ASPasswordCredential(user: cred.username, password: cred.password),
 			completionHandler: nil)
@@ -1436,20 +1859,241 @@ class CredentialProviderViewController: ASCredentialProviderViewController {
 	/// prepareInterfaceToProvideCredential with the same record.
 	@available(iOS 18.0, *)
 	private func provideOneTimeCodeWithoutUserInteraction(for identity: ASCredentialIdentity) {
+		let (vaultId, recordId) = untag(identity.recordIdentifier ?? "")
+		openCopy(vaultId: vaultId)
 		guard let vek = loadSession(), (try? unlockWithVek(vekB64: vek)) != nil else {
 			cancel(.userInteractionRequired)
 			return
 		}
 		saveSession(vek)  // slide the keep-unlocked window, as the interactive path does
-		guard let bundle = loadBundle(),
-			let json = try? decryptWithVek(ivB64: bundle.iv, ciphertextB64: bundle.ct),
-			let creds = try? JSONDecoder().decode([Cred].self, from: Data(json.utf8)),
-			let cred = creds.first(where: { $0.recordId == identity.recordIdentifier })
-		else {
+		guard let cred = loadLogins()?.first(where: { $0.recordId == recordId }) else {
 			cancel(.userInteractionRequired)
 			return
 		}
 		completeOneTimeCode(cred)
+	}
+
+	// --- generate (iOS 26.2): offered on a new-password field; needs nothing from the vault ---
+
+	@available(iOS 26.2, *)
+	override func performWithoutUserInteraction(generatePasswordsRequest request: ASGeneratePasswordsRequest) {
+		let rules = PasswordRules.pick(
+			quirks: request.passwordRulesFromQuirks, field: request.passwordFieldPasswordRules,
+			confirm: request.confirmPasswordFieldPasswordRules)
+		let results = PasswordGenerator.candidates(rules: rules, settings: generatorSettings()) { EffWordlist.bundled }
+			.map { ASGeneratedPassword(kind: $0.kind.system, value: $0.value) }
+		guard !results.isEmpty else {
+			cancel(.failed)
+			return
+		}
+		extensionContext.completeGeneratePasswordRequest(results: results, completionHandler: nil)
+	}
+
+	// Declared without UI (SupportsGeneratePasswordCredentialsWithUI is false): the same answer.
+	@available(iOS 26.2, *)
+	override func prepareInterface(for request: ASGeneratePasswordsRequest) {
+		performWithoutUserInteraction(generatePasswordsRequest: request)
+	}
+
+	// --- save (iOS 26.2): docs/ios-generate-save-insert.md, "Save" ---
+
+	@available(iOS 26.2, *)
+	override func performWithoutUserInteractionIfPossible(savePasswordRequest request: ASSavePasswordRequest) {
+		let save = SaveRequest(request)
+		if save.password.isEmpty || RecentFills.wasJustFilled(username: save.username, password: save.password) {
+			completeSave()
+			return
+		}
+		openCopy()
+		if let vek = loadSession(), (try? unlockWithVek(vekB64: vek)) != nil {
+			saveSession(vek)
+			unsealPending(vek)
+			guard let logins = loadLogins() else {
+				cancel(.userInteractionRequired)
+				return
+			}
+			decideSave(save, logins: logins, interactive: false)
+			return
+		}
+		// Locked, and nothing will ask for this password again: keep it now, sealed to the vault.
+		if save.event == .generatedPasswordFilled, seal(save.pending) {
+			completeSave()
+			return
+		}
+		cancel(.userInteractionRequired)
+	}
+
+	@available(iOS 26.2, *)
+	override func prepareInterface(for request: ASSavePasswordRequest) {
+		pendingSave = SaveRequest(request)
+		openCopy()
+		resume()
+	}
+
+	@available(iOS 26.2, *)
+	private func decideSave(_ save: SaveRequest, logins: [Cred], interactive: Bool) {
+		// What this request tells again isn't saved yet: a password filled while the form was open is
+		// decided again, with its username, now the form is sent, and goes when this is queued.
+		let told = Set(loadPending().filter { save.pending.replaces($0.login) }.map(\.iv))
+		switch AutofillSave.decide(
+			username: save.username, password: save.password, hosts: save.hosts, event: save.event,
+			logins: logins.filter { !told.map { "pending:\($0)" }.contains($0.recordId) })
+		{
+		case .done:
+			dropElsewhere(save)
+			completeSave()
+		case .add:
+			saved(queue(save.pending, replacing: told), loc("Saved"), interactive: interactive, save)
+		case .update(let login):
+			saved(update(login, to: save, replacing: told), loc("Password updated"), interactive: interactive, save)
+		case .ask(let choices):
+			if interactive { askToUpdate(choices, save, replacing: told) } else { cancel(.userInteractionRequired) }
+		}
+	}
+
+	/// After a save: a password filled while its vault was locked was sealed to that vault. When that
+	/// is another (chosen from the menu since, or opened in the app), it is told to drop it.
+	@available(iOS 26.2, *)
+	private func dropElsewhere(_ save: SaveRequest) {
+		let waiting = AutofillSeal.waiting(AppGroupHandoff.peek(.logins))
+		for other in copies where other.vaultId != copy?.vaultId && waiting.contains(other.vaultId ?? "") {
+			guard let key = other.sealKey.flatMap({ Data(base64Encoded: $0) }),
+				let note = try? AutofillSeal.drop(url: save.url, password: save.password, to: key)
+			else { continue }
+			AppGroupHandoff.append(note, to: .logins)
+		}
+	}
+
+	@available(iOS 26.2, *)
+	private func askToUpdate(_ choices: [Cred], _ save: SaveRequest, replacing told: Set<String>) {
+		let update = { [weak self] (login: Cred) in
+			guard let self else { return }
+			self.saved(self.update(login, to: save, replacing: told), loc("Password updated"), interactive: true, save)
+		}
+		let saveNew = { [weak self] in
+			guard let self else { return }
+			self.saved(self.queue(save.pending, replacing: told), loc("Saved"), interactive: true, save)
+		}
+		let notNow: () -> Void = { [weak self] in self?.cancel(.userCanceled) }
+		if choices.count == 1, let login = choices.first {
+			host(
+				PromptCard(
+					title: loc("Update password?"),
+					message: login.username.isEmpty
+						? loc("Replace the password saved in “\(login.name)”?")
+						: loc("Replace the password saved for \(login.username) in “\(login.name)”?"),
+					answers: [(loc("Update password"), { update(login) }), (loc("Save as new login"), saveNew), (loc("Not now"), notNow)]))
+			return
+		}
+		host(
+			CredentialListView(
+				matches: choices, all: choices, requestedHost: save.hosts.first, onSelect: update, onNew: saveNew,
+				onCancel: notNow, title: "Update password", newLabel: "Save as new login"))
+	}
+
+	/// Queue `save`'s password for `login`, dropping the records in `told`. A login the app hasn't
+	/// saved yet has its record replaced.
+	private func update(_ login: Cred, to save: SaveRequest, replacing told: Set<String>) -> Bool {
+		let prefix = "pending:"
+		guard login.recordId.hasPrefix(prefix) else {
+			return queue(
+				PendingLogin(
+					name: login.name, url: save.url, username: login.username, password: save.password,
+					entryId: login.recordId),
+				replacing: told)
+		}
+		let iv = String(login.recordId.dropFirst(prefix.count))
+		guard var record = loadPending().first(where: { $0.iv == iv })?.login else { return false }
+		record.password = save.password
+		return queue(record, replacing: told.union([iv]))
+	}
+
+	/// Seal a login to the vault's published key, for when the vault is locked (AutofillSeal).
+	@available(iOS 26.2, *)
+	private func seal(_ login: PendingLogin) -> Bool {
+		guard let key = copy?.sealKey.flatMap({ Data(base64Encoded: $0) }),
+			let text = login.json,
+			let record = try? AutofillSeal.seal(Data(text.utf8), to: key, vault: copy?.vaultId)
+		else { return false }
+		AppGroupHandoff.append(record, to: .logins)
+		return AppGroupHandoff.peek(.logins).contains { $0["iv"] == record["iv"] }
+	}
+
+	/// Close, with a word of what happened when the person is watching; when the queue refused, say
+	/// so rather than close as if saved.
+	@available(iOS 26.2, *)
+	private func saved(_ ok: Bool, _ message: String, interactive: Bool, _ save: SaveRequest) {
+		if ok { dropElsewhere(save) }
+		switch (ok, interactive) {
+		case (true, true):
+			host(SavedView(message: message))
+			UIAccessibility.post(notification: .announcement, argument: message)
+			DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in self?.completeSave() }
+		case (true, false):
+			completeSave()
+		case (false, true):
+			showError(loc("Couldn't save this login."), nil)
+		case (false, false):
+			cancel(.userInteractionRequired)
+		}
+	}
+
+	@available(iOS 26.2, *)
+	private func completeSave() {
+		extensionContext.completeSavePasswordRequest(completionHandler: nil)
+	}
+
+	// --- insert (iOS 18+, ProvidesTextToInsert): any text field's AutoFill menu ---
+
+	@available(iOS 18.0, *)
+	override func prepareInterfaceForUserChoosingTextToInsert() {
+		pendingHosts = []
+		pendingRecordId = nil
+		pendingOneTimeCode = false
+		pendingInsert = true
+		openCopy()
+		resume()
+	}
+
+	@available(iOS 18.0, *)
+	private func showInsert(_ logins: [Cred]) {
+		let fromLogins = logins.map {
+			InsertItem.login(
+				id: $0.recordId, name: $0.name, username: $0.username, password: $0.password, totp: $0.totp,
+				custom: $0.fields)
+		}
+		showInsertPicker(fromLogins + loadItems().compactMap(InsertItem.item))
+	}
+
+	@available(iOS 18.0, *)
+	private func showInsertPicker(_ items: [InsertItem]) {
+		host(
+			InsertPickerView(
+				items: items,
+				onSelect: { [weak self] item in
+					self?.host(
+						InsertFieldsView(
+							item: item, onInsert: { self?.insert($0) }, onCancel: { self?.showInsertPicker(items) }))
+				},
+				onCancel: { [weak self] in self?.cancel(.userCanceled) }))
+	}
+
+	/// The text itself, made at the tap: a one-time code is the one current now.
+	@available(iOS 18.0, *)
+	private func insert(_ field: ItemField) {
+		guard let text = InsertText.text(field, now: Date()) else {
+			cancel(.failed)
+			return
+		}
+		extensionContext.completeRequest(withTextToInsert: text, completionHandler: nil)
+	}
+
+	/// The vault's cards and identities; none before the app has published them.
+	private func loadItems() -> [VaultItem] {
+		guard let iv = copy?.itemsIv, let ct = copy?.itemsCiphertext,
+			let json = try? decryptWithVek(ivB64: iv, ciphertextB64: ct)
+		else { return [] }
+		return (try? JSONDecoder().decode([VaultItem].self, from: Data(json.utf8))) ?? []
 	}
 
 	// Normalize a service identifier or a stored URL/hostname to a bare registrable host:
@@ -1475,27 +2119,56 @@ class CredentialProviderViewController: ASCredentialProviderViewController {
 			.map(\.cred)
 	}
 
-	// --- App Group reads ---
+	// --- the vault copies (AutofillCopies) ---
 
-	private func loadBundle() -> (iv: String, ct: String)? {
-		guard let data = UserDefaults(suiteName: BrambleVault.appGroup)?.data(forKey: BrambleVault.bundleKey),
-			let d = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
-			let iv = d["iv"] as? String, let ct = d["ciphertext"] as? String
-		else { return nil }
-		return (iv, ct)
+	/// Open the copy a request needs: the vault its suggestion names, else the one holding a passkey it
+	/// names, else the vault unlocked last, in the app or in a sheet, with the others a menu away. A
+	/// request whose vault has no copy starts there too: a passkey made in a sheet is in no copy's
+	/// list until the app takes it in, and the menu reaches the rest.
+	private func openCopy(vaultId: String? = nil, credentialIds: [String] = []) {
+		let defaults = UserDefaults(suiteName: BrambleVault.appGroup)
+		let all = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: BrambleVault.appGroup)
+			.map { AutofillCopies.read(in: $0, defaults: defaults) } ?? []
+		let last = defaults?.dictionary(forKey: BrambleVault.openedVaultKey)
+		let opened = (last?["vaultId"] as? String).map { (vaultId: $0, at: last?["at"] as? Double ?? 0) }
+		let named = chooseCopy(all, vaultId: vaultId, credentialIds: credentialIds, opened: opened)
+		let pinned = named != nil && (vaultId != nil || !credentialIds.isEmpty)
+		use(named ?? chooseCopy(all, vaultId: nil, credentialIds: [], opened: opened), among: all, menu: !pinned)
+	}
+
+	private func use(_ next: VaultCopy?, among all: [VaultCopy], menu: Bool) {
+		copy = next
+		copies = all.filter { $0.vaultId != nil }
+		let name = next?.vaultName?.trimmingCharacters(in: .whitespaces) ?? ""
+		SheetVault.id = next?.vaultId
+		SheetVault.color = next?.vaultColor
+		SheetVault.name = name.isEmpty ? nil : name
+		SheetVault.several = copies.count > 1
+		SheetVault.menu =
+			menu && SheetVault.several
+			? copies.map { (id: $0.vaultId ?? "", name: menuLabel($0)) }
+				.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+			: []
+		SheetVault.choose = { [weak self] in self?.switchVault(to: $0) }
+	}
+
+	/// Chosen from the vault menu: the request starts again in that vault, from its own session or its
+	/// unlock. Once it is open, the next request starts there too, such as the save once this sign-up's
+	/// form is sent. A passkey always unlocks afresh.
+	/// Not while an unlock runs: it would finish against the vault chosen meanwhile.
+	private func switchVault(to vaultId: String) {
+		guard model?.busy != true, vaultId != copy?.vaultId,
+			let next = copies.first(where: { $0.vaultId == vaultId })
+		else { return }
+		use(next, among: copies, menu: true)
+		if pendingPasskey != nil || pendingPasskeyCreate != nil { showUnlock() } else { resume() }
 	}
 
 	private func loadSlot() -> Slot? {
-		guard let data = UserDefaults(suiteName: BrambleVault.appGroup)?.data(forKey: BrambleVault.slotKey),
-			let d = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
-			let salt = d["saltB64"] as? String, let slotId = d["slotIdB64"] as? String,
-			let verifier = d["verifierB64"] as? String, let wrapIv = d["wrapIvB64"] as? String,
-			let wrapped = d["wrappedVekB64"] as? String, let mvB64 = d["magicVersionB64"] as? String,
-			let mv = Data(base64Encoded: mvB64)
-		else { return nil }
+		guard let p = copy?.slot, let mv = Data(base64Encoded: p.magicVersionB64) else { return nil }
 		return Slot(
-			salt: salt, slotId: slotId, verifier: verifier, wrapIv: wrapIv, wrappedVek: wrapped,
-			magicVersion: mv)
+			salt: p.saltB64, slotId: p.slotIdB64, verifier: p.verifierB64, wrapIv: p.wrapIvB64,
+			wrappedVek: p.wrappedVekB64, magicVersion: mv)
 	}
 
 	// --- keep-unlocked session (device-unlock-gated VEK cache, time-limited) ---
@@ -1517,7 +2190,13 @@ class CredentialProviderViewController: ASCredentialProviderViewController {
 		]
 	}
 
+	/// Called whenever the sheet opens its vault, by an unlock or a live session: it is the vault
+	/// unlocked last, so the next request starts there.
 	private func saveSession(_ vek: String) {
+		if let vaultId = copy?.vaultId {
+			UserDefaults(suiteName: BrambleVault.appGroup)?.set(
+				["vaultId": vaultId, "at": (Date().timeIntervalSince1970 * 1000).rounded()], forKey: BrambleVault.openedVaultKey)
+		}
 		// 0 = off; positive = minute window; negative = never expire.
 		guard keepUnlockedMinutes() != 0,
 			let data = try? JSONSerialization.data(withJSONObject: [
@@ -1572,11 +2251,10 @@ class CredentialProviderViewController: ASCredentialProviderViewController {
 		h.didMove(toParent: self)
 	}
 
-	/// The vault whose data we are holding: whichever one the app last published a bundle for.
-	/// Everything below is keyed by it, so a gate armed for one vault can never open another.
+	/// The vault whose copy the sheet has open. Everything below is keyed by it, so a gate armed for
+	/// one vault can never open another.
 	private func bundleVaultId() -> String? {
-		let id = UserDefaults(suiteName: BrambleVault.appGroup)?
-			.string(forKey: BrambleVault.bundleVaultKey) ?? ""
+		let id = copy?.vaultId ?? ""
 		return id.isEmpty ? nil : id
 	}
 
@@ -1666,7 +2344,7 @@ class CredentialProviderViewController: ASCredentialProviderViewController {
 		}
 	}
 
-	private func showError(_ title: String, _ message: String) {
+	private func showError(_ title: String, _ message: String?) {
 		let alert = UIAlertController(title: title, message: message, preferredStyle: .alert)
 		alert.addAction(UIAlertAction(title: String(localized: "OK"), style: .default) { [weak self] _ in
 			self?.cancel(.userCanceled)

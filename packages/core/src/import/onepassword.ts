@@ -1,9 +1,9 @@
-import { z } from "zod";
 import type { CardEntryData, EntryData, LoginEntryData } from "../hooks/useVault";
 import { cardBrand } from "../util/card";
 import { deriveKeyType } from "../util/ssh";
 import { mimeFor } from "../vault/mime";
 import { normalizeTags } from "../vault/tags";
+import { z } from "../zod";
 import { type IdentityFieldMap, toIdentity } from "./identity";
 import { dayOf, PIF_FORMAT_ERROR, parseOnePif, pifPaths } from "./onepassword-1pif";
 import {
@@ -230,13 +230,13 @@ function flattenFields(item: OpItem): FlatField[] {
 // Merge the legacy overview.url slot with the modern overview.urls[] list,
 // de-duped and blank-stripped.
 function allUrls(item: OpItem): string[] {
-	const out: string[] = [];
+	const out = new Set<string>();
 	const push = (u: string | null | undefined) => {
-		if (typeof u === "string" && u && !out.includes(u)) out.push(u);
+		if (typeof u === "string" && u) out.add(u);
 	};
 	push(item.overview?.url);
 	for (const entry of item.overview?.urls ?? []) push(entry.url);
-	return out;
+	return [...out];
 }
 
 function loginCredentials(item: OpItem): { username: string; password: string } {

@@ -43,23 +43,24 @@ export function UpdatesSection() {
 		};
 	}, [shell]);
 
-	// Nothing to offer, but not always nothing to say: where a package manager owns this install
-	// the app cannot update itself and should not pretend otherwise, yet vanishing would read as
-	// having no update story at all. Everywhere else (the extension, mobile) there is genuinely
-	// nothing to report, because the store does it.
+	// Nothing to offer, but not always nothing to say: where a package manager or app store owns
+	// this install the app cannot update itself and should not pretend otherwise, yet vanishing
+	// would read as having no update story at all. The extension has genuinely nothing to report.
 	if (!shell.updates) {
-		if (UPDATE_MANIFEST_URL[target]) return <MobileUpdateCheck />;
-		if (!shell.updatesManagedExternally?.()) return null;
-		return (
-			<Section icon={<RefreshCw className="w-4 h-4 text-primary" />} title={t`Updates`}>
-				<p className="text-sm text-muted-foreground">
-					<Trans>
-						This copy of Bramble is kept up to date by your system's package manager. Updating your
-						system updates Bramble with it.
-					</Trans>
-				</p>
-			</Section>
-		);
+		if (shell.updatesManagedExternally?.()) {
+			return (
+				<Section icon={<RefreshCw className="w-4 h-4 text-primary" />} title={t`Updates`}>
+					<p className="text-xs text-muted-foreground leading-snug">
+						{target === "desktop" ? (
+							<Trans>Bramble updates along with your system.</Trans>
+						) : (
+							<Trans>Your app store keeps Bramble up to date.</Trans>
+						)}
+					</p>
+				</Section>
+			);
+		}
+		return UPDATE_MANIFEST_URL[target] ? <MobileUpdateCheck /> : null;
 	}
 
 	// A download is running, whoever started it. The launch prompt sends people here mid-download,
@@ -108,10 +109,10 @@ export function UpdatesSection() {
 					downloading
 						? t`Bramble restarts by itself once this finishes.`
 						: found
-							? t`Downloads and restarts Bramble. Your vault is untouched.`
+							? t`Downloads and restarts Bramble.`
 							: current
 								? t`Bramble is up to date.`
-								: t`Bramble is installed directly, so updates are checked here.`
+								: t`Checks bramble.sh for a new version`
 				}
 			>
 				{downloading ? (
@@ -149,7 +150,7 @@ export function UpdatesSection() {
 				<Row
 					icon={<Rocket className="w-4 h-4 text-primary" />}
 					title={t`Check for updates when Bramble opens`}
-					subtitle={t`Fetches the latest version number from bramble.sh. Nothing from your vault is sent.`}
+					subtitle={t`Fetches the latest version number from bramble.sh`}
 				>
 					<Toggle
 						checked={checkOnLaunch}
@@ -185,7 +186,7 @@ function MobileUpdateCheck() {
 			<Row
 				icon={<Rocket className="w-4 h-4 text-primary" />}
 				title={t`Check for updates when Bramble opens`}
-				subtitle={t`Fetches the latest version number from bramble.sh. Nothing from your vault is sent.`}
+				subtitle={t`Fetches the latest version number from bramble.sh`}
 			>
 				<Toggle
 					checked={prefs.updateCheck}

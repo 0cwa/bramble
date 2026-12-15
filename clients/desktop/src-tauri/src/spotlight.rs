@@ -12,7 +12,7 @@ use std::{str::FromStr, sync::Mutex};
 
 use serde_json::{json, Value};
 use tauri::{AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, WebviewWindow};
-use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut};
+use tauri_plugin_global_shortcut::{GlobalShortcutExt, Modifiers, Shortcut};
 
 use crate::{lifetime, storage, storage::ops};
 
@@ -22,10 +22,18 @@ use crate::{lifetime, storage, storage::ops};
 /// under the user mid-keystroke.
 static ANCHOR: Mutex<Option<(f64, f64)>> = Mutex::new(None);
 
-/// The search row and the hint bar that is always under it (`h-16` + `h-11` in spotlight.tsx):
-/// the panel with nothing typed. Kept in step with those classes by hand: set lower, the panel
-/// opens clipped, since the webview only asks to resize when its content changes size.
+/// The search row and the hint bar that is always under it (`h-16` + `h-11` in spotlight.tsx) at
+/// the default text size: the panel with nothing typed, until the webview has measured it.
 const COLLAPSED_HEIGHT: f64 = 108.0;
+
+/// The panel with nothing typed, as the webview last measured it. Text size scales the rows, so
+/// no constant holds. Opening sets this rather than waiting to be told: the webview only reports
+/// a change in its content's size, and a field that was already empty does not change.
+static COLLAPSED: Mutex<f64> = Mutex::new(COLLAPSED_HEIGHT);
+
+/// Below this a reported height is a measuring fault, not a panel: the search row alone is 48 at
+/// the smallest text size.
+const MIN_HEIGHT: f64 = 40.0;
 
 /// Never let the panel outgrow this, however many results match.
 const MAX_HEIGHT: f64 = 460.0;
@@ -54,14 +62,32 @@ pub fn configured(app: &AppHandle) -> Option<String> {
 
 fn resolve(stored: Option<&Value>) -> Option<String> {
     match stored.and_then(Value::as_str) {
-        None => Some(HOTKEY.to_string()),
         Some("") => None,
-        Some(chosen) => Some(chosen.to_string()),
+        Some(chosen) if check(chosen).is_ok() => Some(chosen.to_string()),
+        _ => Some(HOTKEY.to_string()),
+    }
+}
+
+/// Whether `shortcut` may be registered: keys the hotkey library can name, held with Cmd, Ctrl or
+/// Alt. A bare key or Shift alone would fire in the middle of typing in every app, which is why
+/// Settings won't record one either (`shortcutFromKey` in core's util/shortcut.ts).
+fn check(shortcut: &str) -> Result<(), String> {
+    let parsed = Shortcut::from_str(shortcut).map_err(|e| e.to_string())?;
+    if parsed
+        .mods
+        .intersects(Modifiers::SUPER | Modifiers::CONTROL | Modifiers::ALT)
+    {
+        Ok(())
+    } else {
+        Err("a shortcut needs Cmd, Ctrl or Alt".into())
     }
 }
 
 /// Make `shortcut` the only global shortcut, and show it on the menu bar's Quick Access item.
 pub fn apply(app: &AppHandle, shortcut: Option<&str>) -> Result<(), String> {
+    if let Some(shortcut) = shortcut {
+        check(shortcut)?;
+    }
     let shortcuts = app.global_shortcut();
     shortcuts.unregister_all().map_err(|e| e.to_string())?;
     if let Some(shortcut) = shortcut {
@@ -77,11 +103,11 @@ pub fn spotlight_shortcut(app: AppHandle) -> Option<String> {
 }
 
 /// Change the shortcut, or turn it off with `None`. Refused, with the old one kept working, when
-/// the hotkey library can't name the keys or another app already holds them.
+/// `check` refuses it or another app already holds the keys.
 #[tauri::command]
 pub fn spotlight_set_shortcut(app: AppHandle, shortcut: Option<String>) -> Result<(), String> {
     if let Some(chosen) = &shortcut {
-        Shortcut::from_str(chosen).map_err(|e| e.to_string())?;
+        check(chosen)?;
     }
     let previous = configured(&app);
     if let Err(e) = apply(&app, shortcut.as_deref()) {
@@ -173,7 +199,8 @@ pub fn toggle(app: &AppHandle) {
     if let Ok(scale) = window.scale_factor() {
         if let Ok(size) = window.inner_size() {
             let width = size.to_logical::<f64>(scale).width;
-            let _ = window.set_size(LogicalSize::new(width, COLLAPSED_HEIGHT));
+            let height = *COLLAPSED.lock().unwrap();
+            let _ = window.set_size(LogicalSize::new(width, height));
         }
     }
     position(app, &window);
@@ -262,11 +289,14 @@ pub fn spotlight_open_entry(app: AppHandle, id: String) {
 }
 
 #[tauri::command]
-pub fn spotlight_set_height(app: AppHandle, height: f64) {
+pub fn spotlight_set_height(app: AppHandle, height: f64, collapsed: bool) {
     let Some(window) = app.get_webview_window(LABEL) else {
         return;
     };
-    let target = height.clamp(COLLAPSED_HEIGHT, MAX_HEIGHT);
+    let target = height.clamp(MIN_HEIGHT, MAX_HEIGHT);
+    if collapsed {
+        *COLLAPSED.lock().unwrap() = target;
+    }
     let Ok(scale) = window.scale_factor() else {
         return;
     };
@@ -301,5 +331,36 @@ mod tests {
         );
         // Not a string: whatever wrote it, the default is the safe reading.
         assert_eq!(resolve(Some(&json!(5))).as_deref(), Some(HOTKEY));
+        // Nor one `check` refuses: the default comes back rather than a key taken from every app.
+        assert_eq!(resolve(Some(&json!("KeyA"))).as_deref(), Some(HOTKEY));
+        assert_eq!(
+            resolve(Some(&json!("Shift+Space"))).as_deref(),
+            Some(HOTKEY)
+        );
+    }
+
+    #[test]
+    fn a_shortcut_needs_cmd_ctrl_or_alt() {
+        for refused in [
+            "KeyA",
+            "Space",
+            "Enter",
+            "Backspace",
+            "Shift+KeyA",
+            "Shift+Tab",
+            "nope",
+        ] {
+            assert!(check(refused).is_err(), "{refused}");
+        }
+        for taken in [
+            HOTKEY,
+            "Alt+Space",
+            "Ctrl+K",
+            "Cmd+Shift+K",
+            "Super+Digit1",
+            "Alt+Shift+F2",
+        ] {
+            assert!(check(taken).is_ok(), "{taken}");
+        }
     }
 }

@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { HttpRequest } from "../adapters/http";
 import { createDropboxTarget } from "./dropbox";
 import { PART_SIZE } from "./types";
 import { bytesSource } from "./zip";
@@ -34,6 +35,27 @@ const argOf = (init: RequestInit) =>
 	JSON.parse((init.headers as Record<string, string>)["Dropbox-API-Arg"]!);
 
 describe("createDropboxTarget", () => {
+	// A transport may cap any other reply; a backup has no size limit.
+	it("marks only the download of a whole backup as one", async () => {
+		const sent: HttpRequest[] = [];
+		const t = createDropboxTarget(
+			{ kind: "dropbox", refreshToken: "RT", accessToken: "AT" },
+			{
+				async send(req) {
+					sent.push(req);
+					const body = JSON.stringify({ entries: [], has_more: false });
+					return { status: 200, ok: true, body: new TextEncoder().encode(body) };
+				},
+			},
+		);
+		await t.get("bramble/x.bramble");
+		await t.list("bramble/");
+		expect(sent.map((r) => [r.url.split("/").pop(), r.archive === true])).toEqual([
+			["download", true],
+			["list_folder", false],
+		]);
+	});
+
 	it("uploads to the content endpoint with the app-folder path and bearer auth", async () => {
 		const calls = route(() => ok());
 		const t = createDropboxTarget({ kind: "dropbox", refreshToken: "RT", accessToken: "AT" });
@@ -111,6 +133,29 @@ describe("createDropboxTarget", () => {
 		expect(items).toEqual([
 			{ key: "bramble/bramble-1.bramble", size: 10, lastModified: "2026-01-01T00:00:00Z" },
 		]);
+	});
+
+	it("lists every page of a long folder", async () => {
+		const file = (name: string) => ({ ".tag": "file", name, size: 1 });
+		const calls = route((url) =>
+			url === LIST
+				? ok({ entries: [file("a")], cursor: "c1", has_more: true })
+				: url === `${LIST}/continue`
+					? ok({ entries: [file("b")], cursor: "c2", has_more: false })
+					: ok(),
+		);
+		const t = createDropboxTarget({ kind: "dropbox", refreshToken: "RT", accessToken: "AT" });
+		expect((await t.list("bramble/")).map((o) => o.key)).toEqual(["bramble/a", "bramble/b"]);
+		expect(JSON.parse(new TextDecoder().decode(calls.at(-1)!.init.body as Uint8Array))).toEqual({
+			cursor: "c1",
+		});
+	});
+
+	it("gives up on a listing that never ends, rather than listing forever", async () => {
+		const calls = route(() => ok({ entries: [], cursor: "c", has_more: true }));
+		const t = createDropboxTarget({ kind: "dropbox", refreshToken: "RT", accessToken: "AT" });
+		await expect(t.list("bramble/")).rejects.toThrow();
+		expect(calls.filter((c) => c.url.startsWith(LIST))).toHaveLength(100);
 	});
 
 	it("returns an empty list when the folder doesn't exist yet (409)", async () => {

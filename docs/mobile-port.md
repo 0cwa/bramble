@@ -99,7 +99,7 @@ ground truth of what exists.
   wrapping the VEK), surfaced through an optional sixth `Platform.biometric` capability in `@core`.
   On iOS the gate is picked by the **Allow passcode fallback** setting (iOS only, off by default):
   off gives `.biometryCurrentSet` (biometry only, dropped when the enrolled set changes) and on gives
-  `.userPresence` (biometry OR the **device passcode**). `getSecret` evaluates a matching LA policy
+  `.userPresence` (biometry OR the **device passcode**). `unlock` evaluates a matching LA policy
   either way, a passcode-only iPhone reports `biometryType: "passcode"` and has the setting forced on,
   and re-arming after every unlock is what converts devices armed before the setting existed.
   Android has no such toggle: its key is `BIOMETRIC_STRONG` + invalidate-on-enrollment already, and
@@ -191,8 +191,16 @@ ground truth of what exists.
     `AutofillBridge` so logins surface inline in the keyboard, and `provideCredentialWithoutUserInteraction`
     fills **silently** when a keep-unlocked session is live (otherwise it asks for auth, then fills the chosen
     record directly). With Auto-lock = "Immediately" every fill still authenticates by design.
-  - **UI is SwiftUI** styled from the app's design tokens (the unlock screen mirrors the app auth screen:
-    glyph, heading, card; the list mirrors the in-app vault). The `bramble-glyph.png` is base64-embedded.
+  - **UI is SwiftUI** drawn as the app draws (`AutofillTheme.swift`, shared with the macOS extension):
+    the app's colours in light and dark, converted from the theme's OKLCH; the vault's tint for words
+    that act, and the glyph in the text's colour, as the app draws them (the app leaves the colour beside the bundle,
+    `autofill.bundleVaultColor`; macOS's copies carry `vaultColor`; Android reads the vault registry;
+    none is Bramble's own Old rose); each login's soft round tile, picked from its name as the app
+    picks it; and Inter and Nunito, bundled in the extension (`AutoFillProbe/Fonts`, with their SIL
+    OFL) and registered for its process only. The unlock screen mirrors the app's (glyph, title, form on one surface); the list mirrors the
+    in-app vault. `AutofillThemeTests` (`pnpm test:appex` in clients/desktop) holds the colours, tiles
+    and fonts to the app's. The `bramble-glyph.png` is base64-embedded. Android's autofill screens do the
+    same in Kotlin (`BrambleStyle.kt`, `values/autofill.xml` and `values-night`, `BrambleStyleTest`).
   - **Release pipeline:** `pnpm ios:beta` (fastlane: build + TestFlight upload, **timestamp build numbers**
     so the auto-bump can't collide) and `pnpm ios:ipa` (distribution IPA to ~/Desktop). Needs the ASC API key,
     age-encrypted at `~/.config/bramble/asc-api-key.age` (YubiKey PIN + touch; see docs/release-signing.md). Wiring is idempotent (`scripts/add-native-crypto.rb`).
@@ -449,6 +457,15 @@ the sync device key now lives in `@aparajita/capacitor-secure-storage`; nothing 
 in evictable webview storage (one cosmetic exception: the theme pref in `localStorage`). Not yet
 stress-tested against a real WebKit purge on hardware. Original analysis follows.
 
+The sync keys (Noise device keypair, roster-signing keypair) are Keychain items of class
+`WhenUnlockedThisDeviceOnly` (`clients/mobile/src/secure-storage.ts`), like the VEK's biometric
+item: an iPhone set up from another one's backup doesn't get them, so it can't take that phone's
+place in a sync group. The group state in UserDefaults does come across, so that phone says it
+can't read its sync key and is re-paired (stop syncing, join with a new code). Items written before
+sit under the plain key name; the device-bound copy is written under `<key>.thisDevice` on first
+read, and the old item is removed only once the new one reads back, since KeychainSwift's `set`
+deletes before it adds and a failed add would lose the key.
+
 WebKit evicts script-writable storage (IndexedDB, Cache API) under storage pressure, over quota, or
 after ~7 days without interaction, and for non-browser apps the per-origin quota is only ~15% of
 disk. Whether the 7-day purge applies to an embedded WKWebView is officially undocumented and
@@ -560,18 +577,31 @@ existing design, which already separates match summaries from secrets in `autofi
   CredentialProviderService`), adding `BIND_CREDENTIAL_PROVIDER_SERVICE` and a `provider.xml` with
   `TYPE_PUBLIC_KEY_CREDENTIAL`.
 
-### Saving captured logins ("Offer to save"): Android-only, and deferred
+**Master-password tries.** The providers' unlock sheet (`BrambleUnlockActivity`, `:autofill`
+process) and the app's own unlock (`NativeCryptoPlugin.unwrapVekPassword`, which emergency codes
+and joining a group also go through) share one count of tries (`UnlockAttempts.kt`), in a file
+both processes rewrite under `LockedFile`. Five are free; then each waits 30 s, doubling to 15 min.
+A try is counted before Argon2 runs and cleared when one succeeds, so two screens at once each
+spend one and a try killed midway still counts; a write that fails refuses the try. No check runs
+while one must wait. Waits run on `elapsedRealtime`, so setting the clock can't skip one, and a
+restart ends the wait but keeps the count. The app's plugin rejects with `UNLOCK_WAIT` and
+`waitMs`, which core says as "Too many tries. Try again in 1 minute." Biometrics aren't counted:
+the OS limits those. iOS, desktop and the extension don't count tries yet.
+
+### Saving captured logins ("Offer to save")
 
 The extension's "Offer to save logins" setting drives the in-page **corner-prompt**: a content
 script watches form submissions, and the background offers to save (or update) a credential the
 vault doesn't have. None of that ports. Mobile has no content script inside other apps or browsers,
 and the two OSes split on whether a third-party provider can capture a submitted login at all:
 
-- **iOS: not possible.** The AutoFill Credential Provider API is **provide-only**. There is no save
-  or capture delegate; the system's "Save Password?" prompt is iCloud Keychain only, and third-party
-  providers get no hook when a user submits a login in Safari or another app. So "offer to save" from
-  arbitrary surfaces cannot exist on iOS. The only capture paths are manual add (already in the app)
-  or an in-app browser (we don't ship one, and it isn't planned).
+- **iOS 26.2 and later: built.** The provider API gained save requests
+  (`SupportsSavePasswordCredentials`) and generated passwords (`SupportsGeneratePasswordCredentials`):
+  the OS asks the provider to save a login when a form is sent or a generated password is filled.
+  Bramble answers both, through the pending-login queue below; see
+  [ios-generate-save-insert.md](ios-generate-save-insert.md). Before 26.2 the API is provide-only,
+  with no hook when a login is submitted, so there the only capture paths are manual add and New
+  login.
 - **Android: possible, but not wired.** `AutofillService` has a real save flow: set `SaveInfo` in
   `onFillRequest`, and the OS calls `onSaveRequest()` when the user submits a form in any app or
   browser. This is pure-AOSP (no Play Services), works without a webview card, and would be a native
@@ -582,6 +612,23 @@ gated on a `ShellAdapter.supportsSaveCapture` capability (true on the extension,
 so the toggle and its "Sites you've muted" list only render where the corner-prompt flow exists.
 Wiring Android save means setting `supportsSaveCapture: true` in the mobile shell and routing the
 native `onSaveRequest` capture into the existing `offerToSave` / `neverSaveSites` prefs.
+
+**The capture handoff, as built.** `onSaveRequest` (after the OS's own "Save to Bramble?") writes
+each capture to its own file under `autofill_pending_saves/` in the app's files dir
+(`PendingSave.kt`): named `<millis>-<uuid>.json` so a listing sorts by arrival, written to a
+`.tmp` and renamed, so no reader sees half of one, and excluded from backup and device transfer.
+A capture names the site or app the way a "fill and save" pick would (below): a verified
+browser's `https://<host>`, an app's `androidapp://<package>` under its label, and no URL for an
+unverified browser. The app lists the folder on launch and resume (`autofill-pending.ts`; a single
+`autofill_pending_save.json` an older build left reads as the oldest, its bare `host` as the name
+only, since it can't say whether that was a site or an app). Root offers App one capture
+at a time; App opens a prefilled add-login form once the vault is unlocked and no entry form is
+open (`usePendingLoginRoute`), then reports it taken; its file is deleted only once the person
+closes that form. So a second capture waits for the first form instead of replacing it or being
+dropped, one already shown can't reopen when App remounts (after Import or Create vault), and a
+capture whose form a lock took away comes back prefilled on unlock. A capture still on disk
+survives the app being killed. One older than a day is dropped, since it holds a password in
+the clear, and so is a `.tmp` a write left behind.
 
 ### "Fill and save": saving the app/site association on pick (Android + iOS)
 
@@ -617,24 +664,28 @@ confirmed fill just happened.
 The searchable list leads with **New login** whenever the form has a password field (not on a
 one-time-code request), so a sign-up form can be filled without leaving the browser (#241). The
 form takes a name (the caller's host or app label), a username and a password that starts as a
-20-character generated one with every class (the app generator's defaults, re-implemented in
-`PasswordGenerator`; the provider can't reach the user's generator settings).
+generated one. iOS makes it with the person's own generator settings, which the app mirrors to the
+App Group (`PasswordRules.swift`); Android makes a 20-character one with every class (the app
+generator's defaults, re-implemented in `PasswordGenerator`).
 
-Save queues a VEK-encrypted **PendingLogin** (name, URL, username, password) in its own handoff
-(`autofill_pending_logins.json` on Android, `pending-logins.json` in the App Group on iOS) and
-only then fills; if the queue write fails nothing is filled, since a password on the site and
-saved nowhere locks the user out of the new account. The URL is the same identifier "fill and
-save" would record (`https://<host>` or `androidapp://<package>`), empty when there is none.
+Save queues a VEK-encrypted **PendingLogin** (name, URL, username, password; from an iOS save also
+the login it updates) in its own handoff (`autofill_pending_logins.json`
+on Android, `pending-logins.json` in the App Group on iOS) and only then fills; if the queue write
+fails nothing is filled, since a password on the site and saved nowhere locks the user out of the
+new account. The URL is the same identifier "fill and save" would record (`https://<host>` or
+`androidapp://<package>`), empty when there is none.
 
 Unlike the other handoffs the app never takes this queue: `peekPendingLogins` reads it, each login
 is added through the ordinary `add` mutation, and only then is its record removed by iv
 (`removePendingLogins`). A failed add stays queued for the next drain, and one already in the vault
-(same username and password, e.g. a drain stopped between add and remove) is removed without a
-second add. Until the app saves it, both providers merge the queue into their list (decrypting
-with the loaded VEK, skipping other vaults' records, and dropping any the vault now holds), so
-signing in right after signing up works before the app has run. Pending logins are not offered a
-"fill and save" association (there is no entry to add it to yet), and deleting a vault does not
-clear the queue: other vaults' records in it are the only copy of a password already in use.
+(same username and password for the same site, e.g. a drain stopped between add and remove) is
+removed without a second add. An update record is applied through the ordinary `update` mutation,
+which moves the old password into the login's history. Until the app saves it, both providers merge
+the queue into their list (decrypting with the loaded VEK, skipping other vaults' records, and
+dropping any the vault now holds for the same site), so signing in right after signing up works
+before the app has run. Pending logins are not offered a "fill and save" association (there is no
+entry to add it to yet), and deleting a vault does not clear the queue: other vaults' records in it
+are the only copy of a password already in use.
 
 ### Passkey hosting is a deferred future feature
 
@@ -767,6 +818,16 @@ is a later additive feature on top of this plumbing.
 - **Web serving / secure context.** iOS default origin `capacitor://localhost`, Android default
   `https://localhost` (configurable via `server.iosScheme` / `server.androidScheme`). `localhost` is
   a secure context, so `crypto.subtle`, `isSecureContext`, and other secure-context-only APIs work.
+- **Content-Security-Policy.** A build's `index.html` carries one as its first `<meta>`
+  (`clients/mobile/scripts/vite-csp.mjs`; `vite dev` has none, as React's refresh preamble is
+  inline). `script-src` is `'self'` plus `'wasm-unsafe-eval'` for a browser running the build, so
+  injected markup runs nothing. `connect-src` is `'self' https: wss: http: ws:`: the relay is
+  user-set, so no host list, and `ws:` and `http:` keep a relay run without TLS reachable, with its
+  ICE servers (the on-device tests' local relay is one). Capacitor's bridge isn't blocked: iOS and current Android
+  WebViews add it as a user script, and older Android WebViews write it in right after `<head>`,
+  before the policy. Core's schemas are built jitless (`packages/core/src/zod.ts`), as Zod's JIT
+  probe calls `new Function`, which the policy reports. `e2e/sync/mobile-csp.spec.ts` builds the
+  app, runs it with no violation, and checks what injected markup is stopped.
 - **Native bridge and threading.** Plugins are authored in Swift (iOS) and Kotlin/Java (Android) via
   the official, stable plugin generator (`npm init @capacitor/plugin`); link an `.xcframework` via
   `.podspec`/SPM and `jniLibs/*.so` via Gradle. **iOS plugin calls run on a background queue by
@@ -832,6 +893,42 @@ start and while running; a file picker round trip without a lock. Two things for
   in Bramble?" prompt, Settings, the Passwords export sheet. Run it with Xcode 27.2's `DEVELOPER_DIR`
   even against iOS 26.4; Xcode 26.4's `xcodebuild` doesn't know the newer simulator device types.
 - Switcher snapshots now land in `Library/SplashBoard/Snapshots/sceneID:app.bramble.mobile-default/`.
+
+## iPhone Duo (foldable)
+
+The Duo (iPhone19,4, iOS 27.1 and later) has two screens, and the app moves between them as it
+folds. The layout follows the window's size and safe area, plus where the fold is.
+
+- **Folded**, the outer screen is 466×678pt with the status bar in an 84pt strip down the right
+  edge, beside the camera: the safe area is right 84, bottom 34, top 0. `#root` pads by all four
+  insets (`clients/mobile/src/styles/mobile.css`), so the app is a 382pt column, an iPhone SE's
+  width, with the page's own background under the strip.
+- **Opened out like a book**, the inner screen is 951×669pt, the status bar again a strip on the
+  right, and the fold runs down its middle (x = 475.5). That is over `TWO_PANE_MIN_WIDTH` (660px:
+  a 300px list beside a 360px entry), so the vault shows its list and the open entry side by
+  side, and the list ends at the fold: 475.5 for the list, 391.5 for the entry. Held the other way
+  (669×951) the fold runs across the page; the panes keep their usual split.
+- **Where the fold is:** WebKit here has no viewport segments (`env(viewport-segment-*)`, the
+  `*-viewport-segments` media features) and no device posture, and `UIHinge` /
+  `UIHingeInteraction` (iOS 27.1) report the hinge's status and angle but not its position. So
+  `Fold.swift` takes the middle of the inner screen's long side, reports it while the hinge is
+  open and the screen is wider than tall, after every layout of the bridge's view, as `{x}` from
+  the left of the safe area. `clients/mobile/src/fold.ts` puts it on `<html>` as `data-fold` and
+  `--fold-x`, and the core's `fold:` variant sizes the list to it, kept to 300px and to 360px for
+  the entry. `UIHinge` is only in the iOS 27.1 SDK: the code is behind `#if compiler(>=6.4)`
+  (Xcode 27), so a build with Xcode 26.4 compiles without it and reports no fold.
+- The route is the same in every layout: an entry open when the phone unfolds stays open in the
+  right pane, and folding goes back to it alone.
+- **Ship it with Xcode 27.1 or later.** The Duo runs an app built with an older SDK in
+  compatibility mode: a phone-sized window in the middle of the inner screen, with none of the
+  above. iOS 1.34.1 went out that way, built with Xcode 26.4. `ios-testflight.yml` builds with
+  27.2 on the `xcode-27` runner since.
+- **Simulator:** DeviceHub (Xcode 27.2) folds and unfolds it; nothing on the command line does,
+  and `simctl io <udid> screenConfig --display=1 power off` blanks both screens until the
+  simulator reboots. `xcrun simctl io <udid> enumerate` lists screen 1 (outer, 1398×2034 px) and
+  screen 3 (inner, 2007×2853 px), and `simctl io <udid> screenshot --display=1` (or `3`) captures
+  either. Checked 2026-12-07 on the iOS 27.2 Duo simulator: both screens, the panes meeting at the
+  fold; Xcode 26.4 builds without the hinge code.
 
 ## Unknown unknowns / risks to retire early
 
@@ -913,8 +1010,8 @@ work as predicted; P2P sync is validated. The **autofill target-injection probe*
 for the product's headline feature — is now **done on iOS, and it's a GO**: a hand-added iOS Credential
 Provider target survives `cap sync`, builds + embeds, reads a shared App Group the main app wrote,
 provisions the restricted AutoFill capability under the real Apple team, and is recognized by the
-system (`pluginkit`) as a password provider. The only unshown step is the simulator's Settings/fill UI
-(a sim limitation, device-only). See the "Phase 3 autofill: PROBED" note in Implementation status and
+system (`pluginkit`) as a password provider. The only unshown step was the simulator's Settings/fill UI
+(an iOS 27.2 sim shows it now). See the "Phase 3 autofill: PROBED" note in Implementation status and
 `clients/mobile/docs/development.md` (quirk 13). Remaining go/no-go for autofill is the
 **Android `AutofillService` probe**; the iOS unknown is retired.
 
@@ -957,8 +1054,8 @@ Still open:
   shared App Group the app wrote, provisions the restricted AutoFill capability under the real team,
   and is recognized by `pluginkit` as a credential provider. Cap 8 SPM never edits the `pbxproj`, so a
   hand-added target persists. (Local *plugins* — the biometric one — likewise survive.) **The Android
-  `AutofillService` survival/shared-read is still unprobed.** The only iOS step the simulator can't
-  show is the Settings toggle / live fill UI (device-only sim limitation).
+  `AutofillService` survival/shared-read is still unprobed.** The Settings toggle and live fill UI were
+  device-only then; an iOS 27.2 simulator shows them.
 - ~~Is caching a biometric-gated wrapping key in Keychain/Keystore an acceptable attack-surface
   trade-off?~~ **Decided: yes, with OS-enforced gating** (Keychain `.biometryCurrentSet` / Keystore
   auth-required + invalidated-by-enrollment), not an app-level check. Shipped for the device-local

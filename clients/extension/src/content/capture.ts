@@ -1,3 +1,4 @@
+import { ARM_POLL_MS, ARM_WINDOW_MS, SPA_SUBMIT_WINDOW_MS } from "./capture-windows";
 import {
 	closestAcrossShadow,
 	composedTarget,
@@ -13,14 +14,12 @@ import {
 import { getLastFilledPassword } from "./fill";
 import { onTeardown, safeSendMessage } from "./lifecycle";
 import { isAccountCreationForm } from "./signup-detect";
+import { isBrowserReplacement, isUserInput, watchUserInput } from "./user-input";
 
 // Most recent user-typed password across all fields, or the suggestion once taken. Other values
 // we write are not edits: gated on `e.isTrusted` below. Cleared on submit, except for the suggestion.
 let lastUserEditedPassword: string | null = null;
 let lastEditAt = 0;
-// SPA submit fallback window: a password field vanishing within this many ms of
-// the last edit is treated as a submit (React-removes-form, no native event).
-const SPA_SUBMIT_WINDOW_MS = 1500;
 
 // The picker's suggested password. It is script-filled, so no trusted `input` ever records it.
 // `sentUsername` is what a submit last sent for it, so the same pair is not offered over and over.
@@ -71,11 +70,6 @@ interface ArmedCapture {
 	at: number;
 }
 let armed: ArmedCapture | null = null;
-const ARM_WINDOW_MS = 10_000;
-// While armed, poll for the commit condition instead of relying on the
-// MutationObserver: it only watches childList, so a form hidden by a class on an
-// ancestor produces no callback. Bounded by ARM_WINDOW_MS and rare by nature.
-const ARM_POLL_MS = 250;
 let armTimer: ReturnType<typeof setInterval> | null = null;
 
 function stopArmPolling(): void {
@@ -281,12 +275,14 @@ export function resetCaptureState(): void {
 
 /** Wires the document-level listeners that feed the capture state machine. */
 export function installCaptureListeners(doc: Document = document): void {
-	// Track user-typed password edits. Only `e.isTrusted` events (real keystrokes,
-	// not our own `fillField` dispatches) count.
+	// Track user-typed password edits. Only the person's own typing counts: not our `fillField`
+	// dispatches (untrusted) and not page script's execCommand typing (trusted, but no beforeinput).
+	// The browser's own autofill still counts, as it always has.
+	if (doc.defaultView) watchUserInput(doc.defaultView);
 	doc.addEventListener(
 		"input",
 		(e) => {
-			if (!e.isTrusted) return;
+			if (!isUserInput(e) && !isBrowserReplacement(e)) return;
 			const target = composedTarget(e);
 			notePasswordEdit(target);
 			noteUsernameEdit(target);
@@ -296,7 +292,14 @@ export function installCaptureListeners(doc: Document = document): void {
 
 	// Capture phase so we see the event before any handler that preventDefaults and
 	// rebuilds the DOM.
-	doc.addEventListener("submit", (e) => onSubmit(e.target), true);
+	// Trusted only: page script's own synthetic submit is not the person signing in.
+	doc.addEventListener(
+		"submit",
+		(e) => {
+			if (e.isTrusted) onSubmit(e.target);
+		},
+		true,
+	);
 
 	// Formless SPA logins fire no submit event; the click is all we get.
 	doc.addEventListener(

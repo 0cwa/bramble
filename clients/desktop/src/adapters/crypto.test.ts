@@ -34,6 +34,24 @@ beforeEach(() => {
 	h.replies = {};
 });
 
+// The shell unpacks a KeePass import's attachments and keeps their paths: the sealer gets grants.
+describe("desktop KeePass import", () => {
+	it("hands the sealer each attachment as a grant, never a path", async () => {
+		h.replies.crypto_open_kdbx = {
+			entries: [],
+			attachments: [{ token: "r1", size: 12 }],
+			dir: "/cache/open/kdbx-1",
+		};
+		const opened = await desktopCrypto.openKdbx({
+			file: new Uint8Array([1]),
+			password: "pw",
+		} as never);
+		expect(opened.attachments).toEqual([
+			{ source: { kind: "granted", token: "r1", size: 12 }, size: 12 },
+		]);
+	});
+});
+
 describe("desktop KeePass export", () => {
 	it("hands the shell addresses, and gets back a file it can copy and discard", async () => {
 		const record = fileRecord({ hash: "a".repeat(64) });
@@ -152,5 +170,14 @@ describe("desktop mailbox crypto", () => {
 			{ cmd: "crypto_mailbox_seal", args: { groupKeyB64: "G", aad: "A", plaintext: "P" } },
 			{ cmd: "crypto_mailbox_open", args: { groupKeyB64: "G", aad: "A", sealedB64: "S" } },
 		]);
+	});
+});
+
+describe("desktop vault keys", () => {
+	it("creates and rotates without taking the key back from the shell", async () => {
+		h.replies.crypto_generate_vek = "KEY";
+		h.replies.crypto_rotate_vek = "KEY";
+		expect(await desktopCrypto.generateVek()).toBeUndefined();
+		expect(await desktopCrypto.rotateVek()).toBeUndefined();
 	});
 });

@@ -7,6 +7,8 @@
 import type { AutofillAdapter } from "../adapters/autofill";
 import type { CryptoAdapter } from "../adapters/crypto";
 import type { StorageAdapter } from "../adapters/storage";
+import { type IconResult, iconFetchSite } from "../entry-icons/fetch-queue";
+import type { EntryIcon } from "../entry-icons/saved";
 import type { BreachResult, Entry, EntryData } from "../hooks/useVault";
 import type {
 	Causal,
@@ -31,8 +33,13 @@ import { base64ToBytes } from "../util/bytes";
 import type { EncryptedEntry, VaultBlob } from "../vault-format";
 import { foldCarriedCopy, type MatchedCopy } from "./combine-into";
 import { createEntriesBlobStore } from "./entries-blob";
-import { entryDataSchema, KNOWN_ENTRY_TYPES, normalizeEntryData } from "./entry-normalize";
-import { cascadeFilesForEntries, type SealedFile, withSealedFiles } from "./file-mutations";
+import { entryShapeIssues, normalizeEntryData } from "./entry-normalize";
+import {
+	AttachmentEntryGoneError,
+	cascadeFilesForEntries,
+	type SealedFile,
+	withSealedFiles,
+} from "./file-mutations";
 import { withPartStamps } from "./parts";
 import {
 	withCarriedPasswordChangelog,
@@ -188,6 +195,12 @@ export interface EntryMutations {
 	 * data. A result is skipped when its login is gone or no longer has the password it checked.
 	 */
 	setBreaches(current: VaultEntries, results: readonly BreachResult[]): Promise<VaultEntries>;
+	/**
+	 * Save fetched icons in one write. Unlike breach results these sync, so each is an edit, with
+	 * `updatedAt` left alone as for tags. A result is skipped when its login is gone, is now for
+	 * another site, or has an icon the user chose.
+	 */
+	setIcons(current: VaultEntries, results: readonly IconResult[]): Promise<VaultEntries>;
 	/**
 	 * Write one vault-scoped setting, stamped from this device's clock.
 	 *
@@ -504,20 +517,11 @@ export function createEntryMutations(deps: EntryMutationsDeps): EntryMutations {
 	// Validate at the seam (reject before encrypt), but persist the original value:
 	// validation is a gate, not a transform, so forward-compat keys survive the way
 	// they do on read (normalizeEntryData).
+	// A type a newer build made goes through untouched, so moving, copying or importing it here
+	// keeps every field this build doesn't understand.
 	const validate = (data: EntryData): EntryData => {
-		// A type a newer build made goes through untouched, so moving, copying or importing it
-		// here keeps every field this build doesn't understand.
-		const raw = data as { type?: unknown; name?: unknown };
-		if (typeof raw.type === "string" && !KNOWN_ENTRY_TYPES.has(raw.type)) {
-			if (typeof raw.name === "string") return data;
-			throw new Error("entry failed validation (name)");
-		}
-		const result = entryDataSchema.safeParse(data);
-		if (!result.success) {
-			// Paths only: a decrypted entry holds secrets, so never log the values.
-			const paths = result.error.issues.map((i) => i.path.join(".") || "<root>").join(", ");
-			throw new Error(`entry failed validation (${paths})`);
-		}
+		const issues = entryShapeIssues(data);
+		if (issues.length > 0) throw new Error(`entry failed validation (${issues.join(", ")})`);
 		return data;
 	};
 
@@ -688,7 +692,8 @@ export function createEntryMutations(deps: EntryMutationsDeps): EntryMutations {
 					{
 						id,
 						...data,
-						createdAt: data.createdAt ?? hlc.wall,
+						createdAt:
+							data.createdAt ?? (opts.ownVault ? undefined : (data.lastUsedAt ?? hlc.wall)),
 						updatedAt: data.updatedAt ?? hlc.wall,
 					},
 					undefined,
@@ -718,7 +723,7 @@ export function createEntryMutations(deps: EntryMutationsDeps): EntryMutations {
 				const entryId = "item" in on ? withIds[on.item]?.id : on.entryId;
 				// An attachment with nowhere to go would be listed and never shown: refuse the batch.
 				if (entryId === undefined || ("entryId" in on && !known.has(entryId))) {
-					throw new Error("an attachment's entry is not in the vault");
+					throw new AttachmentEntryGoneError();
 				}
 				return { sealed, entryId };
 			});
@@ -765,8 +770,8 @@ export function createEntryMutations(deps: EntryMutationsDeps): EntryMutations {
 								{
 									id,
 									...valid,
-									// Preserve create time (backfill legacy) and last-used across the edit.
-									createdAt: prev?.createdAt ?? valid.createdAt ?? hlc.wall,
+									// Unknown stays unknown: an old entry's first edit isn't the day it was added.
+									createdAt: prev?.createdAt ?? valid.createdAt,
 									updatedAt: hlc.wall,
 									lastUsedAt: valid.lastUsedAt ?? prev?.lastUsedAt,
 								},
@@ -820,7 +825,7 @@ export function createEntryMutations(deps: EntryMutationsDeps): EntryMutations {
 					{
 						id,
 						...valid,
-						createdAt: prev.createdAt ?? valid.createdAt ?? hlc.wall,
+						createdAt: prev.createdAt ?? valid.createdAt,
 						updatedAt: hlc.wall,
 						lastUsedAt: valid.lastUsedAt ?? prev.lastUsedAt,
 					},
@@ -874,6 +879,10 @@ export function createEntryMutations(deps: EntryMutationsDeps): EntryMutations {
 
 		setSetting: async (current, key, value) => {
 			const c = await clock();
+			// After the value it replaces, whatever this device's clock says (a key's removal after its
+			// add from a device whose clock is ahead).
+			const replaced = current.settings?.[key];
+			if (replaced) c.witness(replaced.hlc);
 			const settings: SyncedSettings = { ...current.settings, [key]: { hlc: c.send(), value } };
 			// Entries are untouched, so this rides the same single-write persist as any mutation
 			// rather than opening a second writer onto the blob.
@@ -902,6 +911,34 @@ export function createEntryMutations(deps: EntryMutationsDeps): EntryMutations {
 				return { ...e, breach: result.breach };
 			});
 			return changed ? persist({ ...current, entries }) : current;
+		},
+
+		setIcons: async (current, results) => {
+			const byId = new Map(results.map((r) => [r.id, r]));
+			const changed = new Map<string, EntryIcon | undefined>();
+			for (const entry of current.entries) {
+				const result = byId.get(entry.id);
+				if (!result || iconFetchSite(entry) !== result.site) continue;
+				const icon: EntryIcon | undefined = result.icon
+					? { source: "fetched", ...result.icon }
+					: undefined;
+				if (JSON.stringify(entry.icon) !== JSON.stringify(icon)) changed.set(entry.id, icon);
+			}
+			if (changed.size === 0) return current;
+			const c = await clock();
+			const stamps = new Map(current.stamps);
+			const causal = new Map(current.causal);
+			const entries = current.entries.map((entry) => {
+				if (!changed.has(entry.id)) return entry;
+				const version = editVersion(current, entry.id, c.send());
+				stamps.set(entry.id, version.hlc);
+				causal.set(entry.id, version.causal);
+				const icon = changed.get(entry.id);
+				const { icon: _icon, ...rest } = entry;
+				const next = icon === undefined ? (rest as Entry) : { ...entry, icon };
+				return withPartStamps(next, priorOf(current, entry.id), version.hlc);
+			});
+			return persist({ ...current, entries, stamps, causal });
 		},
 
 		// Write a tombstone so the delete survives a merge instead of being re-added

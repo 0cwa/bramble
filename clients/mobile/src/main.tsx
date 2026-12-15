@@ -6,12 +6,12 @@ import {
 	App,
 	OptionsApp,
 	type OptionsScreen,
-	type PendingLogin,
 	type Platform,
 	PlatformProvider,
 	tryAppBack,
+	useHeldTotpHandoff,
 } from "@core/index";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createRoot } from "react-dom/client";
 import "@core/styles/index.css";
 import "./styles/mobile.css";
@@ -24,14 +24,19 @@ import { startOpenedCopySweeps } from "./adapters/file-presenter";
 import { sweepSealSpools } from "./adapters/file-sealer";
 import { mobileFiles } from "./adapters/files";
 import { mobileHttp } from "./adapters/http";
+import { installSecurityKeys } from "./adapters/security-key";
 import { mobileShell, mobileTarget, registerOpenSetup, resolveAppVersion } from "./adapters/shell";
+import { mobileSlotMarks } from "./adapters/slot-marks";
 import { mobileStorage } from "./adapters/storage";
 import { startAutoLock } from "./auto-lock";
-import { consumePendingAutofillSave } from "./autofill-pending";
+import { createPendingSaves } from "./autofill-pending";
 import { mobileBackupActivity, startBackupRuns } from "./backup";
 import { hasPendingImport, onImportAvailable } from "./credential-exchange";
+import { followFold } from "./fold";
+import { resolveInstallSource } from "./install-source";
 import { trackNativeCalls } from "./native-calls";
 import { installNativeWebRtc } from "./native-webrtc";
+import { keepPageTop } from "./page-top";
 import { initMailbox } from "./sync/mailbox";
 import { endInviteOnLock, initRosterSync } from "./sync/sync-manager";
 import { onTotpHandoff } from "./totp-handoff";
@@ -49,6 +54,10 @@ startOpenedCopySweeps();
 startAutofillLockSync();
 // Plaintext a crash left spooled mid-attach. See ./adapters/file-sealer.ts.
 void sweepSealSpools();
+// A foldable's fold, for the vault's two panes to meet at. See ./fold.ts.
+followFold();
+// A form's top bar stays clear of the status bar while a number pad is up. See ./page-top.ts.
+keepPageTop();
 
 const platform: Platform = {
 	target: mobileTarget,
@@ -64,6 +73,7 @@ const platform: Platform = {
 	// particular device can actually exchange. Kept off the async boot path on purpose.
 	exchange: resolveExchange(),
 	files: mobileFiles,
+	slotMarks: mobileSlotMarks,
 };
 
 let deviceLocale: string | undefined;
@@ -72,8 +82,12 @@ function Root() {
 	// "app" = vault/unlock UI; "setup" = create/open a vault; the rest are the OptionsScreen
 	// they name. All but "app" render OptionsApp and dismiss back to "app" on completion/close.
 	const [view, setView] = useState<"app" | "setup" | OptionsScreen>("app");
-	const [pendingLogin, setPendingLogin] = useState<PendingLogin | null>(null);
-	const [pendingTotp, setPendingTotp] = useState<{ uri: string } | null>(null);
+	const [saves] = useState(createPendingSaves);
+	const pendingLogin = useSyncExternalStore(saves.subscribe, saves.next);
+	// A 2FA key handed over by another app or the OS. Held here until App can route it,
+	// which is after the vault unlocks: with the default "Immediately" auto-lock, being
+	// launched from another app means arriving locked almost every time.
+	const [pendingTotp, totpTaken] = useHeldTotpHandoff(onTotpHandoff);
 	// The back-button listener is registered once; read the current view through a ref.
 	const viewRef = useRef(view);
 	viewRef.current = view;
@@ -108,26 +122,17 @@ function Root() {
 		};
 	}, []);
 
-	// Autofill "save login" handoff: the native AutofillService captures a sign-in, writes
-	// it to a file, and launches us. Pick it up on launch and on resume; App opens a
-	// prefilled add-login form once the vault is unlocked. No-op on iOS (no file).
+	// Autofill "save login" handoff: the native AutofillService captures each sign-in to a
+	// file and launches us. Look on launch and on resume; App opens a prefilled add-login form
+	// for each in turn once the vault is unlocked, and says when one is taken. No-op on iOS.
 	useEffect(() => {
-		const check = () => {
-			void consumePendingAutofillSave().then((p) => {
-				if (p) setPendingLogin(p);
-			});
-		};
+		const check = () => void saves.refresh();
 		check();
 		const sub = CapacitorApp.addListener("resume", check);
 		return () => {
 			void sub.then((h) => h.remove());
 		};
-	}, []);
-
-	// A 2FA key handed over by another app or the OS. Held here until App can route it,
-	// which is after the vault unlocks: with the default "Immediately" auto-lock, being
-	// launched from another app means arriving locked almost every time.
-	useEffect(() => onTotpHandoff((uri) => setPendingTotp({ uri })), []);
+	}, [saves]);
 
 	// Auto-lock after the configured inactivity timeout (background time counts as
 	// inactivity); honors the "Never" setting. onExternalLock then re-locks the UI.
@@ -144,8 +149,11 @@ function Root() {
 	if (view === "app")
 		return (
 			<App
-				pendingLogin={pendingLogin ?? undefined}
-				pendingTotp={pendingTotp ?? undefined}
+				pendingLogin={pendingLogin}
+				onPendingLoginTaken={saves.take}
+				onPendingLoginDone={saves.done}
+				pendingTotp={pendingTotp}
+				onPendingTotpTaken={totpTaken}
 				preferredLocale={deviceLocale}
 			/>
 		);
@@ -169,14 +177,20 @@ void (async () => {
 	if ((await mobileStorage.getMeta<number>(PREF_AUTOLOCK_MINUTES)) === undefined) {
 		await mobileStorage.setMeta(PREF_AUTOLOCK_MINUTES, -1);
 	}
-	await resolveAppVersion();
+	await Promise.all([resolveAppVersion(), resolveInstallSource()]);
 	// Best-effort: detect the device locale before render so the UI loads the right
 	// catalog with no English flash. Falls back to navigator.language inside @core.
 	deviceLocale = await Device.getLanguageTag()
 		.then((r) => r.value)
 		.catch(() => undefined);
+	// Security keys reach the key through the native plugin; installed before the first render,
+	// which reads it. On Android, where Bramble asks for the key's PIN, the screens get a PIN field.
+	const securityKeyPin = await installSecurityKeys().catch((e) => {
+		console.error("[unlock] security keys unavailable:", e);
+		return undefined;
+	});
 	createRoot(root).render(
-		<PlatformProvider platform={platform}>
+		<PlatformProvider platform={{ ...platform, securityKeyPin }}>
 			<Root />
 		</PlatformProvider>,
 	);

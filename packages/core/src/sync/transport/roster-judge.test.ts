@@ -1,7 +1,7 @@
 // What a device the roster doesn't hold can make this one keep, from the roster it sends when heard
 // out (docs/p2p-sync-revocation-hardening.md, "A device the roster doesn't hold").
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { canonicalRosterEntry, encodeRoster, type RosterEntry } from "..";
+import { canonicalRosterEntry, encodeRoster, keyBoundId, type RosterEntry } from "..";
 import { type AdmissionRecord, admittedDevice, canonicalAdmit } from "../admission";
 import {
 	admissionStore,
@@ -76,13 +76,16 @@ describe("what one hearing can make this device store", () => {
 	});
 
 	it("keeps a device as every build writes it", async () => {
-		const phone = entry("8c1e8a66-b84c-44ee-b48e-35246e3d533e", "PHONE001", {
-			label: "Android device",
-		});
-		const heard = await hear(phone);
-		expect(heard?.entry).toEqual(phone);
-		expect(heard?.records).toEqual([admit("K", phone)]);
-		expect(heard?.introduced).toBe(true);
+		for (const id of ["8c1e8a66-b84c-44ee-b48e-35246e3d533e", keyBoundId("PHONE001")]) {
+			const phone = entry(id, "PHONE001", {
+				label: "Android device",
+				hlc: { wall: DEC_1 - 86_400_000, counter: 0, node: id },
+			});
+			const heard = await hear(phone);
+			expect(heard?.entry).toEqual(phone);
+			expect(heard?.records).toEqual([admit("K", phone)]);
+			expect(heard?.introduced).toBe(true);
+		}
 	});
 
 	it("refuses an id or stamp that isn't a device id", async () => {
@@ -93,6 +96,13 @@ describe("what one hearing can make this device store", () => {
 		}
 		const odd = entry("phone", "PHONE001", { hlc: { wall: 1, counter: 0, node: "a b" } });
 		expect(await hear(odd)).toBeNull();
+	});
+
+	// A member this laptop hasn't heard of yet keeps its id: another key can't claim it here.
+	it("refuses an id bound to another device's key", async () => {
+		const theirs = keyBoundId("MEMBER01");
+		expect(await hear(entry(theirs, "PHONE001"))).toBeNull();
+		expect(await hear(entry(keyBoundId("PHONE001"), "PHONE001"))).not.toBeNull();
 	});
 
 	it("refuses a name longer than any device gives itself", async () => {

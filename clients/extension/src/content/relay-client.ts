@@ -9,14 +9,12 @@
 // SECURITY, in the order it matters:
 //  1. The UI window is pinned from an announcement whose `event.origin` is one of OUR
 //     extension origins. `origin` is browser-set, so no page can impersonate it.
-//  2. Summaries are posted to that pinned window with an exact targetOrigin, never
-//     "*", so they are delivered to the UI document alone.
-//  3. An inbound message is honoured only when `event.source` is the pinned window AND
-//     `event.origin` is the pinned origin. A page shares its frame's window, so it can
-//     forge neither.
-//  4. A pick must name an entry we actually rendered. The UI document is treated as
-//     untrusted plumbing: anything else in the tab can post to it, so its output is
-//     range-checked here rather than trusted.
+//  2. That window is handed a private MessagePort, posted with an exact targetOrigin, and
+//     nothing is sent or taken until the UI acknowledges on that port. Summaries, keys and
+//     picks then travel only over it. The page shares this frame's window, so window
+//     messages can never be told apart from ours; a port it never held can. If page script
+//     wins the race for the UI's port, we never get the ack: a dead picker, never a fill.
+//  3. A pick must name an entry we actually rendered.
 // Secrets never travel any of this. The pick is only an id; the fill still goes
 // through AUTOFILL_SELECT on this frame's own verified background channel.
 
@@ -68,20 +66,27 @@ let handlers: RelayClientHandlers | null = null;
 
 let relayId: string | null = null;
 let uiWindow: Window | null = null;
-let uiOrigin: string | null = null;
+let uiPort: MessagePort | null = null;
+let connected = false;
 let pending: RelayRender | null = null;
 // Ids currently on screen. A pick naming anything else is dropped.
 let renderedIds = new Set<string>();
 let otpOnlyFlag = false;
+// Whether the UI has a keyboard-highlighted row (gates Enter-to-pick). Tracked from the renders and
+// arrows we send, which the UI applies in order, as picker.ts does: its UI_HIGHLIGHT arrives a
+// round trip late and lost the race to a quick Enter.
+let highlighted = false;
+// The rows the UI's arrows move through; mirrors autofill-ui.ts (a busy alias row takes no keys).
+let navRows = 0;
 
 /** True while a relayed picker is open in an ancestor frame. */
 export function relayedPickerIsOpen(): boolean {
 	return relayId !== null;
 }
 
-/** True once the UI document has announced itself and been pinned. */
+/** True once the UI document has taken our port and acknowledged on it. */
 export function relayedPickerIsLive(): boolean {
-	return uiWindow !== null && uiOrigin !== null;
+	return connected;
 }
 
 function newRelayId(): string {
@@ -91,9 +96,9 @@ function newRelayId(): string {
 }
 
 function post(message: unknown): void {
-	if (!uiWindow || !uiOrigin) return;
+	if (!connected) return;
 	try {
-		uiWindow.postMessage(message, uiOrigin);
+		uiPort?.postMessage(message);
 	} catch {
 		// The UI frame can be torn down by the host at any moment.
 	}
@@ -103,6 +108,13 @@ function flush(): void {
 	if (!pending || !relayedPickerIsLive()) return;
 	const render = pending;
 	pending = null;
+	highlighted = false;
+	navRows =
+		render.kind === "locked"
+			? 1
+			: render.matches.length +
+				(render.suggest ? 1 : 0) +
+				(render.alias && render.alias.state !== "busy" ? 1 : 0);
 	if (render.kind === "locked") {
 		renderedIds = new Set();
 		post({ type: "RENDER_LOCKED" });
@@ -147,35 +159,58 @@ export function closeRelayed(collapse = false): void {
 	if (relay && relayId) relay.close(relayId, collapse);
 	relayId = null;
 	uiWindow = null;
-	uiOrigin = null;
+	if (uiPort) {
+		uiPort.onmessage = null;
+		uiPort.close();
+	}
+	uiPort = null;
+	connected = false;
 	pending = null;
 	renderedIds = new Set();
+	highlighted = false;
+	navRows = 0;
 }
 
 /** Forward a navigation key to the relayed UI. `open` is Ctrl/Cmd+Enter: open, don't fill. */
 export function keyToRelayed(key: string, open = false): void {
-	if (relayedPickerIsLive()) post({ type: "UI_KEY", key, open: open || undefined });
+	if (!relayedPickerIsLive()) return;
+	post({ type: "UI_KEY", key, open: open || undefined });
+	if ((key === "ArrowDown" || key === "ArrowUp") && navRows > 0) highlighted = true;
 }
 
-function handleMessage(e: MessageEvent): void {
-	if (!relayId) return;
-	const data = e.data as { __tp?: string; relayId?: string; type?: string } | undefined;
-	if (!data || typeof data !== "object") return;
+/** Whether a row is highlighted, so Enter picks rather than submitting the form. */
+export function relayedHasHighlight(): boolean {
+	return highlighted;
+}
 
-	// Handshake. Bind only to a window speaking from one of our own origins.
-	if (data.__tp === HERE) {
-		if (data.relayId !== relayId) return;
-		if (!isExtensionOrigin(e.origin)) return;
-		if (!e.source) return;
-		if (uiWindow && uiWindow !== e.source) return; // already bound
-		uiWindow = e.source as Window;
-		uiOrigin = e.origin;
+// Handshake only. Nothing but the announcement is ever taken from the window.
+function handleMessage(e: MessageEvent): void {
+	if (!relayId || uiWindow) return;
+	const data = e.data as { __tp?: string; relayId?: string } | undefined;
+	if (!data || typeof data !== "object" || data.__tp !== HERE) return;
+	if (data.relayId !== relayId) return;
+	if (!isExtensionOrigin(e.origin)) return;
+	if (!e.source) return;
+	uiWindow = e.source as Window;
+	const channel = new MessageChannel();
+	uiPort = channel.port1;
+	uiPort.onmessage = onUiMessage;
+	try {
+		uiWindow.postMessage({ type: "UI_CONNECT", relayId }, e.origin, [channel.port2]);
+	} catch {
+		// The UI frame can be torn down by the host at any moment.
+	}
+}
+
+function onUiMessage(e: MessageEvent): void {
+	const data = e.data as { type?: string } | undefined;
+	if (!data || typeof data !== "object") return;
+	if (data.type === "UI_CONNECTED") {
+		connected = true;
 		flush();
 		return;
 	}
-
-	// Everything else must come from the pinned window on the pinned origin.
-	if (!uiWindow || e.source !== uiWindow || e.origin !== uiOrigin) return;
+	if (!connected) return;
 	switch (data.type) {
 		case "UI_PICK": {
 			const entryId = (data as { entryId?: unknown }).entryId;
@@ -186,6 +221,7 @@ function handleMessage(e: MessageEvent): void {
 		}
 		case "UI_HIGHLIGHT": {
 			const d = data as { active?: unknown; label?: unknown };
+			highlighted = !!d.active;
 			handlers?.onHighlight(!!d.active, typeof d.label === "string" ? d.label : undefined);
 			break;
 		}

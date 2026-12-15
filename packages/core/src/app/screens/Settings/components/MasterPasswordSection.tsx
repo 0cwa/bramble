@@ -4,9 +4,9 @@ import { useEffect, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { useCan } from "../../../../context/PlatformContext";
 import { useCryptoErrorMessage } from "../../../../hooks/useCryptoErrorMessage";
-import { useMasterPasswordWarning } from "../../../../hooks/usePasswordStrength";
+import { useWeakPassword } from "../../../../hooks/usePasswordStrength";
 import { useVault } from "../../../../hooks/useVault";
-import { masterPasswordHardError } from "../../../../util/password-strength";
+import { ReauthField } from "../../../components/ReauthField";
 import { Button } from "../../../components/ui/button";
 import { Modal } from "../../../components/ui/modal";
 import { PasswordField } from "../../../components/ui/password-field";
@@ -15,6 +15,8 @@ import { Toggle } from "../../../components/ui/toggle";
 import { cn } from "../../../components/ui/utils";
 import { WeakPasswordNotice } from "../../../components/ui/weak-password-notice";
 import { useInSyncGroup } from "../../../hooks/useInSyncGroup";
+import { usePasswordFloor } from "../../../hooks/usePasswordFloor";
+import { useReauth } from "../../../hooks/useReauth";
 import { useSettingsHighlight } from "../settings-search";
 import { Row } from "./primitives";
 
@@ -39,9 +41,14 @@ export function MasterPasswordSection() {
 	} = useVault();
 	const { t } = useLingui();
 	const cryptoError = useCryptoErrorMessage();
+	// Setting a password on a vault without one is a new way in: a tap of one of its keys first, or
+	// its emergency code where the keys are gone.
+	const reauth = useReauth();
 	const hasWebauthnKey = webauthnKeys.length > 0;
-	// A key Bramble Desktop holds needs Bramble unlocked first, so it can't replace the password.
+	// A key Bramble Desktop holds needs Bramble unlocked first, so it can't replace the password, and
+	// a key from another device that never unlocked here may not work here (docs/security-key-sync.md).
 	const onlyHeldByBramble = hasWebauthnKey && webauthnKeys.every((k) => k.heldByBramble);
+	const hasTriedKey = webauthnKeys.some((k) => !k.heldByBramble && !k.untried);
 	// Pairing needs the password, and a synced vault can pair again at any time.
 	const inSyncGroup = useInSyncGroup();
 	// Where keys can never be the only way in (desktop, phones), a switch that is always on is
@@ -49,7 +56,7 @@ export function MasterPasswordSection() {
 	const keyOnlyUnlock = useCan("keyOnlyUnlock");
 	const offersSwitch = keyOnlyUnlock || !hasPasswordSlot;
 	const explainsOff = keyOnlyUnlock && hasPasswordSlot;
-	const canTurnOff = keyOnlyUnlock && hasWebauthnKey && !onlyHeldByBramble && !inSyncGroup;
+	const canTurnOff = keyOnlyUnlock && hasTriedKey && !inSyncGroup;
 	// "change" reveals current+new+confirm; "set" reveals new+confirm (re-enable
 	// or first-time on a key-only vault); null = form closed.
 	const [formMode, setFormMode] = useState<null | "change" | "set">(null);
@@ -81,8 +88,9 @@ export function MasterPasswordSection() {
 		defaultValues: { currentPassword: "", newPassword: "", confirmPassword: "" },
 	});
 	const newPasswordValue = watch("newPassword");
-	const weakWarning = useMasterPasswordWarning(newPasswordValue ?? "");
-	const blockedByWeak = !!weakWarning && !acceptedWeak;
+	const weak = useWeakPassword(newPasswordValue ?? "");
+	const floor = usePasswordFloor();
+	const blockedByWeak = weak && !acceptedWeak;
 
 	useEffect(() => {
 		if (formError) {
@@ -95,6 +103,7 @@ export function MasterPasswordSection() {
 	}, [highlighted]);
 
 	const closeForm = () => {
+		reauth.reset();
 		setFormMode(null);
 		setFormError(null);
 		setAcceptedWeak(false);
@@ -128,7 +137,8 @@ export function MasterPasswordSection() {
 				setOthersOld(othersOnOldPassword);
 				setPwSuccess("changed");
 			} else {
-				await setMasterPassword(newPassword);
+				await setMasterPassword(newPassword, reauth.auth());
+				reauth.reset();
 				setPwSuccess("set");
 			}
 			reset();
@@ -137,6 +147,7 @@ export function MasterPasswordSection() {
 			if (withRecoveryCode || unlockedWithRecoveryCode) setHighlight("recovery-code");
 			else if (highlighted) setHighlight(undefined);
 		} catch (e) {
+			if (reauth.takeError(e)) return;
 			setFormError(cryptoError(e));
 		}
 	};
@@ -171,13 +182,7 @@ export function MasterPasswordSection() {
 	};
 
 	return (
-		<div
-			ref={highlightRef}
-			className={cn(
-				"space-y-4",
-				highlighted && "rounded-lg border border-primary/40 bg-primary/5 p-3",
-			)}
-		>
+		<div ref={highlightRef} className={cn("space-y-4", highlighted && "rounded-xl bg-muted p-3")}>
 			{highlighted && (
 				<p className="text-xs text-primary">
 					{hasPasswordSlot ? (
@@ -210,13 +215,12 @@ export function MasterPasswordSection() {
 			</Row>
 
 			{hasPasswordSlot && formMode !== "change" && (
-				<div className="ml-12 mt-2 flex items-center justify-between gap-3 text-xs rounded-md border border-border/40 pl-3 pr-1.5 py-1.5">
-					<span className="truncate text-muted-foreground">
+				<div className="flex items-center justify-between gap-3">
+					<p className="text-sm font-medium">
 						<Trans>Change your master password</Trans>
-					</span>
+					</p>
 					<Button
 						variant="secondary"
-						size="none"
 						onClick={() => {
 							reset();
 							setFormError(null);
@@ -224,7 +228,8 @@ export function MasterPasswordSection() {
 							setWithRecoveryCode(unlockedWithRecoveryCode && hasRecoveryCode);
 							setFormMode("change");
 						}}
-						className="rounded-md px-2.5 py-1 text-xs"
+						size="sm"
+						className="shrink-0"
 					>
 						<Trans>Change</Trans>
 					</Button>
@@ -232,36 +237,44 @@ export function MasterPasswordSection() {
 			)}
 
 			{explainsOff && !hasWebauthnKey && (
-				<p className="text-xs text-muted-foreground pl-12">
+				<p className="-mt-2 text-xs text-muted-foreground">
 					<Trans>Add a key under Tap to unlock before you can turn off the master password.</Trans>
 				</p>
 			)}
+			{explainsOff && hasWebauthnKey && !onlyHeldByBramble && !hasTriedKey && !inSyncGroup && (
+				<p className="-mt-2 text-xs text-muted-foreground">
+					<Trans>
+						Unlock with one of your keys on this device once before you can turn off the master
+						password.
+					</Trans>
+				</p>
+			)}
 			{explainsOff && onlyHeldByBramble && (
-				<p className="text-xs text-muted-foreground pl-12">
+				<p className="-mt-2 text-xs text-muted-foreground">
 					<Trans>
 						Add a key outside Bramble Desktop before you can turn off the master password.
 					</Trans>
 				</p>
 			)}
 			{explainsOff && hasWebauthnKey && !onlyHeldByBramble && inSyncGroup && (
-				<p className="text-xs text-muted-foreground pl-12">
+				<p className="-mt-2 text-xs text-muted-foreground">
 					<Trans>Pairing devices needs a master password</Trans>
 				</p>
 			)}
 
 			{pwSuccess && !formMode && (
-				<p className="text-xs text-primary pl-12">
+				<p className="text-xs text-primary">
 					{pwSuccess === "changed" ? t`Master password updated.` : t`Master password set.`}
 				</p>
 			)}
 			{pwSuccess === "changed" && othersOld && !formMode && (
-				<p className="text-xs text-muted-foreground pl-12">
+				<p className="text-xs text-muted-foreground">
 					{t`Your other devices still use the old master password. Change it there too.`}
 				</p>
 			)}
 
 			{formMode && (
-				<form className="ml-12 space-y-3 pt-1" onSubmit={handleSubmit(onSubmit)} noValidate>
+				<form className="space-y-3 pt-1" onSubmit={handleSubmit(onSubmit)} noValidate>
 					{formError && (
 						<div
 							ref={formErrorRef}
@@ -273,6 +286,7 @@ export function MasterPasswordSection() {
 							<span className="font-medium">{formError}</span>
 						</div>
 					)}
+					{formMode === "set" && <ReauthField reauth={reauth} disabled={isSubmitting} />}
 					{formMode === "change" && (
 						<div>
 							<PasswordField
@@ -312,7 +326,7 @@ export function MasterPasswordSection() {
 							{...register("newPassword", {
 								required: t`Enter a new password`,
 								// Only the hard floor (too short) blocks; weakness warns below.
-								validate: masterPasswordHardError,
+								validate: floor,
 							})}
 						/>
 						<PasswordStrengthMeter value={newPasswordValue ?? ""} />
@@ -325,9 +339,9 @@ export function MasterPasswordSection() {
 							validate: (value) => value === newPasswordValue || t`Passwords don't match`,
 						})}
 					/>
-					{weakWarning && (
+					{weak && (
 						<WeakPasswordNotice
-							message={weakWarning}
+							message={t`This password is weak. Anyone who gets your vault file could crack it offline.`}
 							accepted={acceptedWeak}
 							onAccept={setAcceptedWeak}
 						/>
@@ -346,7 +360,7 @@ export function MasterPasswordSection() {
 							type="submit"
 							variant="primary"
 							size="sm"
-							disabled={isSubmitting || blockedByWeak}
+							disabled={isSubmitting || blockedByWeak || (formMode === "set" && !reauth.ready)}
 						>
 							{isSubmitting
 								? t`Saving…`
@@ -370,9 +384,8 @@ export function MasterPasswordSection() {
 							</h2>
 							<p className="text-sm text-muted-foreground mt-1">
 								<Trans>
-									You'll unlock this vault by tapping a key only. If you lose access to all of them,
-									your emergency code is the only way back in. There's no master password to fall
-									back on.
+									You'll unlock this vault with a key only. If you lose all your keys, your
+									emergency code is the only way back in.
 								</Trans>
 							</p>
 						</div>

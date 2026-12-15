@@ -7,11 +7,7 @@ import { SasDisplay } from "../../../components/SasDisplay";
 import { BackButton } from "../../../components/ui/back-button";
 import { Button } from "../../../components/ui/button";
 import { PasswordField } from "../../../components/ui/password-field";
-import { TextField } from "../../../components/ui/text-field";
 import { useDesktopLink } from "../../../hooks/useDesktopLink";
-
-/** Codes are 8 characters; see the desktop app's pairing.rs. Only an older app uses one. */
-const CODE_LENGTH = 8;
 
 /**
  * Link the desktop app from the setup screen, so its vault becomes this browser's vault.
@@ -59,10 +55,7 @@ export function DesktopLinkCard({
 						</p>
 						<SasDisplay digits={link.joinSas.digits} emoji={link.joinSas.emoji} large />
 						<p className="text-xs text-muted-foreground">
-							<Trans>
-								The desktop app is showing the same symbols and waiting for you to approve there.
-								Approve only if they match.
-							</Trans>
+							<Trans>Approve in the desktop app, only if it shows the same symbols.</Trans>
 						</p>
 					</>
 				) : (
@@ -82,10 +75,7 @@ export function DesktopLinkCard({
 		body = (
 			<>
 				<p className="text-sm text-muted-foreground">
-					<Trans>
-						Bramble needs your permission to talk to the desktop app on this computer. Your browser
-						will ask you to confirm.
-					</Trans>
+					<Trans>Your browser will ask for permission to talk to the desktop app.</Trans>
 				</p>
 				<Button fullWidth onClick={() => void allow()}>
 					<Trans>Allow and continue</Trans>
@@ -155,38 +145,13 @@ export function DesktopLinkCard({
 				</Button>
 			</form>
 		);
-	} else if (link.legacy) {
-		body = (
-			<>
-				<p className="text-sm text-muted-foreground">
-					<Trans>
-						This desktop app links with a code. Enter the one its Connect a browser screen shows.
-					</Trans>
-				</p>
-				<TextField
-					label={t`Code from the desktop app`}
-					value={link.code}
-					autoComplete="off"
-					spellCheck={false}
-					onChange={(e) => link.setCode(e.target.value.toUpperCase().trim())}
-					className="font-mono tracking-widest"
-				/>
-				<Button
-					fullWidth
-					disabled={link.busy || link.code.length !== CODE_LENGTH}
-					onClick={() => void link.pairWithCode()}
-				>
-					<Trans>Connect</Trans>
-				</Button>
-			</>
-		);
 	} else {
 		body = (
 			<>
 				<p className="text-sm text-muted-foreground">
 					<Trans>
-						Open Bramble on this computer, go to Settings and choose Connect a browser, then press
-						Link. Both screens will show the same symbols.
+						In the desktop app, open Settings → Sync → Browsers, choose Connect a browser, then
+						press Link here.
 					</Trans>
 				</p>
 				<Button fullWidth disabled={link.busy} onClick={() => void link.start()}>

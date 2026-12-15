@@ -16,8 +16,10 @@ import {
 } from "../../../../hooks/useExchangeAvailability";
 import { useVault } from "../../../../hooks/useVault";
 import { blockedMessage } from "../../../components/backup-blocked";
+import { ReauthField } from "../../../components/ReauthField";
 import { Button } from "../../../components/ui/button";
 import { useToast } from "../../../components/ui/toast";
+import { useReauth } from "../../../hooks/useReauth";
 import { KdbxExportDialog } from "./KdbxExportDialog";
 import { Row, RowGroup, Section } from "./primitives";
 
@@ -33,6 +35,9 @@ export function DataSection() {
 	const { show } = useToast();
 	const [kdbxOpen, setKdbxOpen] = useState(false);
 	const [sending, setSending] = useState(false);
+	// The other app gets every login, code and passkey, so sending asks again who is there.
+	const [confirmingSend, setConfirmingSend] = useState(false);
+	const reauth = useReauth();
 	// Presence of the adapter only means this build can ask. Whether THIS device can transfer
 	// is a runtime answer, and when it's no the row says why rather than vanishing.
 	const availability = useExchangeAvailability();
@@ -40,14 +45,19 @@ export function DataSection() {
 
 	// The OS runs the picker and the consent sheet, so the only outcomes we report are the
 	// lossy-mapping warnings and an outright failure. A cancel is silent by design.
-	const send = async () => {
+	const send = async (e: React.SyntheticEvent) => {
+		e.preventDefault();
+		if (!reauth.ready) return;
 		setSending(true);
 		try {
-			const warnings = await exportToApp();
+			const warnings = await exportToApp(reauth.auth());
+			setConfirmingSend(false);
+			reauth.reset();
 			if (warnings.length > 0) {
 				show({ message: warnings[0] ?? "", variant: "info", icon: ArrowLeftRight });
 			}
-		} catch {
+		} catch (err) {
+			if (reauth.takeError(err)) return;
 			show({
 				message: t`That transfer didn't go through.`,
 				variant: "error",
@@ -63,7 +73,7 @@ export function DataSection() {
 				<Row
 					icon={<ArchiveRestore className="w-4 h-4 text-primary" />}
 					title={t`Import a backup`}
-					subtitle={t`Add an encrypted .bramble backup or export to this vault. Entries you already have aren't added twice.`}
+					subtitle={t`Add an encrypted .bramble backup or export to this vault. Does not replace on conflict.`}
 				>
 					<Button
 						variant="secondary"
@@ -78,7 +88,7 @@ export function DataSection() {
 					<Row
 						icon={<Download className="w-4 h-4 text-primary" />}
 						title={t`Export a backup`}
-						subtitle={t`Save an encrypted .bramble copy of your vault. It still needs your master password to open.`}
+						subtitle={t`Save an encrypted .bramble copy of your vault.`}
 					>
 						{/* Both groups render a button reading "Export"; the aria-label distinguishes them
 						    for screen readers, which would otherwise announce the pair identically. */}
@@ -106,12 +116,11 @@ export function DataSection() {
 					</Row>
 				)}
 			</RowGroup>
-			<hr className="border-t border-border/50" />
 			<RowGroup label={t`Other vendors`}>
 				<Row
 					icon={<Upload className="w-4 h-4 text-primary" />}
 					title={t`Import from another manager`}
-					subtitle={t`Bring entries in from 1Password, Bitwarden, KeePass, Proton Pass, Apple or Google`}
+					subtitle={t`Supported: 1Password, Bitwarden, KeePass, Proton Pass, Apple, Google and more`}
 				>
 					{/* Both groups render a button reading "Import", told apart by their aria-labels. */}
 					<Button
@@ -127,7 +136,7 @@ export function DataSection() {
 					<Row
 						icon={<KeyRound className="w-4 h-4 text-primary" />}
 						title={t`Export as KeePass`}
-						subtitle={t`Save a .kdbx you can open in KeePassXC or any KeePass app, under a password you pick.`}
+						subtitle={t`Save a .kdbx you can open in KeePassXC or any KeePass app.`}
 					>
 						<Button
 							variant="secondary"
@@ -146,20 +155,43 @@ export function DataSection() {
 						subtitle={
 							blocked ??
 							(files.length > 0
-								? t`Hand your logins, codes and passkeys straight to another password app on this device. Attachments aren't sent, so keep a backup for those.`
-								: t`Hand your logins, codes and passkeys straight to another password app on this device. Nothing is written to a file.`)
+								? t`Send your logins, codes and passkeys to another password app on this device. Attachments aren't sent.`
+								: t`Send your logins, codes and passkeys to another password app on this device.`)
 						}
 					>
-						<Button
-							variant="secondary"
-							size="sm"
-							disabled={sending || blocked !== null || availability === null}
-							aria-label={t`Send to another app`}
-							onClick={() => void send()}
-						>
-							{sending ? <Trans>Sending…</Trans> : <Trans>Send</Trans>}
-						</Button>
+						{!confirmingSend && (
+							<Button
+								variant="secondary"
+								size="sm"
+								disabled={blocked !== null || availability === null}
+								aria-label={t`Send to another app`}
+								onClick={() => setConfirmingSend(true)}
+							>
+								<Trans>Send</Trans>
+							</Button>
+						)}
 					</Row>
+				)}
+				{exchange && confirmingSend && (
+					<form className="space-y-2" onSubmit={(e) => void send(e)}>
+						<ReauthField reauth={reauth} autoFocus disabled={sending} />
+						<div className="flex gap-2">
+							<Button type="submit" variant="primary" size="sm" disabled={sending || !reauth.ready}>
+								{sending ? <Trans>Sending…</Trans> : <Trans>Send</Trans>}
+							</Button>
+							<Button
+								variant="secondary"
+								size="sm"
+								disabled={sending}
+								onClick={() => {
+									setConfirmingSend(false);
+									reauth.reset();
+								}}
+							>
+								<Trans>Cancel</Trans>
+							</Button>
+						</div>
+					</form>
 				)}
 			</RowGroup>
 			<KdbxExportDialog open={kdbxOpen} onClose={() => setKdbxOpen(false)} />

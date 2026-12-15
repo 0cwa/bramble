@@ -17,11 +17,12 @@ import { t } from "./i18n";
 import { EARLY_CLICK_MS, hostIsTrustworthy } from "./legibility";
 import { onTeardown } from "./lifecycle";
 import { type MenuCollapse, startMenuCollapse } from "./menu-collapse";
-import { flipsAbove, maxMenuHeight, pickerWidth } from "./placement";
+import { flipsAbove, HIT_TEST_MS, maxMenuHeight, pickerWidth } from "./placement";
 import { styleShadow } from "./shadow-style";
 import { applyTextScale, currentTextScale, textScaleIn, watchTextScale } from "./text-scale";
 import { applyColors } from "./theme-colors";
 import type { MatchSummary } from "./types";
+import { type VisibilityVouch, vouchVisibility } from "./visibility-vouch";
 
 // The autofill picker: an extension-origin iframe (primary) with a closed-shadow COEP fallback,
 // behind one facade for positioning, keyboard navigation and the clickjacking guard.
@@ -187,7 +188,6 @@ function setAnchorField(field: HTMLInputElement | null, identity = false): void 
 // Rate-limited rather than run per frame: it forces a hit test, and a dismissal does not need
 // 60Hz. `getRootNode()` keeps it correct for a field inside a shadow root, where the document's
 // own elementFromPoint would answer with the host and never with the field.
-const HIT_TEST_MS = 150;
 let lastHitTest = Number.NaN;
 let anchorUnreachable = false;
 
@@ -414,6 +414,7 @@ function stopPositionTracking(): void {
 const DROPDOWN_ID = "bramble-autofill-dropdown";
 
 let dropdownEl: HTMLElement | null = null;
+let dropdownVouch: VisibilityVouch | null = null;
 // The shadow renderer's root and keyboard highlight. The iframe keeps its own state in the UI
 // document; the COEP fallback has to provide the same arrow/Enter/Escape path here.
 let dropdownShadow: ShadowRoot | null = null;
@@ -432,6 +433,8 @@ function removeDropdown(): void {
 		dropdownEl.remove();
 		dropdownEl = null;
 	}
+	dropdownVouch?.stop();
+	dropdownVouch = null;
 	dropdownShadow = null;
 	shadowHighlight = -1;
 	shadowOtpOnly = false;
@@ -483,6 +486,7 @@ function mountDropdown(
 
 	dropdownEl = root;
 	document.body.appendChild(dropdownEl);
+	dropdownVouch = vouchVisibility(root);
 	positionDropdown(field);
 	startPositionTracking();
 	return shadow;
@@ -746,9 +750,11 @@ function ensureIframeHost(): void {
 	frame.src = `${AUTOFILL_UI_URL}?parentOrigin=${encodeURIComponent(location.origin)}`;
 	frame.setAttribute("scrolling", "no");
 	// color-scheme: light dark so the iframe isn't given an opaque Canvas backdrop
-	// on dark pages (that bled a halo around the card).
+	// on dark pages (that bled a halo around the card). The menu's shadow is the frame's: drawn
+	// inside, a frame cut to the menu's box would show it only in the round corners, as grey squares.
+	// The radius is the menu's (.tp-list in autofill-ui.ts).
 	frame.style.cssText =
-		"display: block; width: 100%; height: 0; border: 0; margin: 0; background: transparent; color-scheme: light dark;";
+		"display: block; width: 100%; height: 0; border: 0; margin: 0; background: transparent; color-scheme: light dark; border-radius: 20px; box-shadow: 0 16px 36px -14px rgba(0, 0, 0, 0.3), 0 2px 6px rgba(0, 0, 0, 0.06);";
 	shadow.appendChild(frame);
 	document.body.appendChild(host);
 	iframeShadow = shadow;
@@ -875,7 +881,28 @@ function iframeShow(field: HTMLInputElement, render: IframeRender): void {
 /** Gate for anything that fills: a click must also have waited out EARLY_CLICK_MS. */
 function pickAllowed(host: HTMLElement | null, pointer: unknown): boolean {
 	if (pointer === true && clickIsEarly()) return false;
-	return !!host && hostIsTrustworthy(host);
+	if (!host || !hostIsTrustworthy(host)) return false;
+	// The frame renderer vouches for its own clicks (autofill-ui.ts); the shadow one is vouched here.
+	if (pointer === true && host === dropdownEl && dropdownVouch) {
+		if (dropdownVouch.justVisible()) return false;
+		if (!dropdownVouch.visible()) {
+			showKeyboardHint();
+			return false;
+		}
+	}
+	return true;
+}
+
+/** Under a refused click, say how to fill from the keyboard instead. */
+function showKeyboardHint(): void {
+	const list = dropdownShadow?.querySelector(".tp-dropdown");
+	if (!list || list.querySelector(".tp-hint")) return;
+	const hint = document.createElement("div");
+	hint.className = "tp-hint";
+	hint.setAttribute("role", "status");
+	hint.textContent = t("pickerUseKeyboard");
+	list.append(hint);
+	if (anchorField) positionDropdown(anchorField);
 }
 
 // --- The visible host (shadow or iframe), positioning, and dismissal ---

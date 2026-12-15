@@ -2,13 +2,18 @@ import type { Frame, Page } from "@playwright/test";
 import { markMetrics } from "../../clients/extension/src/content/mark";
 import { expect, test } from "./fixtures";
 import {
+	countBackgroundMessages,
 	createVault,
 	drawnMarks,
+	entryRow,
+	extensionSees,
 	markCenter,
 	markOn,
 	openPopup,
+	pickerStillUp,
 	seedExampleCard,
 	seedExampleLogin,
+	shadowMenuHas,
 	waitOutPickerClickGuard,
 } from "./helpers";
 
@@ -208,7 +213,7 @@ async function seedLogin(
 	await popup.getByLabel("Username or email", { exact: true }).fill(username);
 	await popup.getByLabel("Password", { exact: true }).fill(password);
 	await popup.getByRole("button", { name: /Save Login/i }).click();
-	await expect(popup.getByRole("button", { name: new RegExp(`Open ${name}`) })).toBeVisible();
+	await expect(entryRow(popup, name)).toBeVisible();
 }
 
 async function fillShortcut(context: import("@playwright/test").BrowserContext) {
@@ -225,26 +230,27 @@ async function fillShortcut(context: import("@playwright/test").BrowserContext) 
 }
 
 // The menu's own look in a light-scheme browser, whatever the field it opened from looks like.
+// The avatar is the app's soft tile: one of its 64 tones, with letters in a deep shade of it.
 const BRAMBLE_LOOK = {
-	radius: "8px",
+	radius: "20px",
 	surface: "rgb(255, 255, 255)",
 	systemFont: true,
-	avatarInk: "rgb(255, 255, 255)",
-	avatarHue: true,
+	avatarTone: true,
 };
 
 async function menuLook(frame: Frame): Promise<typeof BRAMBLE_LOOK> {
 	return frame.evaluate(() => {
 		const list = getComputedStyle(document.querySelector(".tp-list")!);
 		const avatar = document.querySelector(".tp-item .tp-avatar")!;
+		const tile = getComputedStyle(avatar);
 		return {
 			radius: list.borderTopLeftRadius,
 			surface: list.backgroundColor,
 			systemFont: list.fontFamily.startsWith("system-ui"),
-			avatarInk: getComputedStyle(avatar).color,
-			avatarHue:
-				/\btp-hue-[0-8]\b/.test(avatar.className) &&
-				getComputedStyle(avatar).backgroundColor !== "rgba(0, 0, 0, 0)",
+			avatarTone:
+				/\btp-ic-(?:[0-9]|[1-5][0-9]|6[0-3])\b/.test(avatar.className) &&
+				tile.backgroundColor !== "rgba(0, 0, 0, 0)" &&
+				tile.color !== "rgb(255, 255, 255)",
 		};
 	});
 }
@@ -642,9 +648,8 @@ test("the login last used on the site leads the next menu", async ({ context, ex
 		timeout: 10_000,
 	});
 
-	// The pick refreshes the cache behind the closed menu; give that round trip a moment, then
-	// reopen. The site's last-used login must lead, marked "Used here".
-	await page.waitForTimeout(400);
+	// Reopened at once, before the pick's refresh behind the closed menu is back. The site's
+	// last-used login must still lead, marked "Used here".
 	await clickMark(page);
 	await expect(async () => {
 		expect(pickerFrame(page)).toBeDefined();
@@ -683,7 +688,8 @@ test("a row's open action opens the entry details without filling", async ({
 	await frame.locator("[data-tp-open-entry]").click();
 	const details = await opened;
 	await expect(details).toHaveURL(/popup\.html\?detached=1/);
-	await expect(details.getByRole("heading", { name: "Example Login" })).toBeVisible({
+	// The window is wide enough to list the entry beside it: its title is the h2.
+	await expect(details.getByRole("heading", { level: 2, name: "Example Login" })).toBeVisible({
 		timeout: 15_000,
 	});
 	// Opening the entry is a navigation, not a pick: the page field must be untouched.
@@ -715,12 +721,18 @@ test("a field near the bottom opens the menu above it, fully inside the viewport
 	await expect(async () => {
 		expect(pickerFrame(page)).toBeDefined();
 	}).toPass({ timeout: 20_000 });
-	await page.waitForTimeout(300);
 
+	// Placed once the frame reports its height, a round trip after it opens.
 	const field = (await page.locator("#user").boundingBox())!;
-	const menu = (await page.locator('div[id^="tp-"]').boundingBox())!;
-	expect(menu.y + menu.height).toBeLessThanOrEqual(field.y);
-	expect(menu.y).toBeGreaterThan(0);
+	const menu = page.locator('div[id^="tp-"]');
+	await expect.poll(async () => (await menu.boundingBox())?.height ?? 0).toBeGreaterThan(20);
+	await expect
+		.poll(async () => {
+			const box = (await menu.boundingBox())!;
+			return box.y + box.height;
+		})
+		.toBeLessThanOrEqual(field.y);
+	expect((await menu.boundingBox())!.y).toBeGreaterThan(0);
 });
 
 test("a menu taller than both gaps is capped and scrolls, not clipped", async ({
@@ -755,17 +767,24 @@ test("a menu taller than both gaps is capped and scrolls, not clipped", async ({
 	}).toPass({ timeout: 20_000 });
 	const frame = pickerFrame(page)!;
 	await expect(frame.locator(".tp-item-compact")).toHaveCount(6, { timeout: 10_000 });
-	await page.waitForTimeout(300);
 
-	// The list scrolls inside itself rather than drawing past the window edge.
-	const list = await frame.evaluate(() => {
-		const el = document.querySelector<HTMLElement>(".tp-list")!;
-		return { client: el.clientHeight, scroll: el.scrollHeight };
-	});
-	expect(list.scroll).toBeGreaterThan(list.client);
-	const menu = (await page.locator('div[id^="tp-"]').boundingBox())!;
-	expect(menu.y).toBeGreaterThanOrEqual(0);
-	expect(menu.y + menu.height).toBeLessThanOrEqual(360);
+	// The list scrolls inside itself rather than drawing past the window edge, once the page has
+	// capped it from the height the frame reports.
+	await expect
+		.poll(() =>
+			frame.evaluate(() => {
+				const el = document.querySelector<HTMLElement>(".tp-list")!;
+				return el.scrollHeight > el.clientHeight;
+			}),
+		)
+		.toBe(true);
+	const menu = page.locator('div[id^="tp-"]');
+	await expect
+		.poll(async () => {
+			const box = (await menu.boundingBox())!;
+			return box.y >= 0 && box.y + box.height <= 360;
+		})
+		.toBe(true);
 });
 
 test("a second open action moves the existing Bramble window instead of duplicating it", async ({
@@ -793,7 +812,7 @@ test("a second open action moves the existing Bramble window instead of duplicat
 	await pickerFrame(page)!.locator("[data-entry-id]").first().hover();
 	await pickerFrame(page)!.locator("[data-tp-open-entry]").first().click();
 	const details = await opened;
-	await expect(details.getByRole("heading", { name: "Work account" })).toBeVisible({
+	await expect(details.getByRole("heading", { level: 2, name: "Work account" })).toBeVisible({
 		timeout: 15_000,
 	});
 
@@ -807,7 +826,7 @@ test("a second open action moves the existing Bramble window instead of duplicat
 	await pickerFrame(page)!.locator("[data-entry-id]").nth(1).hover();
 	await pickerFrame(page)!.locator("[data-tp-open-entry]").nth(1).click();
 
-	await expect(details.getByRole("heading", { name: "Personal" })).toBeVisible({
+	await expect(details.getByRole("heading", { level: 2, name: "Personal" })).toBeVisible({
 		timeout: 10_000,
 	});
 	expect(context.pages().filter((p) => p.url().includes("popup.html?detached=1"))).toHaveLength(1);
@@ -1107,7 +1126,6 @@ test("the password mark switches an above-opening username menu", async ({
 	await expect(async () => {
 		expect(pickerFrame(page)).toBeDefined();
 	}).toPass({ timeout: 20_000 });
-	await page.waitForTimeout(300);
 
 	await clickMarkIn(page, "#pass");
 	await expect
@@ -1188,9 +1206,8 @@ test("COEP fallback: shadow keyboard navigation", async ({ context, extensionId 
 	await page.locator("#user").click();
 	await markOn(page.locator("#user"));
 	await clickMark(page);
-	await page.waitForTimeout(1500);
-	const shadow = await page.locator("#bramble-autofill-dropdown").count();
-	expect(shadow).toBe(1);
+	// COEP keeps the extension's frame out, so the menu falls back to a shadow root in the page.
+	await expect(page.locator("#bramble-autofill-dropdown")).toHaveCount(1);
 	await page.keyboard.press("ArrowDown");
 	await page.keyboard.press("Enter");
 	await expect(page.locator("#user")).toHaveValue("alice@example.com");
@@ -1223,18 +1240,81 @@ test("COEP fallback: a hidden shadow menu cannot be picked with the keyboard", a
 	await page.locator("#user").click();
 	await markOn(page.locator("#user"));
 	await clickMark(page);
-	await page.waitForTimeout(1500);
-	expect(await page.locator("#bramble-autofill-dropdown").count()).toBe(1);
+	const host = page.locator("#bramble-autofill-dropdown");
+	await expect(host).toHaveCount(1);
+	const picks = await countBackgroundMessages(context, "AUTOFILL_SELECT");
 	// The host is in page light DOM, so the page can hide it even though its shadow root is
 	// closed. ArrowDown + Enter must not fill from a menu the user cannot see.
-	await page.addStyleTag({
+	const hidden = await page.addStyleTag({
 		content: "#bramble-autofill-dropdown { opacity: 0 !important; }",
 	});
 	await page.keyboard.press("ArrowDown");
 	await page.keyboard.press("Enter");
-	await page.waitForTimeout(1000);
+	expect(await pickerStillUp(host)).toBe(true);
 	await expect(page.locator("#user")).toHaveValue("");
-	await expect(page.locator("#pass")).toHaveValue("");
+
+	// Shown again, the same keys fill, and that is the only pick.
+	await hidden.evaluate((el) => el.remove());
+	await page.keyboard.press("ArrowDown");
+	await page.keyboard.press("Enter");
+	await expect(page.locator("#user")).toHaveValue("alice@example.com");
+	expect(await picks()).toBe(1);
+});
+
+test("COEP fallback: a click through a decoy over the menu does not fill; the keyboard does", async ({
+	context,
+	extensionId,
+}) => {
+	const popup = await context.newPage();
+	await createVault(popup, extensionId);
+	await openPopup(popup, extensionId);
+	await seedExampleLogin(popup);
+	await setTrigger(popup, "icon");
+
+	const page = await context.newPage();
+	await page.route(/example\.com/, (route) =>
+		route.request().resourceType() === "document"
+			? route.fulfill({
+					body: SQUARE_LOGIN,
+					headers: {
+						"content-type": "text/html",
+						"Cross-Origin-Embedder-Policy": "require-corp",
+						"Cross-Origin-Opener-Policy": "same-origin",
+					},
+				})
+			: route.fulfill({ status: 200, body: "" }),
+	);
+	await page.goto("https://example.com/");
+	await page.locator("#user").click();
+	await markOn(page.locator("#user"));
+	await clickMark(page);
+	const host = page.locator("#bramble-autofill-dropdown");
+	await expect(host).toHaveCount(1);
+	const menu = await host.boundingBox();
+	expect(menu).not.toBeNull();
+	const picks = await countBackgroundMessages(context, "AUTOFILL_SELECT");
+	// Up long enough that only the decoy can refuse the click.
+	await waitOutPickerClickGuard(page, host);
+	// Painted over the menu, so the user aims at it, and clicks pass straight through it to the
+	// row. No hit test sees it; Chromium's IntersectionObserver v2 does.
+	await page.evaluate(() => {
+		const decoy = document.createElement("div");
+		decoy.style.cssText =
+			"position:fixed;inset:0;z-index:2147483647;pointer-events:none;background:rgba(255,255,255,0.6)";
+		document.body.appendChild(decoy);
+	});
+	await extensionSees(host, false);
+	// The first row sits at the top of the menu. Refused as covered, the click leaves the menu up
+	// and says to use the keyboard.
+	await page.mouse.click(menu!.x + menu!.width / 2, menu!.y + 30);
+	expect(await pickerStillUp(host)).toBe(true);
+	expect(await shadowMenuHas(page, ".tp-hint")).toBe(true);
+	await expect(page.locator("#user")).toHaveValue("");
+
+	await page.keyboard.press("ArrowDown");
+	await page.keyboard.press("Enter");
+	await expect(page.locator("#user")).toHaveValue("alice@example.com");
+	expect(await picks()).toBe(1);
 });
 
 test("the username mark reopens after a pick from its menu", async ({ context, extensionId }) => {
@@ -1312,11 +1392,19 @@ test("the marks keep reopening across alternating password and username picks", 
 		const declared = selector === "#pass" ? "current-password" : "username";
 		await expect(page.locator(selector)).toHaveAttribute("autocomplete", declared);
 		await expect(page.locator(selector)).toHaveValue(expected, { timeout: 10_000 });
-		// Let the pick's collapse animation FINISH before the next open. The animation ends
-		// through its onfinish path here, not the cancel path a fast reopen takes; a menu
-		// opened after a finished collapse used to inherit its scale(0.02) end state and
-		// open as an invisible sliver.
-		await page.waitForTimeout(500);
+		// Let the pick's collapse animation FINISH before the next open: the host is hidden once
+		// it has. The animation ends through its onfinish path here, not the cancel path a fast
+		// reopen takes; a menu opened after a finished collapse used to inherit its scale(0.02)
+		// end state and open as an invisible sliver.
+		await expect
+			.poll(() =>
+				page.evaluate(() => {
+					const hosts = document.querySelectorAll<HTMLElement>('div[id^="tp-"]');
+					const host = hosts[hosts.length - 1];
+					return !host || getComputedStyle(host).display === "none";
+				}),
+			)
+			.toBe(true);
 	}
 });
 

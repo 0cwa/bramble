@@ -1,11 +1,14 @@
 ---
-version: 0.25.0
+version: 0.27.0
 ---
 
-Jeder Tresor kann jetzt eigene Farben haben, einschließlich der Catppuccin-Paletten.
+Der Schnellzugriff öffnet nicht mehr abgeschnitten, und unter Windows funktioniert das Hinzufügen eines Sicherheitsschlüssels wieder.
 
-- Weisen Sie jedem Tresor unter Einstellungen → Erscheinungsbild eigene Farben zu: die Farben von Bramble oder die Catppuccin-Paletten Frappé, Macchiato oder Mocha. Die Farben folgen dem Tresor auf Ihre anderen Geräte.
-- Sie können jetzt mithilfe der CSV-Datei, die von der Mac- oder Windows-App von mSecure exportiert wird, aus mSecure importieren.
-- Importe aus 1Password behalten die Auswahl in Dropdown-Feldern bei, zeigen Datumsangaben als Datumswerte an und behalten Websites auf Einträgen bei, die keine Logins sind.
-- Wenn ein anderes Gerät etwas speichert, das diese Version noch nicht kennt, wird es mit einem Hinweis zum Aktualisieren von Bramble angezeigt, statt das Laden Ihrer Liste zu blockieren.
-- Wenn ein Sync-Server seine Daten verliert, senden sich Ihre Geräte bei der erneuten Verbindung gegenseitig eine vollständige Kopie, damit keine Änderung verloren geht.
+- Der Schnellzugriff öffnet bei größeren Textgrößen nicht mehr abgeschnitten.
+- Geben Sie einem Backup-Ziel einen Namen, und jede Backup-Karte zeigt das Sicherungsziel an.
+- Unter Windows funktioniert das Hinzufügen eines Sicherheitsschlüssels wieder, auf neueren Versionen in einem einzigen Dialog, und das Infobereichssymbol richtet sich nach der hellen oder dunklen Einstellung der Taskleiste.
+- Waterfox verbindet sich mit der Desktop-App, ohne dass Firefox installiert ist.
+- Der Eintrag „Cloud-Backups“ wird in den Einstellungen wieder angezeigt, wo er zuvor fehlte.
+- Ein KeePass-Export lässt sich auch dann in KeePassXC öffnen, wenn ein Wert ein Steuerzeichen enthält.
+- Der gedimmte Text im Dunkelmodus ist besser lesbar, und Dropdown-Menüs folgen dem von Ihnen gewählten dunklen oder hellen Design.
+- Sicherheitskorrekturen.

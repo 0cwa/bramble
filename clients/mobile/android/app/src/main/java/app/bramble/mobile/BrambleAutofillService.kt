@@ -116,8 +116,10 @@ class BrambleAutofillService : AutofillService() {
     ): FillResponse {
         val inline = inlineContext(request)
         val builder = FillResponse.Builder()
-        val session = KeepUnlockedStore.load(this)
-        val filled = session != null && addDirectDatasets(builder, parsed, hosts, matchPackage, callerCerts, association, session, inline)
+        val vaultId = VaultReader.autofillVaultId(this)
+        val session = KeepUnlockedStore.load(this, vaultId)
+        val filled = session != null &&
+            addDirectDatasets(builder, parsed, hosts, matchPackage, callerCerts, association, vaultId, session, inline)
         if (!filled) addLockedDataset(builder, parsed, hosts, matchPackage, callerCerts, association, inline)
         addSaveInfo(builder, parsed)
         return builder.build()
@@ -133,12 +135,13 @@ class BrambleAutofillService : AutofillService() {
         matchPackage: String?,
         callerCerts: Set<String>,
         association: Association?,
+        vaultId: String?,
         vekB64: String,
         inline: InlineContext?,
     ): Boolean {
         return try {
-            val logins = CoreSession.borrow(vekB64) { VaultReader.readLogins(this) }
-            KeepUnlockedStore.save(this, vekB64) // slide the window forward
+            val logins = CoreSession.borrow(vekB64) { VaultReader.readLogins(this, vaultId) }
+            KeepUnlockedStore.save(this, vekB64, vaultId) // slide the window forward
 
             val now = System.currentTimeMillis()
             // Filtered before the loop so a login with nothing for this form takes no inline slot.
@@ -150,7 +153,7 @@ class BrambleAutofillService : AutofillService() {
             for (login in matches) {
                 val inlinePres = inline?.next(login.displayTitle(this), login.username)
                 if (copyTotp && Totp.generate(login.totp, now) != null) {
-                    builder.addDataset(totpCopyDataset(parsed, login, inlinePres))
+                    builder.addDataset(totpCopyDataset(parsed, login, vaultId, inlinePres))
                 } else {
                     Datasets.fillDataset(this, login, parsed.usernameIds, parsed.passwordIds, parsed.otpIds, now, inlinePres)
                         ?.let { builder.addDataset(it) }
@@ -186,12 +189,13 @@ class BrambleAutofillService : AutofillService() {
     // A login with an authenticator key while "Copy 2FA codes when filling" is on (#99): filled
     // through TotpCopyActivity, the one step that learns which login was chosen, to copy its code.
     @Suppress("DEPRECATION")
-    private fun totpCopyDataset(parsed: ParsedStructure, login: AutofillLogin, inlinePres: InlinePresentation?): Dataset {
+    private fun totpCopyDataset(parsed: ParsedStructure, login: AutofillLogin, vaultId: String?, inlinePres: InlinePresentation?): Dataset {
         val pres = Datasets.presentation(this, login.displayTitle(this), login.username)
         val builder = Dataset.Builder(pres)
         for (id in parsed.allIds) setAuthValue(builder, id, pres, inlinePres)
         val intent = Intent(this, TotpCopyActivity::class.java).apply {
             putExtra(TotpCopyActivity.EXTRA_LOGIN_ID, login.id)
+            putExtra(TotpCopyActivity.EXTRA_VAULT_ID, vaultId)
             putParcelableArrayListExtra(AutofillUnlockActivity.EXTRA_USERNAME_IDS, ArrayList(parsed.usernameIds))
             putParcelableArrayListExtra(AutofillUnlockActivity.EXTRA_PASSWORD_IDS, ArrayList(parsed.passwordIds))
             putParcelableArrayListExtra(AutofillUnlockActivity.EXTRA_OTP_IDS, ArrayList(parsed.otpIds))
@@ -313,16 +317,6 @@ class BrambleAutofillService : AutofillService() {
     private fun isOwnApp(structure: android.app.assist.AssistStructure): Boolean =
         structure.activityComponent?.packageName == packageName
 
-    // Label for a saved capture: the web domain only when the caller is a verified browser (so a
-    // spoofed webDomain can't seed a mislabeled entry that later matches the real site), else the
-    // caller package.
-    private fun saveLabel(parsed: ParsedStructure): String {
-        if (TrustedBrowsers.isTrustedBrowser(this, parsed.packageName)) {
-            parsed.webDomains.firstOrNull()?.let { return VaultReader.normalizeHost(it) }
-        }
-        return parsed.packageName ?: ""
-    }
-
     /** The association a confirmed "fill and save" records: `uri` is what gets saved, `label` is what the prompt shows. */
     private class Association(val uri: String, val label: String)
 
@@ -364,7 +358,13 @@ class BrambleAutofillService : AutofillService() {
                 val parsed = StructureParser.parse(structure) ?: return
                 val password = parsed.password ?: ""
                 if (password.isNotEmpty() && parsed.packageName != packageName) {
-                    PendingSave.write(this, saveLabel(parsed), parsed.username ?: "", password)
+                    // The site or app a "fill and save" pick would record, so a spoofed webDomain
+                    // can't seed an entry that later matches the real site.
+                    val trustedBrowser = TrustedBrowsers.isTrustedBrowser(this, parsed.packageName)
+                    val browserApp = trustedBrowser || TrustedBrowsers.isBrowserApp(this, parsed.packageName)
+                    val site = associationFor(parsed, trustedBrowser, browserApp)
+                    val name = site?.label ?: parsed.packageName ?: ""
+                    PendingSave.write(this, name, site?.uri ?: "", parsed.username ?: "", password)
                     val launch = Intent(this, MainActivity::class.java)
                         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
                     startActivity(launch)

@@ -82,6 +82,12 @@ own WebRTC, the browser link, and the whole release and packaging story below.
   cross-process handoff), hidden and transparent, toggled by `CmdOrCtrl+Shift+Space`, with a
   native `NSVisualEffectView` behind the webview. It collapses to the search row until there
   is a query and grows anchored at its top-left. No results yet: that is the next slice.
+- **Each window calls only its own commands.** build.rs names every command `generate_handler!`
+  registers, so Tauri checks each call against the calling window's capability. The vault
+  window gets all of them, through a `main-window` set build.rs generates, so a new command
+  needs no edit there. The spotlight panel gets only the ones it calls: one it starts calling
+  needs its `allow-` permission in `capabilities/spotlight.json`, which `src/capabilities.test.ts`
+  and `src-tauri/src/window_permissions.rs` check.
 - **The browser link works end to end.** Verified in Vivaldi through both UIs: the desktop
   app shows a code, the extension takes it, and `Test` then reconnects over KK with no code.
   (The code has since given way to an emoji link: see desktop-link-onboarding.md.)
@@ -437,6 +443,30 @@ Both are defence in depth on top of the keypair, never a substitute: without the
 private key, neither forged argv nor a replaced proxy gets an attacker anything. On Linux
 there is no signature to check at all, and peer-PID checks carry a reuse race, so this layer
 degrades to nothing there.
+
+**Verifying the app the proxy reached does help, on macOS.** A process running as this user can
+delete the socket file and bind its own in its place, and every browser that connects after
+that reaches it instead of the app. It can't read a paired browser's session, but it can play
+the desktop to a browser that is pairing, and it cuts every browser off from the app. Two things
+stop that:
+
+- **The app takes its socket back.** The listener (`ipc::Listener`, for the link and the SSH
+  agent) checks every 3 seconds that the socket file is still the one it bound, by device and
+  inode. If it was replaced or removed, the app logs it as an error and binds it again. The
+  check runs on the clock, whether or not connections are arriving.
+- **A signed proxy relays only to the signed app.** Before relaying a byte, the proxy reads the
+  peer's audit token (`LOCAL_PEERTOKEN`) and checks that the app at the other end satisfies
+  Bramble's code requirement (`ipc::peer_is_app`), the way the AutoFill extension checks the
+  app on its fill socket. Only a proxy signed by Bramble's team checks this: a development or
+  Nix build has no signature to hold the app to. Anything else gets the same answer as no app
+  running.
+
+Linux checks nothing beyond the socket file. A process running as this user there can trace
+the app or preload code into it, so an executable-path check would mean nothing and would break
+the AppImage and Nix builds, whose app binary isn't beside the proxy. On every platform the
+browser's host manifest is a file in this user's profile that such a process could point
+elsewhere. Against all of that, the pairing's comparison of symbols on both screens is what
+holds.
 
 For reference, 1Password is not open either: it verifies the browser's code signature and
 requires an explicit first-run opt-in. The seamlessness is that you approve once and never
@@ -813,6 +843,14 @@ credential for a page it is not on. It is a second line, not the only one, which
 shows the target: the user sees where it is going. Hardening it properly means the app learning
 the frontmost window itself rather than trusting a report `[unverified: needs NSWorkspace work]`.
 
+**What crosses, and over which connection.** The fill goes over the one connection that reported
+the page (`queue_on`, by its link number), not to whatever connection holds that browser's key
+when Enter is pressed: a second connection under the same key has reported nothing and gets
+nothing. If that connection is gone, the fill is refused rather than redirected. An entry with an
+authenticator key sends the code as of the fill (`code` on the wire), never the key, so what the
+browser receives is good for one sign-in. The extension still reads an older app's `totp`, which
+was the key, and turns it into a code before filling.
+
 **Limits, deliberate.** The fill goes to the top frame only, so a form inside an iframe is not
 filled. Enter also copies the password, because the browser may refuse the page or not be running,
 and an action that sometimes silently does nothing is worse than one that always does something.
@@ -958,11 +996,23 @@ re-signs the result, because the bundler's signature covers the bytes before the
 | Drop `libcups.so.2` and the cups print backend | The only bundled library needing `GLIBC_2.36`, which is above the floor everything else holds. The app has no print feature, so it buys nothing and costs the oldest distribution |
 | Add `libharfbuzz.so.0` | linuxdeploy's excludelist keeps harfbuzz out but bundles pango, and bookworm's pango calls harfbuzz 4.0+. On Ubuntu 22.04 (harfbuzz 2.7.4) that is `undefined symbol: hb_ot_layout_get_horizontal_baseline_tag_for_script` at startup, before any window |
 | Add `libfreetype.so.6` | The excludelist keeps FreeType out too, but WebKit's Skia is compiled against bookworm's 2.12 headers, and 2.13 changed the color glyph structs (`FT_ColorStop.stop_offset` went from 2 bytes to 8, `FT_ColorStopIterator` grew a field). Skia keeps an `FT_ColorStop` on its stack and a host's 2.13+ writes past it, so the page process aborts with `stack smashing detected` the first time it draws a COLRv1 gradient glyph. On Fedora that is any emoji, the `⚠` on the setup screen first: the window freezes, then goes white |
-| Add bookworm's CBDT Noto Color Emoji, and a hook that selects it | 2.12 cannot read Fedora's COLRv1 Noto Color Emoji at all, so with the bundled FreeType every emoji there is blank, and pairing shows its SAS as emoji. `apprun-hooks/bramble-fontconfig.sh` sets `FONTCONFIG_FILE` to a config that includes the host's `/etc/fonts/fonts.conf`, adds the bundled font, and rejects every other color font. It stands down when the host has no `/etc/fonts/fonts.conf` or the user set `FONTCONFIG_FILE`. Like the GTK hook's variables, it is inherited by anything the app launches |
+| Add bookworm's CBDT Noto Color Emoji, and a hook that selects it | 2.12 cannot read Fedora's COLRv1 Noto Color Emoji at all, so with the bundled FreeType every emoji there is blank, and pairing shows its SAS as emoji. `apprun-hooks/bramble-fontconfig.sh` sets `FONTCONFIG_FILE` to a config that includes the host's `/etc/fonts/fonts.conf`, adds the bundled font, and rejects every other color font. It stands down when the host has no `/etc/fonts/fonts.conf` or the user set `FONTCONFIG_FILE`. Like the GTK hook's variables, it is kept from what the app launches (below) |
 
 The blank window is not Wayland-specific: it reproduces under X11 too, and on Arch, Fedora 44 and
 Ubuntu 26.04. The other Wayland libraries (`-cursor`, `-egl`, `-server`) stay bundled, because
 Mesa asks them for nothing the bundled versions lack.
+
+Nothing the app launches may inherit the bundle. AppRun puts the mount at the front of `PATH`,
+`LD_LIBRARY_PATH`, `XDG_DATA_DIRS` and more, and points `PYTHONHOME`, the GTK variables and
+`FONTCONFIG_FILE` into it, so a host program started with that environment loads our libraries:
+Plasma 6's `kde-open` segfaulted in the bundled `libxkbcommon` whenever a website link was clicked
+(#341). Links and attachments therefore open through `src-tauri/src/host_open.rs`, which inside an
+AppImage gives the launcher the environment with every entry under `APPDIR` removed, and the
+runtime's own variables and the forced `GTK_THEME` unset. The vault window's links reach it through
+`src/open-links.ts` instead of the opener plugin's click handler. Revealing a file goes over D-Bus,
+so it never inherited anything. Checked with the 0.25.1 AppImage's real environment on Fedora 45
+(Qt 6.11, libxkbcommon 1.13): `kde-open` dies on SIGSEGV with it, and after the filter behaves as
+it does with a clean environment.
 
 Checked under Xvfb on Ubuntu 26.04 (Mesa 26, wayland 1.24) and Ubuntu 22.04 (glibc 2.35, harfbuzz
 2.7.4), which is the floor `test:apt` claims: the stock AppImage aborts on the first and fails to
@@ -1336,9 +1386,9 @@ therefore selectable, not clickable.
 The menu item emits an event and the webview does the work, because the webview already owns the
 updater adapter, the dialog copy and the progress UI; a second implementation in Rust would be a
 second answer to "is there an update" that could disagree. A check from the menu differs from the
-launch prompt in two ways: it ignores the dismissed version, since asking again is the point, and
+unasked one in two ways: it ignores the dismissed version, since asking again is the point, and
 it always answers — "Bramble is up to date" when there is nothing, and the error when the check
-fails. On launch those are silent, because nobody asked.
+fails. Unasked, those are silent.
 
 **Being told an update exists.** Settings has a Check button, but a manual check is only found by
 someone who already suspects there is something to find, which is the wrong assumption for a
@@ -1346,6 +1396,13 @@ security fix. So `updates-prompt.ts` asks once, five seconds after launch, in a 
 enough to stay out of the way of unlocking, still plainly part of opening the app. Declining
 records the version, so the same one is never offered twice and the prompt does not train people to
 dismiss it unread.
+
+Launch alone is not enough, because closing the window leaves the app running for weeks. The check
+also runs on the shell's five-minute tick (the one backups use, since a hidden webview's timers are
+throttled), and goes to the network only when the saved time of the last one is a day old, or an hour
+after a failure. Launch follows the same limit: on Wayland every reopen is a fresh page. An update
+found while the window is not in front is held until it is, and focusing the window only ever offers
+what is already found.
 
 Accepting routes to Settings before starting the download, because a system dialog cannot show
 progress and a password manager that goes quiet and then restarts by itself is alarming. That is

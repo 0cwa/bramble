@@ -31,11 +31,20 @@ struct VaultCopiesTests {
 		check(chooseCopy(copies, vaultId: nil, credentialIds: ["A"])?.vaultId == "v1", "the vault holding the passkey")
 		check(chooseCopy(copies, vaultId: nil, credentialIds: ["Z"]) == nil, "no vault holds the passkey")
 		check(chooseCopy(copies, vaultId: nil, credentialIds: [])?.vaultId == "v2", "the copy written last")
+		check(chooseCopy(copies, vaultId: nil, credentialIds: [], opened: ("v1", 3))?.vaultId == "v1", "a vault a sheet unlocked since")
+		check(chooseCopy(copies, vaultId: nil, credentialIds: [], opened: ("v1", 0.5))?.vaultId == "v2", "a copy written since the sheet's unlock")
+		check(chooseCopy(copies, vaultId: nil, credentialIds: [], opened: ("v9", 9))?.vaultId == "v2", "a vault with no copy")
+		check(chooseCopy(copies, vaultId: "v2", credentialIds: [], opened: ("v1", 3))?.vaultId == "v2", "a named vault over the one unlocked last")
 
 		// Every vault in the menu has a name to pick it by.
 		check(menuLabel(copy("v1", written: 1)) == "v1", "a vault's own name")
 		let unnamed = try! JSONDecoder().decode(VaultCopy.self, from: Data(#"{"iv":"I","ciphertext":"C","vaultId":"v4","vaultName":" "}"#.utf8))
 		check(menuLabel(unnamed) == "Unnamed vault", "a vault with no name")
+
+		// The vault's colour comes with its copy, for the sheet's tint; a copy without one has none.
+		let sky = try! JSONDecoder().decode(VaultCopy.self, from: Data(#"{"iv":"I","ciphertext":"C","vaultColor":"sky"}"#.utf8))
+		check(sky.vaultColor == "sky", "the vault's colour")
+		check(unnamed.vaultColor == nil, "no colour for a vault without one")
 
 		// Before the first write after updating, the single copy lists no passkeys: it may hold one.
 		let legacy = try! JSONDecoder().decode(VaultCopy.self, from: Data(#"{"iv":"I","ciphertext":"C"}"#.utf8))

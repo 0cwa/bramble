@@ -267,7 +267,7 @@ Implement it in the page against `api.permissions`, never dispatched to the back
 `clients/extension/src/background/desktop-link.ts` splits the pipe from the handshake, and
 `ProxiedSession` implements it over a runtime port from the page. `openNativeProxy()` in
 `clients/extension/src/desktop-link.ts` is the page half: native port in, runtime port
-out, no frame ever read. `pairWithDesktop` picks the lent transport its request names and a
+out, no frame ever read. `startDesktopLink` picks the lent transport its request names and a
 direct `NativeSession` otherwise, so a worker that restarted after the grant needs no page at all.
 One state machine, one wire format, nothing to keep in sync.
 
@@ -284,7 +284,8 @@ and a comment in the source says so because adding one looks obviously right.
 
 **Phase 5: UI (done).** `DesktopLinkSection.tsx` keeps its visibility (the adapter is already there
 for every Chromium user, so no section appears or disappears) and gains two states. Ungranted shows
-"Allow and continue" INSTEAD of the code field, because offering the code first walks the user into
+Link with "Your browser asks for permission first." (it was "Allow and continue" until the Sync tab
+was split into pages), which asks for the permission INSTEAD of offering the code field, because offering the code first walks the user into
 a pairing that cannot complete. Paired-but-revoked shows "Permission needed" rather than reading as
 disconnected: the keys are intact, so it is one grant away from working, and calling it
 disconnected would push the user into re-pairing and a trip to the desktop app for a fresh code.

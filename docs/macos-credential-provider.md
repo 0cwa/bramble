@@ -339,8 +339,10 @@ to offer.
   reads the old file.
 - **A vault without a copy** has not been opened since the update. The sheet cannot offer it, and a
   request that needs it says to open that vault in Bramble first.
-- **iOS** can hold several vaults too and keeps one copy the same way. It gets this design after
-  macOS, in its own plan.
+- **iOS** has the same design since 2026-12-13, sharing `VaultCopies.swift`: one copy per vault in
+  its App Group, tagged suggestions, and a vault menu on the unlock sheet and the lists. It also
+  starts on a vault a sheet unlocked after the last copy was written; macOS doesn't yet.
+  See [multiple-vaults.md](multiple-vaults.md), "Mobile autofill and biometric".
 - **Safari's suggestions** under a sign-in field are the same store's login identities, behind
   Settings > General > AutoFill suggestions (`pref.autofillQuickType`, off by default, as on the
   phone): on, macOS keeps the usernames and sites outside the vault. Off, every vault's login and
@@ -394,7 +396,7 @@ The extension asks the running app rather than holding a session of its own
   as before.
 - Answers come from `index_store`, the index the browser link serves, set on unlock and cleared
   on lock and auto-lock. `fetch` hands over one login's username, password and TOTP key, and
-  counts as use of the app, as the link's fetch does. `list` gives the sheet the open vault's
+  counts as use of the app. `list` gives the sheet the open vault's
   logins with no secrets. A locked app, another vault or an unknown id gets `ok: false`.
 - The VEK never leaves the app. A keychain session like iOS's would have kept a copy on disk,
   against the desktop's promise that the key lives only in memory, and would keep filling after

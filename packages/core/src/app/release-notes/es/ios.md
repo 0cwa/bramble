@@ -1,12 +1,12 @@
 ---
-version: 1.33.0
+version: 1.35.0
 ---
 
-Cada bóveda ahora puede tener sus propios colores, incluidas las paletas de Catppuccin.
+Autorrelleno sugiere contraseñas seguras y guarda los inicios de sesión con los que se registra.
 
-- Puede asignar a cada bóveda sus propios colores en Configuración → Apariencia: los de Bramble o los de Catppuccin (Frappé, Macchiato o Mocha). Los colores acompañan a la bóveda en sus otros dispositivos.
-- Ahora puede importar desde mSecure mediante el CSV que exporta su aplicación para Mac o Windows.
-- Las importaciones desde 1Password conservan las opciones de los campos desplegables, muestran las fechas como fechas y mantienen los sitios web en elementos que no son inicios de sesión.
-- Los pasaportes, permisos de conducir y documentos de identidad traídos desde otra aplicación llegan con nombres de campo claros y sus números ocultos.
-- Si otro dispositivo guarda algo que esta versión aún no conoce, aparece con una nota para actualizar Bramble en lugar de impedir que su lista se cargue.
-- Si un servidor de sincronización pierde sus datos, sus dispositivos se envían una copia completa entre sí cuando se vuelven a conectar, para que no se pierda ningún cambio.
+- En iOS 26.2 y versiones posteriores, Autorrelleno sugiere una contraseña segura en los formularios de registro y guarda los inicios de sesión con los que se registra o que cambia. En iOS 18 y versiones posteriores, puede insertar texto en cualquier campo.
+- Con más de una caja fuerte, Autorrelleno se inicia en la última caja fuerte que abrió y puede cambiar desde sus pantallas.
+- Dé un nombre al destino de la copia de seguridad y cada tarjeta de copia de seguridad indica dónde se realiza la copia.
+- Una exportación de KeePass se abre en KeePassXC incluso cuando un valor contiene un carácter de control.
+- El texto más tenue del modo oscuro es más fácil de leer y los menús desplegables siguen el tema oscuro o claro que eligió.
+- La opción Copias de seguridad en la nube vuelve a mostrarse en Configuración en versiones anteriores de iOS.

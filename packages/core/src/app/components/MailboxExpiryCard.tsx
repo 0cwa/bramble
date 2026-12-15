@@ -8,17 +8,17 @@ import { Button, buttonClasses } from "./ui/button";
 import { InlineConfirm } from "./ui/inline-confirm";
 
 /**
- * The hosted mailbox's paid time is ending or has ended, styled like SupportCard. On iOS it states
- * the date and offers no way to buy. With auto-renew on it says when and for how much it renews
- * instead, and with a card that failed, what happens next. See docs/mailbox-service.md, "The
- * paid-time card" and "Auto-renew".
+ * The hosted mailbox's paid time is ending or has ended, styled like SupportCard. On iOS it offers
+ * the App Store subscription, from the Mailbox page. With card auto-renew on it says when and for
+ * how much it renews instead, and with a card that failed, what happens next. See
+ * docs/mailbox-service.md, "The paid-time card" and "Auto-renew", and docs/mailbox-app-store.md.
  */
 export function MailboxExpiryCard({
 	expiry,
 	onBuy,
 }: {
 	expiry: MailboxExpiry;
-	/** Buy more time was followed. */
+	/** The link to the account page was followed. */
 	onBuy(): void;
 }) {
 	const { t } = useLingui();
@@ -82,7 +82,7 @@ export function MailboxExpiryCard({
 			)}
 			{renewal?.state === "retrying" && (
 				<p className="pr-6 text-sm">
-					<Trans>Your card couldn't be charged. Bramble tries again before your time ends.</Trans>
+					<Trans>Your card couldn't be charged. Trying again before the mailbox ends.</Trans>
 				</p>
 			)}
 			{renewal?.state === "stopped" && (
@@ -92,7 +92,7 @@ export function MailboxExpiryCard({
 			)}
 			<p className="flex items-center gap-1.5 pr-6 text-sm">
 				<CalendarClock className="w-4 h-4 shrink-0 text-primary" />
-				{ended ? <Trans>Mailbox time ended {date}</Trans> : <Trans>Mailbox time ends {date}</Trans>}
+				{ended ? <Trans>Mailbox ended {date}</Trans> : <Trans>Mailbox active until {date}</Trans>}
 			</p>
 			<p className="pr-6 text-xs text-muted-foreground">
 				{ended ? (
@@ -102,6 +102,15 @@ export function MailboxExpiryCard({
 				)}
 			</p>
 			<div className="flex flex-wrap items-center gap-2">
+				{expiry.appStore && !stopping && (
+					<Button variant="primary" size="sm" onClick={expiry.appStore.run}>
+						{expiry.appStore.action === "manage" ? (
+							<Trans>Manage subscription</Trans>
+						) : (
+							<Trans>Subscribe</Trans>
+						)}
+					</Button>
+				)}
 				{/* An anchor: the extension opens it in a new tab, the apps in the browser. */}
 				{expiry.buyUrl && !stopping && (
 					<a
@@ -115,8 +124,10 @@ export function MailboxExpiryCard({
 							<Trans>Save a card</Trans>
 						) : failing ? (
 							<Trans>Manage auto-renew</Trans>
+						) : ended ? (
+							<Trans>Activate</Trans>
 						) : (
-							<Trans>Buy more time</Trans>
+							<Trans>Extend</Trans>
 						)}
 						<ExternalLink className="w-3.5 h-3.5" />
 					</a>

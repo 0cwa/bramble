@@ -1,11 +1,10 @@
 ---
-version: 0.38.0
+version: 0.40.0
 ---
 
-Jeder Tresor kann jetzt eigene Farben haben, einschließlich der Catppuccin-Paletten.
+Mit Autofill können Sie zwischen Tresoren wechseln.
 
-- Weisen Sie jedem Tresor unter Einstellungen → Erscheinungsbild eigene Farben zu: die Farben von Bramble oder die Catppuccin-Paletten Frappé, Macchiato oder Mocha. Die Farben folgen dem Tresor auf Ihre anderen Geräte.
-- Sie können jetzt mithilfe der CSV-Datei, die von der Mac- oder Windows-App von mSecure exportiert wird, aus mSecure importieren.
-- Importe aus 1Password behalten die Auswahl in Dropdown-Feldern bei, zeigen Datumsangaben als Datumswerte an und behalten Websites auf Einträgen bei, die keine Logins sind.
-- Wenn ein anderes Gerät etwas speichert, das diese Version noch nicht kennt, wird es mit einem Hinweis zum Aktualisieren von Bramble angezeigt, statt das Laden Ihrer Liste zu blockieren.
-- Wenn ein Sync-Server seine Daten verliert, senden sich Ihre Geräte bei der erneuten Verbindung gegenseitig eine vollständige Kopie, damit keine Änderung verloren geht.
+- Bei mehr als einem Tresor startet Autofill im zuletzt geöffneten Tresor, und Sie können über die Autofill-Ansichten den Tresor wechseln.
+- Geben Sie einem Backup-Ziel einen Namen, und jede Backup-Karte zeigt das Sicherungsziel an.
+- Ein KeePass-Export lässt sich auch dann in KeePassXC öffnen, wenn ein Wert ein Steuerzeichen enthält.
+- Der gedimmte Text im Dunkelmodus ist besser lesbar, und Dropdown-Menüs folgen dem von Ihnen gewählten dunklen oder hellen Design.

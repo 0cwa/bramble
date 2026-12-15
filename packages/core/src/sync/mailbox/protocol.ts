@@ -1,8 +1,12 @@
 // The mailbox wire protocol, shared by every client and both servers (docs/mailbox-service.md).
 // Imports only zod: services/mailbox runs this file directly under Node, which cannot resolve
-// this package's extensionless imports or @core aliases.
+// this package's extensionless imports or @core aliases. So it turns jitless on itself, as
+// src/zod.ts does for the rest of core.
 
+// biome-ignore lint/style/noRestrictedImports: zod is the one import the server can resolve
 import { z } from "zod";
+
+z.config({ jitless: true });
 
 export const SIGNING_DOMAIN = "bramble-mailbox/v1";
 
@@ -175,10 +179,10 @@ export type MailboxErrorCode = z.infer<typeof MailboxErrorCodeSchema>;
  */
 const SANDBOX = import.meta.env?.MODE === "sandbox";
 
+/** The hosted mailbox's sandbox, where accounts are bought with Stripe test cards. */
+export const SANDBOX_MAILBOX_URL = "https://mailbox-sandbox.bramble.sh";
 /** Bramble's hosted mailbox. */
-export const HOSTED_MAILBOX_URL = SANDBOX
-	? "https://mailbox-sandbox.bramble.sh"
-	: "https://mailbox.bramble.sh";
+export const HOSTED_MAILBOX_URL = SANDBOX ? SANDBOX_MAILBOX_URL : "https://mailbox.bramble.sh";
 /** Where a hosted account is opened and paid for (docs/mailbox-service.md, "Buying from the apps"). */
 export const ACCOUNT_PAGE_URL = SANDBOX
 	? "https://sandbox.bramble-website-chc.pages.dev/account"
@@ -219,8 +223,13 @@ export async function accountKeyOf(number: string): Promise<string> {
 export const RenewalSchema = z.object({
 	months: z.int().min(6).max(36),
 	state: z.enum(["on", "retrying", "needs_card", "stopped"]),
+	/** What renews it: a card saved at Stripe, or the iOS app's App Store subscription
+	 * (docs/mailbox-app-store.md). Absent from billing older than the App Store. */
+	via: z.enum(["card", "app_store"]).default("card"),
 });
 export type Renewal = z.infer<typeof RenewalSchema>;
+/** What billing hands the mailbox: `via` may be left out, for a card. */
+export type RenewalInput = z.input<typeof RenewalSchema>;
 
 export const AccountStatusResponseSchema = z.object({
 	paidThrough: z.int().min(0),

@@ -6,15 +6,16 @@
 
 import { registerPlugin } from "@capacitor/core";
 import { Directory, Filesystem } from "@capacitor/filesystem";
-import type {
-	EncryptedPayload,
-	OpenedVaultBackup,
-	PasskeyAssertion,
-	PasskeyImportResult,
-	PasskeyRegistration,
-	PasswordSlotBlob,
-	VekEncrypted,
-	WrappedFileKey,
+import {
+	type EncryptedPayload,
+	type OpenedVaultBackup,
+	type PasskeyAssertion,
+	type PasskeyImportResult,
+	type PasskeyRegistration,
+	type PasswordSlotBlob,
+	UnlockWaitError,
+	type VekEncrypted,
+	type WrappedFileKey,
 } from "@core/adapters/crypto";
 import { bytesToBase64 } from "@core/util/bytes";
 import type { ScrubOutcome } from "@core/vault/file-mutations";
@@ -87,12 +88,13 @@ interface NativeCryptoPlugin {
 	}): Promise<{ value: string }>;
 	/** A byte range of a file, base64: Capacitor's Filesystem only reads whole files. */
 	readFileRange(o: { path: string; offset: number; length: number }): Promise<{ value: string }>;
+	replaceFile(o: { from: string; to: string }): Promise<void>;
 	isLocked(): Promise<{ value: boolean }>;
 	lock(): Promise<void>;
-	generateVek(): Promise<{ value: string }>;
+	generateVek(): Promise<void>;
 	unlockWithVek(o: { vekB64: string }): Promise<void>;
 	exportVek(): Promise<{ value: string }>;
-	rotateVek(): Promise<{ value: string }>;
+	rotateVek(): Promise<void>;
 	generateSalt(): Promise<{ value: string }>;
 	generateSlotId(): Promise<{ value: string }>;
 	wrapVekPassword(o: {
@@ -206,10 +208,12 @@ interface NativeCryptoPlugin {
 	handshakeStartInitiator(o: {
 		localPrivB64: string;
 		remotePubB64: string;
+		pskB64?: string;
 	}): Promise<{ sessionId: number; message: string }>;
 	handshakeStartResponder(o: {
 		localPrivB64: string;
 		remotePubB64: string;
+		pskB64?: string;
 	}): Promise<{ value: number }>;
 	handshakeEnrollInitiator(o: {
 		localPrivB64: string;
@@ -257,6 +261,17 @@ interface NativeCryptoPlugin {
 	}): Promise<{ value: string }>;
 	pairingPakeFinish(o: { sessionId: number; peerMessageB64: string }): Promise<{ value: string }>;
 	pairingPakeVerify(o: { sessionId: number; peerTagB64: string }): Promise<{ value: boolean }>;
+	shortCodeKemKeypair(o: { sessionId: number }): Promise<{ value: string }>;
+	shortCodeKemSeal(o: {
+		sessionId: number;
+		ekB64: string;
+		plaintext: string;
+	}): Promise<{ value: { kem: string; sealed: string } }>;
+	shortCodeKemOpen(o: {
+		sessionId: number;
+		kemB64: string;
+		sealedB64: string;
+	}): Promise<{ value: string }>;
 }
 
 const Native = registerPlugin<NativeCryptoPlugin>("NativeCrypto");
@@ -266,10 +281,10 @@ const Native = registerPlugin<NativeCryptoPlugin>("NativeCrypto");
 const nativeModule: VaultCrypto = {
 	is_locked: async () => (await Native.isLocked()).value,
 	lock: () => Native.lock(),
-	generate_vek: async () => (await Native.generateVek()).value,
+	generate_vek: () => Native.generateVek(),
 	unlock_with_vek: (vekB64) => Native.unlockWithVek({ vekB64 }),
 	export_vek: async () => (await Native.exportVek()).value,
-	rotate_vek: async () => (await Native.rotateVek()).value,
+	rotate_vek: () => Native.rotateVek(),
 	generate_salt: async () => (await Native.generateSalt()).value,
 	generate_slot_id: async () => (await Native.generateSlotId()).value,
 
@@ -298,6 +313,11 @@ const nativeModule: VaultCrypto = {
 				wrapIvB64,
 				wrappedVekB64,
 				magicVersionB64: bytesToBase64(magicVersion),
+			}).catch((e: unknown) => {
+				// Android counts wrong tries and makes the next one wait (UnlockAttempts.kt).
+				const err = e as { code?: string; data?: { waitMs?: unknown } } | null;
+				if (err?.code !== "UNLOCK_WAIT") throw e;
+				throw new UnlockWaitError(Number(err.data?.waitMs) || 0);
 			})
 		).value,
 	verify_password_slot: async (password, saltB64, slotIdB64, verifierB64, magicVersion) =>
@@ -436,6 +456,7 @@ export const nativeFileCrypto = {
 		index: number;
 	}) => Native.openFileChunk(o),
 	readFileRange: (o: { path: string; offset: number; length: number }) => Native.readFileRange(o),
+	replaceFile: (o: { from: string; to: string }) => Native.replaceFile(o),
 	saveKdbx4: (o: { entriesJson: string; password: string; filesJson: string; outPath: string }) =>
 		Native.saveKdbx4(o),
 };
@@ -454,10 +475,20 @@ export function loadNativeCrypto(): Promise<VaultCrypto> {
 export const nativeSyncCrypto = {
 	...nativeModule,
 	handshake_generate_keypair: () => Native.handshakeGenerateKeypair(),
-	handshake_start_initiator: (privB64: string, remotePubB64: string) =>
-		Native.handshakeStartInitiator({ localPrivB64: privB64, remotePubB64 }),
-	handshake_start_responder: async (privB64: string, remotePubB64: string) =>
-		(await Native.handshakeStartResponder({ localPrivB64: privB64, remotePubB64 })).value,
+	handshake_start_initiator: (privB64: string, remotePubB64: string, pskB64?: string) =>
+		Native.handshakeStartInitiator({
+			localPrivB64: privB64,
+			remotePubB64,
+			...(pskB64 === undefined ? {} : { pskB64 }),
+		}),
+	handshake_start_responder: async (privB64: string, remotePubB64: string, pskB64?: string) =>
+		(
+			await Native.handshakeStartResponder({
+				localPrivB64: privB64,
+				remotePubB64,
+				...(pskB64 === undefined ? {} : { pskB64 }),
+			})
+		).value,
 	handshake_enroll_initiator: (privB64: string, pskB64: string) =>
 		Native.handshakeEnrollInitiator({ localPrivB64: privB64, pskB64 }),
 	handshake_enroll_responder: async (privB64: string, pskB64: string) =>
@@ -504,6 +535,13 @@ export const nativeSyncCrypto = {
 		(await Native.pairingPakeFinish({ sessionId, peerMessageB64 })).value,
 	pairing_pake_verify: async (sessionId: number, peerTagB64: string) =>
 		(await Native.pairingPakeVerify({ sessionId, peerTagB64 })).value,
+	// The short code's ML-KEM seal, keyed by the courier's session.
+	short_code_kem_keypair: async (sessionId: number) =>
+		(await Native.shortCodeKemKeypair({ sessionId })).value,
+	short_code_kem_seal: async (sessionId: number, ekB64: string, plaintext: string) =>
+		(await Native.shortCodeKemSeal({ sessionId, ekB64, plaintext })).value,
+	short_code_kem_open: async (sessionId: number, kemB64: string, sealedB64: string) =>
+		(await Native.shortCodeKemOpen({ sessionId, kemB64, sealedB64 })).value,
 };
 
 /** The full sync-transport crypto surface (vault crypto + handshake/nostr/roster), as implemented

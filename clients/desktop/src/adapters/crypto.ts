@@ -53,7 +53,8 @@ function notWired(what: string): never {
 	throw new Error(`${what} is not wired on desktop yet`);
 }
 
-export const desktopCrypto: CryptoAdapter = {
+// `exportVek` is for pairing, which reads the key in this webview (../sync/transport.ts).
+export const desktopCrypto: CryptoAdapter & { exportVek(): Promise<string> } = {
 	// Single-process, single active vault for now, so there is no per-vault VEK map to
 	// bind to (the extension needs one because its background serves every open view).
 	// See docs/multiple-vaults.md "Per-vault VEK".
@@ -63,16 +64,17 @@ export const desktopCrypto: CryptoAdapter = {
 	// while locked. buildCryptoAdapter fires the same four for the platforms built on it;
 	// this adapter is hand-written, so the four are marked individually. See ./vault-session.
 	generateVek: async () => {
-		const vek = await invoke<string>("crypto_generate_vek");
+		await invoke<void>("crypto_generate_vek");
 		markUnlocked();
-		return vek;
 	},
 	unlockWithVek: async (vekB64) => {
 		await invoke<void>("crypto_unlock_with_vek", { vekB64 });
 		markUnlocked();
 	},
 	exportVek: () => invoke<string>("crypto_export_vek"),
-	rotateVek: () => invoke<string>("crypto_rotate_vek"),
+	rotateVek: async () => {
+		await invoke<void>("crypto_rotate_vek");
+	},
 	lock: async () => {
 		await invoke<void>("crypto_lock");
 		markLocked();
@@ -200,12 +202,12 @@ export const desktopCrypto: CryptoAdapter = {
 	// Rejects with a bare KDBX_* code string (Tauri rejects with the command's error, not an
 	// Error object); `kdbxErrorMessage` reads either.
 	//
-	// The shell unpacks the attachments into a folder among the decrypted copies (swept on lock),
-	// so the sealer reads each from a path and none crosses back into the webview.
+	// The shell unpacks the attachments into a folder among the decrypted copies (swept on lock)
+	// and grants each to the sealer, which reads it there: none crosses back into the webview.
 	async openKdbx(input: OpenKdbxInput) {
 		const opened = await invoke<{
 			entries: KdbxRawEntry[];
-			attachments: { path: string; size: number }[];
+			attachments: { token: string; size: number }[];
 			dir: string;
 		}>("crypto_open_kdbx", {
 			fileB64: bytesToBase64(input.file),
@@ -214,8 +216,8 @@ export const desktopCrypto: CryptoAdapter = {
 		});
 		return {
 			entries: opened.entries,
-			attachments: opened.attachments.map(({ path, size }) => ({
-				source: { kind: "path" as const, path, size },
+			attachments: opened.attachments.map(({ token, size }) => ({
+				source: { kind: "granted" as const, token, size },
 				size,
 			})),
 			release: () => invoke<void>("files_discard_kdbx", { dir: opened.dir }),

@@ -23,6 +23,10 @@
 		"message": "Ausblenden",
 		"description": "Hide the revealed password in the save-login card."
 	},
+	"menuUpdateExisting": {
+		"message": "Vorhandenes Login aktualisieren",
+		"description": "Overflow-menu action on the save card: update one of the site's saved logins instead of saving a new one."
+	},
 	"menuNeverForSite": {
 		"message": "Nie für diese Seite speichern",
 		"description": "Overflow-menu action: stop offering to save logins on this site."
@@ -154,6 +158,10 @@
 	"suggestPasswordRegenerate": {
 		"message": "Anderes Passwort generieren",
 		"description": "Accessible label for the regenerate button on the suggested-password row."
+	},
+	"cardUseKeyboard": {
+		"message": "Drücken Sie auf dieser Seite Tab und Enter",
+		"description": "Shown on the save or passkey card when a click was refused because the browser could not confirm the card is fully visible (something on the page covers or filters it). Tabbing to a button and pressing Enter still works."
 	},
 	"pickerUseKeyboard": {
 		"message": "Drücken Sie ↓ und Enter, um auf dieser Seite auszufüllen",

@@ -66,6 +66,9 @@ public class NativeCryptoPlugin: CAPPlugin, CAPBridgedPlugin {
 		CAPPluginMethod(name: "pairingPakeStart", returnType: CAPPluginReturnPromise),
 		CAPPluginMethod(name: "pairingPakeFinish", returnType: CAPPluginReturnPromise),
 		CAPPluginMethod(name: "pairingPakeVerify", returnType: CAPPluginReturnPromise),
+		CAPPluginMethod(name: "shortCodeKemKeypair", returnType: CAPPluginReturnPromise),
+		CAPPluginMethod(name: "shortCodeKemSeal", returnType: CAPPluginReturnPromise),
+		CAPPluginMethod(name: "shortCodeKemOpen", returnType: CAPPluginReturnPromise),
 		CAPPluginMethod(name: "sealFile", returnType: CAPPluginReturnPromise),
 		CAPPluginMethod(name: "scrubFile", returnType: CAPPluginReturnPromise),
 		CAPPluginMethod(name: "resealFileMeta", returnType: CAPPluginReturnPromise),
@@ -73,6 +76,7 @@ public class NativeCryptoPlugin: CAPPlugin, CAPBridgedPlugin {
 		CAPPluginMethod(name: "openFileToPath", returnType: CAPPluginReturnPromise),
 		CAPPluginMethod(name: "openFileChunk", returnType: CAPPluginReturnPromise),
 		CAPPluginMethod(name: "readFileRange", returnType: CAPPluginReturnPromise),
+		CAPPluginMethod(name: "replaceFile", returnType: CAPPluginReturnPromise),
 	]
 
 	// --- helpers ---
@@ -127,7 +131,7 @@ public class NativeCryptoPlugin: CAPPlugin, CAPBridgedPlugin {
 	}
 
 	@objc func generateVek(_ call: CAPPluginCall) {
-		do { call.resolve(["value": try App.generateVek()]) } catch { fail(call, error) }
+		do { _ = try App.generateVek(); call.resolve() } catch { fail(call, error) }
 	}
 
 	@objc func unlockWithVek(_ call: CAPPluginCall) {
@@ -140,7 +144,7 @@ public class NativeCryptoPlugin: CAPPlugin, CAPBridgedPlugin {
 	}
 
 	@objc func rotateVek(_ call: CAPPluginCall) {
-		do { call.resolve(["value": try App.rotateVek()]) } catch { fail(call, error) }
+		do { _ = try App.rotateVek(); call.resolve() } catch { fail(call, error) }
 	}
 
 	@objc func generateSalt(_ call: CAPPluginCall) {
@@ -406,22 +410,27 @@ public class NativeCryptoPlugin: CAPPlugin, CAPBridgedPlugin {
 	// --- KDBX4 import ---
 
 	// Attachments are written into `dir`, one file each, and only their paths come back: a
-	// database's files can be far larger than is sensible to send over the bridge.
+	// database's files can be far larger than is sensible to send over the bridge. Its key
+	// derivation uses the file's own settings, up to a minute, so it runs off the bridge's queue.
+	private let kdbxQueue = DispatchQueue(label: "app.bramble.kdbx", qos: .userInitiated)
+
 	@objc func openKdbx4(_ call: CAPPluginCall) {
 		guard let file = bytes(call, "fileB64"), let pw = str(call, "password"),
 			let dir = str(call, "dir") else { return }
 		let keyfile = call.getString("keyfileB64").flatMap { Data(base64Encoded: $0) }
-		do {
-			let opened = try App.openKdbx4(file: file, password: pw, keyfile: keyfile, dir: dir)
-			let entries = opened.entries.map { e in
-				[
-					"strings": e.strings.map { ["key": $0.key, "value": $0.value, "protected": $0.protected] },
-					"binaries": e.binaries.map { ["name": $0.name, "index": Int($0.index)] },
-				]
-			}
-			let attachments = opened.attachments.map { ["path": $0.path, "size": Int($0.size)] }
-			call.resolve(["entries": entries, "attachments": attachments])
-		} catch { fail(call, error) }
+		kdbxQueue.async {
+			do {
+				let opened = try App.openKdbx4(file: file, password: pw, keyfile: keyfile, dir: dir)
+				let entries = opened.entries.map { e in
+					[
+						"strings": e.strings.map { ["key": $0.key, "value": $0.value, "protected": $0.protected] },
+						"binaries": e.binaries.map { ["name": $0.name, "index": Int($0.index)] },
+					]
+				}
+				let attachments = opened.attachments.map { ["path": $0.path, "size": Int($0.size)] }
+				call.resolve(["entries": entries, "attachments": attachments])
+			} catch { self.fail(call, error) }
+		}
 	}
 
 	// --- KDBX4 export ---
@@ -449,7 +458,8 @@ public class NativeCryptoPlugin: CAPPlugin, CAPBridgedPlugin {
 	@objc func handshakeStartInitiator(_ call: CAPPluginCall) {
 		guard let priv = str(call, "localPrivB64"), let remote = str(call, "remotePubB64") else { return }
 		do {
-			let s = try App.handshakeStartInitiator(localPrivB64: priv, remotePubB64: remote)
+			let s = try App.handshakeStartInitiator(
+				localPrivB64: priv, remotePubB64: remote, pskB64: call.getString("pskB64"))
 			call.resolve(["sessionId": Int(s.sessionId), "message": s.message])
 		} catch { fail(call, error) }
 	}
@@ -457,7 +467,8 @@ public class NativeCryptoPlugin: CAPPlugin, CAPBridgedPlugin {
 	@objc func handshakeStartResponder(_ call: CAPPluginCall) {
 		guard let priv = str(call, "localPrivB64"), let remote = str(call, "remotePubB64") else { return }
 		do {
-			let id = try App.handshakeStartResponder(localPrivB64: priv, remotePubB64: remote)
+			let id = try App.handshakeStartResponder(
+				localPrivB64: priv, remotePubB64: remote, pskB64: call.getString("pskB64"))
 			call.resolve(["value": Int(id)])
 		} catch { fail(call, error) }
 	}
@@ -626,6 +637,32 @@ public class NativeCryptoPlugin: CAPPlugin, CAPBridgedPlugin {
 		} catch { fail(call, error) }
 	}
 
+	// --- the short code's ML-KEM seal, keyed by the courier's session ---
+
+	@objc func shortCodeKemKeypair(_ call: CAPPluginCall) {
+		guard let sid = u32(call, "sessionId") else { return }
+		do {
+			call.resolve(["value": try App.shortCodeKemKeypair(sessionId: sid)])
+		} catch { fail(call, error) }
+	}
+
+	@objc func shortCodeKemSeal(_ call: CAPPluginCall) {
+		guard let sid = u32(call, "sessionId"), let ek = str(call, "ekB64"),
+			let plaintext = str(call, "plaintext") else { return }
+		do {
+			let s = try App.shortCodeKemSeal(sessionId: sid, ekB64: ek, plaintext: plaintext)
+			call.resolve(["value": ["kem": s.kem, "sealed": s.sealed]])
+		} catch { fail(call, error) }
+	}
+
+	@objc func shortCodeKemOpen(_ call: CAPPluginCall) {
+		guard let sid = u32(call, "sessionId"), let kem = str(call, "kemB64"),
+			let sealed = str(call, "sealedB64") else { return }
+		do {
+			call.resolve(["value": try App.shortCodeKemOpen(sessionId: sid, kemB64: kem, sealedB64: sealed)])
+		} catch { fail(call, error) }
+	}
+
 	// --- file attachments (see docs/file-attachments.md) ---
 	//
 	// Path-based on purpose: an attachment's bytes never cross this bridge. The webview hands
@@ -699,6 +736,21 @@ public class NativeCryptoPlugin: CAPPlugin, CAPBridgedPlugin {
 			try handle.seek(toOffset: UInt64(offset))
 			let data = try handle.read(upToCount: length) ?? Data()
 			call.resolve(["value": data.base64EncodedString()])
+		} catch { fail(call, error) }
+	}
+
+	/// Put a finished file in another's place in one step: a reader gets the old one or the new one.
+	@objc func replaceFile(_ call: CAPPluginCall) {
+		guard let from = str(call, "from"), let to = str(call, "to") else { return }
+		do {
+			// On disk first, or a power cut could leave the name on an empty file.
+			let handle = try FileHandle(forUpdating: URL(fileURLWithPath: from))
+			defer { try? handle.close() }
+			try handle.synchronize()
+			guard Darwin.rename(from, to) == 0 else {
+				throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+			}
+			call.resolve()
 		} catch { fail(call, error) }
 	}
 

@@ -15,7 +15,7 @@ Not yet run on a device: Android, iPhone, Firefox.
 
 | # | Finding | Severity | Fix |
 |---|---------|----------|-----|
-| 1 | Chrome took the origin from the focused tab, so a background page on a sibling subdomain got the focused page's assertion and PRF output | Critical | The origin is Chrome's own stamp on each proxied request (`remoteDesktopClientOverride`); a top-level request from a tab that isn't focused is refused (9893acc9) |
+| 1 | Chrome took the origin from the focused tab, so a background page on a sibling subdomain got the focused page's assertion and PRF output | Critical | The origin is Chrome's own stamp on each proxied request (`remoteDesktopClientOverride`); a top-level request from a tab that isn't focused is refused (9893acc9); a cross-origin frame's must be in the focused tab, and the card and confirm window show its whole origin |
 | 2 | Android never bound the rpId to the caller: any app could name a site and get its PRF output for its own salts | High | A caller needs a verified privileged browser origin on that site, or the rpId's `assetlinks.json` vouching for the app (41a4f394) |
 | 3 | `userVerified: true` on every approved ceremony; a card click (extension) or a stale keep-unlocked session (Android) released UV=1 and PRF | High / Medium | UV is claimed only after a verification in this ceremony. UV "required" and PRF force one: a confirm-it's-you window in the extension, a fresh unlock on Android. Otherwise UV=0 (85280a1e, 41a4f394) |
 | 4 | The Firefox bridge served requests from any frame | Medium | Only the top frame or a same-origin child, judged from the message sender (9893acc9) |
@@ -48,8 +48,9 @@ Not yet run on a device: Android, iPhone, Firefox.
   to accept that, and it keeps everyday sign-ins one click.
 - **No gesture requirement on Firefox.** Requiring a user gesture for the bridge would break sites that
   call `get()` after an `await`. The card is the consent.
-- **The clickjacking guard covers passkey consent only** (approve and pick), not save-login, whose
-  worst case is an unwanted entry.
+- **The clickjacking guard covers saving and updating a login too**, not only passkey consent:
+  Update puts the page's password over a real one. See
+  [autofill.md](autofill.md#threat-model-what-the-fill-path-defends-against).
 - **Confirming with a key on Chrome.** A key tap inside an in-flight request ends that request; it
   is the proxy pause window described in
   [passkey-provider.md](passkey-provider.md#the-pause-window-is-a-hole-in-the-provider-and-it-is-structural).

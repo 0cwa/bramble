@@ -1,21 +1,22 @@
 import { XMLParser } from "fast-xml-parser";
 import { fetchTransport, type HttpTransport } from "../adapters/http";
 import { STALE_UPLOAD_MS } from "./orchestrator";
-import { signS3Request } from "./sigv4";
+import { signS3Request, uriEncode } from "./sigv4";
 import {
 	type BackupObject,
 	type BackupTarget,
 	type BackupTransport,
 	type BackupUpload,
+	MAX_LIST_PAGES,
 	PART_SIZE,
 	readAll,
+	requestBase,
 	responseText,
 	type S3Config,
 } from "./types";
 
-const xml = new XMLParser();
-// Multipart replies carry upload ids and ETags, which must go back exactly as they came: a parser
-// that turns a numeric-looking id into a number has already lost it.
+// Replies carry upload ids, ETags and listing tokens, which must go back exactly as they came: a
+// parser that turns a numeric-looking id into a number has already lost it.
 const xmlRaw = new XMLParser({ parseTagValue: false });
 
 /** S3 allows at most this many parts, so a very large backup gets larger parts. */
@@ -77,15 +78,29 @@ export function createS3Target(
 	cfg: S3Config,
 	transport: BackupTransport = s3SigningTransport(cfg),
 ): BackupTarget {
-	const base = cfg.endpoint.replace(/\/+$/, "");
-	const objectUrl = (key: string) => `${base}/${cfg.bucket}/${key}`;
+	const base = requestBase(cfg.endpoint);
+	// Encoded exactly as SigV4 signs it (see canonicalPath), and never with a `.` or `..` segment,
+	// which the URL would resolve into another key or another bucket.
+	const objectUrl = (key: string) => {
+		if (key.split("/").some((s) => s === "." || s === "..")) {
+			throw new Error('An S3 folder name can\'t be "." or ".."');
+		}
+		return `${base}/${cfg.bucket}/${uriEncode(key, false)}`;
+	};
 
-	async function send(method: string, url: string, body?: Uint8Array, contentType?: string) {
+	async function send(
+		method: string,
+		url: string,
+		body?: Uint8Array,
+		contentType?: string,
+		archive?: boolean,
+	) {
 		const res = await transport.send({
 			method,
 			url,
 			body,
 			headers: contentType ? { "content-type": contentType } : undefined,
+			...(archive ? { archive } : {}),
 		});
 		if (!res.ok) throw new Error(`S3 ${method} failed (${res.status})`);
 		return res;
@@ -167,21 +182,26 @@ export function createS3Target(
 			else await putInParts(key, body, type);
 		},
 		async get(key) {
-			return (await send("GET", objectUrl(key))).body;
+			return (await send("GET", objectUrl(key), undefined, undefined, true)).body;
 		},
 		async list(prefix) {
-			// Single page (up to 1000 keys), ample for keep-last-N retention.
-			const url = `${base}/${cfg.bucket}?list-type=2&prefix=${encodeURIComponent(prefix)}`;
-			const doc = xml.parse(responseText(await send("GET", url)));
-			const raw = doc?.ListBucketResult?.Contents;
-			const items = Array.isArray(raw) ? raw : raw ? [raw] : [];
-			return items.map(
-				(c: { Key: string; Size: number; LastModified?: string }): BackupObject => ({
-					key: String(c.Key),
-					size: Number(c.Size),
-					lastModified: c.LastModified,
-				}),
-			);
+			// Every page: a prune forgets a recorded snapshot the listing leaves out.
+			const out: BackupObject[] = [];
+			let token = "";
+			for (let page = 0; ; page++) {
+				if (page === MAX_LIST_PAGES) throw new Error("S3 listing has too many pages");
+				const url = `${base}/${cfg.bucket}?list-type=2&prefix=${encodeURIComponent(prefix)}${
+					token ? `&continuation-token=${encodeURIComponent(token)}` : ""
+				}`;
+				const doc = xmlRaw.parse(responseText(await send("GET", url)))?.ListBucketResult;
+				for (const c of asArray<{ Key: string; Size: string; LastModified?: string }>(
+					doc?.Contents,
+				)) {
+					out.push({ key: String(c.Key), size: Number(c.Size), lastModified: c.LastModified });
+				}
+				token = String(doc?.NextContinuationToken ?? "");
+				if (String(doc?.IsTruncated) !== "true" || !token) return out;
+			}
 		},
 		async remove(key) {
 			await send("DELETE", objectUrl(key));

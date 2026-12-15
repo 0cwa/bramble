@@ -80,6 +80,7 @@ const toggleBtn = (active: boolean) =>
 
 /** One coin: an optional method toggle, a QR (scan to pay), the address, and a non-clearing copy. */
 function WalletCard({ wallet }: { wallet: Wallet }) {
+	const { t } = useLingui();
 	const { clipboard } = usePlatform();
 	const [copied, setCopied] = useState(false);
 	const [selected, setSelected] = useState(0);
@@ -103,7 +104,13 @@ function WalletCard({ wallet }: { wallet: Wallet }) {
 
 			{/* White quiet-zone so the QR scans against the dark theme; scales to the column. */}
 			<div className="w-full max-w-[150px] rounded-lg bg-white p-2">
-				<QRCodeSVG value={method.qr} size={132} marginSize={0} className="h-auto w-full" />
+				<QRCodeSVG
+					value={method.qr}
+					size={132}
+					marginSize={0}
+					title={t`QR code`}
+					className="h-auto w-full"
+				/>
 			</div>
 
 			{wallet.methods.length > 1 && (
@@ -168,11 +175,8 @@ export function SupportSection() {
 
 	return (
 		<Section icon={<Heart className="w-4 h-4 text-primary" />} title={t`Support`}>
-			<p className="text-sm text-muted-foreground">
-				<Trans>
-					Bramble is free and open source. If it's useful to you, a tip helps keep it going. Scan a
-					code with your wallet, or copy the address. Thank you.
-				</Trans>
+			<p className="text-xs text-muted-foreground leading-snug">
+				<Trans>Bramble is free and open source. A tip helps keep it going.</Trans>
 			</p>
 			{asks && (
 				<a

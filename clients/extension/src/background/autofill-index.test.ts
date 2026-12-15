@@ -1,3 +1,4 @@
+import { DEV_FLAGS_KEY } from "@core/dev-flags";
 import type { Entry } from "@core/hooks/useVault";
 import { toAutofillIndex } from "@core/vault/autofill-index";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -120,11 +121,11 @@ async function unlockedWithIndex(): Promise<BackgroundHarness> {
 }
 
 describe("AUTOFILL_SET_INDEX / CLEAR_INDEX", () => {
-	it("SET_INDEX persists known hostnames and arms auto-lock", async () => {
+	it("SET_INDEX arms auto-lock and writes no hostname list", async () => {
 		const bg = await loadBackground({ sessionSeed: { [VEK_KEY]: "SEED" } });
 		const { resp } = await setAutofillIndex(bg, ENTRIES);
 		expect(resp).toEqual({ ok: true, data: null });
-		expect(bg.state.local["autofill.knownHostnames"]).toEqual(["example.com"]);
+		expect(bg.state.local["autofill.knownHostnames"]).toBeUndefined();
 		expect(bg.state.alarms["vault:autolock"]).toBeDefined();
 	});
 
@@ -233,15 +234,14 @@ describe("AUTOFILL_FIND origin gate + matching", () => {
 		expect(resp.data.otps.map((o: any) => o.id)).toEqual(["login2"]);
 	});
 
-	it("reports locked with hasPotentialMatch once the index is gone but the host is known", async () => {
+	it("reports locked, and nothing else, once the index is gone", async () => {
 		const bg = await unlockedWithIndex();
 		await bg.send({ type: "CRYPTO_LOCK" });
 		const { resp } = await bg.send(
 			{ type: "AUTOFILL_FIND", payload: { hostname: "sub.example.com", hasLogin: true } },
 			extensionSender,
 		);
-		expect(resp.data.locked).toBe(true);
-		expect(resp.data.hasPotentialMatch).toBe(true);
+		expect(resp.data).toEqual({ logins: [], cards: [], otps: [], locked: true });
 	});
 });
 
@@ -397,6 +397,25 @@ describe("AUTOFILL_QUERY direct response transport", () => {
 			expect.arrayContaining(["login1", "login2"]),
 		);
 		expect(bg.state.tabMessages.find((m) => m.message.type === "AUTOFILL_MATCHES")).toBeUndefined();
+	});
+
+	// A page can make its content script query as often as it likes (focus a field from script,
+	// swap the form), so a query must not count as use: it would hold the vault open for good.
+	it("does not push back auto-lock; a fill does", async () => {
+		const bg = await unlockedWithIndex();
+		delete bg.state.alarms["vault:autolock"];
+		const { resp } = await bg.send(
+			{ type: "AUTOFILL_QUERY", hasLogin: true },
+			pageSender("example.com", 42),
+		);
+		expect(resp.ok).toBe(true);
+		expect(bg.state.alarms["vault:autolock"]).toBeUndefined();
+
+		await bg.send(
+			{ type: "AUTOFILL_SELECT", payload: { entryId: "login1" } },
+			pageSender("example.com", 42),
+		);
+		expect(bg.state.alarms["vault:autolock"]).toBeDefined();
 	});
 });
 
@@ -622,7 +641,6 @@ describe("autofill master switch", () => {
 				cards: [],
 				otps: [],
 				locked: false,
-				hasPotentialMatch: false,
 				disabled: true,
 				trigger: "icon",
 				density: "comfortable",
@@ -1000,5 +1018,96 @@ describe("identities", () => {
 			pageSender("checkout.shop.example", 22),
 		);
 		expect(after.resp.data.carriedIdentityId).toBeUndefined();
+	});
+});
+
+describe("built-in icons on the rows (docs/entry-icons.md)", () => {
+	const ICONS = [
+		{
+			type: "login",
+			id: "gh",
+			hostnames: ["github.com"],
+			name: "GitHub",
+			username: "u",
+			password: "p",
+			totp: "JBSWY3DPEHPK3PXP",
+		},
+		{
+			type: "login",
+			id: "own",
+			hostnames: ["git.example.com"],
+			name: "Own",
+			username: "u",
+			password: "p",
+		},
+		{
+			type: "card",
+			id: "visa",
+			name: "Personal",
+			cardholderName: "",
+			number: "4111111111111111",
+			expMonth: "",
+			expYear: "",
+			cvv: "",
+		},
+		{
+			type: "card",
+			id: "other",
+			name: "Airline",
+			cardholderName: "",
+			number: "135410014004955",
+			expMonth: "",
+			expYear: "",
+			cvv: "",
+		},
+	];
+
+	type Rows = Record<string, { id: string; icon?: Record<string, string> }[]>;
+
+	async function ask(bg: Awaited<ReturnType<typeof loadBackground>>, origin: string) {
+		const { resp } = await bg.send(
+			{ type: "AUTOFILL_QUERY", hasLogin: true, hasOtp: true, hasCard: true },
+			{ origin, url: `${origin}/`, tab: { id: 3, windowId: 1, url: `${origin}/` }, frameId: 0 },
+		);
+		return resp.data as Rows;
+	}
+
+	/** The entryIcons flag ships off; the flags panel's stored override turns it on here. */
+	async function query(origin: string, entryIcons = true) {
+		const bg = await loadBackground({
+			sessionSeed: { [VEK_KEY]: "SEED" },
+			localSeed: { [DEV_FLAGS_KEY]: { entryIcons } },
+		});
+		await setAutofillIndex(bg, ICONS);
+		return ask(bg, origin);
+	}
+
+	it("gives a login its site's icon, its code row too, and a card its network's", async () => {
+		const data = await query("https://github.com");
+		const gh = data.logins?.find((l) => l.id === "gh");
+		expect(gh?.icon?.["--si-img"]).toMatch(/sprite/);
+		expect(gh?.icon?.["--si-dark-img"]).toMatch(/sprite-dark/);
+		expect(data.otps?.find((l) => l.id === "gh")?.icon).toEqual(gh?.icon);
+		expect(data.cards?.find((c) => c.id === "visa")?.icon?.["--si-pos"]).toBeTruthy();
+	});
+
+	it("leaves the icon off where the pack has none", async () => {
+		const own = (await query("https://git.example.com")).logins?.find((l) => l.id === "own");
+		expect(own).toBeDefined();
+		expect(own && "icon" in own).toBe(false);
+		const cards = (await query("https://shop.example.com")).cards;
+		expect(cards?.find((c) => c.id === "other")).not.toHaveProperty("icon");
+	});
+
+	it("leaves every icon off while the entryIcons flag is, and follows the panel", async () => {
+		const data = await query("https://github.com", false);
+		expect(data.logins?.find((l) => l.id === "gh")).not.toHaveProperty("icon");
+		expect(data.cards?.find((c) => c.id === "visa")).not.toHaveProperty("icon");
+
+		const bg = await loadBackground({ sessionSeed: { [VEK_KEY]: "SEED" } });
+		await setAutofillIndex(bg, ICONS);
+		expect((await ask(bg, "https://github.com")).logins?.[0]).not.toHaveProperty("icon");
+		await bg.chrome.storage.local.set({ [DEV_FLAGS_KEY]: { entryIcons: true } });
+		expect((await ask(bg, "https://github.com")).logins?.[0]?.icon).toBeDefined();
 	});
 });

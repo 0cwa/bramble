@@ -21,6 +21,8 @@ const h = vi.hoisted(() => ({
 	signingCalls: [] as { cfg: unknown; send: unknown }[],
 	/** Bodies runBackup was handed, to check what actually went up. */
 	uploaded: [] as { size: number; read(o: number, l: number): Promise<Uint8Array> }[],
+	/** The snapshot record each run was handed. */
+	records: [] as unknown[],
 	/** When set, a decrypt of this ciphertext returns `payloadJson` (the vault's entries), and
 	 * any other decrypt is a credential. */
 	payloadCt: null as string | null,
@@ -84,10 +86,12 @@ vi.mock("@core/backup", () => ({
 	runBackup: async (
 		_target: unknown,
 		body: { size: number; read(o: number, l: number): Promise<Uint8Array> },
+		opts: { record?: unknown },
 	) => {
 		h.runs += 1;
 		h.uploaded.push(body);
-		return { hash: "hash" };
+		h.records.push(opts.record);
+		return { hash: "hash", record: { snapshots: ["bramble/new"], olderSnapshots: [] } };
 	},
 }));
 
@@ -112,6 +116,7 @@ beforeEach(() => {
 	h.createdWith = [];
 	h.signingCalls = [];
 	h.uploaded = [];
+	h.records = [];
 	h.payloadCt = null;
 	h.blobs = null;
 });
@@ -190,7 +195,7 @@ describe("mobile backup runs", () => {
 
 		lock();
 		expect(await deps.listVaults()).toEqual([]);
-		expect(await deps.decryptSecrets("v1", { iv: "i", ciphertext: "c" })).toBeNull();
+		expect(await deps.openCreds("v1", { iv: "i", ciphertext: "c" })).toBeNull();
 		// Reads, the hash and the save all still work, so a finished upload can be recorded...
 		expect(await deps.loadTargets("v1")).toEqual([]);
 		// A vault without attachments is fingerprinted by its own hash, as it always was.
@@ -207,7 +212,7 @@ describe("mobile backup runs", () => {
 		unlock();
 		await runDueBackups();
 		h.decryptOk = false;
-		expect(await h.deps?.decryptSecrets("v1", { iv: "i", ciphertext: "c" })).toBeNull();
+		expect(await h.deps?.openCreds("v1", { iv: "i", ciphertext: "c" })).toBeNull();
 	});
 
 	// The whole reason mobile can do this at all: signed here with the secret just unwrapped,
@@ -220,6 +225,17 @@ describe("mobile backup runs", () => {
 		expect(h.signingCalls).toHaveLength(1);
 		expect(h.createdWith[0]?.transport).toBeDefined();
 		expect(h.runs).toBe(1);
+	});
+
+	// The next prune deletes only what this record names, so it goes in and comes back out.
+	it("hands the run the target's snapshot record and returns the new one", async () => {
+		startBackupRuns();
+		unlock();
+		await runDueBackups();
+		const target = { ...TARGET, snapshots: ["bramble/old"], olderSnapshots: [] };
+		const record = await h.deps?.upload("v1", target, { username: "u", password: "p" }, VAULT);
+		expect(h.records[0]).toMatchObject({ snapshots: ["bramble/old"] });
+		expect(record).toEqual({ snapshots: ["bramble/new"], olderSnapshots: [] });
 	});
 });
 

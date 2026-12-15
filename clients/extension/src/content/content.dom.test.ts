@@ -252,6 +252,7 @@ await import("./content");
 document.addEventListener = nativeAddEventListener;
 // The content script's own affordance, imported once its chrome stub and mocks are in place.
 const { __shadowRootForTest, affordance } = await import("./affordance");
+const { noteBeforeInput, noteFocusGesture } = await import("./user-input");
 const askedLiveAtLoad = safeRequest.mock.calls.some(
 	([m]) => (m as { type?: string }).type === "AUTOFILL_LAUNCH_LIVE",
 );
@@ -259,14 +260,44 @@ const askedLiveAtLoad = safeRequest.mock.calls.some(
 function dispatchTrustedInteraction(
 	type: "pointerdown" | "mousedown" | "input" | "keydown" | "focusin" | "click",
 	target: HTMLElement,
-	init?: { inputType?: string; key?: string; altKey?: boolean; clientX?: number; clientY?: number },
+	init?: {
+		inputType?: string;
+		key?: string;
+		altKey?: boolean;
+		clientX?: number;
+		clientY?: number;
+		/** Input with no beforeinput before it, as page script's execCommand typing is. */
+		untyped?: boolean;
+		/** The text inserted, as the browser reports it on both events. */
+		data?: string;
+	},
 ): void {
+	// A person's typing fires a trusted beforeinput first; only then does its input count.
+	if (type === "input" && !init?.untyped && init?.inputType !== "insertReplacementText") {
+		const before = new InputEvent("beforeinput", {
+			bubbles: true,
+			composed: true,
+			inputType: init?.inputType ?? "insertText",
+			data: init?.data ?? null,
+		});
+		noteBeforeInput(
+			new Proxy(before, {
+				get(inner, property) {
+					if (property === "isTrusted") return true;
+					if (property === "composedPath") return () => [target, document.body, document, window];
+					const value = Reflect.get(inner, property, inner);
+					return typeof value === "function" ? value.bind(inner) : value;
+				},
+			}),
+		);
+	}
 	const nativeEvent =
 		type === "input"
 			? new InputEvent(type, {
 					bubbles: true,
 					composed: true,
 					inputType: init?.inputType ?? "insertText",
+					data: init?.data ?? null,
 				})
 			: type === "keydown"
 				? new KeyboardEvent(type, {
@@ -292,6 +323,32 @@ function dispatchTrustedInteraction(
 	trustedInteractionListeners.get(type)?.(event);
 }
 
+/** `event` as the browser would deliver it to `target`: trusted, which jsdom can't make. */
+function trustedOn<T extends Event>(event: T, target: EventTarget): T {
+	return new Proxy(event, {
+		get(inner, property) {
+			if (property === "isTrusted") return true;
+			if (property === "composedPath") return () => [target, document.body, document, window];
+			const value = Reflect.get(inner, property, inner);
+			return typeof value === "function" ? value.bind(inner) : value;
+		},
+	});
+}
+
+/** The person clicks into `field` (or its label), as only they can: typing there then counts as
+ * theirs. */
+function clickInto(field: HTMLElement): void {
+	noteFocusGesture(trustedOn(new MouseEvent("pointerdown", { bubbles: true }), field));
+}
+
+/** The person clicks into `field` and types `text` there in one insertion (an IME or dictation
+ * committing a word does this; a key at a time is the same thing repeated). */
+function typeInto(field: HTMLInputElement, text: string): void {
+	clickInto(field);
+	field.value = text;
+	dispatchTrustedInteraction("input", field, { data: text });
+}
+
 const send = (message: unknown): void => {
 	if ((message as { type?: string })?.type === "AUTOFILL_MATCHES") {
 		pendingQueryResponses.pop()?.({ ok: true, data: (message as { payload: unknown }).payload });
@@ -305,7 +362,6 @@ const result = (over: Partial<Record<string, unknown>>) => ({
 	cards: [],
 	otps: [],
 	locked: false,
-	hasPotentialMatch: false,
 	// These suites exercise the panel policy, which is what "focus" mode means. The quiet
 	// default is covered by e2e/extension/autofill-inline.spec.ts.
 	trigger: "focus",
@@ -471,7 +527,7 @@ describe("content: refresh the picker on unlock (issue #20)", () => {
 
 		// Locked: focusing the field shows the "Vault locked" row anchored to it.
 		user.focus();
-		send({ type: "AUTOFILL_MATCHES", payload: result({ locked: true, hasPotentialMatch: true }) });
+		send({ type: "AUTOFILL_MATCHES", payload: result({ locked: true }) });
 		expect(showLocked.mock.calls.at(-1)?.[0]).toBe(user);
 
 		// The user clicks the locked row: the real picker dismisses its host, then reports the field.
@@ -594,9 +650,9 @@ describe("content: strong-password suggestion on signup", () => {
 		showLocked.mockClear();
 		const pass = document.getElementById("pass") as HTMLInputElement;
 		pass.focus();
-		// Locked, and the user even has a saved login for the site (hasPotentialMatch): a signup field
-		// still shows the generated password, since generating one needs no vault.
-		send({ type: "AUTOFILL_MATCHES", payload: result({ locked: true, hasPotentialMatch: true }) });
+		// Locked, and treated as a site with a saved login (a locked vault says nothing either way):
+		// a signup field still shows the generated password, since generating one needs no vault.
+		send({ type: "AUTOFILL_MATCHES", payload: result({ locked: true }) });
 		expect(showLocked).not.toHaveBeenCalled();
 		const call = showMatches.mock.calls.at(-1);
 		expect(call?.[1]).toBe(pass);
@@ -612,7 +668,7 @@ describe("content: strong-password suggestion on signup", () => {
 		const user = document.getElementById("user") as HTMLInputElement;
 		user.focus();
 
-		send({ type: "AUTOFILL_MATCHES", payload: result({ locked: true, hasPotentialMatch: true }) });
+		send({ type: "AUTOFILL_MATCHES", payload: result({ locked: true }) });
 		expect(showLocked).not.toHaveBeenCalled();
 		expect(showMatches).not.toHaveBeenCalled();
 
@@ -639,7 +695,7 @@ describe("content: strong-password suggestion on signup", () => {
 		// The module is shared across this suite, so force a fresh direct query rather
 		// than inheriting a cached result from the preceding signup case.
 		send({ type: "VAULT_LOCK_STATE", payload: { locked: false } });
-		send({ type: "AUTOFILL_MATCHES", payload: result({ locked: true, hasPotentialMatch: true }) });
+		send({ type: "AUTOFILL_MATCHES", payload: result({ locked: true }) });
 		expect(showLocked.mock.calls.at(-1)?.[0]).toBe(pass);
 	});
 
@@ -868,12 +924,108 @@ describe("content: username filter on login picker", () => {
 		send({ type: "AUTOFILL_MATCHES", payload: result({ logins }) });
 		showMatches.mockClear();
 
-		user.value = "alice";
-		dispatchTrustedInteraction("input", user);
+		typeInto(user, "alice");
 		expect(showMatches.mock.calls.at(-1)?.[0]).toEqual([
 			{ id: "1", name: "GitHub", secondary: "alice@example.com" },
 			{ id: "3", name: "Work", secondary: "alice.work@corp.com" },
 		]);
+	});
+
+	it("does not narrow for page script's typing, which fires no beforeinput", () => {
+		// execCommand("insertText") is a trusted input with nobody at the keyboard. Letting it
+		// filter would let the page walk the usernames off the picker's height.
+		const user = document.getElementById("user") as HTMLInputElement;
+		user.focus();
+		send({ type: "VAULT_LOCK_STATE", payload: { locked: false } });
+		send({ type: "AUTOFILL_MATCHES", payload: result({ logins }) });
+		showMatches.mockClear();
+
+		user.value = "alice";
+		dispatchTrustedInteraction("input", user, { untyped: true });
+		expect(showMatches).not.toHaveBeenCalled();
+	});
+
+	// What the filter takes is the person's own insertions, never the field's value alone, and only
+	// in a field they moved into. Otherwise a page could choose the filter around their keystrokes
+	// and read how many saved usernames match off the picker.
+	describe("takes only what the person typed", () => {
+		const open = () => {
+			const user = document.getElementById("user") as HTMLInputElement;
+			user.focus();
+			send({ type: "VAULT_LOCK_STATE", payload: { locked: false } });
+			send({ type: "AUTOFILL_MATCHES", payload: result({ logins }) });
+			showMatches.mockClear();
+			return user;
+		};
+		const shown = () => showMatches.mock.calls.at(-1)?.[0];
+		const key = (
+			user: HTMLInputElement,
+			value: string,
+			data: string | null,
+			inputType?: string,
+		) => {
+			user.value = value;
+			dispatchTrustedInteraction("input", user, { data: data ?? undefined, inputType });
+		};
+
+		it("narrows key by key, and widens again as a key is taken back", () => {
+			const user = open();
+			clickInto(user);
+			key(user, "a", "a");
+			key(user, "al", "l");
+			key(user, "ali", "i");
+			expect(shown()).toEqual([logins[0], logins[2]]);
+			key(user, "alic", "c");
+			key(user, "alice", "e");
+			key(user, "alice.", ".");
+			expect(shown()).toEqual([logins[2]]);
+			key(user, "alice", null, "deleteContentBackward");
+			expect(shown()).toEqual([logins[0], logins[2]]);
+			// Typed over a selection of the whole value: that key alone.
+			key(user, "b", "b");
+			expect(shown()).toEqual([logins[1]]);
+		});
+
+		it("not a value page script put in the field around the person's key", () => {
+			const user = open();
+			clickInto(user);
+			key(user, "alice", "z");
+			expect(shown()).toEqual(logins);
+			// Nor what follows it, built on the page's value.
+			key(user, "alice.", ".");
+			expect(shown()).toEqual(logins);
+		});
+
+		it("not keys that land in a field page script moved focus to", () => {
+			const user = open();
+			key(user, "b", "b");
+			expect(shown()).toEqual(logins);
+		});
+
+		it("not once focus has left the field the person clicked, and come back without them", () => {
+			const user = open();
+			clickInto(user);
+			noteFocusGesture(trustedOn(new FocusEvent("focusout"), user));
+			key(user, "b", "b");
+			expect(shown()).toEqual(logins);
+		});
+
+		it("counts a click on the field's label, and Tab into it", () => {
+			const user = open();
+			const label = document.createElement("label");
+			label.htmlFor = "user";
+			label.innerHTML = "<span>Email</span>";
+			document.body.append(label);
+			clickInto(label.querySelector("span")!);
+			key(user, "b", "b");
+			expect(shown()).toEqual([logins[1]]);
+
+			noteFocusGesture(trustedOn(new FocusEvent("focusout"), user));
+			noteFocusGesture(trustedOn(new KeyboardEvent("keydown", { key: "Tab" }), document.body));
+			noteFocusGesture(trustedOn(new FocusEvent("focusin"), user));
+			key(user, "a", "a");
+			expect(shown()).toEqual([logins[0], logins[2]]);
+		});
 	});
 
 	it("still shows the single row when typing narrows to exactly one match", () => {
@@ -886,8 +1038,7 @@ describe("content: username filter on login picker", () => {
 		showMatches.mockClear();
 		removePicker.mockClear();
 
-		user.value = "bob@example.com";
-		dispatchTrustedInteraction("input", user);
+		typeInto(user, "bob@example.com");
 		expect(showMatches.mock.calls.at(-1)?.[0]).toEqual([
 			{ id: "2", name: "GitHub", secondary: "bob@example.com" },
 		]);
@@ -907,8 +1058,7 @@ describe("content: username filter on login picker", () => {
 		send({ type: "AUTOFILL_MATCHES", payload: result({ logins: twoLogins }) });
 		showMatches.mockClear();
 
-		user.value = "alice@example.com";
-		dispatchTrustedInteraction("input", user);
+		typeInto(user, "alice@example.com");
 		expect(showMatches.mock.calls.at(-1)?.[0]).toEqual([
 			{ id: "1", name: "Example", secondary: "alice" },
 		]);
@@ -923,8 +1073,7 @@ describe("content: username filter on login picker", () => {
 		removePicker.mockClear();
 
 		// Both entries are named "GitHub", but neither saved username contains "git".
-		user.value = "git";
-		dispatchTrustedInteraction("input", user);
+		typeInto(user, "git");
 		expect(showMatches).not.toHaveBeenCalled();
 		expect(removePicker).toHaveBeenCalled();
 	});
@@ -937,8 +1086,7 @@ describe("content: username filter on login picker", () => {
 		showMatches.mockClear();
 		removePicker.mockClear();
 
-		user.value = "zzzz";
-		dispatchTrustedInteraction("input", user);
+		typeInto(user, "zzzz");
 		expect(showMatches).not.toHaveBeenCalled();
 		// picker.remove() (+ dropRelayed()), not picker.removeDropdown(): the latter is a no-op
 		// against the primary iframe renderer and would leave the row on screen.
@@ -997,15 +1145,13 @@ describe("content: username filter on login picker", () => {
 		showMatches.mockClear();
 		removePicker.mockClear();
 
-		user.value = "a";
-		dispatchTrustedInteraction("input", user);
+		typeInto(user, "a");
 		expect(showMatches).toHaveBeenCalled();
 		expect(removePicker).not.toHaveBeenCalled();
 
 		showMatches.mockClear();
 		removePicker.mockClear();
-		user.value = "zzz";
-		dispatchTrustedInteraction("input", user);
+		typeInto(user, "zzz");
 		expect(showMatches).not.toHaveBeenCalled();
 		expect(removePicker).toHaveBeenCalled();
 	});
@@ -1921,9 +2067,8 @@ describe("content: alias refreshes a capture the password suggestion already sta
 	});
 });
 
-// Reported from a real browser: on a signup form with a locked vault the email field offered
-// nothing at all, so there was no way to reach the alias from the field that wants one. The rest
-// of a creation form still gets nothing; this field has something behind the lock now.
+// Locked, a signup form's email field gets nothing, provider or not. An unlock row there only
+// when an alias provider is set up would tell the page that one is.
 describe("content: locked vault on a signup form's email field", () => {
 	beforeEach(() => {
 		vi.useRealTimers();
@@ -1968,14 +2113,12 @@ describe("content: locked vault on a signup form's email field", () => {
 		});
 	}
 
-	it("offers the unlock row when a provider is configured", () => {
+	it("offers nothing, even told a provider is configured", () => {
 		focusEmailLocked(true);
-		expect(showLocked).toHaveBeenCalled();
+		expect(showLocked).not.toHaveBeenCalled();
 	});
 
-	// Someone with no alias provider keeps the old behaviour: an account-creation form is where
-	// you invent a credential, not fill one, so it gets nothing.
-	it("still offers nothing when no provider is configured", () => {
+	it("offers nothing when no provider is configured", () => {
 		focusEmailLocked(false);
 		expect(showLocked).not.toHaveBeenCalled();
 	});
@@ -2082,6 +2225,32 @@ describe("content: the fill shortcut picks the login for the typed username", ()
 				payload: expect.objectContaining({ entryId: "alice" }),
 			}),
 		);
+	});
+
+	// The shortcut chooses for the user, so it passes over a
+	// login with its own autofill off, typed username or not, and says the fill is its choice.
+	it("passes over a login whose own autofill is off", async () => {
+		const user = document.getElementById("user") as HTMLInputElement;
+		user.value = "ali";
+		user.focus();
+		send({ type: "AUTOFILL_SHORTCUT" });
+		await Promise.resolve();
+		pendingQueryResponses.pop()?.({
+			ok: true,
+			data: result({
+				trigger: "shortcut",
+				logins: [
+					{ id: "alice", name: "Alice", secondary: "alice@example.com", autofillEnabled: false },
+					{ id: "bob", name: "Bob", secondary: "bob@example.com" },
+				],
+			}),
+		});
+		await Promise.resolve();
+		await Promise.resolve();
+		expect(safeRequest).toHaveBeenCalledWith({
+			type: "AUTOFILL_SELECT",
+			payload: { entryId: "bob", isAuto: false, otpOnly: false, shortcut: true },
+		});
 	});
 });
 
@@ -2621,8 +2790,7 @@ describe("content: icon mode marks every field with something to offer", () => {
 		answer({ logins });
 		const user = field("user");
 		user.focus();
-		user.value = "zzzz";
-		dispatchTrustedInteraction("input", user);
+		typeInto(user, "zzzz");
 		expect(user.hasAttribute("aria-haspopup")).toBe(false);
 		expect(field("pass").getAttribute("aria-haspopup")).toBe("listbox");
 	});
@@ -2656,6 +2824,66 @@ describe("content: icon mode marks every field with something to offer", () => {
 	});
 });
 
+describe("content: a menu reopened right after a pick", () => {
+	const WORK = { id: "1", name: "Work account", secondary: "alice@example.com" };
+	const PERSONAL = { id: "2", name: "Personal", secondary: "alice.personal@example.com" };
+	const user = () => document.getElementById("user") as HTMLInputElement;
+	const shownIds = () =>
+		(showMatches.mock.calls.at(-1)?.[0] as { id: string }[] | undefined)?.map((m) => m.id);
+
+	beforeEach(() => {
+		pendingQueryResponses.length = 0;
+		pendingSelectResponses.length = 0;
+		pickerState.host = null;
+		pickerState.anchor = null;
+		showMatches.mockClear();
+		document.body.innerHTML = `<form>
+			<input id="user" name="username" autocomplete="username" />
+			<input id="pass" type="password" name="password" autocomplete="current-password" />
+		</form>`;
+		invalidatePageFields();
+	});
+
+	afterEach(() => {
+		send({ type: "AUTOFILL_TRIGGER", payload: { trigger: "focus" } });
+	});
+
+	/** Alt+ArrowDown in the username box, the keyboard's way into the menu in icon mode. */
+	function openMenu(): void {
+		user().focus();
+		dispatchTrustedInteraction("keydown", user(), { key: "ArrowDown", altKey: true });
+	}
+
+	it("leads with the login just used, though the user is back in it before the refresh lands", () => {
+		send({ type: "AUTOFILL_ENABLED", payload: { enabled: false } });
+		send({ type: "AUTOFILL_ENABLED", payload: { enabled: true } });
+		pendingQueryResponses.pop()?.({
+			ok: true,
+			data: result({ trigger: "icon", logins: [WORK, PERSONAL] }),
+		});
+		openMenu();
+		expect(shownIds()).toEqual(["1", "2"]);
+
+		pickCb?.("2", false);
+		replySelect({
+			ok: true,
+			data: {
+				payload: { kind: "login", username: PERSONAL.secondary, password: "home-pw-02" },
+				isAuto: false,
+				otpOnly: false,
+				sessionGeneration: 0,
+			},
+		});
+		// The pick asks again behind the closed menu so the next open leads with it, and the user
+		// opens the menu before that answer is back.
+		openMenu();
+		for (const reply of pendingQueryResponses.splice(0)) {
+			reply({ ok: true, data: result({ trigger: "icon", logins: [PERSONAL, WORK] }) });
+		}
+		expect(shownIds()).toEqual(["2", "1"]);
+	});
+});
+
 describe("content: the marks after an unlock", () => {
 	const logins = [{ id: "1", name: "GitHub", secondary: "alice@example.com" }];
 	const field = (id: string) => document.getElementById(id) as HTMLInputElement;
@@ -2678,7 +2906,7 @@ describe("content: the marks after an unlock", () => {
 		send({ type: "AUTOFILL_ENABLED", payload: { enabled: true } });
 		pendingQueryResponses.pop()?.({
 			ok: true,
-			data: result({ trigger: "icon", locked: true, hasPotentialMatch: true }),
+			data: result({ trigger: "icon", locked: true }),
 		});
 		expect(field("user").getAttribute("aria-haspopup")).toBe("listbox");
 
@@ -3119,6 +3347,7 @@ describe("content: the identity menu, its marks and the chip", () => {
 		);
 	});
 
+	// Locked, the login field's mark is drawn with nothing known of the vault: on every site alike.
 	it("draws nothing on an identity field while locked, and keeps a login field's locked row", () => {
 		document.body.insertAdjacentHTML(
 			"afterbegin",
@@ -3126,10 +3355,10 @@ describe("content: the identity menu, its marks and the chip", () => {
 		);
 		invalidatePageFields();
 		$("f").focus();
-		answer({ locked: true, hasPotentialMatch: true, trigger: "icon" });
+		answer({ locked: true, trigger: "icon" });
 		expect(affordance.hasMark($("f"))).toBe(false);
 		expect(affordance.hasMark($("pass"))).toBe(true);
-		answer({ locked: true, hasPotentialMatch: true, trigger: "focus" });
+		answer({ locked: true, trigger: "focus" });
 		dispatchTrustedInteraction("focusin", $("f"));
 		expect(showLocked).not.toHaveBeenCalled();
 		$("pass").focus();

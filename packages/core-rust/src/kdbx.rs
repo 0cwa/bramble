@@ -46,6 +46,12 @@ const TAGS_KEY: &str = "Tags";
 /// Synthetic String key carrying the entry's KeePass group path, which the importer maps
 /// to tags. Groups are the only organisation a KeePass database has.
 const GROUP_KEY: &str = "Group";
+/// A group path keeps its outer folders up to this many bytes; deeper ones are left off.
+const MAX_GROUP_PATH: usize = 1024;
+/// Group levels one path reads, so unnamed groups can't make every entry walk a deep stack.
+const MAX_GROUP_LEVELS: usize = 64;
+/// The most a gzipped payload (attachments and XML together) may inflate to, as for zip imports.
+const MAX_PAYLOAD_BYTES: u64 = 200 * 1024 * 1024;
 
 /// A failure with a stable machine code the JS layer switches on to show the
 /// right message (WrongCredential keeps the user on the unlock step, the
@@ -61,6 +67,8 @@ pub enum KdbxError {
     /// KDF parameters from the file exceed our safety ceilings (OOM / hang guard). Carries the
     /// numbers so a bug report says which setting was too high instead of just "it failed".
     KdfTooExpensive { mem_kib: u64, iterations: u64 },
+    /// The payload inflates past `MAX_PAYLOAD_BYTES`.
+    TooLarge,
     Corrupt(&'static str),
 }
 
@@ -76,6 +84,7 @@ impl KdbxError {
             KdbxError::KdfTooExpensive { mem_kib, iterations } => {
                 format!("KDBX_KDF_TOO_EXPENSIVE:{mem_kib}KiB/{iterations}")
             }
+            KdbxError::TooLarge => format!("KDBX_TOO_LARGE:{}MB", MAX_PAYLOAD_BYTES >> 20),
             KdbxError::Corrupt(s) => format!("KDBX_CORRUPT:{s}"),
         }
     }
@@ -550,15 +559,17 @@ fn open_payload(file: &[u8], password: &str, keyfile: Option<&[u8]>) -> Res<Zero
         return Err(KdbxError::UnsupportedKdf);
     }
 
+    // The header's own hash needs no key, so a damaged header fails before the derivation.
+    let stored_sha = c.take(32)?;
+    if Sha256::digest(header).as_slice() != stored_sha {
+        return Err(KdbxError::Corrupt("header integrity"));
+    }
+
     let composite = composite_key(password, keyfile);
     let transformed = argon2_transform(&kdf, composite.as_slice())?;
     let keys = derive_keys(&master_seed, &transformed);
 
     // Authenticate the header; a failing HMAC is the wrong-credential signal.
-    let stored_sha = c.take(32)?;
-    if Sha256::digest(header).as_slice() != stored_sha {
-        return Err(KdbxError::Corrupt("header integrity"));
-    }
     let stored_hmac = c.take(32)?;
     let hdr_key = sha512_block_key(u64::MAX, keys.hmac_base.as_slice());
     let mut mac = HmacSha256::new_from_slice(&hdr_key).unwrap();
@@ -606,35 +617,64 @@ fn open_payload(file: &[u8], password: &str, keyfile: Option<&[u8]>) -> Res<Zero
 
     match compression {
         0 => Ok(payload),
-        1 => {
-            let mut gz = GzDecoder::new(&payload[..]);
-            let mut out = Zeroizing::new(Vec::new());
-            gz.read_to_end(&mut out).map_err(|_| KdbxError::Corrupt("gzip"))?;
-            Ok(out)
-        }
+        1 => inflate(&payload, MAX_PAYLOAD_BYTES),
         _ => Err(KdbxError::Corrupt("compression flag")),
     }
+}
+
+/// Gunzip `gz`, stopping one byte past `max`.
+fn inflate(gz: &[u8], max: u64) -> Res<Zeroizing<Vec<u8>>> {
+    let mut out = Zeroizing::new(Vec::new());
+    GzDecoder::new(gz)
+        .take(max + 1)
+        .read_to_end(&mut out)
+        .map_err(|_| KdbxError::Corrupt("gzip"))?;
+    if out.len() as u64 > max {
+        return Err(KdbxError::TooLarge);
+    }
+    Ok(out)
 }
 
 /// Record the attachment an entry's `<Binary>` names: `name` on the innermost entry, by `Ref`.
 fn push_binary_ref(
     value: &quick_xml::events::BytesStart,
-    name: &str,
+    name: String,
     entry_stack: &mut [(Vec<OutString>, Vec<OutBinary>)],
 ) -> Res<()> {
+    // Without the duplicate-name check, which costs the square of a tag's attribute count.
     let index = value
         .attributes()
+        .with_checks(false)
         .flatten()
         .find(|a| a.key.as_ref() == b"Ref")
         .and_then(|a| std::str::from_utf8(&a.value).ok()?.parse::<u32>().ok())
         .ok_or(KdbxError::Corrupt("attachment reference"))?;
     if let Some(frame) = entry_stack.last_mut() {
-        frame.1.push(OutBinary {
-            name: name.to_owned(),
-            index,
-        });
+        frame.1.push(OutBinary { name, index });
     }
     Ok(())
+}
+
+/// The entry's folders below the database root, joined with `/`. Reads at most
+/// `MAX_GROUP_LEVELS` levels and stops before the folder that would pass `MAX_GROUP_PATH`.
+fn group_path(group_names: &[String]) -> String {
+    let mut path = String::new();
+    for name in group_names
+        .iter()
+        .skip(1)
+        .take(MAX_GROUP_LEVELS)
+        .filter(|n| !n.is_empty())
+    {
+        let sep = usize::from(!path.is_empty());
+        if path.len() + sep + name.len() > MAX_GROUP_PATH {
+            break;
+        }
+        if sep == 1 {
+            path.push('/');
+        }
+        path.push_str(name);
+    }
+    path
 }
 
 /// Walk the inner XML, decrypting Protected="True" values with the inner ChaCha20
@@ -653,6 +693,10 @@ fn parse_inner_xml(xml: &[u8], inner_stream_key: &[u8]) -> Res<Vec<OutEntry>> {
     // Inside an entry's <Binary>: its <Key> names the attachment and its <Value Ref> says which.
     let mut in_binary = false;
     let mut group_names: Vec<String> = Vec::new();
+    // How many of `group_names` are the Recycle Bin, kept as they change.
+    let mut recycle_depth = 0usize;
+    // Group paths copied into entries, in total, may not outgrow the XML they came from.
+    let mut path_budget = xml.len();
     let mut history_depth = 0usize;
 
     #[derive(PartialEq)]
@@ -675,7 +719,7 @@ fn parse_inner_xml(xml: &[u8], inner_stream_key: &[u8]) -> Res<Vec<OutEntry>> {
                 b"Entry" => entry_stack.push((Vec::new(), Vec::new())),
                 b"Binary" if !entry_stack.is_empty() => in_binary = true,
                 b"Value" if in_binary => {
-                    push_binary_ref(&e, &cur_key, &mut entry_stack)?;
+                    push_binary_ref(&e, std::mem::take(&mut cur_key), &mut entry_stack)?;
                     mode = Mode::None;
                 }
                 b"History" => history_depth += 1,
@@ -695,6 +739,7 @@ fn parse_inner_xml(xml: &[u8], inner_stream_key: &[u8]) -> Res<Vec<OutEntry>> {
                     cur_val.clear();
                     protected = e
                         .attributes()
+                        .with_checks(false)
                         .flatten()
                         .any(|a| a.key.as_ref() == b"Protected" && a.value.as_ref() == b"True");
                 }
@@ -707,6 +752,8 @@ fn parse_inner_xml(xml: &[u8], inner_stream_key: &[u8]) -> Res<Vec<OutEntry>> {
                     Mode::Value | Mode::Tags => cur_val = txt,
                     Mode::GroupName => {
                         if let Some(n) = group_names.last_mut() {
+                            recycle_depth -= usize::from(*n == RECYCLE_BIN);
+                            recycle_depth += usize::from(txt == RECYCLE_BIN);
                             *n = txt;
                         }
                     }
@@ -715,7 +762,7 @@ fn parse_inner_xml(xml: &[u8], inner_stream_key: &[u8]) -> Res<Vec<OutEntry>> {
             }
             // `<Value Ref="0"/>`, the way KeePass writes an entry's reference to an attachment.
             Ok(Event::Empty(e)) if in_binary && e.name().as_ref() == b"Value" => {
-                push_binary_ref(&e, &cur_key, &mut entry_stack)?;
+                push_binary_ref(&e, std::mem::take(&mut cur_key), &mut entry_stack)?;
             }
             Ok(Event::End(e)) => match e.name().as_ref() {
                 b"Binary" => in_binary = false,
@@ -726,11 +773,12 @@ fn parse_inner_xml(xml: &[u8], inner_stream_key: &[u8]) -> Res<Vec<OutEntry>> {
                         stream.apply_keystream(&mut raw);
                         String::from_utf8(raw).map_err(|_| KdbxError::Corrupt("protected utf8"))?
                     } else {
-                        cur_val.clone()
+                        std::mem::take(&mut cur_val)
                     };
+                    // Moved, not copied: a key goes to one value, however many follow it.
                     if let Some(frame) = entry_stack.last_mut() {
                         frame.0.push(OutString {
-                            key: cur_key.clone(),
+                            key: std::mem::take(&mut cur_key),
                             value,
                             protected,
                         });
@@ -744,7 +792,7 @@ fn parse_inner_xml(xml: &[u8], inner_stream_key: &[u8]) -> Res<Vec<OutEntry>> {
                             if !cur_val.is_empty() {
                                 frame.0.push(OutString {
                                     key: TAGS_KEY.to_string(),
-                                    value: cur_val.clone(),
+                                    value: std::mem::take(&mut cur_val),
                                     protected: false,
                                 });
                             }
@@ -754,23 +802,21 @@ fn parse_inner_xml(xml: &[u8], inner_stream_key: &[u8]) -> Res<Vec<OutEntry>> {
                 }
                 b"History" => history_depth = history_depth.saturating_sub(1),
                 b"Group" => {
-                    group_names.pop();
+                    if group_names.pop().is_some_and(|n| n == RECYCLE_BIN) {
+                        recycle_depth -= 1;
+                    }
                 }
                 b"Entry" => {
                     if let Some((mut frame, binaries)) = entry_stack.pop() {
                         // Emit only top-level entries: not History, not Recycle Bin.
-                        let in_recycle = group_names.iter().any(|n| n == RECYCLE_BIN);
-                        if history_depth == 0 && entry_stack.is_empty() && !in_recycle {
+                        if history_depth == 0 && entry_stack.is_empty() && recycle_depth == 0 {
                             // The group path, so the importer can turn a database's folder
                             // structure into tags instead of discarding it. The outermost
                             // group is the database root and names the file, not a folder.
-                            let path = group_names
-                                .iter()
-                                .skip(1)
-                                .filter(|n| !n.is_empty())
-                                .cloned()
-                                .collect::<Vec<_>>()
-                                .join("/");
+                            let path = group_path(&group_names);
+                            path_budget = path_budget
+                                .checked_sub(path.len())
+                                .ok_or(KdbxError::Corrupt("group paths"))?;
                             if !path.is_empty() {
                                 frame.push(OutString {
                                     key: GROUP_KEY.to_string(),
@@ -869,6 +915,19 @@ fn build_kdf_dict(salt: &[u8]) -> Vec<u8> {
     d
 }
 
+/// Whether XML 1.0 can hold `c` at all. The rest (most control characters, U+FFFE, U+FFFF)
+/// can't be written even as a character reference, and KeePassXC refuses the whole file at one.
+fn is_xml_char(c: char) -> bool {
+    matches!(c, '\t' | '\n' | '\r' | '\u{20}'..='\u{D7FF}' | '\u{E000}'..='\u{FFFD}' | '\u{10000}'..)
+}
+
+/// Escaped XML text for a name (a key, tag or attachment name), which, unlike a value, can't
+/// ride protected, so a character XML can't hold is dropped.
+fn xml_name(s: &str) -> String {
+    let kept: String = s.chars().filter(|&c| is_xml_char(c)).collect();
+    quick_xml::escape::escape(&kept).into_owned()
+}
+
 /// Build the inner XML, encrypting protected values with the inner ChaCha20 stream.
 ///
 /// The keystream must advance for every protected value in document order, exactly as
@@ -907,7 +966,7 @@ fn build_xml(entries: &[SaveEntry], inner_key: &[u8], binary_count: u32) -> Res<
             .find(|s| s.key == TAGS_KEY && !s.value.is_empty())
         {
             x.push_str("<Tags>");
-            x.push_str(&quick_xml::escape::escape(&tags.value));
+            x.push_str(&xml_name(&tags.value));
             x.push_str("</Tags>");
         }
         for s in &e.strings {
@@ -915,9 +974,10 @@ fn build_xml(entries: &[SaveEntry], inner_key: &[u8], binary_count: u32) -> Res<
                 continue; // no Key means nowhere to land on re-import; Tags went above
             }
             x.push_str("<String><Key>");
-            x.push_str(&quick_xml::escape::escape(&s.key));
+            x.push_str(&xml_name(&s.key));
             x.push_str("</Key>");
-            if s.protected {
+            // A value XML can't hold goes protected, whose base64 carries any bytes.
+            if s.protected || !s.value.chars().all(is_xml_char) {
                 let mut raw = s.value.clone().into_bytes();
                 stream.apply_keystream(&mut raw);
                 x.push_str(&format!(
@@ -938,7 +998,7 @@ fn build_xml(entries: &[SaveEntry], inner_key: &[u8], binary_count: u32) -> Res<
                 return Err(KdbxError::Corrupt("attachment reference out of range"));
             }
             x.push_str("<Binary><Key>");
-            x.push_str(&quick_xml::escape::escape(&b.name));
+            x.push_str(&xml_name(&b.name));
             x.push_str(&format!(r#"</Key><Value Ref="{}"/></Binary>"#, b.index));
         }
         x.push_str("</Entry>");
@@ -1482,6 +1542,229 @@ mod tests {
         );
     }
 
+    fn inner(xml: &str) -> Res<Vec<OutEntry>> {
+        parse_inner_xml(xml.as_bytes(), b"inner stream key")
+    }
+    fn titled(title: &str) -> String {
+        format!("<Entry><String><Key>Title</Key><Value>{title}</Value></String></Entry>")
+    }
+    fn in_groups(names: &[String], body: &str) -> String {
+        let open: String = names.iter().map(|n| format!("<Group><Name>{n}</Name>")).collect();
+        format!(
+            "<KeePassFile><Root><Group><Name>Root</Name>{open}{body}{}</Group></Root></KeePassFile>",
+            "</Group>".repeat(names.len())
+        )
+    }
+    fn titles(entries: &[OutEntry]) -> Vec<&str> {
+        entries.iter().filter_map(|e| field(e, "Title")).collect()
+    }
+
+    #[test]
+    fn a_key_goes_to_one_value_however_many_follow_it() {
+        let key = "k".repeat(1000);
+        let body = format!(
+            "<Entry><String><Key>{key}</Key>{}</String>\
+             <Binary><Key>{key}</Key>{}</Binary><Binary><Key>{key}</Key>{}</Binary></Entry>",
+            "<Value>v</Value>".repeat(100),
+            "<Value Ref=\"0\"/>".repeat(100),
+            "<Value Ref=\"0\"></Value>".repeat(100),
+        );
+        let entries = inner(&in_groups(&[], &body)).unwrap();
+        let e = &entries[0];
+        let held: usize = e.strings.iter().map(|s| s.key.len() + s.value.len()).sum::<usize>()
+            + e.binaries.iter().map(|b| b.name.len()).sum::<usize>();
+        assert!(held <= 3 * key.len() + 100, "{held} bytes held");
+        assert_eq!(e.strings[0].key, key);
+        assert_eq!(e.binaries[0].name, key);
+        assert_eq!(e.binaries[100].name, key);
+    }
+
+    #[test]
+    fn recycle_bin_follows_the_groups_as_they_open_close_and_rename() {
+        let body = [
+            "<Group><Name>Recycle Bin</Name>",
+            "<Group><Name>Sub</Name>",
+            &titled("in a folder in the bin"),
+            "</Group>",
+            &titled("in the bin"),
+            "</Group>",
+            "<Group><Name>Work</Name>",
+            &titled("before a closed bin"),
+            "<Group><Name>Recycle Bin</Name></Group>",
+            &titled("after a closed bin"),
+            "</Group>",
+            "<Group><Name>Recycle Bin</Name><Name>Renamed</Name>",
+            &titled("in a renamed bin"),
+            "</Group>",
+            "<Group><Name>Recycle Bin</Name><Group><Name>Recycle Bin</Name></Group>",
+            &titled("in a bin after the bin inside it closed"),
+            "</Group>",
+        ]
+        .concat();
+        let entries = inner(&in_groups(&[], &body)).expect("parse");
+        assert_eq!(
+            titles(&entries),
+            ["before a closed bin", "after a closed bin", "in a renamed bin"]
+        );
+        assert_eq!(field(&entries[1], "Group"), Some("Work"));
+        assert_eq!(field(&entries[2], "Group"), Some("Renamed"));
+    }
+
+    #[test]
+    fn group_path_keeps_outer_folders_within_its_limits() {
+        let path_of = |names: Vec<String>| {
+            let entries = inner(&in_groups(&names, &titled("t"))).expect("parse");
+            field(&entries[0], "Group").map(str::to_owned)
+        };
+        let named = |n: &[&str]| n.iter().map(|s| s.to_string()).collect();
+        assert_eq!(path_of(named(&["A", "", "B"])), Some("A/B".to_owned()));
+        let deep = path_of(vec!["a".to_owned(); 100]).expect("a path");
+        assert_eq!(deep.split('/').count(), MAX_GROUP_LEVELS);
+
+        let (x, y) = ("x".repeat(511), "y".repeat(512));
+        assert_eq!(
+            path_of(vec![x.clone(), y.clone()]),
+            Some(format!("{x}/{y}")),
+            "exactly the limit fits"
+        );
+        let (x, y) = ("x".repeat(500), "y".repeat(600));
+        assert_eq!(
+            path_of(vec![x.clone(), y, "z".to_owned()]),
+            Some(x),
+            "no folder after one that doesn't fit"
+        );
+
+        let mut unnamed = vec![String::new(); MAX_GROUP_LEVELS];
+        unnamed.push("Deep".to_owned());
+        assert_eq!(path_of(unnamed), None, "unnamed groups count as levels");
+    }
+
+    #[test]
+    fn group_paths_may_not_outgrow_the_file() {
+        let name = vec!["n".repeat(1000)];
+        assert!(inner(&in_groups(&name, &titled("one"))).is_ok());
+        assert_eq!(
+            inner(&in_groups(&name, &"<Entry></Entry>".repeat(200))),
+            Err(KdbxError::Corrupt("group paths"))
+        );
+    }
+
+    #[test]
+    fn many_attributes_on_one_tag_cost_linear_time() {
+        let many: String = (0..100_000).map(|i| format!(" a{i}=\"\"")).collect();
+        let body = format!(
+            "<Entry><String><Key>Secret</Key><Value{many} Protected=\"True\"></Value></String>\
+             <Binary><Key>f.txt</Key><Value{many} Ref=\"3\"/></Binary></Entry>"
+        );
+        let started = std::time::Instant::now();
+        let entries = inner(&in_groups(&[], &body)).expect("parse");
+        assert!(started.elapsed() < std::time::Duration::from_secs(5));
+        assert!(entries[0].strings.iter().any(|s| s.key == "Secret" && s.protected));
+        assert_eq!(
+            entries[0].binaries,
+            [OutBinary {
+                name: "f.txt".to_owned(),
+                index: 3
+            }]
+        );
+    }
+
+    /// A KDBX4 file around `xml` as given, for XML our own writer would never produce.
+    fn seal_xml(xml: &str, password: &str) -> Vec<u8> {
+        let mut w = Writer::new(password).unwrap();
+        w.write_inner(&[0, 0, 0, 0, 0]).unwrap();
+        w.write_inner(xml.as_bytes()).unwrap();
+        let mut out = w.take();
+        out.extend(w.gz.finish().unwrap().finish());
+        out
+    }
+
+    /// Overwrite the UInt64 the header's KDF dictionary holds under `key`.
+    fn set_kdf_u64(file: &mut [u8], key: u8, value: u64) {
+        let tag = [0x05, 1, 0, 0, 0, key, 8, 0, 0, 0];
+        let at = file.windows(tag.len()).position(|w| w == tag).expect("KDF field") + tag.len();
+        file[at..at + 8].copy_from_slice(&value.to_le_bytes());
+    }
+
+    #[test]
+    fn a_damaged_header_fails_before_the_key_derivation() {
+        let mut file = save_inner(&[], "pw").unwrap();
+        // The heaviest derivation the reader allows, the better part of a minute if it ran.
+        set_kdf_u64(&mut file, b'M', 1 << 30);
+        set_kdf_u64(&mut file, b'I', 64);
+        let started = std::time::Instant::now();
+        assert_eq!(open_inner(&file, "pw", None), Err(KdbxError::Corrupt("header integrity")));
+        assert!(started.elapsed() < std::time::Duration::from_secs(2));
+    }
+
+    #[test]
+    fn inflate_stops_past_its_limit() {
+        let mut gz = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
+        gz.write_all(&[7u8; 1000]).unwrap();
+        let gz = gz.finish().unwrap();
+        assert_eq!(inflate(&gz, 1000).unwrap().len(), 1000);
+        assert_eq!(inflate(&gz, 999), Err(KdbxError::TooLarge));
+        assert_eq!(inflate(&gz[..gz.len() / 2], 1000), Err(KdbxError::Corrupt("gzip")));
+    }
+
+    #[test]
+    fn a_payload_that_inflates_past_the_limit_is_too_large() {
+        let mut w = Writer::new("pw").unwrap();
+        let zeros = vec![0u8; 1 << 20];
+        for _ in 0..=(MAX_PAYLOAD_BYTES >> 20) {
+            w.write_inner(&zeros).unwrap();
+        }
+        let mut file = w.take();
+        file.extend(w.gz.finish().unwrap().finish());
+        let err = open_full(&file, "pw", None).unwrap_err();
+        assert_eq!(err, KdbxError::TooLarge);
+        assert_eq!(err.code(), "KDBX_TOO_LARGE:200MB");
+    }
+
+    /// Writes the e2e fixture kdbx4-groups.kdbx (password 123456): folders, Recycle Bins and
+    /// a tag with thousands of attributes. Ignored by default (it touches the filesystem):
+    ///   cargo test --lib emit_groups_fixture -- --ignored
+    #[test]
+    #[ignore]
+    fn emit_groups_fixture() {
+        let login = |title: &str, password: &str| {
+            format!(
+                "<Entry><String><Key>Title</Key><Value>{title}</Value></String>\
+                 <String><Key>Password</Key><Value>{password}</Value></String></Entry>"
+            )
+        };
+        let many: String = (0..5000).map(|i| format!(" a{i}=\"\"")).collect();
+        let body = [
+            "<Group><Name>Work</Name><Group><Name>Servers</Name>",
+            &login("Build server", "build-pw"),
+            "</Group><Group><Name>Recycle Bin</Name></Group>",
+            &login("Wiki", "wiki-pw"),
+            "</Group><Group><Name>Recycle Bin</Name><Group><Name>Old</Name>",
+            &login("Deleted login", "old-pw"),
+            "</Group>",
+            &login("Trashed login", "trash-pw"),
+            "</Group>",
+            &format!(
+                "<Entry><String><Key>Title</Key><Value>Mail</Value></String>\
+                 <String><Key>Password</Key><Value{many}>mail-pw</Value></String></Entry>"
+            ),
+        ]
+        .concat();
+        let xml = in_groups(&[], &body).replace("<Name>Root</Name>", "<Name>Groups test</Name>");
+        let file = seal_xml(&xml, "123456");
+        let titles: Vec<String> = open_inner(&file, "123456", None)
+            .unwrap()
+            .iter()
+            .filter_map(|e| field(e, "Title").map(str::to_owned))
+            .collect();
+        assert_eq!(titles, ["Build server", "Wiki", "Mail"]);
+        let out = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../clients/extension/src/fixtures/imports/kdbx4-groups.kdbx"
+        );
+        std::fs::write(out, &file).unwrap();
+    }
+
     #[test]
     fn opens_with_raw_keyfile() {
         // Both password and key file are required.
@@ -1824,6 +2107,38 @@ mod export_tests {
         assert_eq!(find(&read[0], "Password"), Some("<not-a-tag> & \"quoted\""));
     }
 
+    #[test]
+    fn carries_characters_xml_cannot_hold_byte_for_byte() {
+        // XML 1.0 has no way to write most control characters, not even as `&#11;`, and
+        // KeePassXC refuses the whole file at the first one ("Unexpected ''").
+        let notes = "line one\u{0B}line two\u{1F}\u{0}\u{FFFE} end";
+        let entries = vec![entry(&[
+            ("Title", "Bank\u{7}", false),
+            ("Notes", notes, false),
+            ("Odd\u{1}Key", "v", false),
+            ("Tags", "a\u{2},b", false),
+        ])];
+        let bytes = save_inner(&entries, "pw").unwrap();
+        let (_, xml) = binaries_and_xml(&bytes, "pw");
+        assert!(
+            !xml.chars().any(|c| !is_xml_char(c)),
+            "the XML holds a character no parser accepts"
+        );
+        let read = open_inner(&bytes, "pw", None).unwrap();
+        assert_eq!(find(&read[0], "Notes"), Some(notes));
+        assert_eq!(find(&read[0], "Title"), Some("Bank\u{7}"));
+        assert_eq!(find(&read[0], "OddKey"), Some("v"));
+        assert_eq!(find(&read[0], "Tags"), Some("a,b"));
+        assert!(read[0].strings.iter().any(|s| s.key == "Notes" && s.protected));
+    }
+
+    #[test]
+    fn leaves_ordinary_values_unprotected() {
+        let entries = vec![entry(&[("Notes", "tab\there\nand\r\nlines", false)])];
+        let read = open_inner(&save_inner(&entries, "pw").unwrap(), "pw", None).unwrap();
+        assert!(read[0].strings.iter().any(|s| s.key == "Notes" && !s.protected));
+    }
+
     /// Writes a real .kdbx to /tmp for cross-checking against an actual KeePass client,
     /// which our own reader can't prove. Ignored by default (it touches the filesystem):
     ///   cargo test --lib emit_for_keepassxc -- --ignored --nocapture
@@ -1831,7 +2146,8 @@ mod export_tests {
     ///   printf 'export-pw-123\n' | keepassxc-cli show -t /tmp/bramble-export.kdbx GitHub
     /// Verified against keepassxc-cli 2.7.12: entries list, protected values decrypt, the
     /// `otp` field generates a live code, custom String fields survive, and both attachments
-    /// export byte for byte.
+    /// export byte for byte. The GitHub notes hold a vertical tab, which XML can't: 2.7.12
+    /// opens the file and `show -s -a Notes` gives it back.
     #[test]
     #[ignore]
     fn emit_for_keepassxc() {
@@ -1844,7 +2160,7 @@ mod export_tests {
         let entries = vec![
             e(&[("Title","GitHub",false),("UserName","octocat@example.com",false),
                 ("Password","hunter2-c0rrect-h0rse",true),("URL","https://github.com",false),
-                ("Notes","Personal dev account.\nSecond line.",false),
+                ("Notes","Personal dev account.\u{0B}Second line.",false),
                 ("otp","otpauth://totp/GitHub:octocat?secret=JBSWY3DPEHPK3PXP&issuer=GitHub",true)]),
             e(&[("Title","Nimbus Bank (\"joint\")",false),("UserName","jane.doe@example.com",false),
                 ("Password","c0mma,and-qu0te\"inside",true),("URL","https://bank.example.com",false),

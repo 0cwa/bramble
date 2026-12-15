@@ -74,11 +74,10 @@ the extension. Only that device holds credentials and runs the schedules.
 This makes the multi-device story trivially conflict-free, because conflicts
 need shared state and device-local config has none. A user who deliberately
 configures two devices gets two independent, intentional backup streams. Even
-aimed at the same bucket that stays benign: objects are named by content hash,
-so an identical vault yields an identical object (idempotent write), and
-retention is computed deterministically from the object listing, so concurrent
-prunes converge. The recommended setup, documented but not enforced, is "back up
-from your one always-on device".
+aimed at the same bucket that stays benign: each device prunes only the snapshots
+it recorded uploading, so each keeps its own N and neither deletes the other's.
+The recommended setup, documented but not enforced, is "back up from your one
+always-on device".
 
 This deliberately drops an earlier idea of a synced, coordinated backup leader
 (a deterministic leader elected from the roster CRDT, a shared last-backup
@@ -235,8 +234,8 @@ the next window.
 
 Any vault edit re-randomizes the whole ciphertext, so a backup is a whole opaque
 blob with no byte-level delta to sync. Objects are named
-`<prefix>/bramble-<ISO-timestamp>-<shorthash>.bramble`. Retention is keep-last-N,
-computed deterministically from the sorted listing; deletes are idempotent.
+`<prefix>/bramble-<ISO-timestamp>-<shorthash>.bramble`. Retention is keep-last-N
+over the snapshots this device recorded uploading (below); deletes are idempotent.
 
 `<prefix>` is the user's own folder field (`prefix` on S3, `path` on WebDAV),
 defaulting to `bramble`. WebDAV's folder is deliberately *not* baked into the base
@@ -274,6 +273,13 @@ The decisions live in `core/backup/restore.ts` rather than in the screen, so the
 tested: `readPickedBackup` classifies the file, and `commitRestore` runs once the password
 is verified, in a fixed order (record, vault, attachments, unlock) so the restored vault
 never opens with its files missing.
+
+The password is checked by opening the backup's vault (`checkBackupPassword`), which also
+counts the attachments its list names that the file does not carry. A backup made from a
+rewritten list, or a vault file restored on its own, comes through with those missing, and
+the finished screen says how many and that an older backup may have them, even when
+embedded in vault setup, which otherwise moves straight on. Where the vault won't open that
+way, only the password slot is checked and nothing is counted.
 
 ### Backups with attachments
 
@@ -320,6 +326,18 @@ refuse loudly, never to drop data quietly.
   its key, so it is exactly right. Anything else waits for an unlock. An empty store says
   nothing on its own, because synced records can name files that never arrived; treating
   it as "no attachments" would upload a vault without them.
+
+  The list sits in plain storage that anything running as the user can rewrite, and a
+  shorter one would send a vault up without attachments, stamped a success, for keep-N to
+  retire the complete snapshots with. So it is stored with an HMAC-SHA256 tag over the vault
+  id, the vault hash and the hashes, and a list counts only with a tag that checks. The key
+  (`storedTagKey`) is kept out of that storage: the desktop's in the OS credential store
+  (`backup.attachmentListKey`), the extension's in `storage.session`, mobile's in process
+  memory. Where none is to be had, nothing is cached and a locked vault waits. A list from
+  before the key, or from an earlier browser or app session where the key is session-held,
+  does not count; the next unlock writes a new one. What this does not cover: on Linux and
+  Windows any process running as the user can read the desktop's key from the credential
+  store, as it can the credentials beside it.
 - **Every writer packs the same way.** The scheduled runner, "Back up now" and "Export a
   backup" all go through `planBackup` and store the same fingerprint (the vault's hash
   plus the attachment hashes), so a manual backup is not followed by a redundant
@@ -389,16 +407,10 @@ holding attachments is planned from its cached list there, or waits, as on deskt
 
 ### Helper text
 
-Shown under the frequency selector (Lingui `<Trans>` in the shared Settings UI,
-so run `pnpm i18n:extract` after wiring it):
+Shown under the backup list wherever backups wait for an unlock (extension and mobile, not the
+unattended desktop runner):
 
-> Backups are best-effort, not a fixed time. Bramble backs up at most once per
-> {frequency}, the next time you unlock the extension after one is due, so how
-> often backups actually happen depends on how often you open Bramble on this
-> device. Unchanged vaults are skipped. Need one right now? Use Back up now.
-
-Mobile swaps "unlock the extension" and "open Bramble on this device" for "open
-the app".
+> Due backups run when you unlock Bramble.
 
 ## Desktop: the one platform that can keep a schedule
 
@@ -445,6 +457,12 @@ the shell regardless, the credential has no reason to travel back to JavaScript.
   hundred megabytes of JSON for one part. A body too large for one call (a large
   WebDAV backup) streams through `backup_stream_open` instead; see "Backups with
   attachments".
+  A reply is read whole, and refused past 32 MiB (`net::REPLY_LIMIT`), unless the
+  request is marked `archive`: the download of a whole backup for a restore, which
+  has no size limit. So a hostile server can't make a scheduled run hold
+  whatever it sends, and die with the app at every launch. The reply comes back
+  raw too (`net::into_raw`: a 4-byte length, status and headers as JSON, then
+  the body), so a downloaded backup is never an array of numbers in the window.
 - **Locked vaults are planned from a cached list.** Which attachments go in is
   sealed in the payload, so a locked vault's list cannot be read. The list cached
   at its last unlock stands in while the vault's bytes are unchanged; without one
@@ -475,16 +493,53 @@ So the stored record is `{ origin, secrets }`, where the origin is
 `scheme://host[:port]` taken from the endpoint or server URL the user configured,
 and `backup_send` refuses any request whose origin differs. The pin lives inside
 an item the webview can neither read nor rewrite, which is what makes it a
-boundary rather than a suggestion. `backup_send` is also main-window only:
-crate commands are not gated by `capabilities/*.json` (those cover plugin
-permissions), so without that check the always-on-top spotlight panel could drive
-it too.
+boundary rather than a suggestion. `backup_send` is also main-window only,
+twice over: the always-on-top spotlight panel's capability
+(`capabilities/spotlight.json`) doesn't grant it, and the command itself refuses
+any window but the main one.
 
 What remains, and is accepted: a compromised webview can still make authenticated
 requests to the user's *own* provider, including deletes. Bounding that would
 mean moving the whole orchestration into Rust, which forks object naming and
 retention into two implementations. Destruction of backups by an attacker who
 already owns the renderer is the lesser evil.
+
+**Where the vault key holds the credential, the address is sealed with it.** On
+the extension, on mobile and on a desktop with no credential store, a target's
+config sits in plain local storage and only its credential is sealed. When the
+sealed half was the bare secret, anything that could write that storage could
+point `serverUrl` or `endpoint` at its own server, and the next backup after an
+unlock sent it the vault and, for WebDAV, the password. The sealed plaintext is
+now `{ provider, origin, secrets }` (`sealedSecrets` in config.ts), and every
+opener goes through `openSealedSecrets`, which refuses a mismatch with
+`backup/moved-creds`: the scheduled runner on all three platforms, Back up now,
+and the move into the OS store. Changing a target's address in the form needs the
+credentials again, which also covers the OS-held case, where keeping them used to
+fail later at the pin.
+
+The origin is read with the WHATWG parser, so the request has to go where that
+parser says. iOS's Foundation reads some addresses differently: it takes
+`https://a.example\@b.example` to be `b.example`, with `a.example\` as a user
+name, while the WebView reads `a.example` with `/@b.example` as the path. So a
+target's requests are built from `requestBase` (origin and path only, in
+types.ts), and the mobile transport hands the native side the WebView's own
+reading of every address and refuses one with a login in it; NativeHttp.swift
+refuses one too.
+
+Credentials sealed before this carry no address, and a copy of them kept from
+then (a profile backup, old LevelDB pages) could be put back beside any address.
+So no backup uses that form. While the vault is open, `useOldFormBackupCreds`
+seals each one this vault's key opens again with the address its target has
+then, looking through every vault's list (a target carried over from the
+device-global list can hold another vault's credentials), and records the digest
+of the old ciphertext as a synced setting, `backup.resealed:<digest>`
+(`bindOldFormCreds` in old-form-creds.ts). That record is under the vault key and
+reaches every device in the group, so the same old ciphertext put back later is
+refused with `backup/moved-creds`. What remains: a target rewritten between the
+update and the vault's first unlock after it, an old copy that was never sealed
+again (from before its credentials were changed, or of a target deleted before
+the update), and, on the extension, putting back an older vault file as well,
+which its storage can't prevent (see vault-format.md, "Older files").
 
 ### Where credentials go: a ladder the app climbs for you
 
@@ -585,6 +640,37 @@ A tightened credential also has to not look like a breakage, which it does not:
 a keep-N target whose provider refuses `DELETE` still backs up, and one that
 refuses `LIST` does too, because pruning is already non-fatal. Pinned by tests,
 since that is the sort of tolerance a later refactor removes without noticing.
+
+**A prune trusts only names a run could have written.** A listing is whatever the store holds,
+and a folder can have other writers: a share others can add to, a put-only key, another app. So a
+prune counts and deletes only names exactly in `backupKey`'s shape, directly in the target's own
+folder and for this vault (`ownName` in orchestrator.ts): never a subfolder, another vault's tag,
+or a name carrying `..`. And of those, only the ones this device recorded uploading: a writer can
+copy a snapshot's name exactly, stamp and vault tag included, so the name alone proves nothing.
+
+Each target keeps that record on its device-local config (`snapshots`, see `SnapshotRecord`),
+handed to `runBackup` and returned updated after every success. Keep-last-N counts and deletes
+only from it, and the snapshot the run just uploaded is always one of the N kept. Snapshots
+already in the folder the first time a device lists it (from before it kept a record, or a
+folder the target was pointed at) become `olderSnapshots`: kept until the device holds N of its
+own, all newer, then deleted together. So a folder can briefly hold up to 2N, and a name added
+after that first listing is never counted or deleted at all. A name stamped later than the run
+never becomes an older snapshot either. An upload made while the folder can't be listed is still
+recorded, and pruned by the next run that can list it. A delete that fails stays on the record
+for the next run to retry. At most 1000 older snapshots are taken, oldest first, so a folder
+filled with names can't make the record or one run's deletes as long as it likes. Editing a
+target to point at another folder (provider, endpoint, bucket, address or folder name) clears its
+record, so that folder's first listing takes what it holds as older.
+
+A listing reads every page (S3 and Dropbox page; Google Drive already did), up to 100 pages: a
+recorded snapshot the listing leaves out is dropped from the record, and a server that never
+names its last page fails the listing, which skips the prune.
+
+Keys go back out as requests, so they are kept to plain names both ways. A WebDAV href is
+resolved against the server address and becomes a key only when every segment is a plain name
+under it (no encoded `/`, `\`, `?`, `#`, control character, `.` or `..`), and keys become URLs
+one encoded segment at a time; on S3, in exactly the encoding SigV4 signs. A `.` or `..` in the
+folder field is refused rather than resolved somewhere else.
 
 **WebDAV cannot be scoped, and that is the honest answer.** A Nextcloud app
 password is account-wide by construction: it reaches every file in the account,
@@ -823,7 +909,7 @@ bad property for a feature whose whole promise is that it works while you are no
 **Dropbox on desktop.** The OAuth connect is extension-only (`shell.connectBackupOAuth`), so the
 desktop shows the S3 and WebDAV tiles and hides one-click sign-in.
 
-**The extension's cross-vault credential fallback is temporary by design.** `decryptSecrets` tries
+**The extension's cross-vault credential fallback is temporary by design.** `openCreds` tries
 every resident vek because targets migrated off the device-global list were wrapped under whichever
 vault happened to be active then. Once those have aged out (every migrated target re-saved, or
 gone), it should be narrowed to the owning vault, which is what a per-vault model should mean.
@@ -1028,10 +1114,10 @@ worker** (`background/backup-connect`), not the popup. This matters:
 `launchWebAuthFlow` opens a provider window that steals focus, which closes the popup
 and destroys any context awaiting the auth code. The background survives that (with a
 keepalive across the possibly-minutes-long 2FA sign-in), does the whole flow
-(interactive authorize via `chrome.identity`, code exchange, VEK-wrap via the offscreen
-host, persist the target), and the popup just triggers it via `shell.connectBackupOAuth`
-and reloads. So even if the popup is torn down mid-flow, the target is saved and shows
-on reopen. Absent on mobile, so the tiles stay "coming soon" there. The pure pieces are
+(interactive authorize via `chrome.identity`, code exchange, asking which account signed in,
+VEK-wrap via the offscreen host, keep it as the vault's pending sign-in), and the popup just
+triggers it via `shell.connectBackupOAuth` and reloads. So even if the popup is torn down
+mid-flow, the sign-in is kept and asks for approval on reopen. Absent on mobile, so the tiles stay "coming soon" there. The pure pieces are
 plain `fetch`: `@core/backup/oauth` (PKCE, code exchange, refresh) and
 `@core/backup/dropbox` (the storage client). The target factory (`createTarget`) gains a
 `dropbox` kind; `toProviderConfig` stays pure and sync because the access token is minted
@@ -1039,7 +1125,9 @@ lazily inside the client (and re-minted once on a 401), not during config assemb
 
 **Flow.** Connect: generate a PKCE verifier/challenge + random `state` → `runOAuthFlow`
 opens the provider's consent page and returns the auth `code` (state verified) → core
-exchanges `code` + verifier for a refresh token → stored as the target's creds. Backup:
+exchanges `code` + verifier for a refresh token → asks the provider which account signed in →
+held until the user approves that account (see "Which account signed in" under
+[Google Drive](#google-drive)) → stored as the target's creds, with the account. Backup:
 unwrap the refresh token → mint an access token → upload to the app folder, prune to
 keep-last-N. Object naming/retention are identical to S3/WebDAV; keys live under the
 connected app folder (an app-folder-scoped app only ever sees its own files).
@@ -1048,8 +1136,10 @@ connected app folder (an app-folder-scoped app only ever sees its own files).
 registered with the provider; drop it into `OAUTH_PROVIDERS` in `@core/backup/oauth`
 (replacing the `REPLACE_WITH_...` placeholder, which keeps the tile in "coming soon"
 until set). Dropbox: create an app at the App Console, **App folder** access,
-scopes `files.content.write` + `files.content.read` + `files.metadata.read` (the last
-is needed for `list_folder`, i.e. the keep-last-N prune), and add the extension's redirect
+scopes `files.content.write` + `files.content.read` + `files.metadata.read` (needed for
+`list_folder`, i.e. the keep-last-N prune) + `account_info.read` (to ask which account signed
+in; Dropbox grants only the scopes asked for, so check it is ticked in the App Console's
+Permissions tab), and add the extension's redirect
 URI. The redirect is the extension's own `chrome.identity.getRedirectURL()`, i.e.
 `https://<extension-id>.chromiumapp.org/`. The **published** Chrome id is stable
 (`https://kmokhdhoggbdcgoepifeckhgbfakaknm.chromiumapp.org/`); an **unpacked** dev
@@ -1198,17 +1288,38 @@ S3 secret (VEK-wrapped, or in the OS store on desktop).
   Chromium's tab is read through `tabs.onUpdated`, which `<all_urls>` covers, so no new
   permission. Mobile waits on OAuth connect there.
 - **Desktop** (Google Drive and Dropbox). Rust runs the whole sign-in (`oauth.rs`): PKCE, a
-  `127.0.0.1` listener, the consent page in the system browser, the exchange. The refresh token
-  goes straight into the credential store under the target's `backup.creds:` account, which the
-  webview can neither read nor write; it reaches the webview only on a machine with no
-  credential store, to be sealed under the vault key as S3 and WebDAV secrets are there.
+  `127.0.0.1` listener, the consent page in the system browser, the exchange, asking which
+  account signed in. The refresh token stays in Rust's memory until the user approves that
+  account (`backup_oauth_approve`), then goes into the credential store under the target's
+  `backup.creds:` account, which the webview can neither read nor write. `backup_oauth_drop`,
+  or a newer sign-in, forgets it. It reaches the webview only on a machine with no credential
+  store, to be sealed under the vault key as S3 and WebDAV secrets are there.
   `AuthSpec::OAuth` mints and caches access tokens in Rust and sends a bearer only to the
   provider's own API origins, hard-coded in Rust with the client ID and secret (a test checks
   they match `@core/backup/oauth`). The targets run with no token of their own
   (`forAuthenticatingTransport`) and retry a 401 once, after Rust drops the refused token. So a
   vault backs up on schedule while locked, which the extension can't. Rust replies now carry
   headers, for Drive's `Location`. A newer sign-in replaces one abandoned in the browser, and
-  one left alone fails after ten minutes.
+  one left alone fails after ten minutes. The listener reads each connection on its own, for
+  up to five seconds, and answers anything without the sign-in's `state` with a 400 and keeps
+  waiting. So another program on the machine can neither end a sign-in nor stall it by
+  connecting and saying nothing.
+- **Which account signed in.** A code is bound to the sign-in's `state` and PKCE challenge,
+  never to the person who signed in, so a sign-in completed in a browser signed in to someone
+  else's account would otherwise back up there without a word. After the exchange, Bramble asks
+  the provider who it is, with the new access token: Drive's `about?fields=user` (allowed under
+  `drive.file`), Dropbox's `users/get_current_account` (`account_info.read`). No answer, no
+  sign-in. The sign-in is then held, not saved: the Backups panel names the account ("Signed in
+  to Google Drive as …") and only **Use this account** makes it a target; **Cancel** forgets it.
+  The extension keeps it in `storage.session` under `backup.pendingSignIn:<vault id>`, its
+  token VEK-sealed, and settles it only while unlocked; desktop holds the token in Rust as
+  above. Each sign-in has an id, and settling names the one the panel showed: a sign-in that
+  has taken its place since is not the one approved or forgotten, and waits for its own answer.
+  Starting a sign-in also means one begun before it keeps nothing, however late it finishes
+  (left open in its window, tab or browser), so a stale one can't land on screen after it.
+  A reconnect keeps the target's old credentials until the new account is approved. The
+  approved target keeps the account (`BackupTargetConfig.account`) and its card shows it under
+  the name. Targets connected before this are not re-checked.
 - **Dropbox's port is fixed.** Dropbox matches a loopback redirect's port, so desktop signs in on
   `http://127.0.0.1:53682/`, registered (with `http://localhost:53682/`) in the Dropbox App
   Console. Google takes any port. A busy 53682 fails with a message naming it.

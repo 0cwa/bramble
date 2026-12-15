@@ -295,11 +295,15 @@ describe("cards", () => {
 				item({
 					category: "creditcard",
 					template_type: "creditcard.default",
-					fields: [field("ccType", "Type", "JCB"), field("ccNumber", "Number", "3530111333300000")],
+					fields: [
+						field("ccType", "Type", "Corporate"),
+						field("ccNumber", "Number", "3530111333300000"),
+					],
 				}),
 			]),
 		);
-		expect(fields(entry)).toEqual({ Type: "JCB" });
+		expect(fields(entry)).toEqual({ Type: "Corporate" });
+		expect(entry.brand).toBe("JCB");
 	});
 
 	it("reads a four-digit expiry year", () => {
@@ -634,4 +638,28 @@ describe("identities", () => {
 		expect(parseEnpass(file([passport]), { identities: true }).imported[0]?.type).toBe("note");
 		expect(parseEnpass(file([personal])).imported[0]?.type).toBe("note");
 	});
+});
+
+describe("scale", () => {
+	it("walks a deep folder chain in time linear in its depth", () => {
+		const depth = 40_000;
+		const folders = Array.from({ length: depth }, (_, i) => ({
+			uuid: `f${i}`,
+			parent_uuid: i === 0 ? "" : `f${i - 1}`,
+			title: `L${i}`,
+		}));
+		const items = Array.from({ length: 64 }, (_, i) =>
+			item({
+				uuid: `u${i}`,
+				title: `Deep ${i}`,
+				folders: [`f${depth - 1}`],
+				fields: [field("password", "Password", "pw")],
+			}),
+		);
+		const started = performance.now();
+		const res = parseEnpass(file(items, folders));
+		expect(performance.now() - started).toBeLessThan(3000);
+		expect(res.imported).toHaveLength(64);
+		expect(res.imported[63]?.tags?.slice(0, 3)).toEqual(["L0", "L1", "L2"]);
+	}, 30_000);
 });

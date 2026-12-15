@@ -2,6 +2,7 @@
  * @vitest-environment jsdom
  */
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { VOUCH_DELAY_MS } from "./content/visibility-vouch";
 
 // The picker document sits in the page's DOM, so `window.parent` is the page and anything
 // arriving on it may be the page's own script (GHSA-mvjj-4qqq-xr7h). Only the port the content
@@ -134,7 +135,8 @@ describe("autofill-ui: clicks need the browser to vouch the picker is visible", 
 
 	it("asks the browser to track visibility", () => {
 		expect(observerInit).toMatchObject({ trackVisibility: true });
-		expect(observerInit.delay).toBeGreaterThanOrEqual(100);
+		// The e2e click guards are sized from the content script's delay.
+		expect(observerInit.delay).toBe(VOUCH_DELAY_MS);
 	});
 
 	it("keeps the badge and the open action in one trailing slot", async () => {
@@ -157,10 +159,23 @@ describe("autofill-ui: clicks need the browser to vouch the picker is visible", 
 		expect(document.querySelector(".tp-hint")?.textContent).toBe("pickerUseKeyboard");
 	});
 
-	it("takes a click once the browser reports it visible, marked as a click", async () => {
-		reportVisible(true);
+	it("takes a click once the browser has reported it visible for a moment, marked as a click", async () => {
+		let clock = performance.now();
+		const now = vi.spyOn(performance, "now").mockImplementation(() => clock);
+		try {
+			reportVisible(true);
+			clock += 100;
+			// A decoy lifted just before the click: the user aimed at what the decoy showed.
+			clickRow();
+			await new Promise((r) => setTimeout(r, 20));
+			expect(sent()).not.toContainEqual(expect.objectContaining({ type: "UI_PICK" }));
+			expect(document.querySelector(".tp-hint")).toBeNull();
 
-		clickRow();
+			clock += 500;
+			clickRow();
+		} finally {
+			now.mockRestore();
+		}
 
 		await vi.waitFor(() =>
 			expect(sent()).toContainEqual({
@@ -267,5 +282,111 @@ describe("autofill-ui: the new-login link", () => {
 		adopted!.port.postMessage({ type: "RENDER_MATCHES", matches: [MATCH] });
 		await vi.waitFor(() => expect(document.querySelector("[data-entry-id]")).not.toBeNull());
 		expect(document.querySelector("[data-tp-new-login]")).toBeNull();
+	});
+});
+
+// Whoever holds the port is untrusted plumbing: a page that wins the race for it (or posts rows
+// through it) must not get markup into this extension-origin document.
+describe("autofill-ui: a render with the wrong shape draws nothing", () => {
+	const MARKUP = '<img id="evil" src="x"><meta http-equiv="refresh" content="0;url=popup.html">';
+	const settle = () => new Promise((r) => setTimeout(r, 20));
+
+	beforeEach(() => {
+		if (!adopted) throw new Error("the hand-over case did not leave a port");
+		document.body.innerHTML = "";
+	});
+
+	it("drops rows whose fields are not text", async () => {
+		for (const matches of [
+			[{ id: MATCH.id, name: [MARKUP], secondary: "" }],
+			[{ id: MATCH.id, name: "x", secondary: { html: MARKUP } }],
+			[{ id: [MARKUP], name: "x", secondary: "" }],
+			"not a list",
+		]) {
+			adopted!.port.postMessage({ type: "RENDER_MATCHES", matches });
+		}
+		adopted!.port.postMessage({ type: "RENDER_MATCHES", matches: [MATCH], fills: [MARKUP] });
+		adopted!.port.postMessage({
+			type: "RENDER_MATCHES",
+			matches: [MATCH],
+			alias: { state: "error", message: [MARKUP] },
+		});
+		adopted!.port.postMessage({
+			type: "RENDER_MATCHES",
+			matches: [MATCH],
+			suggest: { password: [MARKUP] },
+		});
+		await settle();
+
+		expect(document.querySelector("[data-entry-id]")).toBeNull();
+		expect(document.querySelector("#evil, meta")).toBeNull();
+	});
+
+	it("still draws markup sent as text as text", async () => {
+		adopted!.port.postMessage({
+			type: "RENDER_MATCHES",
+			matches: [{ id: MATCH.id, name: MARKUP, secondary: MARKUP }],
+		});
+		await vi.waitFor(() => expect(document.querySelector("[data-entry-id]")).not.toBeNull());
+
+		expect(document.querySelector("#evil, meta")).toBeNull();
+		expect(document.querySelector(".tp-name")?.textContent).toBe(MARKUP);
+	});
+});
+
+// The background sends a row's built-in icon as the custom properties the app's .site-icon reads
+// (core's siteIconVars). They go into a style attribute, so only that exact shape is drawn.
+describe("autofill-ui: built-in icons", () => {
+	const ICON = {
+		"--si-img": 'url("/assets/sprite-DH_zHt51.webp")',
+		"--si-size": "2600% 2600%",
+		"--si-pos": "37.5% 0%",
+	};
+	const DARK = {
+		"--si-dark-img": 'url("/assets/sprite-dark-DIfXJs3o.webp")',
+		"--si-dark-size": "1700% 100%",
+		"--si-dark-pos": "43.75% 0%",
+	};
+	const settle = () => new Promise((r) => setTimeout(r, 20));
+	const render = (icon: unknown) =>
+		adopted!.port.postMessage({ type: "RENDER_MATCHES", matches: [{ ...MATCH, icon }] });
+
+	beforeEach(() => {
+		if (!adopted) throw new Error("the hand-over case did not leave a port");
+		document.body.innerHTML = "";
+	});
+
+	it("draws the icon in place of the coloured tile", async () => {
+		render(ICON);
+		await vi.waitFor(() => expect(document.querySelector(".tp-site-icon")).not.toBeNull());
+		const tile = document.querySelector<HTMLElement>(".tp-site-icon")!;
+		expect(tile.style.getPropertyValue("--si-img")).toBe(ICON["--si-img"]);
+		expect(tile.style.getPropertyValue("--si-pos")).toBe(ICON["--si-pos"]);
+		expect(tile.classList.contains("tp-site-icon-dark")).toBe(false);
+		expect(tile.textContent).toBe("");
+		expect(document.querySelector(".tp-ic")).toBeNull();
+	});
+
+	it("draws the dark version where there is one", async () => {
+		render({ ...ICON, ...DARK });
+		await vi.waitFor(() => expect(document.querySelector(".tp-site-icon-dark")).not.toBeNull());
+		const tile = document.querySelector<HTMLElement>(".tp-site-icon-dark")!;
+		expect(tile.style.getPropertyValue("--si-dark-pos")).toBe(DARK["--si-dark-pos"]);
+	});
+
+	it("draws nothing for an icon that isn't what the background sends", async () => {
+		for (const icon of [
+			{ ...ICON, "--si-img": 'url("https://tracker.example/pixel.webp")' },
+			{ ...ICON, "--si-img": 'url("/assets/../popup.html")' },
+			{ ...ICON, "--si-pos": "0% 0%; background: red" },
+			{ ...ICON, "--si-size": 2600 },
+			{ "--si-img": ICON["--si-img"] },
+			{ ...ICON, "--si-dark-img": DARK["--si-dark-img"] },
+			"github.com",
+		]) {
+			render(icon);
+		}
+		await settle();
+		expect(document.querySelector("[data-entry-id]")).toBeNull();
 	});
 });

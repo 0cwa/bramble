@@ -2,6 +2,7 @@ import { Trans, useLingui } from "@lingui/react/macro";
 import { Check, Copy, RefreshCw } from "lucide-react";
 import { useState } from "react";
 import { usePlatform } from "../../../../context/PlatformContext";
+import { useCryptoErrorMessage } from "../../../../hooks/useCryptoErrorMessage";
 import { useFlag } from "../../../../hooks/useFlag";
 import { useVault } from "../../../../hooks/useVault";
 import { Button } from "../../../components/ui/button";
@@ -26,6 +27,7 @@ export function RotateSecretSection() {
 	// Browsers link to the desktop app rather than pairing with a code.
 	const { clipboard, pairing } = usePlatform();
 	const { t } = useLingui();
+	const cryptoError = useCryptoErrorMessage();
 	const [confirming, setConfirming] = useState(false);
 	const [password, setPassword] = useState("");
 	const [busy, setBusy] = useState(false);
@@ -47,7 +49,7 @@ export function RotateSecretSection() {
 			setPassword("");
 			setConfirming(false);
 		} catch (err) {
-			setError((err as Error).message);
+			setError(cryptoError(err));
 		} finally {
 			setBusy(false);
 		}
@@ -60,10 +62,7 @@ export function RotateSecretSection() {
 			<Section icon={<RefreshCw className="w-4 h-4 text-primary" />} title={t`Rotate secret`}>
 				<div className="space-y-3">
 					<p className="text-xs text-muted-foreground">
-						<Trans>
-							Done. Your old emergency code no longer works. Save this one now: it is shown only
-							here, and it is the only way back in if you forget your master password.
-						</Trans>
+						<Trans>Save your new emergency code now. You won't be able to see it again.</Trans>
 					</p>
 					<p className="px-3 py-2 rounded-lg border border-border font-mono text-sm break-all">
 						{freshCode}
@@ -110,19 +109,17 @@ export function RotateSecretSection() {
 				<div className="space-y-3">
 					<p className="text-xs text-muted-foreground">
 						<Trans>
-							Lost a device? A new key keeps it, and any copy of this vault taken so far, from
-							opening what you save from now on.
+							Use this in case of a lost or stolen device. Rotating your key protects you from
+							leaking your future vault data.
 						</Trans>
 					</p>
 					<Button
-						variant="destructive"
-						size="none"
-						fullWidth
+						variant="destructiveOutline"
+						size="sm"
 						onClick={() => {
 							setError(null);
 							setConfirming(true);
 						}}
-						className="px-4 py-3 text-sm active:scale-[0.99]"
 					>
 						<RefreshCw className="w-4 h-4" />
 						<Trans>Rotate this vault's secret</Trans>
@@ -134,30 +131,21 @@ export function RotateSecretSection() {
 					    things if they are not read: an emergency code they think still works, and
 					    devices they assume will catch up on their own. */}
 					<p className="text-xs text-muted-foreground">
-						<Trans>Before you continue, three things change and none of them can be undone:</Trans>
+						<Trans>This can't be undone:</Trans>
 					</p>
 					<ul className="text-xs text-muted-foreground space-y-1.5 list-disc pl-5">
 						<li>
-							<Trans>
-								This device leaves sync. Pair your other devices again from Device sync: what they
-								changed meanwhile comes along. A lost device stays out.
-							</Trans>
+							<Trans>This device leaves sync. Pair your other devices again afterwards.</Trans>
 						</li>
 						<li>
-							<Trans>
-								Your emergency code stops working. A new one is shown once, right after, and you
-								will need to save it.
-							</Trans>
+							<Trans>Your emergency code stops working. You'll get a new one to save.</Trans>
 						</li>
 						<li>
-							<Trans>
-								Security keys and biometric unlock are turned off. Your master password keeps
-								working.
-							</Trans>
+							<Trans>Security keys and biometric unlock are turned off.</Trans>
 						</li>
 					</ul>
 					<p className="text-xs text-muted-foreground">
-						<Trans>Take a backup first, from Backups, so you have a copy that still opens.</Trans>
+						<Trans>Take a backup first.</Trans>
 					</p>
 					<form onSubmit={rotate} className="space-y-3">
 						<PasswordField

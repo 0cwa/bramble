@@ -11,22 +11,30 @@ import {
 	backupTargetsKeyFor,
 	clearBackoff,
 	credsAreOsHeld,
+	credsOriginOf,
 	FOREIGN_CREDS_ERROR,
 	forAuthenticatingTransport,
 	keyVaultIdFor,
+	MOVED_CREDS_ERROR,
 	migrateBackupTargetsToVaults,
+	openSealedSecrets,
+	type PendingSignIn,
+	sealedSecrets,
 	type TargetCreds,
+	targetFolder,
 	targetPrefixFor,
 	toProviderConfig,
 	type WrappedCreds,
 } from "../backup/config";
 import type { OAuthProviderId } from "../backup/oauth";
+import type { SnapshotRecord } from "../backup/orchestrator";
 import { usePlatform } from "../context/PlatformContext";
 import { useVaultRegistry } from "./useVaultRegistry";
 
 export interface SaveTargetInput {
 	providerId: string;
 	provider: "s3" | "webdav" | "dropbox" | "gdrive";
+	name?: string; // blank clears it
 	endpoint?: string;
 	region?: string;
 	bucket?: string;
@@ -39,23 +47,11 @@ export interface SaveTargetInput {
 
 const newId = () => globalThis.crypto.randomUUID();
 
+const nameOf = (input: SaveTargetInput) => input.name?.trim() || undefined;
+
 // Placeholder secret fields for a target whose credentials the OS holds: its transport
 // authenticates, so nothing reads these. toProviderConfig still needs the shape.
 const EMPTY_SECRETS = { username: "", password: "" } as const;
-
-/** The single origin a target's credentials belong to, or null when it has no usable one. */
-function originOf(t: {
-	provider: BackupTargetConfig["provider"];
-	endpoint?: string;
-	serverUrl?: string;
-}): string | null {
-	const raw = t.provider === "s3" ? t.endpoint : t.serverUrl;
-	try {
-		return raw ? new URL(raw).origin : null;
-	} catch {
-		return null;
-	}
-}
 
 /**
  * Manual cloud backup across the active vault's device-local targets, each with credentials
@@ -145,20 +141,25 @@ export function useBackup() {
 			try {
 				const moved = new Map<string, TargetCreds>();
 				for (const t of stale) {
-					const origin = originOf(t);
+					const origin = credsOriginOf(t);
 					if (!origin) continue;
 					try {
-						const secrets = JSON.parse(
+						// Only to the address the credential was sealed for: a stored address that
+						// differs is refused here as it would be at a backup, and one from before
+						// addresses went in waits to be sealed with its own (bindOldFormCreds).
+						const { secrets, legacy } = openSealedSecrets(
 							await crypto.decryptWithVek(
 								(t.creds as WrappedCreds).iv,
 								(t.creds as WrappedCreds).ciphertext,
 							),
-						) as BackupSecrets;
+							t,
+						);
+						if (legacy) continue;
 						await backupCreds.save(vaultId, t.id, secrets, origin);
 						moved.set(t.id, { wrap: "os" });
 					} catch {
 						// A credential that will not unwrap (wrapped under another vault's key, from
-						// the device-global era) stays where it is and keeps working as it does.
+						// the device-global era), or not for this address, stays where it is.
 					}
 				}
 				if (moved.size > 0) {
@@ -194,12 +195,12 @@ export function useBackup() {
 		): Promise<TargetCreds> => {
 			// The origin the credential is being handed over FOR. A target with no usable one has
 			// nothing to pin against, so it takes the vault-key path instead of a looser store.
-			const origin = originOf(input);
+			const origin = credsOriginOf(input);
 			if (origin && vaultId && backupCreds && (await backupCreds.status()).unattended) {
 				await backupCreds.save(vaultId, targetId, secrets, origin);
 				return { wrap: "os" };
 			}
-			const w = await crypto.encryptWithVek(JSON.stringify(secrets));
+			const w = await crypto.encryptWithVek(sealedSecrets(secrets, input));
 			return { iv: w.iv, ciphertext: w.ciphertext };
 		},
 		[crypto, backupCreds, vaultId],
@@ -213,6 +214,7 @@ export function useBackup() {
 				id,
 				providerId: input.providerId,
 				provider: input.provider,
+				name: nameOf(input),
 				endpoint: input.endpoint,
 				region: input.region,
 				bucket: input.bucket,
@@ -241,6 +243,7 @@ export function useBackup() {
 				...clearBackoff(cur),
 				providerId: input.providerId,
 				provider: input.provider,
+				name: nameOf(input),
 				endpoint: input.endpoint,
 				region: input.region,
 				bucket: input.bucket,
@@ -255,6 +258,11 @@ export function useBackup() {
 			// suffix would move a non-default vault's snapshots on top of the default vault's.
 			if (cur.sharedFolder && backupPrefix(updated) !== backupPrefix(cur)) {
 				updated.sharedFolder = undefined;
+			}
+			// Another folder starts a new record, so the snapshots already in it are taken as older.
+			if (targetFolder(updated) !== targetFolder(cur)) {
+				updated.snapshots = undefined;
+				updated.olderSnapshots = undefined;
 			}
 			await persist(list.map((t) => (t.id === id ? updated : t)));
 		},
@@ -272,17 +280,41 @@ export function useBackup() {
 		[persist, targets],
 	);
 
-	// Connect a one-click OAuth provider. The extension runs the whole flow (interactive
-	// sign-in, token exchange, VEK-wrap, persist) in its background service worker so it
-	// survives the popup closing when the provider window steals focus; we just trigger it
-	// and reload. `targetId` reconnects an existing target instead of adding one.
+	// A one-click sign-in waiting for the user to approve the account it names. The extension
+	// keeps it in its background (the popup closes during sign-in), so it is read on open too.
+	const [pendingSignIn, setPendingSignIn] = useState<PendingSignIn | null>(null);
+	const loadPendingSignIn = useCallback(async () => {
+		if (!shell.pendingBackupSignIn || !vaultId) return setPendingSignIn(null);
+		setPendingSignIn(await shell.pendingBackupSignIn(vaultId).catch(() => null));
+	}, [shell, vaultId]);
+	useEffect(() => {
+		void loadPendingSignIn();
+	}, [loadPendingSignIn]);
+
+	// Sign in to a one-click OAuth provider. The extension runs the whole flow in its background
+	// service worker so it survives the popup closing when the provider window steals focus.
+	// `targetId` makes it a reconnect of that target. Either way it ends as a pending sign-in.
 	const connectOAuth = useCallback(
 		async (oauthId: OAuthProviderId, opts?: { targetId?: string }) => {
 			if (!shell.connectBackupOAuth) throw new Error("One-click sign-in isn't available here.");
 			await shell.connectBackupOAuth(oauthId, { ...opts, vaultId: vaultId ?? undefined });
-			await reload();
+			await loadPendingSignIn();
 		},
-		[shell, reload, vaultId],
+		[shell, vaultId, loadPendingSignIn],
+	);
+
+	/** Settle sign-in `id`, the one the user was shown. */
+	const settleSignIn = useCallback(
+		async (id: string, use: boolean) => {
+			if (!shell.settleBackupSignIn) return;
+			try {
+				await shell.settleBackupSignIn(id, use, vaultId ?? undefined);
+			} finally {
+				await loadPendingSignIn();
+				await reload();
+			}
+		},
+		[shell, vaultId, loadPendingSignIn, reload],
 	);
 
 	const removeTarget = useCallback(
@@ -342,16 +374,21 @@ export function useBackup() {
 						if (credsAreOsHeld(creds)) {
 							secrets = EMPTY_SECRETS;
 						} else {
+							let plaintext: string;
 							try {
-								secrets = JSON.parse(
-									await crypto.decryptWithVek(creds.iv, creds.ciphertext),
-								) as BackupSecrets;
+								plaintext = await crypto.decryptWithVek(creds.iv, creds.ciphertext);
 							} catch {
 								// Locked meanwhile (the app was left, and auto-lock took the key): the run was
 								// cut off rather than refused, so it is interrupted and goes again next time.
 								const locked = await crypto.isLocked?.().catch(() => false);
 								throw new Error(locked ? TRANSFER_INTERRUPTED : FOREIGN_CREDS_ERROR);
 							}
+							// Refused when sealed for another address than the target names now. Sealed
+							// before addresses went in, they were sealed again with it when the vault
+							// opened (bindOldFormCreds), unless they're a copy put back after that.
+							const open = openSealedSecrets(plaintext, t);
+							if (open.legacy) throw new Error(MOVED_CREDS_ERROR);
+							secrets = open.secrets;
 						}
 						// Which transport, if any, and it turns on two separate questions: can this
 						// platform reach a provider from this process, and where do the credentials
@@ -369,19 +406,21 @@ export function useBackup() {
 							? createTarget(forAuthenticatingTransport(providerCfg), shellTransport)
 							: createTarget(providerCfg, http ? signingTransport(providerCfg, http) : undefined);
 						const prefix = targetPrefixFor(t, vaultId ?? "", isDefault);
-						await runBackup(bt, body, {
+						const done = await runBackup(bt, body, {
 							fingerprint: plan.fingerprint,
 							prefix,
 							keep: t.keep,
 							vaultId: keyVaultIdFor(t, vaultId ?? ""),
+							record: t,
 						});
 						return {
 							id: t.id,
 							hash: blobHash as string | undefined,
 							error: undefined as string | undefined,
+							record: done.record as SnapshotRecord | undefined,
 						};
 					} catch (e) {
-						return { id: t.id, hash: blobHash, error: (e as Error).message };
+						return { id: t.id, hash: blobHash, error: (e as Error).message, record: undefined };
 					}
 				}),
 			);
@@ -415,6 +454,8 @@ export function useBackup() {
 		removeTarget,
 		backupNow,
 		connectOAuth,
+		pendingSignIn,
+		settleSignIn,
 		folderFor,
 		/** Several vaults exist, so the UI should say which one these targets belong to. */
 		multiVault: vaults.length > 1,

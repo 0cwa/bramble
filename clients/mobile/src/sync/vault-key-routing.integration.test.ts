@@ -70,7 +70,8 @@ function memoryStorage() {
 
 /** Build a real vault: fresh VEK, a password slot wrapping it, entries sealed under it. */
 async function createVault(password: string) {
-	const vek = await crypto.generateVek(); // swaps the global slot, exactly like the app
+	await crypto.generateVek(); // swaps the global slot, exactly like the app
+	const vek = await wasm.export_vek();
 	const slot = await wrapPasswordSlot(crypto, password);
 	const bytes = await buildVaultBytes(crypto, [slot], emptyEntriesPayload());
 	return { vek, bytes };
@@ -215,6 +216,8 @@ describe("issue #27 recovery: un-bricking from the pre-write snapshot", () => {
 					readVaultBackup: () => storage.readVaultBackup("A"),
 					restoreVaultFromBackup: () => storage.restoreVaultFromBackup("A"),
 				},
+				// The key was just unwrapped from this file's own password slot.
+				keyFromSlot: true,
 			},
 			live,
 		);
@@ -262,6 +265,7 @@ describe("issue #27 recovery: un-bricking from the pre-write snapshot", () => {
 						readVaultBackup: () => storage.readVaultBackup("A"),
 						restoreVaultFromBackup: () => storage.restoreVaultFromBackup("A"),
 					},
+					keyFromSlot: true,
 				},
 				stitched,
 			),

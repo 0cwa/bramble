@@ -1,14 +1,15 @@
 import { rmSync } from "node:fs";
 import type { Page } from "@playwright/test";
-import { launchExtensionContext, olderExtension } from "../extension/fixtures";
+import { launchPeerBrowser, olderExtension } from "../extension/fixtures";
 import { popupUrl } from "../extension/helpers";
 import {
 	createVault,
+	deviceRows,
 	expect,
+	fullCode,
 	gotoSync,
 	type Peer,
 	PW,
-	pairingCodeField,
 	pairWithPhone,
 	test,
 	timeEdit,
@@ -23,7 +24,7 @@ import {
 type ExtPeer = Peer & { extensionId: string };
 
 async function withFlagged(run: (peer: ExtPeer) => Promise<void>): Promise<void> {
-	const { context, extensionId, profileDir } = await launchExtensionContext();
+	const { context, extensionId, profileDir } = await launchPeerBrowser();
 	try {
 		const page = await context.newPage();
 		await page.goto(`chrome-extension://${extensionId}/options.html`);
@@ -42,16 +43,14 @@ async function inviteWith(page: Page, password: string): Promise<string> {
 		.click();
 	await page.locator('input[type="password"]').first().fill(password);
 	await page.getByRole("button", { name: "Continue", exact: true }).click();
-	const codeField = pairingCodeField(page);
-	await expect(codeField).toBeVisible();
-	return codeField.inputValue();
+	return fullCode(page);
 }
 
 async function joinWith(joiner: Page, code: string): Promise<void> {
 	await joiner.getByRole("button", { name: /Join a device/i }).click();
-	const paste = joiner.getByRole("button", { name: /Paste code instead/i });
+	const paste = joiner.getByRole("button", { name: /Enter code instead/i });
 	if (await paste.isVisible().catch(() => false)) await paste.click();
-	await joiner.getByPlaceholder(/Paste the code from your other device/i).fill(code);
+	await joiner.getByPlaceholder(/Type the 16-digit code/i).fill(code);
 	await joiner.getByLabel(/Master password/i).fill(PW);
 	await joiner.getByRole("button", { name: /Join vault/i }).click();
 }
@@ -65,7 +64,6 @@ test.describe("with admission required", () => {
 	test("a flagged build keeps syncing a current-build peer both ways", async ({ mobile }) => {
 		await withFlagged(async (peer) => {
 			const popup = await pairWithPhone(peer, mobile);
-			await popup.waitForTimeout(5_000);
 			await timeEdit(popup, mobile.page, "flagged to current");
 			await timeEdit(mobile.page, popup, "current to flagged");
 		});
@@ -111,19 +109,19 @@ test.describe("with admission required", () => {
 			// list says the same and is covered by VaultListCard's own tests.
 			const list = await strict.context.newPage();
 			await list.goto(popupUrl(strict.extensionId));
-			const heading = list.getByRole("heading", { name: /Device sync/i });
+			const heading = list.getByRole("heading", { name: /^(Devices|Device sync)$/i });
 			if (!(await heading.isVisible().catch(() => false))) await gotoSync(list);
 			await test.step("the flagged browser shows the phone waiting", async () => {
-				await expect(list.getByText(/is waiting to sync with this device/)).toBeVisible({
+				await expect(list.getByText(/wants to sync$/)).toBeVisible({
 					timeout: 90_000,
 				});
-				await expect(list.getByText(/2 devices/)).toBeVisible();
+				await expect(deviceRows(list)).toHaveCount(2);
 			});
 			await list.getByRole("button", { name: "Enter master password" }).click();
 			await list.getByLabel("Master password").fill(PW);
 			await list.getByRole("button", { name: "Continue", exact: true }).click();
-			await expect(list.getByText(/is waiting to sync with this device/)).toHaveCount(0);
-			await expect(list.getByText(/3 devices/)).toBeVisible({ timeout: 30_000 });
+			await expect(list.getByText(/wants to sync$/)).toHaveCount(0);
+			await expect(deviceRows(list)).toHaveCount(3, { timeout: 30_000 });
 		});
 	});
 
@@ -132,7 +130,7 @@ test.describe("with admission required", () => {
 
 	/** That released extension, on its options page. */
 	async function released(): Promise<ExtPeer & { profileDir: string }> {
-		const { context, extensionId, profileDir } = await launchExtensionContext(
+		const { context, extensionId, profileDir } = await launchPeerBrowser(
 			undefined,
 			preAdmission().path ?? undefined,
 		);
@@ -170,9 +168,9 @@ test.describe("with admission required", () => {
 			});
 			const list = await ext.context.newPage();
 			await list.goto(popupUrl(ext.extensionId));
-			const heading = list.getByRole("heading", { name: /Device sync/i });
+			const heading = list.getByRole("heading", { name: /^(Devices|Device sync)$/i });
 			if (!(await heading.isVisible().catch(() => false))) await gotoSync(list);
-			await expect(list.getByText(/is waiting to sync with this device/)).toBeVisible({
+			await expect(list.getByText(/wants to sync$/)).toBeVisible({
 				timeout: 90_000,
 			});
 			await expect(

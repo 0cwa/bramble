@@ -1,11 +1,14 @@
 ---
-version: 0.25.0
+version: 0.27.0
 ---
 
-Chaque coffre peut désormais avoir ses propres couleurs, y compris les palettes de Catppuccin.
+Accès rapide ne s’ouvre plus tronqué, et sous Windows, l’ajout d’une clé de sécurité fonctionne à nouveau.
 
-- Attribuez à chaque coffre ses propres couleurs dans Paramètres → Apparence : celles de Bramble, ou les palettes Frappé, Macchiato ou Mocha de Catppuccin. Les couleurs suivent le coffre sur vos autres appareils.
-- Vous pouvez désormais importer depuis mSecure, en utilisant le CSV exporté par son application Mac ou Windows.
-- Les imports depuis 1Password conservent les choix dans les listes déroulantes, affichent les dates comme des dates et conservent les sites web sur les éléments qui ne sont pas des identifiants.
-- Si un autre appareil enregistre un élément que cette version ne connaît pas encore, il s'affiche avec une note vous invitant à mettre à jour Bramble au lieu d'empêcher le chargement de votre liste.
-- Si un serveur de synchronisation perd ses données, vos appareils s'envoient mutuellement une copie complète lorsqu'ils se reconnectent, afin qu'aucune modification ne soit perdue.
+- Accès rapide ne s’ouvre plus tronqué lorsque la taille du texte est plus grande.
+- Donnez un nom à une destination de sauvegarde, et chaque carte de sauvegarde indique sa destination.
+- Sous Windows, l’ajout d’une clé de sécurité fonctionne à nouveau, dans une seule boîte de dialogue sur les versions récentes, et l’icône de la zone de notification suit le paramètre clair ou sombre de la barre des tâches.
+- Waterfox établit un lien vers l’application de bureau sans que Firefox soit installé.
+- La section Sauvegardes dans le cloud s’affiche de nouveau dans Paramètres, là où elle avait disparu.
+- Un export KeePass s’ouvre dans KeePassXC même lorsqu’une valeur contient un caractère de contrôle.
+- Le texte atténué du mode sombre est plus lisible, et les menus déroulants suivent le thème Sombre ou Clair que vous avez choisi.
+- Correctifs de sécurité.

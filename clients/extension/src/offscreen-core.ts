@@ -47,7 +47,7 @@ import {
 	type RosterSyncWasm,
 	startRosterSync,
 } from "@core/sync/transport/roster-sync";
-import { base64ToBytes } from "@core/util/bytes";
+import { claimShortCode } from "@core/sync/transport/short-code-courier";
 import type { PortableVaultBlob } from "@core/wasm";
 import {
 	CryptoDecryptBatchSchema,
@@ -63,7 +63,6 @@ import {
 	CryptoMailboxIdSchema,
 	CryptoMailboxOpenSchema,
 	CryptoMailboxSealSchema,
-	CryptoOpenKdbxSchema,
 	CryptoOpenPortableVaultSchema,
 	CryptoOpenVaultBackupSchema,
 	CryptoPasskeyGetSchema,
@@ -87,7 +86,7 @@ import {
 	saveKdbxToHandoff,
 	sealFromHandoff,
 } from "./files/host";
-import { idbBlobStore, putHandoff, readHandoff } from "./files/idb";
+import { idbBlobStore } from "./files/idb";
 import { type HttpJobRequest, pollHttpJob, startHttpJob } from "./http-host";
 import { makeLinkPeerSource } from "./link-peer-source";
 import { api } from "./platform-api";
@@ -105,6 +104,7 @@ import {
 	type RosterSyncMsg,
 	RosterSyncMsgSchema,
 	RosterVerifyHostMsgSchema,
+	ShortCodeMsgSchema,
 	SigVerifyHostMsgSchema,
 	type SyncEventMsg,
 	type SyncStatusMsg,
@@ -394,6 +394,13 @@ interface RosterSignWasm {
 	): string;
 	pairing_pake_finish(sessionId: number, peerMessageB64: string): string;
 	pairing_pake_verify(sessionId: number, peerTagB64: string): boolean;
+	short_code_kem_keypair(sessionId: number): string;
+	short_code_kem_seal(
+		sessionId: number,
+		ekB64: string,
+		plaintext: string,
+	): { kem: string; sealed: string };
+	short_code_kem_open(sessionId: number, kemB64: string, sealedB64: string): string;
 }
 
 /** Everything the offscreen host drives off the one wasm module: the vault-crypto surface plus the
@@ -438,6 +445,8 @@ const cryptoAdapter: CryptoAdapter = buildCryptoAdapter(getWasm);
 // fix. Cast the module to this synchronous view inside those sections and NEVER await between
 // the load and the op. See docs/multiple-vaults.md "The atomicity rule".
 type SyncVek = {
+	generate_vek(): string;
+	rotate_vek(): string;
 	unlock_with_vek(vekB64: string): void;
 	export_vek(): string;
 	wrap_vek_password(
@@ -627,6 +636,11 @@ async function dispatchCrypto(a: CryptoAdapter, type: string, payload: unknown):
 			const w = (await getWasm()) as unknown as SyncVek;
 			return withVek(w, p.vekB64, (w) => w.reseal_file_meta(p.wrappedFek, p.fekIv, p.metaJson));
 		}
+		// SET-VEK: a new vek goes to the background, which caches it and keeps it from the page.
+		case "CRYPTO_GENERATE_VEK":
+			return ((await getWasm()) as unknown as SyncVek).generate_vek();
+		case "CRYPTO_ROTATE_VEK":
+			return ((await getWasm()) as unknown as SyncVek).rotate_vek();
 		// SET-VEK unwraps: unwrap leaves the recovered vek in the slot and returns only a
 		// boolean, so unwrap + export_vek MUST be one synchronous section or the exported vek
 		// could be another op's. The background caches vekB64 and strips it back to the boolean.
@@ -659,23 +673,16 @@ async function dispatchCrypto(a: CryptoAdapter, type: string, payload: unknown):
 		}
 	}
 
-	// VEK-independent ops, plus generate/rotate (which return a fresh vek the background caches)
-	// and lock/is-locked/unlock (which the background mostly answers off the map). These stay on
-	// the shared adapter, unchanged, and match mobile.
+	// VEK-independent ops, plus lock/is-locked/unlock (which the background mostly answers off the
+	// map). These stay on the shared adapter, unchanged, and match mobile.
 	switch (type) {
 		case "CRYPTO_LOCK":
 			return a.lock().then(() => null);
 		case "CRYPTO_IS_LOCKED":
 			return a.isLocked();
 
-		case "CRYPTO_GENERATE_VEK":
-			return a.generateVek();
 		case "CRYPTO_UNLOCK_WITH_VEK":
 			return a.unlockWithVek(CryptoUnlockWithVekSchema.parse(payload).vekB64).then(() => null);
-		case "CRYPTO_EXPORT_VEK":
-			return a.exportVek();
-		case "CRYPTO_ROTATE_VEK":
-			return a.rotateVek();
 
 		case "CRYPTO_GENERATE_SALT":
 			return a.generateSalt();
@@ -700,26 +707,6 @@ async function dispatchCrypto(a: CryptoAdapter, type: string, payload: unknown):
 				verifierB64: p.verifierB64,
 				magicVersion: new Uint8Array(p.magicVersion),
 			});
-		}
-
-		case "CRYPTO_OPEN_KDBX": {
-			// Foreign KeePass database decrypted entirely in WASM. Unrelated to the vault VEK. The
-			// entries come back in the reply; each attachment is parked in a handoff of its own,
-			// which the view drops once the import has sealed it.
-			const p = CryptoOpenKdbxSchema.parse(payload);
-			const file = await readHandoff(p.handoff);
-			if (!file) throw new Error("the database to import is no longer staged");
-			const opened = await a.openKdbx({
-				file: new Uint8Array(await file.arrayBuffer()),
-				password: p.password,
-				keyfile: p.keyfileB64 ? base64ToBytes(p.keyfileB64) : undefined,
-			});
-			const attachments: { token: string; size: number }[] = [];
-			for (const { source, size } of opened.attachments) {
-				if (source.kind !== "blob") throw new Error("expected the attachment as a Blob");
-				attachments.push({ token: await putHandoff(source.blob), size });
-			}
-			return { entries: opened.entries, attachments };
 		}
 
 		case "CRYPTO_SAVE_KDBX": {
@@ -978,21 +965,16 @@ export async function handleHostMessage(type: string, payload: unknown): Promise
 				const opts = RosterSyncMsgSchema.parse(payload);
 				const starting = rosterSyncInFlight.then(() => startSyncSessions(opts, bridge));
 				rosterSyncInFlight = starting.catch(() => {});
-				await starting;
+				await starting.catch((e) => {
+					reportSyncStatus(`sync error: ${(e as Error).message}`);
+					throw e;
+				});
 				return { ok: true };
 			}
 			case "SYNC_GENERATE_KEYPAIR": {
 				// Generate only — the background persists it (the host has no chrome.storage).
 				const w = await getWasm();
 				return { ok: true, data: w.handshake_generate_keypair() };
-			}
-			case "LINK_ENROLL_INITIATOR": {
-				// Pairing with the desktop app: XXpsk3 keyed on the code the user typed. The
-				// background holds the native port but has no WASM, so the handshake runs here
-				// and it relays the messages. See background/desktop-link.ts.
-				const w = await getWasm();
-				const { privateKey, psk } = payload as { privateKey: string; psk: string };
-				return { ok: true, data: w.handshake_enroll_initiator(privateKey, psk) };
 			}
 			case "LINK_START_INITIATOR": {
 				// Reconnecting to an already-paired desktop app: KK against its known static key.
@@ -1151,6 +1133,10 @@ export async function handleHostMessage(type: string, payload: unknown): Promise
 					onEnrollFailed: (msg) => broadcastSyncEvent({ kind: "enroll-failed", message: msg }),
 					onEnrollAttemptFailed: (msg) =>
 						broadcastSyncEvent({ kind: "enroll-attempt-failed", message: msg }),
+					onShortCodeWrongTry: (triesLeft) =>
+						broadcastSyncEvent({ kind: "short-code-wrong-try", triesLeft }),
+					onShortCodeWithdrawn: () => broadcastSyncEvent({ kind: "short-code-withdrawn" }),
+					onShortCodeEnded: () => broadcastSyncEvent({ kind: "short-code-ended" }),
 					onJoined: (result) => broadcastSyncEvent({ kind: "joined", ...result }),
 					onJoinError: (msg) => broadcastSyncEvent({ kind: "join-error", message: msg }),
 					onEnrolled: (entryJson) => {
@@ -1161,6 +1147,19 @@ export async function handleHostMessage(type: string, payload: unknown): Promise
 					},
 				});
 				return { ok: true };
+			}
+			case "SYNC_SHORT_CODE_CLAIM": {
+				const code = ShortCodeMsgSchema.parse(payload);
+				const w = await getWasm();
+				try {
+					return {
+						ok: true,
+						data: await claimShortCode({ code, wasm: w, report: reportSyncStatus }),
+					};
+				} catch (e) {
+					// Its message is for the user, so without the "Error:" prefix the catch-all adds.
+					return { ok: false, error: (e as Error).message };
+				}
 			}
 			default: {
 				// Everything else is a CRYPTO_* message for the shared adapter; anything else is unknown.

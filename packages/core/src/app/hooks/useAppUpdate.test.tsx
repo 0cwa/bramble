@@ -6,7 +6,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import { type Platform, PlatformProvider } from "../../context/PlatformContext";
 import type { Target } from "../../flags";
 import { PrefsProvider } from "../../hooks/usePrefs";
-import { APP_STORE_URL, UPDATE_CHECK_INTERVAL_MS } from "../app-update";
+import { APP_STORE_URL, UPDATE_CHECK_INTERVAL_MS, UPDATE_RETRY_MS } from "../app-update";
 import { UpdateCard } from "../components/UpdateCard";
 import { resetAppUpdateSession, useAppUpdate } from "./useAppUpdate";
 
@@ -32,6 +32,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+	vi.restoreAllMocks();
 	vi.unstubAllGlobals();
 	cleanup();
 });
@@ -41,13 +42,19 @@ function Notice() {
 	return update ? <UpdateCard update={update} /> : null;
 }
 
-async function mount(target: Target, version: string, store = new Map<string, unknown>()) {
+async function mount(
+	target: Target,
+	version: string,
+	store = new Map<string, unknown>(),
+	managed = false,
+) {
 	const storage = {
 		getMeta: vi.fn(async (k: string) => store.get(k)),
 		setMeta: vi.fn(async (k: string, v: unknown) => void store.set(k, v)),
 		removeMeta: vi.fn(async (k: string) => void store.delete(k)),
 	};
-	const platform = { storage, target, shell: { version } } as unknown as Platform;
+	const shell = { version, updatesManagedExternally: () => managed };
+	const platform = { storage, target, shell } as unknown as Platform;
 	render(
 		<I18nProvider i18n={i18n}>
 			<PlatformProvider platform={platform}>
@@ -97,10 +104,10 @@ describe("useAppUpdate", () => {
 		expect(updateLink()).toBeNull();
 	});
 
+	// No session reset between visits: the app is rarely restarted, so one session spans days.
 	it("asks at most once a day, and shows the stored result meanwhile", async () => {
 		const store = await mount("android", "0.29.0");
 		cleanup();
-		resetAppUpdateSession();
 		await mount("android", "0.29.0", store);
 		expect(fetchMock).toHaveBeenCalledOnce();
 		expect(updateLink()).not.toBeNull();
@@ -108,7 +115,6 @@ describe("useAppUpdate", () => {
 		const state = store.get("pref.appUpdate") as { checkedAt: number };
 		store.set("pref.appUpdate", { ...state, checkedAt: Date.now() - UPDATE_CHECK_INTERVAL_MS });
 		cleanup();
-		resetAppUpdateSession();
 		await mount("android", "0.29.0", store);
 		expect(fetchMock).toHaveBeenCalledTimes(2);
 	});
@@ -119,19 +125,37 @@ describe("useAppUpdate", () => {
 		expect(updateLink()).toBeNull();
 	});
 
+	it("makes no request where F-Droid or Obtainium keeps the app current", async () => {
+		await mount("android", "0.29.0", new Map(), true);
+		expect(fetchMock).not.toHaveBeenCalled();
+		expect(updateLink()).toBeNull();
+	});
+
+	it("drops a card found before the store took the install over", async () => {
+		const store = await mount("android", "0.29.0");
+		expect(updateLink()).not.toBeNull();
+		cleanup();
+		await mount("android", "0.29.0", store, true);
+		expect(updateLink()).toBeNull();
+	});
+
 	it("makes no request on the extension or the desktop", async () => {
 		await mount("chromium", "1.39.0");
 		await mount("desktop", "0.18.0");
 		expect(fetchMock).not.toHaveBeenCalled();
 	});
 
-	it("stays quiet offline and tries again next launch", async () => {
+	it("stays quiet offline and tries again an hour later", async () => {
 		fetchMock.mockRejectedValueOnce(new TypeError("offline"));
 		const store = await mount("android", "0.29.0");
 		expect(updateLink()).toBeNull();
 		expect(store.has("pref.appUpdate")).toBe(false);
 		cleanup();
-		resetAppUpdateSession();
+		await mount("android", "0.29.0", store);
+		expect(fetchMock).toHaveBeenCalledOnce();
+		cleanup();
+		const later = Date.now() + UPDATE_RETRY_MS;
+		vi.spyOn(Date, "now").mockReturnValue(later);
 		await mount("android", "0.29.0", store);
 		expect(fetchMock).toHaveBeenCalledTimes(2);
 		expect(updateLink()).not.toBeNull();

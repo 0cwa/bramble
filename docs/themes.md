@@ -1,7 +1,7 @@
 # Themes
 
 Discussion #48 asked for a themable UI, with themes as JSON or YAML that people can share. This
-is the first step: a palette format, Catppuccin as the built-in palettes, and a Colors choice
+is the first step: a palette format, Catppuccin and Legacy as the built-in palettes, and a Colors choice
 for each vault under Settings > Appearance > Theme, beside the light/dark Mode. A palette per vault
 also says which vault is open, which the discussion asked for too.
 
@@ -54,16 +54,38 @@ picked in Settings, another vault chosen, light or dark) cross-fades over 250 ms
 `document.startViewTransition`, where the webview has it, and is instant under Reduce Motion.
 
 `ThemeProvider` calls `applyPalette`, which sets the current mode's colors as inline custom
-properties on `<html>` and removes the rest, so they beat `:root` and `.dark` in theme.css.
+properties on `<html>` and removes the rest, so they beat `:root` and `.dark` in theme.css. A
+palette's accent is also its tint, and its card is also what menus are drawn on.
 
 Increase contrast wins over a palette: its token overrides in `packages/core/src/styles/theme.css`
 are `!important`, which beats an inline value.
+
+## Legacy
+
+Legacy is Bramble as it was before its December 2026 look, for anyone who prefers it. Its colors are
+a palette file like the others (`legacy.json`). It is the only palette that changes more than color,
+so the rest of it is a stylesheet, `packages/core/src/styles/legacy.css`, keyed on the `data-palette`
+attribute `applyPalette` sets on `<html>`:
+
+- the system's font instead of Inter and Nunito, at 16px instead of 18.24px;
+- the 4px spacing step and the smaller corners, with square-ended buttons (`--radius-control`);
+- grey square list icons instead of the 64 colors, and upright group headings;
+- no tint: links, switches and the focus ring are black on light and white on dark. The extension's
+  autofill menu gets the same through the "Black and white" tint.
+
+The layout is today's: the old screens, their cards and the old Sync tab don't come back. A palette
+file still holds colors only, so a shared one can't do any of this.
+
+New UI needs nothing extra for Legacy as long as it uses the theme's tokens: `rounded-control` for a
+button-like shape (not `rounded-full`, which stays round), `font-heading` for titles, and the spacing
+and radius scales.
 
 ## Accessibility
 
 Every built-in palette must define every token in both modes and pass WCAG AA: 4.5:1 for text on
 the surfaces it sits on, 3:1 for field edges and the focus ring (`palettes.test.ts`, which lists
-the pairs).
+the pairs). A field's label is muted text on the field's fill, which a palette can't set: Bramble's
+translucent fill over the palette's card, as in a dialog (`styles/contrast.test.ts`).
 
 ## Catppuccin
 
@@ -77,7 +99,7 @@ The contrast rules held it to a few choices:
 | Token | Latte | Frappé | Macchiato, Mocha | Why |
 |-------|-------|--------|------------------|-----|
 | background, card | Base, Base | Mantle, Base | Base, Surface 0 | Mauve and Red on Latte's Mantle are 4.45 and 4.46:1; Frappé's Red on Surface 0 is 3.57:1 |
-| muted, muted-foreground | Mantle, Subtext 1 | Base, Subtext 0 | Surface 0, Subtext 0 | Latte's Subtext 0 is 4.06:1 on Mantle |
+| muted, muted-foreground | Mantle, Subtext 1 | Base, Subtext 1 | Surface 0, Subtext 1 | Latte's Subtext 0 is 4.06:1 on Mantle; the dark flavors' Subtext 0 is 3.69 to 4.06:1 on a field |
 | border | Surface 0 | Surface 0 | Surface 1 | |
 | primary, accent | Mauve | Mauve | Mauve | |
 | ring | Blue | Lavender | Lavender | Latte's Lavender is 2.81:1 |

@@ -30,12 +30,12 @@ use tauri::{
 
 type CmdResult<T> = Result<T, String>;
 
-/// A file the user picked in the native dialog. The size is read here so the core can refuse an
-/// oversized attachment before anything is sealed.
+/// A file the user picked in the native dialog: a grant to read it, not its path. The size is
+/// read here so the core can refuse an oversized attachment before anything is sealed.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PickedFile {
-    path: String,
+    token: String,
     name: String,
     size: u64,
 }
@@ -89,6 +89,20 @@ pub(crate) mod ops {
     /// A blob arriving from a mailbox, until its hash is checked. See `Landing`.
     const LANDING: &str = ".landing-";
     const OPEN_DIR: &str = "open";
+    /// Mirrors `MAX_ATTACHMENT_BYTES` in packages/core/src/backup/archive.ts.
+    pub const MAX_ATTACHMENT_BYTES: u64 = 90 * 1024 * 1024;
+
+    /// A path handed over to seal: a regular file, no larger than an attachment may be.
+    fn attachable(src: &Path) -> CmdResult<()> {
+        let meta = io(fs::metadata(src), "read the file")?;
+        if !meta.is_file() {
+            return Err("only a file can be attached".into());
+        }
+        if meta.len() > MAX_ATTACHMENT_BYTES {
+            return Err("the file is too large to attach".into());
+        }
+        Ok(())
+    }
 
     fn io<T>(r: std::io::Result<T>, what: &str) -> CmdResult<T> {
         r.map_err(|e| format!("{what}: {e}"))
@@ -183,10 +197,16 @@ pub(crate) mod ops {
             .map(|m| m.len()))
     }
 
+    /// Up to `length` bytes from `offset`. Room is made for what the file holds there, not for
+    /// `length`, which the webview chose: one the allocator can't give would abort the app.
     fn read_range(path: &Path, offset: u64, length: u64) -> CmdResult<Vec<u8>> {
         let mut file = io(fs::File::open(path), "open")?;
+        let size = io(file.metadata(), "stat")?.len();
+        let length = length.min(size.saturating_sub(offset));
         io(file.seek(SeekFrom::Start(offset)), "seek")?;
-        let mut out = Vec::with_capacity(length as usize);
+        let mut out = Vec::new();
+        out.try_reserve_exact(usize::try_from(length).map_err(|e| e.to_string())?)
+            .map_err(|e| format!("read: {e}"))?;
         io(file.take(length).read_to_end(&mut out), "read")?;
         Ok(out)
     }
@@ -368,22 +388,63 @@ pub(crate) mod ops {
         }
     }
 
+    /// Draws nothing, yet reorders or hides what a name shows: `Invoice\u{202E}fdp.exe` reads
+    /// as `Invoiceexe.pdf`. Bidi controls and invisible format characters, the set core's
+    /// `decodeFileMeta` drops too.
+    fn is_invisible_format(c: char) -> bool {
+        matches!(
+            c,
+            '\u{061C}'
+                | '\u{180E}'
+                | '\u{200B}'
+                | '\u{200E}'
+                | '\u{200F}'
+                | '\u{202A}'..='\u{202E}'
+                | '\u{2060}'..='\u{2064}'
+                | '\u{2066}'..='\u{2069}'
+                | '\u{FEFF}'
+        )
+    }
+
     /// A name safe as one path segment. The sealed name is shown to the user, so it can hold
-    /// anything; a separator would become a folder and `..` would climb out of it.
+    /// anything; a separator would become a folder and `..` would climb out of it. Windows drops
+    /// trailing dots and spaces, and takes `NUL.txt` or `COM1` for a device, not a file.
     pub fn file_name_for(name: &str) -> String {
         let cleaned: String = name
             .chars()
+            .filter(|&c| !is_invisible_format(c))
             .map(|c| match c {
                 '/' | '\\' | ':' | '<' | '>' | '"' | '|' | '?' | '*' => '_',
                 c if c.is_control() => '_',
                 c => c,
             })
             .collect();
-        let cleaned = cleaned.trim().trim_start_matches('.').to_string();
+        let cleaned = cleaned
+            .trim()
+            .trim_start_matches('.')
+            .trim_end_matches(['.', ' '])
+            .to_string();
         if cleaned.is_empty() {
             "attachment".into()
+        } else if is_windows_device(&cleaned) {
+            format!("_{cleaned}")
         } else {
             cleaned
+        }
+    }
+
+    /// CON, PRN, AUX, NUL, COM0-9 and LPT0-9 (with or without an extension), in any case.
+    fn is_windows_device(name: &str) -> bool {
+        let stem = name.split('.').next().unwrap_or(name).trim_end().to_ascii_uppercase();
+        match stem.as_str() {
+            "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$" => true,
+            s => {
+                (s.starts_with("COM") || s.starts_with("LPT"))
+                    && matches!(
+                        s[3..].chars().collect::<Vec<_>>().as_slice(),
+                        ['0'..='9' | '\u{B9}' | '\u{B2}' | '\u{B3}']
+                    )
+            }
         }
     }
 
@@ -419,6 +480,7 @@ pub(crate) mod ops {
         meta_json: &str,
         scrub: bool,
     ) -> CmdResult<SealOutput> {
+        attachable(src)?;
         if !scrub {
             let file = seal(root, vault_id, token, src, meta_json)?;
             return Ok(SealOutput { file, scrub: None });
@@ -448,6 +510,9 @@ pub(crate) mod ops {
         bytes: &[u8],
         meta_json: &str,
     ) -> CmdResult<SealedFileBlob> {
+        if bytes.len() as u64 > MAX_ATTACHMENT_BYTES {
+            return Err("the file is too large to attach".into());
+        }
         let dir = open_folder(cache, token)?;
         let src = dir.join("plaintext");
         let sealed = io(fs::write(&src, bytes), "write import file")
@@ -457,7 +522,8 @@ pub(crate) mod ops {
         sealed
     }
 
-    /// Decrypt one attachment to `<cache>/open/<token>/<name>` and return that path.
+    /// Decrypt one attachment to `<cache>/open/<token>/<name>`, marked as downloaded, and return
+    /// that path.
     #[allow(clippy::too_many_arguments)]
     pub fn open_copy(
         root: &Path,
@@ -481,7 +547,111 @@ pub(crate) mod ops {
         )
         .map_err(|e| e.to_string())?;
         restrict_file(&dst)?;
+        mark_downloaded(&dst)?;
         Ok(dst)
+    }
+
+    /// Mark a decrypted copy the way a browser marks a download, so the OS warns before running
+    /// it from its folder as it would a file from the web. Linux has no such mark.
+    #[cfg(target_os = "macos")]
+    pub fn mark_downloaded(path: &Path) -> CmdResult<()> {
+        use std::{
+            ffi::{c_char, c_int, c_void, CString},
+            os::unix::ffi::OsStrExt,
+            time::{SystemTime, UNIX_EPOCH},
+        };
+        extern "C" {
+            fn setxattr(
+                path: *const c_char,
+                name: *const c_char,
+                value: *const c_void,
+                size: usize,
+                position: u32,
+                options: c_int,
+            ) -> c_int;
+        }
+        let at = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_secs())
+            .unwrap_or(0);
+        // Flags, time, agent, event id: what Safari and Firefox write, less the event id.
+        let value = format!("0281;{at:08x};Bramble;");
+        let c_path = CString::new(path.as_os_str().as_bytes())
+            .map_err(|_| "mark attachment as downloaded: path holds a NUL".to_string())?;
+        // SAFETY: both strings are NUL-terminated and outlive the call; value is len bytes.
+        let rc = unsafe {
+            setxattr(
+                c_path.as_ptr(),
+                c"com.apple.quarantine".as_ptr(),
+                value.as_ptr().cast(),
+                value.len(),
+                0,
+                0,
+            )
+        };
+        if rc == 0 {
+            Ok(())
+        } else {
+            Err(format!("mark attachment as downloaded: {}", std::io::Error::last_os_error()))
+        }
+    }
+
+    #[cfg(windows)]
+    pub fn mark_downloaded(path: &Path) -> CmdResult<()> {
+        let mut stream = path.as_os_str().to_owned();
+        stream.push(":Zone.Identifier");
+        io(fs::write(stream, "[ZoneTransfer]\r\nZoneId=3\r\n"), "mark attachment as downloaded")
+    }
+
+    #[cfg(not(any(target_os = "macos", windows)))]
+    pub fn mark_downloaded(_path: &Path) -> CmdResult<()> {
+        Ok(())
+    }
+
+    /// Bytes read to judge a copy's type.
+    const HEAD_LEN: u64 = 8 * 1024;
+
+    /// Whether a copy may go straight to the OS default app: a document or picture whose first
+    /// bytes are what its extension says. Anything else could be a program, or a file whose
+    /// default app runs what is in it, so it is shown in its folder instead.
+    pub fn opens_directly(path: &Path) -> CmdResult<bool> {
+        let Some(ext) = path.extension().and_then(|e| e.to_str()) else {
+            return Ok(false);
+        };
+        let mut head = Vec::new();
+        io(
+            fs::File::open(path).and_then(|f| f.take(HEAD_LEN).read_to_end(&mut head)),
+            "read attachment",
+        )?;
+        let h = head.as_slice();
+        Ok(match ext.to_ascii_lowercase().as_str() {
+            "pdf" => h.starts_with(b"%PDF-"),
+            "png" => h.starts_with(b"\x89PNG\r\n\x1a\n"),
+            "jpg" | "jpeg" => h.starts_with(&[0xFF, 0xD8, 0xFF]),
+            "gif" => h.starts_with(b"GIF87a") || h.starts_with(b"GIF89a"),
+            "webp" => h.len() >= 12 && &h[..4] == b"RIFF" && &h[8..12] == b"WEBP",
+            "heic" | "heif" => {
+                h.len() >= 12
+                    && &h[4..8] == b"ftyp"
+                    && matches!(&h[8..12], b"heic" | b"heix" | b"mif1" | b"msf1")
+            }
+            "bmp" => h.starts_with(b"BM"),
+            "tif" | "tiff" => h.starts_with(b"II*\0") || h.starts_with(b"MM\0*"),
+            "txt" | "md" => is_plain_text(h),
+            // The macro-free Office formats, zip containers. OpenDocument files can carry macros
+            // under the same extensions, so they are shown in their folder.
+            "docx" | "xlsx" | "pptx" => h.starts_with(b"PK\x03\x04"),
+            _ => false,
+        })
+    }
+
+    /// UTF-8 with no NUL. The head may end partway through a character.
+    fn is_plain_text(head: &[u8]) -> bool {
+        !head.contains(&0)
+            && match std::str::from_utf8(head) {
+                Ok(_) => true,
+                Err(e) => e.error_len().is_none(),
+            }
     }
 
     /// A fresh folder for one KeePass import's attachments or one export, among the decrypted
@@ -624,7 +794,8 @@ fn cache_dir(app: &AppHandle) -> CmdResult<PathBuf> {
     Ok(dir)
 }
 
-/// Pick a file in the native dialog. Returns its path, so the seal can read it here directly.
+/// Pick a file in the native dialog. Returns a grant to read it, so the seal reads it here
+/// directly and the webview never names a path.
 #[tauri::command]
 pub async fn files_pick(window: tauri::Window) -> CmdResult<Option<PickedFile>> {
     use tauri_plugin_dialog::DialogExt;
@@ -644,32 +815,24 @@ pub async fn files_pick(window: tauri::Window) -> CmdResult<Option<PickedFile>> 
         .and_then(|n| n.to_str())
         .unwrap_or("attachment")
         .to_owned();
-    let path = path
-        .to_str()
-        .ok_or("picked path is not valid UTF-8")?
-        .to_owned();
-    Ok(Some(PickedFile { path, name, size }))
+    let token = crate::path_grants::grant(crate::path_grants::Use::Read, path)?;
+    Ok(Some(PickedFile { token, name, size }))
 }
 
+/// Seal a file the user picked, or one a KeePass import unpacked, named by its read grant.
 #[tauri::command(async)]
 pub fn files_seal(
     window: tauri::Window,
     vault_id: String,
     token: String,
-    src_path: String,
+    source: String,
     meta_json: String,
     scrub: bool,
 ) -> CmdResult<ops::SealOutput> {
+    let root = root(&window)?;
     let cache = cache_dir(window.app_handle())?;
-    ops::seal_picked(
-        &root(&window)?,
-        &cache,
-        &vault_id,
-        &token,
-        Path::new(&src_path),
-        &meta_json,
-        scrub,
-    )
+    let src = crate::path_grants::take(crate::path_grants::Use::Read, &source)?;
+    ops::seal_picked(&root, &cache, &vault_id, &token, &src, &meta_json, scrub)
 }
 
 #[derive(Deserialize)]
@@ -732,9 +895,19 @@ pub fn files_reseal_meta(
     vault_crypto::reseal_file_meta(wrapped_fek, fek_iv, meta_json).map_err(|e| e.to_string())
 }
 
-/// Decrypt an attachment to a temporary copy and open it with the OS default app. The copy is
-/// deleted by `files_sweep_opened`, on lock and at startup: the other app reads the file after
-/// this returns, so it cannot be deleted here.
+/// What Open did with an attachment.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Presented {
+    /// Handed to the OS default app.
+    Opened,
+    /// Shown in its folder: not a type that is opened directly. See `ops::opens_directly`.
+    Shown,
+}
+
+/// Decrypt an attachment to a temporary copy, and open it with the OS default app or show it in
+/// its folder. The copy is deleted by `files_sweep_opened`, on lock and at startup: the other
+/// app reads the file after this returns, so it cannot be deleted here.
 #[allow(clippy::too_many_arguments)]
 #[tauri::command(async)]
 pub fn files_open(
@@ -746,19 +919,25 @@ pub fn files_open(
     wrapped_fek: String,
     fek_iv: String,
     nonce_prefix: String,
-) -> CmdResult<()> {
+) -> CmdResult<Presented> {
     use tauri_plugin_opener::OpenerExt;
     let root = root(&window)?;
     let cache = cache_dir(window.app_handle())?;
     let copy = ops::open_copy(
         &root, &cache, &vault_id, &hash, &token, &name, &wrapped_fek, &fek_iv, &nonce_prefix,
     )?;
-    let copy = copy.to_str().ok_or("copy path is not valid UTF-8")?.to_owned();
-    window
-        .app_handle()
-        .opener()
-        .open_path(copy, None::<&str>)
-        .map_err(|e| format!("open attachment: {e}"))
+    if !ops::opens_directly(&copy)? {
+        window
+            .app_handle()
+            .opener()
+            .reveal_item_in_dir(&copy)
+            .map_err(|e| format!("show attachment: {e}"))?;
+        return Ok(Presented::Shown);
+    }
+    let copy = copy.to_str().ok_or("copy path is not valid UTF-8")?;
+    crate::host_open::open_path(window.app_handle(), copy)
+        .map_err(|e| format!("open attachment: {e}"))?;
+    Ok(Presented::Opened)
 }
 
 /// Where a KeePass import unpacks its attachments. See `ops::new_kdbx_dir`.
@@ -823,18 +1002,18 @@ pub fn files_read_kdbx(
 
 /// Copy a KeePass export to the path the user chose in the save dialog.
 #[tauri::command(async)]
-pub fn files_export_kdbx(window: tauri::Window, src: String, path: String) -> CmdResult<()> {
+pub fn files_export_kdbx(window: tauri::Window, src: String, target: String) -> CmdResult<()> {
     main_only(&window)?;
-    ops::export_kdbx(
-        &cache_dir(window.app_handle())?,
-        Path::new(&src),
-        Path::new(&path),
-    )
+    let cache = cache_dir(window.app_handle())?;
+    let dest = crate::path_grants::take(crate::path_grants::Use::Write, &target)?;
+    ops::export_kdbx(&cache, Path::new(&src), &dest)
 }
 
+/// Delete every decrypted copy and spend every path grant: at startup and on every lock.
 #[tauri::command(async)]
 pub fn files_sweep_opened(window: tauri::Window) -> CmdResult<()> {
     main_only(&window)?;
+    crate::path_grants::clear();
     ops::sweep_opened(&cache_dir(window.app_handle())?)
 }
 
@@ -1012,6 +1191,22 @@ mod tests {
     }
 
     #[test]
+    fn a_read_makes_room_only_for_what_the_file_holds() {
+        let dir = tempfile::tempdir().unwrap();
+        ops::append_staged(dir.path(), VAULT, HASH, b"partial").unwrap();
+        let staged = ops::read_staged(dir.path(), VAULT, HASH, 2, 1 << 30).unwrap();
+        assert_eq!(staged, b"rtial");
+        assert!(staged.capacity() <= 7, "{}", staged.capacity());
+        ops::publish_staged(dir.path(), VAULT, HASH).unwrap();
+        let whole = ops::read(dir.path(), VAULT, HASH, 0, u64::MAX).unwrap();
+        assert_eq!(whole, b"partial");
+        assert!(whole.capacity() <= 7, "{}", whole.capacity());
+        assert!(ops::read(dir.path(), VAULT, HASH, 100, 5)
+            .unwrap()
+            .is_empty());
+    }
+
+    #[test]
     fn deleting_a_vault_takes_only_its_attachments() {
         let dir = tempfile::tempdir().unwrap();
         hold(dir.path(), VAULT, HASH, b"one");
@@ -1031,6 +1226,138 @@ mod tests {
         assert_eq!(ops::file_name_for("   "), "attachment");
         assert_eq!(ops::file_name_for("ok name.pdf"), "ok name.pdf");
         assert_eq!(ops::file_name_for("bad\u{0}name"), "bad_name");
+        assert_eq!(ops::file_name_for("NUL.txt"), "_NUL.txt");
+        assert_eq!(ops::file_name_for("com1"), "_com1");
+        assert_eq!(ops::file_name_for("Lpt9.tar.gz"), "_Lpt9.tar.gz");
+        assert_eq!(ops::file_name_for("CON .pdf"), "_CON .pdf");
+        assert_eq!(ops::file_name_for("COM\u{B9}"), "_COM\u{B9}");
+        assert_eq!(ops::file_name_for("Console.txt"), "Console.txt");
+        assert_eq!(ops::file_name_for("COM10.txt"), "COM10.txt");
+        assert_eq!(ops::file_name_for("nullable.txt"), "nullable.txt");
+        assert_eq!(ops::file_name_for("report.pdf. ."), "report.pdf");
+        assert_eq!(ops::file_name_for("setup.exe."), "setup.exe");
+    }
+
+    // The seal reads only a regular file, no larger than an attachment may be, whatever path it
+    // was granted.
+    #[test]
+    fn only_a_file_small_enough_is_sealed() {
+        let dir = tempfile::tempdir().unwrap();
+        let cache = tempfile::tempdir().unwrap();
+        let meta = r#"{"name":"x","mime":""}"#;
+        let refused = |src: &std::path::Path| match ops::seal_picked(
+            dir.path(),
+            cache.path(),
+            VAULT,
+            "tok-r",
+            src,
+            meta,
+            false,
+        ) {
+            Err(e) => e,
+            Ok(_) => panic!("sealed {}", src.display()),
+        };
+        assert!(refused(dir.path()).contains("only a file"));
+        let big = dir.path().join("big.bin");
+        fs::File::create(&big)
+            .unwrap()
+            .set_len(ops::MAX_ATTACHMENT_BYTES + 1)
+            .unwrap();
+        assert!(refused(&big).contains("too large"));
+        #[cfg(unix)]
+        {
+            let fifo = dir.path().join("pipe");
+            assert!(std::process::Command::new("mkfifo")
+                .arg(&fifo)
+                .status()
+                .unwrap()
+                .success());
+            assert!(refused(&fifo).contains("only a file"));
+        }
+        let bytes = vec![0u8; ops::MAX_ATTACHMENT_BYTES as usize + 1];
+        let sealed = ops::seal_bytes(dir.path(), cache.path(), VAULT, "tok-b", &bytes, meta);
+        assert!(matches!(sealed, Err(e) if e.contains("too large")));
+        assert_eq!(ops::staged_size(dir.path(), VAULT, "tok-r").unwrap(), 0);
+    }
+
+    // A name shows and saves as the type it is, whatever another device sealed into it.
+    #[test]
+    fn a_name_cannot_hide_its_extension() {
+        assert_eq!(ops::file_name_for("Invoice 2026\u{202E}fdp.exe"), "Invoice 2026fdp.exe");
+        assert_eq!(ops::file_name_for("a\u{2067}b\u{2069}\u{200F}.exe"), "ab.exe");
+        assert_eq!(ops::file_name_for("\u{200B}\u{FEFF}"), "attachment");
+        // Joiners stay: scripts and emoji need them.
+        assert_eq!(ops::file_name_for("می\u{200C}خواهم.txt"), "می\u{200C}خواهم.txt");
+    }
+
+    // Only a document or picture whose bytes match its extension goes to the default app.
+    #[test]
+    fn only_documents_and_pictures_open_directly() {
+        let dir = tempfile::tempdir().unwrap();
+        let judge = |name: &str, bytes: &[u8]| {
+            let path = dir.path().join(name);
+            fs::write(&path, bytes).unwrap();
+            ops::opens_directly(&path).unwrap()
+        };
+        let png = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR";
+        assert!(judge("scan.pdf", b"%PDF-1.7\n"));
+        assert!(judge("SCAN.PDF", b"%PDF-1.4\n"));
+        assert!(judge("photo.png", png));
+        assert!(judge("photo.jpeg", &[0xFF, 0xD8, 0xFF, 0xE0]));
+        assert!(judge("photo.heic", b"\0\0\0\x18ftypheic\0\0\0\0"));
+        assert!(judge("notes.txt", "café\nline two".as_bytes()));
+        assert!(judge("letter.docx", b"PK\x03\x04rest"));
+
+        assert!(!judge("invoice.pdf", b"MZ\x90\0"), "bytes that aren't a PDF");
+        assert!(!judge("photo.png", b"<svg onload=x>"));
+        assert!(!judge("notes.txt", b"MZ\0\0\x03"), "a NUL is not text");
+        for name in [
+            "setup.exe", "run.bat", "x.lnk", "x.hta", "report.terminal", "x.term", "x.command",
+            "x.app", "x.desktop", "x.sh", "page.html", "image.svg", "macro.docm", "sheet.csv",
+            "noextension",
+        ] {
+            assert!(!judge(name, b"%PDF-1.7\n"), "{name}");
+        }
+        // OpenDocument files can carry macros under their usual extensions.
+        for name in ["letter.odt", "sheet.ods", "slides.odp"] {
+            assert!(!judge(name, b"PK\x03\x04rest"), "{name}");
+        }
+    }
+
+    // A decrypted copy carries the mark a browser puts on a download.
+    #[test]
+    fn a_decrypted_copy_is_marked_as_downloaded() {
+        let _vek = unlocked();
+        let dir = tempfile::tempdir().unwrap();
+        let cache = tempfile::tempdir().unwrap();
+        let src = dir.path().join("setup.exe");
+        fs::write(&src, b"MZ\x90\0").unwrap();
+        let sealed = ops::seal(dir.path(), VAULT, "tok-m", &src, r#"{"name":"setup.exe","mime":""}"#)
+            .unwrap();
+        let copy = ops::open_copy(
+            dir.path(), cache.path(), VAULT, &sealed.hash, "open-m", "setup.exe",
+            &sealed.wrapped_fek, &sealed.fek_iv, &sealed.nonce_prefix,
+        )
+        .unwrap();
+        #[cfg(target_os = "macos")]
+        {
+            let out = std::process::Command::new("/usr/bin/xattr")
+                .args(["-p", "com.apple.quarantine"])
+                .arg(&copy)
+                .output()
+                .unwrap();
+            let mark = String::from_utf8(out.stdout).unwrap();
+            assert!(mark.starts_with("0281;") && mark.contains(";Bramble;"), "{mark:?}");
+        }
+        #[cfg(windows)]
+        {
+            let mut stream = copy.as_os_str().to_owned();
+            stream.push(":Zone.Identifier");
+            assert!(fs::read_to_string(stream).unwrap().contains("ZoneId=3"));
+        }
+        assert!(!ops::opens_directly(&copy).unwrap());
+        ops::sweep_opened(cache.path()).unwrap();
+        vault_crypto::lock();
     }
 
     // The webview names the folder to discard, so only one an import or export made may go.

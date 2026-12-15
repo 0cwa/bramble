@@ -44,7 +44,7 @@ const h = vi.hoisted(() => ({
 	/** What desktopLink.start() resolves with. */
 	startResult: { id: "L1", sas: { emoji: [0, 1, 2, 3, 4, 5, 6], digits: "1234 5678 9012" } } as
 		| { id: string; sas: { emoji: number[]; digits: string } }
-		| { legacy: true },
+		| Error,
 	confirms: [] as [string, boolean][],
 	/** How many vaults still have a link after an unlink. */
 	remaining: 0,
@@ -151,7 +151,10 @@ const platform = {
 		},
 		desktopSyncKey: async () => h.desktopKey,
 		vaultSummary: async () => (h.desktopEmpty ? { name: "Home", empty: true, entries: 0 } : null),
-		start: async () => h.startResult,
+		start: async () => {
+			if (h.startResult instanceof Error) throw h.startResult;
+			return h.startResult;
+		},
 		confirm: async (id: string, matches: boolean) => {
 			h.confirms.push([id, matches]);
 			if (!matches) throw new Error("The symbols did not match, so nothing was linked.");
@@ -511,8 +514,7 @@ describe("disconnecting", () => {
 		mount();
 		fireEvent.click(await screen.findByRole("button", { name: /disconnect/i }));
 
-		expect(screen.getByText(/keeps syncing with it/i)).toBeTruthy();
-		expect(screen.getByText(/remove it from the device list/i)).toBeTruthy();
+		expect(screen.getByText(/vault keeps syncing/i)).toBeTruthy();
 		// And it has not happened yet: the wording is there to be read first.
 		expect(screen.getByRole("button", { name: /stop using the app/i })).toBeTruthy();
 	});
@@ -523,7 +525,7 @@ describe("disconnecting", () => {
 		fireEvent.click(await screen.findByRole("button", { name: /disconnect/i }));
 		fireEvent.click(screen.getByRole("button", { name: /cancel/i }));
 
-		expect(screen.queryByText(/keeps syncing with it/i)).toBeNull();
+		expect(screen.queryByText(/vault keeps syncing/i)).toBeNull();
 	});
 });
 
@@ -547,7 +549,8 @@ describe("the browser permission the link needs", () => {
 		h.granted = false;
 		mount();
 
-		expect(await screen.findByRole("button", { name: /allow and continue/i })).toBeTruthy();
+		expect(await screen.findByRole("button", { name: /^link$/i })).toBeTruthy();
+		expect(screen.getByText("Your browser asks for permission first.")).toBeTruthy();
 		// Offering the code first would walk the user into a pairing that cannot complete.
 		expect(screen.queryByLabelText(/pairing code/i)).toBeNull();
 	});
@@ -559,7 +562,7 @@ describe("the browser permission the link needs", () => {
 		h.granted = false;
 		mount();
 
-		fireEvent.click(await screen.findByRole("button", { name: /allow and continue/i }));
+		fireEvent.click(await screen.findByRole("button", { name: /^link$/i }));
 
 		// Chromium fixes bindings at context creation. Pairing without this would reach for a
 		// connectNative that this page will never have.
@@ -575,7 +578,7 @@ describe("the browser permission the link needs", () => {
 		h.requestGrants = false;
 		mount();
 
-		fireEvent.click(await screen.findByRole("button", { name: /allow and continue/i }));
+		fireEvent.click(await screen.findByRole("button", { name: /^link$/i }));
 
 		expect(await screen.findByText(/needs that permission/i)).toBeTruthy();
 		expect(reload).not.toHaveBeenCalled();
@@ -632,7 +635,7 @@ describe("the browser permission the link needs", () => {
 		mount();
 
 		expect(await screen.findByRole("button", { name: /^link$/i })).toBeTruthy();
-		expect(screen.queryByRole("button", { name: /allow and continue/i })).toBeNull();
+		expect(screen.queryByText("Your browser asks for permission first.")).toBeNull();
 	});
 });
 
@@ -643,7 +646,8 @@ describe("in the toolbar popup", () => {
 		h.paired = false;
 		h.canPopOut = true;
 		mount();
-		fireEvent.click(await screen.findByRole("button", { name: "Continue in a window" }));
+		expect(await screen.findByText(/continues in a window/)).toBeTruthy();
+		fireEvent.click(screen.getByRole("button", { name: "Link" }));
 		expect(h.poppedOut).toBe(1);
 		expect(screen.queryByLabelText("Pairing code")).toBeNull();
 	});
@@ -653,7 +657,7 @@ describe("in the toolbar popup", () => {
 		h.canPopOut = true;
 		h.invite = "INVITE";
 		mount();
-		expect(await screen.findByRole("button", { name: "Continue in a window" })).toBeTruthy();
+		expect(await screen.findByText(/continues in a window/)).toBeTruthy();
 		await new Promise((r) => setTimeout(r, 50));
 		expect(h.claims).toBe(0);
 		expect(screen.queryByText("Add the desktop's vault")).toBeNull();
@@ -666,7 +670,7 @@ describe("in the toolbar popup", () => {
 		h.groupOf.set("v1", "GROUP");
 		mount();
 		expect(await screen.findByText("This vault syncs with the desktop app.")).toBeTruthy();
-		expect(screen.queryByRole("button", { name: "Continue in a window" })).toBeNull();
+		expect(screen.queryByRole("button", { name: "Link" })).toBeNull();
 	});
 });
 
@@ -684,13 +688,16 @@ describe("linking by emoji", () => {
 		expect(await screen.findByText(/sync with the desktop app/i)).toBeTruthy();
 	});
 
-	it("offers the code for a desktop app that predates the emoji", async () => {
+	it("asks to update a desktop app that predates the emoji, and offers no code", async () => {
 		h.paired = false;
-		h.startResult = { legacy: true };
+		h.startResult = new Error("Update the desktop app, then link again.");
 		mount();
 		fireEvent.click(await screen.findByRole("button", { name: /^link$/i }));
 
-		expect(await screen.findByLabelText(/code from the desktop app/i)).toBeTruthy();
+		expect(await screen.findByText("Update the desktop app, then link again.")).toBeTruthy();
+		expect(screen.queryByRole("textbox")).toBeNull();
+		expect(screen.getByRole("button", { name: /^link$/i })).toBeTruthy();
+		expect(h.claims).toBe(0);
 	});
 
 	it("links nothing when the symbols do not match", async () => {
@@ -716,7 +723,7 @@ describe("an older desktop app's copy", () => {
 		act(() =>
 			h.syncEvent?.({ kind: "sas", sas: "1234 5678 9012", sasEmoji: [0, 1, 2, 3, 4, 5, 6] }),
 		);
-		expect(await screen.findByText(/approve only if they match/i)).toBeTruthy();
+		expect(await screen.findByText(/only if it shows the same symbols/i)).toBeTruthy();
 	});
 });
 

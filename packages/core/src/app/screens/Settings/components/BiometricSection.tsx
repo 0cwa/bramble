@@ -1,4 +1,4 @@
-import { useLingui } from "@lingui/react/macro";
+import { Trans, useLingui } from "@lingui/react/macro";
 import { KeyRound, Zap } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { BiometryType } from "../../../../adapters/biometric";
@@ -7,7 +7,10 @@ import { usePrefs } from "../../../../hooks/usePrefs";
 import { useVault } from "../../../../hooks/useVault";
 import { effectiveAllowPasscode } from "../../../../vault/biometric-unlock";
 import { BiometryIcon } from "../../../components/BiometryIcon";
+import { ReauthField } from "../../../components/ReauthField";
+import { Button } from "../../../components/ui/button";
 import { Toggle } from "../../../components/ui/toggle";
+import { useReauth } from "../../../hooks/useReauth";
 import { Row } from "./primitives";
 
 /** Settings row to enable/disable this device's biometric unlock. Only rendered on
@@ -19,6 +22,7 @@ export function BiometricSection() {
 		biometricEnabled,
 		biometryType,
 		biometryEnrolled,
+		biometricSessionOnly,
 		enableBiometric,
 		disableBiometric,
 		refreshBiometric,
@@ -28,6 +32,10 @@ export function BiometricSection() {
 	const { t } = useLingui();
 	const [busy, setBusy] = useState(false);
 	const [error, setError] = useState<string | null>(null);
+	// Turning the gate on, or letting the passcode through it, is a new way in, so it waits here on
+	// the master password. `fallback` is the passcode setting to store once that goes through.
+	const [pending, setPending] = useState<null | { allowPasscode: boolean; fallback?: true }>(null);
+	const reauth = useReauth();
 
 	// Re-probe on open so a biometric enrolled after launch is picked up here.
 	useEffect(() => {
@@ -47,6 +55,7 @@ export function BiometricSection() {
 			appleWatch: t`Apple Watch`,
 			touchIdOrWatch: t`Touch ID or Apple Watch`,
 			windowsHello: t`Windows Hello`,
+			fingerprint: t`Fingerprint`,
 			passcode: t`Device passcode`,
 			biometric: t`Biometric unlock`,
 		} satisfies Record<BiometryType, string>
@@ -72,19 +81,28 @@ export function BiometricSection() {
 	// One gate, one switch. The fallback only means something once a gate is armed AND a biometric
 	// exists to fall back FROM, so it follows the row above rather than sitting inert beside it.
 	// Windows Hello always takes its PIN: there is no gate without it to choose.
+	// A session-only gate holds no key until the next idle lock, so the stored switch is its state.
+	const gateOn = biometricSessionOnly ? prefs.biometricSessionGate : biometricEnabled;
 	const showPasscodeFallback =
 		canChoosePasscodeFallback &&
 		biometryType !== "windowsHello" &&
+		!biometricSessionOnly &&
 		biometricAvailable &&
 		biometricEnabled &&
 		biometryEnrolled;
 
+	const ask = (change: { allowPasscode: boolean; fallback?: true }) => {
+		reauth.reset();
+		setPending(change);
+	};
+
 	const onToggle = async (next: boolean) => {
 		setError(null);
+		if (next) return ask({ allowPasscode: passcodeFallback });
 		setBusy(true);
 		try {
-			if (next) await enableBiometric(passcodeFallback);
-			else await disableBiometric();
+			if (biometricSessionOnly) await update("biometricSessionGate", false);
+			await disableBiometric();
 		} catch (e) {
 			setError((e as Error).message);
 		} finally {
@@ -98,6 +116,9 @@ export function BiometricSection() {
 	// still holds the old gate, so put the setting back rather than misreport it.
 	const onPasscodeToggle = async (next: boolean) => {
 		setError(null);
+		if (next && biometricEnabled) {
+			return ask({ allowPasscode: effectiveAllowPasscode(biometryEnrolled, true), fallback: true });
+		}
 		setBusy(true);
 		try {
 			await update("biometricPasscodeFallback", next);
@@ -110,25 +131,38 @@ export function BiometricSection() {
 		}
 	};
 
+	const confirm = async (e: React.SyntheticEvent) => {
+		e.preventDefault();
+		if (!pending || !reauth.ready) return;
+		setError(null);
+		setBusy(true);
+		try {
+			if (pending.fallback) await update("biometricPasscodeFallback", true);
+			await enableBiometric(pending.allowPasscode, reauth.auth());
+			if (biometricSessionOnly) await update("biometricSessionGate", true);
+			setPending(null);
+			reauth.reset();
+		} catch (err) {
+			if (pending.fallback) await update("biometricPasscodeFallback", false).catch(() => {});
+			if (!reauth.takeError(err)) setError((err as Error).message);
+		} finally {
+			setBusy(false);
+		}
+	};
+
 	// "Vault" rather than "passwords", matching the master-password and recovery-code rows above.
-	// The off state names the master password, because skipping it is what the setting buys; the
-	// on state drops it, since by then the only useful thing left to say is what opens the vault.
 	const subtitle = !biometricAvailable
 		? say(
 				t`Set up ${brand} on this device to use this.`,
 				t`Set up a passcode on this device to use this.`,
 				t`Set up Face ID or a fingerprint on this device to use this.`,
 			)
-		: biometricEnabled
-			? say(
-					t`Unlock your vault using ${brand}.`,
-					t`Unlock your vault using your passcode.`,
-					t`Unlock your vault using Face ID or a fingerprint.`,
-				)
+		: biometricSessionOnly
+			? t`The key stays in memory while the vault is locked. After a restart, use your master password.`
 			: say(
-					t`Unlock your vault using ${brand}, instead of your master password.`,
-					t`Unlock your vault using your passcode, instead of your master password.`,
-					t`Unlock your vault using Face ID or a fingerprint, instead of your master password.`,
+					t`Unlock your vault using ${brand}`,
+					t`Unlock your vault using your passcode`,
+					t`Unlock your vault using Face ID or a fingerprint`,
 				);
 
 	// The passcode form is unreachable here (the row only renders with a biometric enrolled), but
@@ -138,9 +172,9 @@ export function BiometricSection() {
 		: biometryType === "appleWatch"
 			? t`Only your Apple Watch can unlock.`
 			: say(
-					t`Only ${brand} can unlock. Adding or removing a face or fingerprint turns this off, and you'll re-enable it with your master password.`,
-					t`Only your passcode can unlock. Adding or removing a face or fingerprint turns this off, and you'll re-enable it with your master password.`,
-					t`Only Face ID or a fingerprint can unlock. Adding or removing a face or fingerprint turns this off, and you'll re-enable it with your master password.`,
+					t`Only ${brand} can unlock. Adding or removing a face or fingerprint turns this off.`,
+					t`Only your passcode can unlock. Adding or removing a face or fingerprint turns this off.`,
+					t`Only Face ID or a fingerprint can unlock. Adding or removing one turns this off.`,
 				);
 
 	return (
@@ -151,13 +185,41 @@ export function BiometricSection() {
 				subtitle={subtitle}
 			>
 				<Toggle
-					checked={biometricEnabled && biometricAvailable}
+					checked={gateOn && biometricAvailable}
 					onChange={(next) => void onToggle(next)}
 					label={title}
-					disabled={busy || !biometricAvailable}
+					disabled={busy || pending !== null || !biometricAvailable}
 				/>
 			</Row>
-			{error && <p className="ml-12 text-xs text-destructive">{error}</p>}
+			{error && <p className="text-xs text-destructive">{error}</p>}
+			{pending && (
+				<form className="space-y-2" onSubmit={(e) => void confirm(e)}>
+					<p className="text-xs text-muted-foreground">
+						{pending.fallback ? (
+							<Trans>Confirm it's you to let your passcode unlock too.</Trans>
+						) : (
+							<Trans>Confirm it's you to turn this on.</Trans>
+						)}
+					</p>
+					<ReauthField reauth={reauth} autoFocus disabled={busy} />
+					<div className="flex gap-2">
+						<Button type="submit" variant="primary" size="sm" disabled={busy || !reauth.ready}>
+							<Trans>Confirm</Trans>
+						</Button>
+						<Button
+							variant="secondary"
+							size="sm"
+							disabled={busy}
+							onClick={() => {
+								setPending(null);
+								reauth.reset();
+							}}
+						>
+							<Trans>Cancel</Trans>
+						</Button>
+					</div>
+				</form>
+			)}
 			{/* Sits under the gate it modifies, and only while that gate is on and a biometric is
 			    enrolled: anywhere else it is a switch over nothing, which read as two settings
 			    contradicting each other. */}
@@ -171,19 +233,20 @@ export function BiometricSection() {
 						checked={passcodeFallback}
 						onChange={(next) => void onPasscodeToggle(next)}
 						label={t`Toggle passcode fallback`}
-						disabled={busy}
+						disabled={busy || pending !== null}
 					/>
 				</Row>
 			)}
-			{/* Only once the gate is set up: a switch for a prompt that cannot happen is a puzzle. */}
-			{biometricAvailable && biometricEnabled && (
+			{/* Only once the gate is set up: a switch for a prompt that cannot happen is a puzzle.
+			    A session-only gate listens on the unlock screen by itself, with no prompt to open. */}
+			{biometricAvailable && gateOn && !biometricSessionOnly && (
 				<Row
 					icon={<Zap className="w-4 h-4 text-primary" />}
 					title={t`Unlock on open`}
 					subtitle={say(
-						t`Ask for ${brand} as soon as the unlock screen appears, with no tap.`,
-						t`Ask for your passcode as soon as the unlock screen appears, with no tap.`,
-						t`Ask for Face ID or a fingerprint as soon as the unlock screen appears, with no tap.`,
+						t`Ask for ${brand} as soon as the unlock screen appears.`,
+						t`Ask for your passcode as soon as the unlock screen appears.`,
+						t`Ask for Face ID or a fingerprint as soon as the unlock screen appears.`,
 					)}
 				>
 					<Toggle

@@ -1,8 +1,8 @@
 import { RouterProvider } from "@tanstack/react-router";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { usePlatform } from "../context/PlatformContext";
 import { usePendingHandoffs } from "../hooks/usePendingHandoffs";
-import { PrefsProvider } from "../hooks/usePrefs";
+import { PrefsProvider, usePrefs } from "../hooks/usePrefs";
 import { SshAgentRequestsProvider } from "../hooks/useSshAgentRequests";
 import { useVault, VaultProvider } from "../hooks/useVault";
 import { useVaultRegistry, VaultRegistryProvider } from "../hooks/useVaultRegistry";
@@ -15,22 +15,19 @@ import { ToastProvider } from "./components/ui/toast";
 import { ErrorBoundary } from "./ErrorBoundary";
 import { useBreachSweep } from "./hooks/useBreachSweep";
 import { DisplayProvider } from "./hooks/useDisplay";
+import { useIconFetch } from "./hooks/useIconFetch";
+import { isEntryForm, type PendingLogin, usePendingLoginRoute } from "./hooks/usePendingLoginRoute";
 import { PopOutProvider } from "./hooks/usePopOut";
 import { concealSecrets } from "./hooks/useRevealState";
 import { ThemeProvider } from "./hooks/useTheme";
 import { type TotpHandoff, useTotpHandoffRoute } from "./hooks/useTotpHandoffRoute";
-import { useShowVaultPalette } from "./hooks/useVaultName";
+import { useShowVaultInProvider, useShowVaultPalette } from "./hooks/useVaultName";
 import { VaultTransferProvider } from "./hooks/useVaultTransfer";
 import { LocaleGate } from "./LocaleGate";
 import { setPendingCreateEntry } from "./pending-create-entry";
 import { type AppRouter, createAppRouter, persistableHref } from "./router";
 
-/** A credential the mobile autofill provider captured, to seed a prefilled add-login form. */
-export interface PendingLogin {
-	host: string;
-	username: string;
-	password: string;
-}
+export type { PendingLogin };
 
 interface AppProps {
 	// Route + form draft handed over from a pop-out; absent for a normal popup.
@@ -38,12 +35,19 @@ interface AppProps {
 	initialDraft?: unknown;
 	/** Vault to boot selected, so a detached window lands where the popup was. */
 	initialVaultId?: string;
-	// Mobile only: a captured sign-in to save, surfaced as a prefilled add-login form
+	// Mobile only: the next captured sign-in to save, surfaced as a prefilled add-login form
 	// once the vault is unlocked. Absent on desktop / the extension.
 	pendingLogin?: PendingLogin;
+	/** Told when `pendingLogin` is in its form, so the host drops it and offers the next. */
+	onPendingLoginTaken?: (login: PendingLogin) => void;
+	/** Told when the person has closed a capture's form, saved or not, so the host can let it go.
+	 * Until then a capture outlives a lock or the app being stopped. */
+	onPendingLoginDone?: (login: PendingLogin) => void;
 	// An `otpauth://` key the OS handed over (Set Up Codes In on iOS and macOS, an Android
 	// otpauth:// intent), routed to the setup screen once unlocked.
 	pendingTotp?: TotpHandoff;
+	/** Told when `pendingTotp` is on the setup screen, so the host drops it. */
+	onPendingTotpTaken?: (handoff: TotpHandoff) => void;
 	// BCP-47 tag the host detected (mobile reads Capacitor Device.getLanguageTag,
 	// which is reliable where WKWebView's navigator.language is clamped to the app
 	// bundle's localizations). Falls back to navigator.language.
@@ -62,16 +66,24 @@ function DevFlags() {
 function InnerApp({
 	router,
 	pendingLogin,
+	onPendingLoginTaken,
+	onPendingLoginDone,
 	pendingTotp,
+	onPendingTotpTaken,
 }: {
 	router: AppRouter;
 	pendingLogin?: PendingLogin;
+	onPendingLoginTaken?: (login: PendingLogin) => void;
+	onPendingLoginDone?: (login: PendingLogin) => void;
 	pendingTotp?: TotpHandoff;
+	onPendingTotpTaken?: (handoff: TotpHandoff) => void;
 }) {
 	const { isLocked, ready, entries, unlockedWithRecoveryCode, lockedAway } = useVault();
 	const { ready: registryReady, vaults, activeId } = useVaultRegistry();
-	const { shell } = usePlatform();
+	const { shell, autofill } = usePlatform();
+	const { prefs, loaded: prefsLoaded } = usePrefs();
 	useShowVaultPalette();
+	useShowVaultInProvider();
 	const vault = useMemo(
 		() => ({ isLocked, ready, entries, unlockedWithRecoveryCode, lockedAway }),
 		[isLocked, ready, entries, unlockedWithRecoveryCode, lockedAway],
@@ -81,15 +93,17 @@ function InnerApp({
 		() => ({ ready: registryReady, count: vaults.length, hasActive: activeId != null, activeId }),
 		[registryReady, vaults.length, activeId],
 	);
-	const consumed = useRef(false);
-	// The key already routed, not a spent flag: setting up 2FA on a second site in the same
-	// session is ordinary, and a boolean would silently drop every handoff after the first.
-	// Comparing the key itself still refuses to route the SAME one twice.
 
 	// Mobile: persist passkeys the native provider minted, and apply the associations
 	// a confirmed "fill and save" pick handed over.
 	usePendingHandoffs();
 	useBreachSweep();
+	useIconFetch();
+
+	// iOS: the AutoFill extension makes passwords the way this app's generator does.
+	useEffect(() => {
+		if (prefsLoaded) void autofill.setGenerator?.(prefs.generator).catch(() => {});
+	}, [prefsLoaded, prefs.generator, autofill]);
 
 	// Stash the current route so a closed-then-reopened popup resumes it (restore in the
 	// platform boot, gated on an unlocked session). Skip the "/" unlock/redirect route, so a
@@ -144,25 +158,39 @@ function InnerApp({
 
 	// Autofill save handoff: once the vault is unlocked, seed the create-entry form with
 	// the captured credential and route to it. Deferred past unlock so the form actually
-	// renders (a locked vault bounces to the unlock screen first).
-	useEffect(() => {
-		if (!pendingLogin || !ready || isLocked || consumed.current) return;
-		consumed.current = true;
-		setPendingCreateEntry({
-			type: "login",
-			name: pendingLogin.host || pendingLogin.username,
-			urls: pendingLogin.host ? [pendingLogin.host] : [],
-			username: pendingLogin.username,
-			password: pendingLogin.password,
-		});
-		void router.navigate({ to: "/vault/new/$type", params: { type: "login" } });
-	}, [pendingLogin, ready, isLocked, router]);
+	// renders (a locked vault bounces to the unlock screen first), and past any entry form
+	// already open, so a capture never replaces one being filled in.
+	const [path, setPath] = useState(() => router.state.location.pathname);
+	useEffect(
+		() => router.subscribe("onResolved", () => setPath(router.state.location.pathname)),
+		[router],
+	);
+	const loginHost = useMemo(() => {
+		const prefill = (login: PendingLogin) =>
+			setPendingCreateEntry({
+				type: "login",
+				name: login.name || login.username,
+				urls: login.url ? [login.url] : [],
+				username: login.username,
+				password: login.password,
+			});
+		return {
+			prefill,
+			go: (login: PendingLogin) => {
+				prefill(login);
+				void router.navigate({ to: "/vault/new/$type", params: { type: "login" } });
+			},
+			taken: onPendingLoginTaken,
+			done: onPendingLoginDone,
+		};
+	}, [router, onPendingLoginTaken, onPendingLoginDone]);
+	usePendingLoginRoute(pendingLogin, ready && !isLocked, isEntryForm(path), loginHost);
 
 	const openTotpSetup = useCallback(
 		() => void router.navigate({ to: "/vault/totp-setup" }),
 		[router],
 	);
-	useTotpHandoffRoute(pendingTotp, ready && !isLocked, openTotpSetup);
+	useTotpHandoffRoute(pendingTotp, ready && !isLocked, openTotpSetup, onPendingTotpTaken);
 
 	return <RouterProvider router={router} context={{ vault, registry }} />;
 }
@@ -173,7 +201,10 @@ export default function App({
 	initialDraft,
 	initialVaultId,
 	pendingLogin,
+	onPendingLoginTaken,
+	onPendingLoginDone,
 	pendingTotp,
+	onPendingTotpTaken,
 	preferredLocale,
 }: AppProps = {}) {
 	// One router per tree, seeded once with the handed-over path.
@@ -203,7 +234,10 @@ export default function App({
 													<InnerApp
 														router={router}
 														pendingLogin={pendingLogin}
+														onPendingLoginTaken={onPendingLoginTaken}
+														onPendingLoginDone={onPendingLoginDone}
 														pendingTotp={pendingTotp}
+														onPendingTotpTaken={onPendingTotpTaken}
 													/>
 													<SshAgentRequests />
 												</SshAgentRequestsProvider>

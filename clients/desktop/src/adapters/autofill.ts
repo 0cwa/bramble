@@ -11,12 +11,7 @@ import type {
 import { PREF_AUTOFILL_QUICKTYPE } from "@core/hooks/usePrefs";
 import { buildProviderMirror, passwordSlotPayload } from "@core/vault/provider-mirror";
 import type { SshKeyForAgent } from "@core/vault/ssh-keys";
-import {
-	displayLabel,
-	listedVaults,
-	parseRegistry,
-	VAULT_REGISTRY_KEY,
-} from "@core/vault/vault-registry";
+import { parseRegistry, providerVault, VAULT_REGISTRY_KEY } from "@core/vault/vault-registry";
 import { decodeVaultBlob } from "@core/vault-format";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
@@ -26,21 +21,9 @@ import { desktopStorage } from "./storage";
 const onMac = () =>
 	typeof navigator !== "undefined" && /Macintosh|Mac OS X/.test(navigator.userAgent);
 
-/**
- * What the app calls the vault next to its brand, so the sheet names the one it unlocks, and the
- * vaults the picker lists, so copies of any other vault are pruned.
- */
-async function pickerView(vaultId: string): Promise<{ name?: string; listed: string[] }> {
-	const registry = parseRegistry(await desktopStorage.getMeta(VAULT_REGISTRY_KEY));
-	const vaults = listedVaults(registry);
-	const listedAt = vaults.findIndex((v) => v.id === vaultId);
-	// Named even when the picker is not listing it, so the sheet never shows a blank.
-	const index = listedAt >= 0 ? listedAt : registry.vaults.findIndex((v) => v.id === vaultId);
-	const record = listedAt >= 0 ? vaults[listedAt] : registry.vaults[index];
-	return {
-		name: record ? displayLabel(record, index) : undefined,
-		listed: vaults.map((v) => v.id),
-	};
+/** What the copy says of the vault and the vaults the picker lists (providerVault). */
+async function pickerView(vaultId: string) {
+	return providerVault(parseRegistry(await desktopStorage.getMeta(VAULT_REGISTRY_KEY)), vaultId);
 }
 
 /**
@@ -64,6 +47,8 @@ async function mirrorForProvider(entries: IndexEntry[], vaultId: string): Promis
 			ciphertext: enc.ciphertext,
 			vaultId,
 			vaultName: picker.name,
+			// The sheet draws in the vault's tint, as the app does; none is Bramble's own.
+			vaultColor: picker.color,
 			// Off, every vault's login and code suggestions leave macOS, not only this vault's.
 			suggestLogins: quickType,
 			listedVaultIds: picker.listed,
@@ -138,7 +123,6 @@ function desktopAutofillFor(vaultId?: string): AutofillAdapter {
 			cards: [],
 			otps: [],
 			locked: false,
-			hasPotentialMatch: false,
 		}),
 
 		fetchFill: (): Promise<FillPayload> => {

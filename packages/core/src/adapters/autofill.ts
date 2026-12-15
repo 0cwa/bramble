@@ -1,8 +1,11 @@
+import type { SiteIconVars } from "../entry-icons/builtin";
 import type { IdentityAddress, IdentityPerson, PasskeyCredential } from "../hooks/useVault";
 import type { IdentityFillValues } from "../identity/fill-values";
 import type { AutofillDensity } from "../util/autofill-density";
 import type { AutofillTrigger } from "../util/autofill-trigger";
+import type { GeneratorSettings } from "../util/password-gen";
 import type { SshKeyForAgent } from "../vault/ssh-keys";
+import type { VaultColor } from "../vault/vault-colors";
 
 export type SubdomainMatchMode = "etld1" | "exact" | "subdomain";
 
@@ -26,6 +29,9 @@ export interface MatchSummary {
 	autofillEnabled?: boolean;
 	/** Login-only: submit the form after filling. */
 	autoSubmit?: boolean;
+	/** The site's or card network's built-in icon, when the pack has one. Only the iframe menu
+	 *  draws it (docs/entry-icons.md). */
+	icon?: SiteIconVars;
 }
 
 /** A website credential, matched to a page by hostname; the only kind that auto-fills on a single match. */
@@ -130,8 +136,6 @@ export interface QueryResult {
 	 * leads with it). Extension only. */
 	carriedIdentityId?: string;
 	locked: boolean;
-	/** Login-only: a known entry exists for this hostname even while locked, enough to show an "unlock to autofill" hint without exposing data. */
-	hasPotentialMatch: boolean;
 	/** The user switched page autofill off: show nothing at all, not even the locked hint or a
 	 * generated-password suggestion, and stop querying until told otherwise. Extension only. */
 	disabled?: boolean;
@@ -199,6 +203,8 @@ export interface SaveLoginPrompt extends CornerPromptCommon {
 	kind: "save-login";
 	username: string;
 	password: string;
+	/** The site's logins for other accounts; the card's menu can update one of them instead. */
+	others?: { id: string; name: string; username: string }[];
 }
 
 /** In-page prompt to update an existing login whose stored password differs from the one just submitted. */
@@ -308,6 +314,19 @@ export interface AutofillAdapter {
 	 * platforms with a native credential provider; absent elsewhere.
 	 */
 	setKeepUnlocked?(minutes: number): Promise<void>;
+
+	/**
+	 * iOS only: the generator settings, so the passwords the AutoFill extension makes (on a
+	 * new-password field, or in its New login) follow them. Absent elsewhere.
+	 */
+	setGenerator?(settings: GeneratorSettings): Promise<void>;
+
+	/**
+	 * iOS only: what the AutoFill extension's sheets show of `vaultId` (vault-registry.ts,
+	 * providerVault), sent again when it changes after the vault's copy was written. The extension
+	 * takes it only for a vault it holds a copy of. Absent elsewhere.
+	 */
+	setVaultIdentity?(vaultId: string, shown: { name?: string; color?: VaultColor }): Promise<void>;
 
 	/**
 	 * Mobile only: whether the platform can actually render inline keyboard suggestions

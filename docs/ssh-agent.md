@@ -92,9 +92,8 @@ Settings > General > **SSH agent**, desktop only:
   - The row reads **Added to ~/.ssh/config** when the line is in the file before any `Host` or
     `Match`, and **Move this line to the top of ~/.ssh/config** when it's lower down.
 - **Ask before each use**, off. "Bramble asks every time a key is used, even while unlocked."
-- **Use Bramble for every server**, shown while the agent listens (macOS and Linux): "Servers not
-  named on a key, and git commit signing, use your usual SSH agent. To use Bramble for them too, add
-  this line to your shell profile, such as ~/.zshrc." with `export SSH_AUTH_SOCK='…'` and
+- **Use Bramble for every server**, shown while the agent listens (macOS and Linux): "Add this
+  line to your shell profile, such as ~/.zshrc." with `export SSH_AUTH_SOCK='…'` and
   **Copy**. Bramble never edits a shell profile. It replaced a switch that wrote
   `Host *` / `IdentitiesOnly yes`, which overrode the user's own per-host agent lines too.
 - **Keys Bramble can't use**, with the reason and the fix, and hosts it left out.
@@ -255,9 +254,9 @@ is forwarded. On such a connection:
   on the unlock screen once per request, so choosing another vault there sticks.
 - **Hostile keys can't stall the app.** At most 1024 bcrypt-pbkdf rounds and 8192-bit RSA; beyond
   either, the key is "not supported". Keys are parsed off the main thread.
-- **Only the vault window drives the agent.** Commands this crate defines aren't limited by Tauri's
-  per-window capabilities (`capabilities/spotlight.json`), so every `ssh_agent_*` command refuses
-  any window but the main one, as `backup.rs` does.
+- **Only the vault window drives the agent.** The spotlight panel's capability
+  (`capabilities/spotlight.json`) grants no `ssh_agent_*` command, and each one also refuses any
+  window but the main one, as `backup.rs` does.
 - **Nothing about keys is logged.** No key names, hosts, callers or signed data in `bramble.log`,
   which ends up in bug reports: counts and reasons only.
 

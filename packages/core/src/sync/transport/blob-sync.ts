@@ -23,9 +23,22 @@ import { liveFiles } from "../vault-merge";
 import type { Channel } from "./channel";
 import type { PeerSession } from "./mesh";
 import type { NostrWasm } from "./nostr-signer";
-import { authenticateMember, currentRoster, inRoster, type RosterHandshakeWasm } from "./peer-auth";
-import { type MeshSession, type PeerSource, startMeshSession } from "./peer-session";
+import {
+	authenticateMember,
+	currentRoster,
+	inRoster,
+	kkPskFor,
+	letBackOnChange,
+	type RosterHandshakeWasm,
+} from "./peer-auth";
+import {
+	type MeshSession,
+	type MeshSessionOptions,
+	type PeerSource,
+	startMeshSession,
+} from "./peer-session";
 import { recvSecure, sendSecure } from "./secure-channel";
+import { BLOB_TICK_MS } from "./sync-timing";
 
 export type BlobSyncWasm = NostrWasm & RosterHandshakeWasm;
 
@@ -37,9 +50,6 @@ const SLICE = 23 * 1024;
 const STALL_MS = 30_000;
 /** Heartbeat: a `have` this often, and a peer silent for four of them is dropped. */
 const HEARTBEAT_MS = 30_000;
-/** How often this device re-lists what it holds, announcing at once if that changed. Hosts
- * with no hook on a local attach rely on this to offer a new file within seconds. */
-const TICK_MS = 10_000;
 /** How long a peer that failed to deliver a file is passed over for it. */
 const RETRY_AFTER_MS = 2 * 60_000;
 
@@ -83,6 +93,8 @@ export interface BlobSyncOptions {
 	localSources?: PeerSource[];
 	/** Relay path only: a device to leave to the local link. */
 	skipPeer?: (peerPub: string) => boolean;
+	/** The relay mesh joiner; overridden in tests with a fake. */
+	join?: MeshSessionOptions["join"];
 }
 
 export interface BlobSyncSession extends MeshSession {
@@ -208,6 +220,7 @@ interface Transfer {
 }
 
 export async function startBlobSync(opts: BlobSyncOptions): Promise<BlobSyncSession> {
+	const keyed = { ...opts, kkPskB64: await kkPskFor(opts.groupKeyB64) };
 	const peers = new Map<string, BlobPeer>();
 	let held = new Set<string>();
 	let wanted = new Map<string, number>(); // hash -> size
@@ -372,7 +385,7 @@ export async function startBlobSync(opts: BlobSyncOptions): Promise<BlobSyncSess
 		const viaRelay = opts.relay !== false && path === 0;
 		// Members only: a device the roster doesn't hold is never heard out over a file session.
 		const authed = await authenticateMember(
-			viaRelay ? opts : { ...opts, skipPeer: undefined },
+			viaRelay ? keyed : { ...keyed, skipPeer: undefined },
 			peerSession,
 		);
 		if (!authed || stopped) return;
@@ -473,6 +486,7 @@ export async function startBlobSync(opts: BlobSyncOptions): Promise<BlobSyncSess
 					epochRooms: true,
 					webrtcOnly: true,
 					peerSource,
+					join: opts.join,
 					onPeerState: peerSource ? undefined : onPeerState,
 					onPeer: (peer) => onPeer(peer, path),
 				}),
@@ -497,7 +511,8 @@ export async function startBlobSync(opts: BlobSyncOptions): Promise<BlobSyncSess
 				if (changed || Date.now() - lastAnnounce >= HEARTBEAT_MS) return announce();
 			})
 			.catch(() => {});
-	}, TICK_MS);
+		void letBackOnChange(opts, paths).catch(() => {});
+	}, BLOB_TICK_MS);
 
 	return {
 		stop() {

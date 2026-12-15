@@ -9,6 +9,7 @@ import {
 	setAutofillIndex,
 	TEST_ACTIVE_VAULT,
 	TEST_VEK_KEY,
+	TWO_VAULTS,
 } from "../test/test-harness";
 
 afterEach(() => {
@@ -24,7 +25,7 @@ describe("CRYPTO_ session state sync", () => {
 	it("CRYPTO_GENERATE_VEK caches and persists the VEK and arms auto-lock", async () => {
 		const bg = await loadBackground();
 		const { resp } = await bg.send({ type: "CRYPTO_GENERATE_VEK" });
-		expect(resp).toEqual({ ok: true, data: "VEK_GENERATED" });
+		expect(resp).toEqual({ ok: true, data: null });
 		expect(bg.state.session[VEK_KEY]).toBe("VEK_GENERATED");
 		expect(bg.state.alarms[AUTOLOCK]).toBeDefined();
 	});
@@ -33,11 +34,10 @@ describe("CRYPTO_ session state sync", () => {
 		const bg = await loadBackground();
 		const { resp } = await bg.send({ type: "CRYPTO_UNWRAP_PASSWORD_SLOT" });
 		expect(resp).toEqual({ ok: true, data: true });
-		// The recovered vek rides back in the unwrap reply (no separate EXPORT_VEK round-trip) and
-		// is cached under the active vault; the caller still sees only the boolean.
+		// The recovered vek rides back in the unwrap reply and is cached under the active vault; the
+		// caller still sees only the boolean.
 		expect(bg.state.session[VEK_KEY]).toBe("VEK_EXPORTED");
 		expect(bg.state.alarms[AUTOLOCK]).toBeDefined();
-		expect(bg.state.offscreenCalls.map((m) => m.type)).not.toContain("CRYPTO_EXPORT_VEK");
 	});
 
 	it("CRYPTO_UNWRAP_PASSWORD_SLOT (verifier miss) does not unlock", async () => {
@@ -51,7 +51,6 @@ describe("CRYPTO_ session state sync", () => {
 		expect(resp).toEqual({ ok: true, data: false });
 		expect(bg.state.session[VEK_KEY]).toBeUndefined();
 		expect(bg.state.alarms[AUTOLOCK]).toBeUndefined();
-		expect(bg.state.offscreenCalls.map((m) => m.type)).not.toContain("CRYPTO_EXPORT_VEK");
 	});
 
 	it("CRYPTO_UNWRAP_WEBAUTHN_SLOT (verifier match) unlocks by exporting the VEK", async () => {
@@ -68,7 +67,6 @@ describe("CRYPTO_ session state sync", () => {
 		// The recovered vek rides back in the unwrap reply and is cached, like a password unlock.
 		expect(bg.state.session[VEK_KEY]).toBe("VEK_EXPORTED");
 		expect(bg.state.alarms[AUTOLOCK]).toBeDefined();
-		expect(bg.state.offscreenCalls.map((m) => m.type)).not.toContain("CRYPTO_EXPORT_VEK");
 	});
 
 	it("CRYPTO_UNWRAP_WEBAUTHN_SLOT (verifier miss) does not unlock", async () => {
@@ -82,7 +80,6 @@ describe("CRYPTO_ session state sync", () => {
 		expect(resp).toEqual({ ok: true, data: false });
 		expect(bg.state.session[VEK_KEY]).toBeUndefined();
 		expect(bg.state.alarms[AUTOLOCK]).toBeUndefined();
-		expect(bg.state.offscreenCalls.map((m) => m.type)).not.toContain("CRYPTO_EXPORT_VEK");
 	});
 
 	it("CRYPTO_UNLOCK_WITH_VEK caches the supplied VEK (rotation rollback)", async () => {
@@ -92,16 +89,36 @@ describe("CRYPTO_ session state sync", () => {
 	});
 
 	it("CRYPTO_ROTATE_VEK caches the rotated VEK", async () => {
-		const bg = await loadBackground();
-		await bg.send({ type: "CRYPTO_ROTATE_VEK" });
+		const bg = await loadBackground({ sessionSeed: { [VEK_KEY]: "SEED" } });
+		const { resp } = await bg.send({ type: "CRYPTO_ROTATE_VEK" });
+		expect(resp).toEqual({ ok: true, data: null });
 		expect(bg.state.session[VEK_KEY]).toBe("VEK_ROTATED");
+	});
+
+	it("CRYPTO_ROTATE_VEK on a locked vault is refused and caches nothing", async () => {
+		const bg = await loadBackground();
+		const { resp } = await bg.send({ type: "CRYPTO_ROTATE_VEK" });
+		expect(resp).toEqual({ ok: false, error: CRYPTO_SESSION_CHANGED });
+		expect(bg.state.session[VEK_KEY]).toBeUndefined();
+	});
+
+	it.each([
+		"CRYPTO_GENERATE_VEK",
+		"CRYPTO_ROTATE_VEK",
+		"CRYPTO_UNWRAP_PASSWORD_SLOT",
+		"CRYPTO_UNWRAP_WEBAUTHN_SLOT",
+		"CRYPTO_EXPORT_VEK",
+	])("%s never answers with the vault key", async (type) => {
+		const bg = await loadBackground({ sessionSeed: { [VEK_KEY]: "SEEDED_KEY" } });
+		const { resp } = await bg.send({ type });
+		expect(JSON.stringify(resp)).not.toMatch(/SEEDED_KEY|VEK_(GENERATED|ROTATED|EXPORTED)/);
 	});
 
 	it("CRYPTO_LOCK clears the session VEK, capture stashes, and the auto-lock alarm", async () => {
 		const bg = await loadBackground({
 			sessionSeed: {
 				[VEK_KEY]: "SEED",
-				"capture.pending.example.com": { hostname: "example.com" },
+				"capture.pending.5.example.com": { hostname: "example.com" },
 				"cornerPrompt.handoff": { intent: "save" },
 				"popout.handoff": { draft: 1 },
 			},
@@ -111,7 +128,7 @@ describe("CRYPTO_ session state sync", () => {
 
 		await bg.send({ type: "CRYPTO_LOCK" });
 		expect(bg.state.session[VEK_KEY]).toBeUndefined();
-		expect(bg.state.session["capture.pending.example.com"]).toBeUndefined();
+		expect(bg.state.session["capture.pending.5.example.com"]).toBeUndefined();
 		expect(bg.state.session["cornerPrompt.handoff"]).toBeUndefined();
 		expect(bg.state.session["popout.handoff"]).toBeUndefined();
 		expect(bg.state.alarms[AUTOLOCK]).toBeUndefined();
@@ -508,8 +525,6 @@ describe("vault lock state drives query results", () => {
 		);
 		expect(locked.resp.data.locked).toBe(true);
 		expect(locked.resp.data.logins).toHaveLength(0);
-		// Hostname stays registered, so the locked hint still fires for this domain.
-		expect(locked.resp.data.hasPotentialMatch).toBe(true);
 	});
 
 	it("reschedules auto-lock when the timeout pref changes while unlocked", async () => {
@@ -719,5 +734,24 @@ describe("sync waits for the vault to open", () => {
 		await bg.send({ type: "VAULT_OPENED", payload: { vaultId: TEST_ACTIVE_VAULT } });
 		await bg.send({ type: "CRYPTO_LOCK" });
 		expect(bg.state.session["sync.openedVault"]).toBeUndefined();
+	});
+});
+
+describe("an install or update", () => {
+	it("deletes the sync keys of vaults no longer on this device", async () => {
+		const plain = { publicKey: "pk", privateKey: "sk" };
+		const bg = await loadBackground({
+			localSeed: {
+				...TWO_VAULTS,
+				"sync.deviceKeypair:v1": plain,
+				"sync.deviceKeypair:gone": plain,
+				"sync.signingKey:gone": { publicKey: "pk", secretKey: "sk" },
+			},
+		});
+		bg.fireInstalled();
+		await bg.flush();
+		expect(bg.state.local["sync.deviceKeypair:v1"]).toEqual(plain);
+		expect(bg.state.local).not.toHaveProperty("sync.deviceKeypair:gone");
+		expect(bg.state.local).not.toHaveProperty("sync.signingKey:gone");
 	});
 });

@@ -15,11 +15,11 @@ import type { BackupActivityAdapter } from "@core/adapters/backup-activity";
 import { createTarget, runBackup, signingTransport } from "@core/backup";
 import { planBackup } from "@core/backup/archive";
 import {
-	type BackupSecrets,
 	type BackupTargetConfig,
 	backupTargetsKeyFor,
 	keyVaultIdFor,
 	metaListCache,
+	storedTagKey,
 	targetPrefixFor,
 	toProviderConfig,
 } from "@core/backup/config";
@@ -37,6 +37,17 @@ import { onVaultStateChange } from "./adapters/vault-session";
  * only the crypto adapter knows when it appears and disappears. Starts locked, because it is. */
 let unlocked = false;
 let running = false;
+
+// Tags each vault's cached attachment list. Held in memory only, so nothing that writes the app's
+// stored settings can read it; a list from an earlier run of the app is not trusted, and a locked
+// vault waits until it is next unlocked (see metaListCache).
+let listTagSecret: string | undefined;
+const listTagKey = storedTagKey({
+	get: async () => listTagSecret,
+	set: async (value) => {
+		listTagSecret = value;
+	},
+});
 
 /** Targets this runner is uploading right now, for the settings screen to show. */
 const uploading = new Set<string>();
@@ -111,7 +122,7 @@ export async function runDueBackups(): Promise<void> {
 			// vault whose targets can run here. Any other vault's list is the one cached at its last
 			// unlock, or the vault waits.
 			decryptWithVek: (iv, ct) => mobileCrypto.decryptWithVek(iv, ct),
-			listCache: metaListCache(mobileStorage, vault.id),
+			listCache: metaListCache(mobileStorage, vault.id, listTagKey),
 		}),
 	);
 	try {
@@ -130,14 +141,14 @@ export async function runDueBackups(): Promise<void> {
 					mobileStorage.setMeta(backupTargetsKeyFor(vaultId), targets),
 				hashVault: planner.fingerprint,
 				blocked: planner.blocked,
-				decryptSecrets: async (_vaultId, creds) => {
+				openCreds: async (_vaultId, creds) => {
 					// No VEK once locked, and no new work either: this target stays due and goes next
 					// time, rather than failing.
 					if (!unlocked) return null;
 					try {
-						return JSON.parse(
-							await mobileCrypto.decryptWithVek(creds.iv, creds.ciphertext),
-						) as BackupSecrets;
+						return {
+							plaintext: await mobileCrypto.decryptWithVek(creds.iv, creds.ciphertext),
+						};
 					} catch {
 						// Null is a skip, not a failure: this is what a target wrapped under another
 						// vault's key looks like, and nothing is wrong with the run.
@@ -157,12 +168,14 @@ export async function runDueBackups(): Promise<void> {
 					const body = await planner.body(vault);
 					setUploading(t.id, true);
 					try {
-						await runBackup(target, body, {
+						const done = await runBackup(target, body, {
 							fingerprint: await planner.fingerprint(vault),
 							prefix: targetPrefixFor(t, vault.id, vault.isDefault),
 							keep: t.keep,
 							vaultId: keyVaultIdFor(t, vault.id),
+							record: t,
 						});
+						return done.record;
 					} finally {
 						setUploading(t.id, false);
 					}

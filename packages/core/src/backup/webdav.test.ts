@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type { HttpRequest } from "../adapters/http";
 import { PART_SIZE } from "./types";
 import { createWebdavTarget } from "./webdav";
 import { bytesSource } from "./zip";
@@ -61,6 +62,24 @@ const CSRF_401 = `<?xml version="1.0" encoding="utf-8"?>
 </d:error>`;
 
 describe("createWebdavTarget", () => {
+	// A transport may cap any other reply; a backup has no size limit.
+	it("marks only the download of a whole backup as one", async () => {
+		const sent: HttpRequest[] = [];
+		const t = createWebdavTarget(CFG, {
+			async send(req) {
+				sent.push(req);
+				const body = '<?xml version="1.0"?><d:multistatus xmlns:d="DAV:"/>';
+				return { status: 207, ok: true, body: new TextEncoder().encode(body) };
+			},
+		});
+		await t.get("bramble/x.bramble");
+		await t.list("bramble/");
+		expect(sent.map((r) => [r.method, r.archive === true])).toEqual([
+			["GET", true],
+			["PROPFIND", false],
+		]);
+	});
+
 	// A logged-in browser session for the same host outranks our Basic header on
 	// Nextcloud and then fails its CSRF check, so cookies must never be attached.
 	it("omits ambient cookies on every request", async () => {
@@ -190,5 +209,78 @@ describe("createWebdavTarget", () => {
 		expect(put.init.body).toBeInstanceOf(Blob);
 		expect((put.init.body as Blob).size).toBe(size);
 		expect(Math.max(...reads)).toBeLessThan(size);
+	});
+});
+
+/** A Depth 1 PROPFIND answer listing these hrefs as one-byte files. */
+const listing = (hrefs: string[]) =>
+	new Response(
+		`<?xml version="1.0"?><d:multistatus xmlns:d="DAV:">${hrefs
+			.map(
+				(h) =>
+					`<d:response><d:href>${h}</d:href><d:propstat><d:prop><d:getcontentlength>1</d:getcontentlength></d:prop></d:propstat></d:response>`,
+			)
+			.join("")}</d:multistatus>`,
+		{ status: 207 },
+	);
+
+// The server chooses every href in a listing, and a listed key can go back out as a DELETE with
+// the user's password on it.
+describe("keys from a listing", () => {
+	const DAV = "/remote.php/dav/files/admin";
+	const SNAP = "bramble-20260101T000000Z-aaaaaaaa.bramble";
+
+	it("are only plain names under the folder", async () => {
+		route((_url, init) =>
+			init.method === "PROPFIND"
+				? listing([
+						`${DAV}/bramble/${SNAP}`,
+						`${DAV}/my%20folder/${SNAP}`,
+						`https://elsewhere.example${DAV}/bramble/b.bramble`,
+						`${DAV}/bramble/..%2F..%2Fother-app%2F${SNAP}`,
+						`${DAV}/bramble/%2E%2E/%2E%2E/other-app/${SNAP}`,
+						`${DAV}/bramble/../../other-app/${SNAP}`,
+						`${DAV}/bramble/x%3Fy.bramble`,
+						`${DAV}/bramble/x%23y.bramble`,
+						`${DAV}/bramble/x%5Cy.bramble`,
+						`${DAV}/bramble/x%00y.bramble`,
+						`${DAV}/bramble/x%E0y.bramble`,
+						`/remote.php/dav/files/other/bramble/${SNAP}`,
+						"/elsewhere.bramble",
+					])
+				: undefined,
+		);
+		const keys = (await createWebdavTarget(CFG).list("bramble/")).map((o) => o.key);
+		expect(keys).toEqual([`bramble/${SNAP}`, `my folder/${SNAP}`, "bramble/b.bramble"]);
+	});
+
+	it("go back out as the file they name", async () => {
+		const calls = route(() => undefined);
+		const t = createWebdavTarget(CFG);
+		await t.remove("my folder/a?b#c\\d%2F.bramble");
+		expect(calls.map((c) => c.url)).toEqual([
+			`http://localhost:8080${DAV}/my%20folder/a%3Fb%23c%5Cd%252F.bramble`,
+		]);
+		await expect(t.remove("bramble/../other-app/x.bramble")).rejects.toThrow();
+		await expect(t.list("./")).rejects.toThrow();
+		expect(calls).toHaveLength(1);
+	});
+});
+
+// The credentials are bound to the address's origin as WHATWG reads it (credsOriginOf). Sent on as
+// typed, Foundation on iOS reads `https://a.example\@b.example` as b.example.
+describe("the server address", () => {
+	it("goes out as the host the credentials are bound to, however it was written", async () => {
+		const calls = route(() => undefined);
+		for (const serverUrl of [
+			"https://cloud.example.com\\@evil.example/dav",
+			"https://user:pw@cloud.example.com/dav?x=1#y",
+		]) {
+			await createWebdavTarget({ ...CFG, serverUrl }).remove("bramble/x.bramble");
+		}
+		expect(calls.map((c) => c.url)).toEqual([
+			"https://cloud.example.com/@evil.example/dav/bramble/x.bramble",
+			"https://cloud.example.com/dav/bramble/x.bramble",
+		]);
 	});
 });

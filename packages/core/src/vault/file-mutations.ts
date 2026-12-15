@@ -16,8 +16,9 @@ import type { VaultEntries } from "./entry-mutations";
  * this module: only the FileSealer from the same platform interprets it.
  *
  * `staged` is an IndexedDB key the extension's UI wrote and its offscreen document reads;
- * `path` is a filesystem path a native uniffi call opens directly; `bytes` is the in-memory
- * case, for small files and tests.
+ * `path` is a filesystem path a native uniffi call opens directly; `granted` is the desktop's
+ * token for a file its shell picked or unpacked, which only the shell can turn back into a path;
+ * `bytes` is the in-memory case, for small files and tests.
  *
  * `blob` is what an `<input type=file>` actually yields, and it exists because no platform
  * here can pick a file by path today: the webview has the bytes and native does not. A
@@ -28,6 +29,7 @@ export type FileSource =
 	| { kind: "blob"; blob: Blob }
 	| { kind: "bytes"; bytes: Uint8Array }
 	| { kind: "path"; path: string; size?: number }
+	| { kind: "granted"; token: string; size?: number }
 	| { kind: "staged"; key: string };
 
 /**
@@ -57,7 +59,46 @@ export function decodeFileMeta(json: string): FileMeta {
 	if (typeof parsed.name !== "string" || typeof parsed.mime !== "string") {
 		throw new Error("file metadata is malformed");
 	}
-	return { name: parsed.name, mime: parsed.mime };
+	return { name: shownName(parsed.name), mime: parsed.mime };
+}
+
+// Draws nothing, yet reorders or hides what a name shows: "Invoice\u202Efdp.exe" reads as
+// "Invoiceexe.pdf". Bidi controls and invisible format characters; the desktop's file_name_for
+// (files.rs) drops the same set.
+const INVISIBLE_FORMAT =
+	/[\u061c\u180e\u200b\u200e\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]/g;
+// biome-ignore lint/suspicious/noControlCharactersInRegex: replacing them is the point
+const CONTROL = /[\u0000-\u001f\u007f-\u009f]/g;
+
+/** A name without what validateName refuses: invisible characters dropped, controls made spaces. */
+function cleanName(name: string): string {
+	return name.replace(INVISIBLE_FORMAT, "").replace(CONTROL, " ").trim();
+}
+
+/** The longest start of `s` within `max` UTF-16 units that doesn't split a character. */
+function cut(s: string, max: number): string {
+	let out = "";
+	for (const ch of s) {
+		if (out.length + ch.length > max) break;
+		out += ch;
+	}
+	return out;
+}
+
+/** A sealed name as it may be shown and saved: a record from another device or an import never
+ * passed validateName, so this holds it to the same characters and length. */
+function shownName(name: string): string {
+	return cut(cleanName(name), MAX_NAME_LEN);
+}
+
+/** A file's name as an import seals it. One an attach would refuse (too long, a control or bidi
+ * character) is made one it takes, keeping its extension, rather than keeping the file out. */
+export function importedFileName(name: string): string {
+	const cleaned = cleanName(name);
+	if (cleaned.length <= MAX_NAME_LEN) return cleaned || "attachment";
+	const ext = /\.[\p{L}\p{N}]{1,16}$/u.exec(cleaned)?.[0] ?? "";
+	const stem = cleaned.slice(0, cleaned.length - ext.length);
+	return `${cut(stem, MAX_NAME_LEN - ext.length).trimEnd()}${ext}`;
 }
 
 /** Plaintext bytes per sealed chunk, and the tag each adds. Mirrors core-rust's files.rs. */
@@ -171,8 +212,14 @@ export class AttachmentEntryGoneError extends Error {
 function sourceSize(source: FileSource): number | undefined {
 	if (source.kind === "blob") return source.blob.size;
 	if (source.kind === "bytes") return source.bytes.length;
-	if (source.kind === "path") return source.size;
+	if (source.kind === "path" || source.kind === "granted") return source.size;
 	return undefined;
+}
+
+/** Whether a file is over MAX_ATTACHMENT_BYTES: by its source's own size, else the one `declared`. */
+export function overAttachmentLimit(source: FileSource, declared?: number): boolean {
+	const size = sourceSize(source) ?? declared;
+	return size !== undefined && size > MAX_ATTACHMENT_BYTES;
 }
 
 function validateName(name: string): string {
@@ -256,10 +303,7 @@ export async function sealAttachment(
 	input: Omit<AttachInput, "entryId">,
 ): Promise<SealResult> {
 	const name = validateName(input.name);
-	const size = sourceSize(input.source);
-	if (size !== undefined && size > MAX_ATTACHMENT_BYTES) {
-		throw new AttachmentTooLargeError(MAX_ATTACHMENT_BYTES);
-	}
+	if (overAttachmentLimit(input.source)) throw new AttachmentTooLargeError(MAX_ATTACHMENT_BYTES);
 	return sealer.seal(input.source, { name, mime: input.mime }, { scrub: input.scrub });
 }
 

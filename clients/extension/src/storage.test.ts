@@ -161,6 +161,18 @@ describe("extensionStorage.writeVaultBlob + restore", () => {
 		expect(local[nk(id)]).toBe(bytesToBase64(prev));
 	});
 
+	it("reads the backup without restoring it", async () => {
+		const local = stubChrome();
+		const storage = await loadStorage();
+		await register(storage, "v1");
+		expect(await storage.readVaultBackup?.("v1")).toBeNull();
+		await storage.writeVaultBlob(new Uint8Array([1, 1]), "v1");
+		await storage.writeVaultBlob(new Uint8Array([2, 2]), "v1");
+		expect(await storage.readVaultBackup?.("v1")).toEqual(new Uint8Array([1, 1]));
+		expect(await storage.readVaultBackup?.()).toEqual(new Uint8Array([1, 1]));
+		expect(local[nk("v1")]).toBe(bytesToBase64(new Uint8Array([2, 2])));
+	});
+
 	it("clears any stale backup on the first write (nothing to recover)", async () => {
 		const local = stubChrome();
 		const storage = await loadStorage();
@@ -278,6 +290,26 @@ describe("one-time namespacing migration", () => {
 		expect(local[`sync.group:v`]).toEqual({ groupKey: "gk" });
 		expect(local[VAULT_KEY]).toBeUndefined();
 		expect("legacyBlobVaultId" in reg(local)).toBe(false);
+	});
+
+	it("crash after cutover (flat keys never deleted): a re-run deletes the flat sync private keys", async () => {
+		const keypair = { privateKey: "priv", publicKey: "pub" };
+		const signingKey = { secretKey: "sec", publicKey: "vpub" };
+		const local = stubChrome({
+			[VAULT_REGISTRY_KEY]: { vaults: [{ id: "v", label: "", createdAt: 0 }] },
+			[nk("v")]: bytesToBase64(new Uint8Array([1])),
+			"sync.deviceKeypair": keypair,
+			"sync.signingKey": signingKey,
+			"sync.deviceKeypair:v": keypair,
+			"sync.signingKey:v": signingKey,
+		});
+		const storage = await loadStorage();
+		await storage.hasVaultHandle();
+
+		expect(local["sync.deviceKeypair"]).toBeUndefined();
+		expect(local["sync.signingKey"]).toBeUndefined();
+		expect(local["sync.deviceKeypair:v"]).toEqual(keypair);
+		expect(local["sync.signingKey:v"]).toEqual(signingKey);
 	});
 
 	// Two UI documents (popup + options/pop-out) can each run the no-registry migration with their
@@ -491,6 +523,30 @@ describe("ghost-record reaping", () => {
 		await storage.hasVaultHandle();
 
 		expect(reg(local).vaults.map((v) => v.id)).toEqual(["real", "joining", "crashed"]);
+	});
+
+	// An older version wrote a join's keys, in the clear, before the vault's file.
+	it("takes a dropped record's sync keys with it", async () => {
+		const plain = { publicKey: "pk", privateKey: "sk" };
+		const local = stubChrome({
+			[VAULT_REGISTRY_KEY]: {
+				vaults: [
+					{ id: "ghost", label: "", createdAt: 1 },
+					{ id: "real", label: "", createdAt: 2 },
+				],
+			},
+			[nk("real")]: bytesToBase64(new Uint8Array([1])),
+			"sync.deviceKeypair:ghost": plain,
+			"sync.signingKey:ghost": { publicKey: "pk", secretKey: "sk" },
+			"sync.deviceId:ghost": "d",
+			"sync.deviceKeypair:real": plain,
+		});
+		const storage = await loadStorage();
+		await storage.hasVaultHandle();
+
+		expect(reg(local).vaults.map((v) => v.id)).toEqual(["real"]);
+		expect(Object.keys(local).filter((k) => k.endsWith(":ghost"))).toEqual([]);
+		expect(local["sync.deviceKeypair:real"]).toEqual(plain);
 	});
 
 	it("leaves an intact registry alone", async () => {

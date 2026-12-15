@@ -82,6 +82,9 @@ pub mod handshake;
 // CPace for pairing, keyed by the enrollment's Noise session. See docs/p2p-sync-revocation-hardening.md.
 #[cfg(any(feature = "wasm", feature = "native"))]
 pub mod pake;
+// The short code's ML-KEM seal, keyed like CPace by the courier's Noise session. See docs/post-quantum.md.
+#[cfg(any(feature = "wasm", feature = "native"))]
+pub mod short_code_kem;
 // Public for the same reason as `handshake`: the desktop shell links this crate as an
 // ordinary dependency and re-exposes these to its webview as commands, because its sync host
 // runs in the webview (which has WebRTC) while the crypto stays in this process.
@@ -205,6 +208,10 @@ fn derive_kek_hkdf(hmac_secret: &[u8]) -> Result<Zeroizing<[u8; KEY_LEN]>, Crypt
     Ok(out)
 }
 
+// An AES-256 key schedule holds the key. Without the `zeroize` feature of `aes` this fails the build.
+const fn wiped_on_drop<T: zeroize::ZeroizeOnDrop>() {}
+const _: () = wiped_on_drop::<aes_gcm::aes::Aes256>();
+
 fn aes_encrypt(key: &[u8], iv: &[u8; IV_LEN], plaintext: &[u8]) -> Result<Vec<u8>, CryptoError> {
     Aes256Gcm::new_from_slice(key)
         .map_err(|_| err("key must be 32 bytes"))?
@@ -237,10 +244,21 @@ fn load_vek(bytes: &[u8]) -> Result<(), CryptoError> {
     if bytes.len() != KEY_LEN {
         return Err(err(format!("VEK must be {} bytes", KEY_LEN)));
     }
-    let mut z = Zeroizing::new([0u8; KEY_LEN]);
-    z.copy_from_slice(bytes);
-    *vek_slot().lock().unwrap() = Some(z);
+    // Filled in place: moving a filled array in would leave its bytes on the stack.
+    vek_slot()
+        .lock()
+        .unwrap()
+        .insert(Zeroizing::new([0u8; KEY_LEN]))
+        .copy_from_slice(bytes);
     Ok(())
+}
+
+/// Load a fresh random VEK and return it base64-encoded.
+fn load_new_vek() -> Result<String, CryptoError> {
+    let mut vek = Zeroizing::new([0u8; KEY_LEN]);
+    random_bytes(vek.as_mut_slice())?;
+    load_vek(vek.as_slice())?;
+    Ok(B64.encode(vek.as_slice()))
 }
 
 /// Verifier domain: HMAC-SHA256(KEK, magic_version || slot_id). Compared in
@@ -773,11 +791,7 @@ pub fn lock() {
 #[cfg_attr(feature = "wasm", wasm_bindgen)]
 #[cfg_attr(feature = "ffi", uniffi::export)]
 pub fn generate_vek() -> Result<String, CryptoError> {
-    let mut vek = [0u8; KEY_LEN];
-    random_bytes(&mut vek)?;
-    let encoded = B64.encode(vek);
-    load_vek(&vek)?;
-    Ok(encoded)
+    load_new_vek()
 }
 
 /// Session resume: load a cached VEK (from session storage / the biometric cache)
@@ -785,7 +799,8 @@ pub fn generate_vek() -> Result<String, CryptoError> {
 #[cfg_attr(feature = "wasm", wasm_bindgen)]
 #[cfg_attr(feature = "ffi", uniffi::export)]
 pub fn unlock_with_vek(vek_b64: String) -> Result<(), CryptoError> {
-    let bytes = b64_decode(&vek_b64)?;
+    let vek_b64 = Zeroizing::new(vek_b64);
+    let bytes = Zeroizing::new(b64_decode(&vek_b64)?);
     load_vek(&bytes)
 }
 
@@ -806,11 +821,7 @@ pub fn rotate_vek() -> Result<String, CryptoError> {
     if vek_slot().lock().unwrap().is_none() {
         return Err(err("vault is locked"));
     }
-    let mut new_vek = [0u8; KEY_LEN];
-    random_bytes(&mut new_vek)?;
-    let encoded = B64.encode(new_vek);
-    load_vek(&new_vek)?;
-    Ok(encoded)
+    load_new_vek()
 }
 
 /// Generate a random base64 salt for a password slot.

@@ -1,16 +1,25 @@
 import { describe, expect, it, vi } from "vitest";
+import {
+	fakeCourierWasm,
+	fakeRoom,
+	fakeShortCodeKem,
+	sharedPake,
+} from "../../test/short-code-fakes";
 import { base64ToBytes, bytesToBase64 } from "../../util/bytes";
 import { decodeVaultBlob, findRecoverySlots } from "../../vault-format";
 import type { AdmissionRecord } from "../admission";
+import { keyBoundId } from "../device-clock";
 import {
 	decodeEnrollmentBundle,
 	encodeEnrollmentBundle,
+	encodePairingCode,
 	INVITE_TTL_MS,
 	type WireRecoverySlot,
 } from "../enrollment";
 import { emptyEntriesPayload } from "../entries-payload";
-import { pairingSas } from "../pairing-sas";
+import { type PairingSas, pairingSas } from "../pairing-sas";
 import { addDevice, emptyRoster, type RosterEntry } from "../roster";
+import { SHORT_CODE_ROOM_LABEL, type ShortCode } from "../short-code";
 import { type Channel, makeChannel } from "./channel";
 import {
 	ENROLL_REJECTED,
@@ -26,8 +35,9 @@ import {
 import { introduce, parseIntroduction } from "./enroll-judge";
 import { PASSWORD_MISMATCH } from "./enroll-pake";
 import type { Session } from "./handshake";
-import type { PeerSession } from "./mesh";
+import type { MeshOptions, PeerSession } from "./mesh";
 import { CHUNK_BYTES } from "./secure-channel";
+import { claimShortCode } from "./short-code-courier";
 
 // Covers the provable same-password enforcement added to enrollment: the inviter
 // ships its password-slot verifier in the bundle, and the joiner proves its typed
@@ -69,12 +79,14 @@ const CHECK = { saltB64: b64(16), slotIdB64: b64(16), verifierB64: b64(32) };
 
 const sess: Session = { sessionId: 1, remoteStatic: "joinerpub" };
 
+// A joiner's id is bound to the key it proves in the handshake.
+const JOINER_ID = keyBoundId("joinerpub");
 const ownEntry: RosterEntry = {
-	id: "joiner",
+	id: JOINER_ID,
 	publicKey: "joinerpub",
 	label: "Joiner",
 	addedAt: 0,
-	hlc: { wall: 0, counter: 0, node: "joiner" },
+	hlc: { wall: 0, counter: 0, node: JOINER_ID },
 };
 
 // Fixed, correctly-sized crypto outputs so buildVaultBytes -> encodeVaultBlob (which
@@ -110,11 +122,13 @@ function fakePake() {
 function mockWasm(overrides: Partial<EnrollWasm> = {}): EnrollWasm {
 	return {
 		...fakePake(),
+		...fakeShortCodeKem(),
 		nostr_generate_key: () => ({ secretKey: "AA==", publicKey: "AA==" }),
 		nostr_sign: () => "AA==",
 		nostr_verify: () => true,
 		handshake_enroll_initiator: () => ({ sessionId: 1, message: "" }),
 		handshake_enroll_responder: () => 1,
+		handshake_generate_keypair: () => ({ privateKey: b64(32), publicKey: b64(32) }),
 		handshake_encrypt: (_sid: number, pt: string) => pt, // identity transport
 		handshake_decrypt: (_sid: number, ct: string) => ct,
 		handshake_read: () => ({ done: true }),
@@ -487,6 +501,30 @@ describe("invite lifecycle — single use + bounded waits", () => {
 		expect(approve).not.toHaveBeenCalled();
 		expect(onEnrolled).not.toHaveBeenCalled();
 		expect(String(onEnrollFailed.mock.calls[0]?.[0])).toMatch(/removed/i);
+	});
+
+	it("asks with the code, and keeps it out of the status lines", async () => {
+		const reports: string[] = [];
+		const shown: PairingSas[] = [];
+		const approve = vi.fn(async (sas: PairingSas) => {
+			shown.push(sas);
+			return true;
+		});
+		const handle = makeEnrollHandler(
+			"inviter",
+			hostOpts({ report: (s) => reports.push(s), approve }),
+			vi.fn(),
+		);
+		const peer = invitePeer("aaaaaaaa");
+		prove(peer);
+		peer.push(RECEIPT);
+		await handle(peer.peer);
+		const digits = shown[0]?.digits ?? "";
+		expect(digits).toMatch(/^\d{4} \d{4} \d{4}$/);
+		expect(reports).toContain("waiting for this pairing to be approved");
+		for (const group of digits.split(" ")) {
+			expect(reports.join("\n")).not.toContain(group);
+		}
 	});
 
 	it("a password vault's inviter still re-admits a removed device", async () => {
@@ -980,6 +1018,61 @@ describe("invite lifecycle — single use + bounded waits", () => {
 		expect(onEnrolled).not.toHaveBeenCalled();
 	});
 
+	describe("the joiner's id", () => {
+		const LEGACY = "7f1c4a52-0b6e-4e5f-9a3d-2c8b1e6f4d70";
+		const withId = (id: string): RosterEntry => ({
+			...ownEntry,
+			id,
+			hlc: { ...ownEntry.hlc, node: id },
+		});
+		/** A joiner that knows the master password, presenting `entry`, to an inviter sharing `roster`. */
+		async function join(entry: RosterEntry, roster = emptyRoster()) {
+			const approve = vi.fn(async () => true);
+			const onEnrollFailed = vi.fn();
+			const handle = makeEnrollHandler(
+				"inviter",
+				hostOpts({ approve, onEnrollFailed, roster }),
+				vi.fn(),
+			);
+			const peer = invitePeer("aaaaaaaa");
+			prove(peer, entry);
+			peer.push(RECEIPT);
+			await handle(peer.peer);
+			return { approve, onEnrollFailed, sent: peer.sent };
+		}
+
+		it("is refused when made for another key, before the prompt", async () => {
+			const { approve, onEnrollFailed, sent } = await join(withId(keyBoundId("someone-elses-key")));
+			expect(sent).toEqual([]);
+			expect(approve).not.toHaveBeenCalled();
+			expect(onEnrollFailed).toHaveBeenCalledWith(
+				"That device couldn't be verified, so nothing was sent. Generate a new code and try again.",
+			);
+		});
+
+		it("can be an older version's, which isn't bound to a key", async () => {
+			const { approve } = await join(withId(LEGACY));
+			expect(approve).toHaveBeenCalledOnce();
+		});
+
+		it("can't be one a record names for a member this inviter holds back", async () => {
+			const roster = {
+				...emptyRoster(),
+				records: [
+					{
+						kind: "admit" as const,
+						key: "admitter",
+						devices: [{ id: LEGACY, publicKey: "the-members-key", addedAt: 0 }],
+						sig: "s",
+					},
+				],
+			};
+			const { approve, sent } = await join(withId(LEGACY), roster);
+			expect(sent).toEqual([]);
+			expect(approve).not.toHaveBeenCalled();
+		});
+	});
+
 	it("shows the user the SAS and the joiner's label, and sends only once approved", async () => {
 		const approve = vi.fn(async () => true);
 		const handle = makeEnrollHandler("inviter", hostOpts({ approve }), vi.fn());
@@ -1136,7 +1229,7 @@ describe("invite lifecycle — single use + bounded waits", () => {
 				hostOpts({
 					onInviteExpired: () => void order.push("expired"),
 					join: async () => ({ stop: meshStop }),
-					fetchIce: async () => [],
+					fetchIce: async () => ({ servers: [], ttlSeconds: null }),
 				}),
 			);
 			expect(session).toBeTruthy();
@@ -1173,6 +1266,236 @@ describe("invite lifecycle — single use + bounded waits", () => {
 		} finally {
 			vi.useRealTimers();
 		}
+	});
+
+	describe("with a short code", () => {
+		const shortCode = {
+			code: { room: "4821", secret: "73914562830", relayUrl: "wss://r" } satisfies ShortCode,
+			pairingCode: "bramble-pair-1.e30=",
+		};
+		const WRONG = { ...shortCode.code, secret: "11111111111" };
+
+		/** A fake relay: the enrollment room is inert, the short-code room is `shortRoom` if given. */
+		function rooms(shortRoom?: ReturnType<typeof fakeRoom>, opened?: Promise<void>) {
+			const joined: MeshOptions[] = [];
+			const stops = { enroll: vi.fn(), short: vi.fn() };
+			const join = async (o: MeshOptions) => {
+				joined.push(o);
+				if (o.roomLabel !== SHORT_CODE_ROOM_LABEL) return { stop: stops.enroll };
+				await opened;
+				const inner = await shortRoom?.source({ onPeer: o.onPeer, report: () => {} });
+				return {
+					stop: () => {
+						stops.short();
+						inner?.stop();
+					},
+				};
+			};
+			const room = (label: string) => joined.find((o) => o.roomLabel === label);
+			return {
+				joined,
+				stops,
+				room,
+				opts: { join, fetchIce: async () => ({ servers: [], ttlSeconds: null }) },
+			};
+		}
+
+		it("joins the short-code room, relay-only, on the invite's relay", async () => {
+			const r = rooms();
+			const session = await startEnroll("inviter", hostOpts({ shortCode, ...r.opts }));
+			expect(r.room(SHORT_CODE_ROOM_LABEL)).toMatchObject({ relayUrl: "wss://r", relayOnly: true });
+			expect(r.room("bramble/enroll")?.relayOnly).toBeFalsy();
+			session.stop();
+		});
+
+		it("leaves the short-code room once the invite is claimed", async () => {
+			const r = rooms();
+			const session = await startEnroll(
+				"inviter",
+				hostOpts({ shortCode, ...r.opts, approve: () => new Promise(() => {}) }),
+			);
+			const peer = invitePeer("aaaaaaaa");
+			prove(peer);
+			r.room("bramble/enroll")!.onPeer(peer.peer);
+			await vi.waitFor(() => expect(r.stops.short).toHaveBeenCalled());
+			expect(r.stops.enroll).not.toHaveBeenCalled();
+			session.stop();
+		});
+
+		it("leaves the short-code room when the claim beats its opening", async () => {
+			let open = () => {};
+			const r = rooms(undefined, new Promise((resolve) => (open = resolve)));
+			const log: string[] = [];
+			const starting = startEnroll(
+				"inviter",
+				hostOpts({
+					shortCode,
+					...r.opts,
+					report: (s) => log.push(s),
+					approve: () => new Promise(() => {}),
+				}),
+			);
+			await vi.waitFor(() => expect(r.room(SHORT_CODE_ROOM_LABEL)).toBeDefined());
+			const peer = invitePeer("aaaaaaaa");
+			prove(peer);
+			r.room("bramble/enroll")!.onPeer(peer.peer);
+			await vi.waitFor(() => expect(log).toContain("authenticated ✅, identifying the device…"));
+			open();
+			const session = await starting;
+			expect(r.stops.short).toHaveBeenCalled();
+			session.stop();
+		});
+
+		it("keeps the approval deadline when the claim beats the room's opening", async () => {
+			vi.useFakeTimers();
+			try {
+				let open = () => {};
+				const r = rooms(undefined, new Promise((resolve) => (open = resolve)));
+				const log: string[] = [];
+				const onInviteExpired = vi.fn();
+				const starting = startEnroll(
+					"inviter",
+					hostOpts({
+						shortCode,
+						...r.opts,
+						report: (s) => log.push(s),
+						approve: () => new Promise(() => {}),
+						onInviteExpired,
+					}),
+				);
+				await vi.waitFor(() => expect(r.room(SHORT_CODE_ROOM_LABEL)).toBeDefined());
+				const peer = invitePeer("aaaaaaaa");
+				prove(peer);
+				r.room("bramble/enroll")!.onPeer(peer.peer);
+				await vi.waitFor(() => expect(log).toContain("authenticated ✅, identifying the device…"));
+				open();
+				const session = await starting;
+				session.stop();
+				await vi.advanceTimersByTimeAsync(INVITE_TTL_MS + 1_000);
+				expect(onInviteExpired).not.toHaveBeenCalled();
+			} finally {
+				vi.useRealTimers();
+			}
+		});
+
+		it("says the short code is gone when its room can't open", async () => {
+			const refused = Promise.reject(new Error("relay refused"));
+			refused.catch(() => {});
+			const r = rooms(undefined, refused);
+			const onShortCodeEnded = vi.fn();
+			const session = await startEnroll(
+				"inviter",
+				hostOpts({ shortCode, ...r.opts, onShortCodeEnded }),
+			);
+			expect(onShortCodeEnded).toHaveBeenCalledOnce();
+			session.stop();
+		});
+
+		it("says the short code is gone once it has handed the full code over", async () => {
+			const pake = sharedPake();
+			const shortRoom = fakeRoom();
+			const r = rooms(shortRoom);
+			const onShortCodeEnded = vi.fn();
+			const pairingCode = encodePairingCode({
+				v: 1,
+				groupKey: "Z2s=",
+				inviterPub: "aXA=",
+				psk: "cHNr",
+				relay: "wss://r",
+				exp: Date.now() + INVITE_TTL_MS,
+			});
+			const session = await startEnroll(
+				"inviter",
+				hostOpts({
+					shortCode: { ...shortCode, pairingCode },
+					...r.opts,
+					wasm: inviteWasm(fakeCourierWasm(pake)),
+					onShortCodeEnded,
+				}),
+			);
+			expect(onShortCodeEnded).not.toHaveBeenCalled();
+			await claimShortCode({
+				code: shortCode.code,
+				wasm: fakeCourierWasm(pake),
+				report: () => {},
+				peerSource: shortRoom.source,
+			});
+			await vi.waitFor(() => expect(onShortCodeEnded).toHaveBeenCalledOnce());
+			session.stop();
+		});
+
+		it("leaves the short-code room when the invite is stopped", async () => {
+			const r = rooms();
+			const session = await startEnroll("inviter", hostOpts({ shortCode, ...r.opts }));
+			expect(r.stops.short).not.toHaveBeenCalled();
+			session.stop();
+			await vi.waitFor(() => expect(r.stops.short).toHaveBeenCalled());
+			expect(r.stops.enroll).toHaveBeenCalled();
+		});
+
+		it("leaves the short-code room when the invite expires", async () => {
+			vi.useFakeTimers();
+			try {
+				const r = rooms();
+				await startEnroll("inviter", hostOpts({ shortCode, ...r.opts }));
+				expect(r.stops.short).not.toHaveBeenCalled();
+				await vi.advanceTimersByTimeAsync(INVITE_TTL_MS + 1_000);
+				expect(r.stops.short).toHaveBeenCalled();
+			} finally {
+				vi.useRealTimers();
+			}
+		});
+
+		it("passes wrong tries and the withdrawal on, and the invite stays up", async () => {
+			const pake = sharedPake();
+			const shortRoom = fakeRoom();
+			const r = rooms(shortRoom);
+			const wrong: number[] = [];
+			const onShortCodeWithdrawn = vi.fn();
+			const session = await startEnroll(
+				"inviter",
+				hostOpts({
+					shortCode,
+					...r.opts,
+					wasm: inviteWasm(fakeCourierWasm(pake)),
+					onShortCodeWrongTry: (left) => wrong.push(left),
+					onShortCodeWithdrawn,
+				}),
+			);
+			for (let i = 0; i < 5; i++) {
+				const claim = claimShortCode({
+					code: WRONG,
+					wasm: fakeCourierWasm(pake),
+					report: () => {},
+					peerSource: shortRoom.source,
+				});
+				await expect(claim).rejects.toThrow("That code didn't work");
+			}
+			await vi.waitFor(() => expect(wrong).toEqual([4, 3, 2, 1, 0]));
+			expect(onShortCodeWithdrawn).toHaveBeenCalledOnce();
+			expect(r.stops.enroll).not.toHaveBeenCalled();
+			session.stop();
+		});
+
+		it("never takes a joiner into a short-code room", async () => {
+			const r = rooms();
+			const session = await startEnroll(
+				"joiner",
+				hostOpts({ shortCode, inviterPub: "inviterpub", ...r.opts }),
+			);
+			expect(r.joined.map((o) => o.roomLabel)).toEqual(["bramble/enroll"]);
+			session.stop();
+		});
+
+		it("serves no short code over a local link", async () => {
+			const r = rooms();
+			const session = await startEnroll(
+				"inviter",
+				hostOpts({ shortCode, ...r.opts, peerSource: async () => ({ stop: () => {} }) }),
+			);
+			expect(r.joined).toEqual([]);
+			session.stop();
+		});
 	});
 });
 

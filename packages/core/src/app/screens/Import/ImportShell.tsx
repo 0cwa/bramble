@@ -1,6 +1,7 @@
 import { Plural, Trans, useLingui } from "@lingui/react/macro";
-import { ArrowLeft, ArrowLeftRight, Check, Loader2, ShieldCheck, Upload } from "lucide-react";
+import { ArrowLeft, ArrowLeftRight, Loader2, ShieldCheck, Upload } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { MAX_ATTACHMENT_BYTES } from "../../../backup/archive";
 import { fileSource } from "../../../backup/restore";
 import { usePlatform } from "../../../context/PlatformContext";
 import { importFromOs } from "../../../exchange";
@@ -11,25 +12,39 @@ import {
 import { useFlag } from "../../../hooks/useFlag";
 import { type EntryData, useVault } from "../../../hooks/useVault";
 import { useVaultRegistry } from "../../../hooks/useVaultRegistry";
-import type { ImportParserContext, ImportProvider, PlacedAttachment } from "../../../import";
+import type {
+	ImportAttachment,
+	ImportParserContext,
+	ImportProvider,
+	PlacedAttachment,
+} from "../../../import";
 import {
 	IMPORT_PROVIDERS,
 	type ImportProviderInfo,
 	type ImportResult,
 	kdbxEntriesToResult,
-	parseImport,
 	tallyByType,
 } from "../../../import";
 import { BrambleFileError, DamagedAttachmentError } from "../../../import/bramble";
+import { ParseCrashed, parseOffThread } from "../../../import/parse-off-thread";
 import { tagImport } from "../../../import/tag-import";
 import { base64ToBytes } from "../../../util/bytes";
 import { splitAlreadyImported } from "../../../vault/entry-identity";
-import { plaintextSize } from "../../../vault/file-mutations";
+import {
+	AttachmentEntryGoneError,
+	importedFileName,
+	overAttachmentLimit,
+	plaintextSize,
+} from "../../../vault/file-mutations";
 import { importTag } from "../../../vault/tags";
 import { FilePickerRow } from "../../components/FilePickerRow";
+import { DoneMark } from "../../components/GlyphHeader";
+import { LIST_ROW, RowTile } from "../../components/list-row";
 import { Button } from "../../components/ui/button";
+import { cn } from "../../components/ui/utils";
 import { VaultChoiceList } from "../../components/VaultChoiceList";
 import { useCanAddFiles } from "../../hooks/useCanAddFiles";
+import { useSetupFinished } from "../../hooks/useSetupFinished";
 import { Header } from "./components/Header";
 import { KdbxUnlock } from "./components/KdbxUnlock";
 import { Shell } from "./components/Shell";
@@ -41,6 +56,11 @@ import { kdbxErrorMessage } from "./util/kdbx-error";
 // OOM from a hostile or corrupt file.
 const MAX_IMPORT_FILE_MB = 50;
 const MAX_IMPORT_FILE_BYTES = MAX_IMPORT_FILE_MB * 1024 * 1024;
+const ATTACHMENT_LIMIT_MB = Math.round(MAX_ATTACHMENT_BYTES / (1024 * 1024));
+
+/** An import's file a vault can take. A backup's comes already sealed, from a vault that took it. */
+const fitsVault = (a: ImportAttachment) =>
+	a.source.kind === "sealed" || !overAttachmentLimit(a.source, a.size);
 
 /** Import wizard: pick a provider, parse/decrypt the file, preview, then write into the vault.
  * `onClose` (single-window hosts like mobile) returns to the app; the extension opens import
@@ -57,7 +77,9 @@ export function ImportShell({
 		ready,
 		hasVault,
 		isLocked,
+		vaultOpen,
 		unlock,
+		switchVault,
 		importEntries,
 		openBrambleFile,
 		entries,
@@ -65,13 +87,14 @@ export function ImportShell({
 		describeFile,
 	} = useVault();
 	const { shell, crypto, exchange } = usePlatform();
-	const { vaults, selectVault } = useVaultRegistry();
+	const { vaults, activeId } = useVaultRegistry();
 	const { t } = useLingui();
 	const [provider, setProvider] = useState<ImportProviderInfo | null>(null);
 	const [result, setResult] = useState<ImportResult | null>(null);
 	const [imported, setImported] = useState<number | null>(null);
 	const [importedFiles, setImportedFiles] = useState(0);
 	const [importedTag, setImportedTag] = useState("");
+	useSetupFinished(imported !== null);
 	const [error, setError] = useState<string | null>(null);
 	const [busy, setBusy] = useState(false);
 	// Encrypted .kdbx or .bramble picked, awaiting its password. Kept as the file, not its bytes:
@@ -87,6 +110,8 @@ export function ImportShell({
 	// Where this browser can't add files (see useCanAddFiles), the file's attachments stay out, counted.
 	const canAddFiles = useCanAddFiles();
 	const [skippedFiles, setSkippedFiles] = useState(0);
+	// Files over what a vault takes: left out, counted, and the rest of the file still comes in.
+	const [oversizedFiles, setOversizedFiles] = useState(0);
 	const releaseRef = useRef<(() => Promise<void>) | null>(null);
 	const release = useCallback(() => {
 		const drop = releaseRef.current;
@@ -94,6 +119,9 @@ export function ImportShell({
 		void drop?.().catch(() => {});
 	}, []);
 	useEffect(() => release, [release]);
+	// The file being parsed, in its worker: leaving the screen or picking another file ends it.
+	const parsing = useRef<AbortController | null>(null);
+	useEffect(() => () => parsing.current?.abort(), []);
 	// A lock clears what an import unpacked, so a preview that outlived one would offer files
 	// that are gone. Start over instead, and say why.
 	useEffect(() => {
@@ -102,9 +130,7 @@ export function ImportShell({
 		setResult(null);
 		setProvider(null);
 		setAttachments([]);
-		setError(
-			t`The vault locked, so the attachments read from that file were cleared. Open it again to import them.`,
-		);
+		setError(t`The vault locked. Open the file again to import its attachments.`);
 	}, [isLocked, release, t]);
 
 	// The OS-transfer card shows wherever the build has the plugin; when this particular
@@ -125,8 +151,8 @@ export function ImportShell({
 	// unlocked the claim would otherwise win the race and import into the restored vault
 	// before we knew to ask which vault the user wanted.
 	const [transferPending, setTransferPending] = useState<boolean | null>(null);
-	const [vaultChosen, setVaultChosen] = useState(false);
-	const needsVaultChoice = transferPending === true && vaults.length > 1 && !vaultChosen;
+	const [chosenVault, setChosenVault] = useState<string | null>(null);
+	const needsVaultChoice = transferPending === true && vaults.length > 1 && chosenVault === null;
 	useEffect(() => {
 		if (!exchange) return;
 		void exchange
@@ -159,6 +185,9 @@ export function ImportShell({
 			setPasswordDiffers(split.passwordDiffers);
 			setAttachments(placed);
 			setSkippedFiles(canAddFiles ? 0 : (res.attachments?.length ?? 0));
+			setOversizedFiles(
+				canAddFiles ? (res.attachments ?? []).filter((a) => !fitsVault(a)).length : 0,
+			);
 			const offered = split.fresh.length + split.likelyDuplicates.length + placed.length;
 			if (offered > 0) {
 				setResult({ ...res, imported: split.fresh, byType: tallyByType(split.fresh) });
@@ -177,7 +206,9 @@ export function ImportShell({
 			if (!canAddFiles) return [];
 			const { sameAs, resembles } = splitAlreadyImported(entries, res.imported);
 			const placed: PlacedAttachment[] = [];
-			for (const { entry, ...file } of res.attachments ?? []) {
+			for (const { entry, ...as } of (res.attachments ?? []).filter(fitsVault)) {
+				// A name an attach would refuse is made one it takes, so one odd name can't stop the import.
+				const file = as.source.kind === "sealed" ? as : { ...as, name: importedFileName(as.name) };
 				let to = typeof entry === "string" ? entry : (sameAs.get(entry) ?? entry);
 				if (typeof to !== "string" && !withHeldBack) to = resembles.get(to) ?? to;
 				if (typeof to !== "string") {
@@ -202,8 +233,10 @@ export function ImportShell({
 	// been all that was new.
 	const nothingNew = (res: ImportResult) =>
 		!canAddFiles && res.attachments?.length
-			? t`The only new things in this file are attachments, which this browser can add only once it's linked to the Bramble desktop app.`
-			: t`Everything in this file is already in your vault, so there is nothing to import.`;
+			? t`Only the attachments in this file are new. Link this browser to the Bramble desktop app to add them.`
+			: res.attachments?.some((a) => !fitsVault(a))
+				? t`The only new things in this file are attachments over ${ATTACHMENT_LIMIT_MB} MB, which a vault can't hold.`
+				: t`Everything in this file is already in your vault.`;
 	const importHeldBack = async () => {
 		setResult((r) => {
 			if (!r) return r;
@@ -218,9 +251,12 @@ export function ImportShell({
 
 	const claimed = useRef(false);
 	useEffect(() => {
-		if (!exchange || !ready || isLocked || claimed.current) return;
+		// The transfer is read against what is loaded, so only once that is the destination: a vault
+		// picked below opens only after the one that was open has locked.
+		if (!exchange || !ready || !vaultOpen || claimed.current) return;
 		// Wait for the peek, then for the destination if one has to be chosen.
 		if (transferPending === null || needsVaultChoice) return;
+		if (chosenVault !== null && chosenVault !== activeId) return;
 		claimed.current = true;
 		void (async () => {
 			setBusy(true);
@@ -237,7 +273,17 @@ export function ImportShell({
 				setBusy(false);
 			}
 		})();
-	}, [exchange, ready, isLocked, transferPending, needsVaultChoice, parserContext, showResult]);
+	}, [
+		exchange,
+		ready,
+		vaultOpen,
+		transferPending,
+		needsVaultChoice,
+		chosenVault,
+		activeId,
+		parserContext,
+		showResult,
+	]);
 
 	// Wait for hydration before rendering, else we flash the wrong state.
 	if (!ready) {
@@ -260,8 +306,9 @@ export function ImportShell({
 				<Header subtitle={t`Choose the vault these items should go into`} />
 				<VaultChoiceList
 					onSelect={(id) => {
-						selectVault(id);
-						setVaultChosen(true);
+						setChosenVault(id);
+						// Lock the open vault first, so nothing is read against it.
+						if (id !== activeId) void switchVault(id).catch(() => setChosenVault(null));
 					}}
 				/>
 			</Shell>
@@ -272,7 +319,7 @@ export function ImportShell({
 		return (
 			<Shell onClose={onClose}>
 				<Header subtitle={t`You need a vault before you can import into it`} />
-				<div className="rounded-lg border border-border/50 bg-card/50 backdrop-blur-sm p-6 text-center space-y-4">
+				<div className="text-center space-y-4">
 					<p className="text-sm text-muted-foreground">
 						<Trans>Set up your {shell.appName} vault first, then come back to import.</Trans>
 					</p>
@@ -289,16 +336,13 @@ export function ImportShell({
 		);
 	}
 
-	if (isLocked) return <UnlockGate onUnlock={unlock} />;
-
+	// Ahead of the lock check: a finished import needs no vault, so a lock doesn't cover its summary.
 	if (imported !== null) {
 		return (
 			<Shell onClose={onClose}>
-				<div className="rounded-lg border border-border/50 bg-card/50 backdrop-blur-sm p-8 text-center space-y-3">
-					<div className="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-linear-to-br from-primary to-primary/80">
-						<Check className="w-7 h-7 text-primary-foreground" />
-					</div>
-					<h1 className="text-2xl">
+				<div className="text-center space-y-3">
+					<DoneMark />
+					<h1 className="font-heading text-2xl leading-tight">
 						{imported > 0 ? (
 							<Trans>Imported {imported} items</Trans>
 						) : (
@@ -320,21 +364,11 @@ export function ImportShell({
 						</p>
 					)}
 					<p className="text-sm text-muted-foreground">
-						{provider?.viaSystem ? (
-							// Nothing was written to disk: the OS moved the payload app to app.
-							<Trans>
-								They're in your vault now. The transfer happened directly between the two apps, so
-								there's no file to clean up.
-							</Trans>
-						) : provider?.id === "bramble" ? (
-							<Trans>
-								They're in your vault now. The file is still encrypted, so it's safe to keep.
-							</Trans>
+						{provider?.viaSystem || provider?.id === "bramble" ? (
+							// No plain-text file to delete: the OS moved the payload app to app, or the file is encrypted.
+							<Trans>They're in your vault now.</Trans>
 						) : (
-							<Trans>
-								They're in your vault now. For your safety, delete the export file you just
-								imported, as it holds your passwords in plain text.
-							</Trans>
+							<Trans>They're in your vault now. Delete the export file.</Trans>
 						)}
 					</p>
 					{onClose && (
@@ -347,10 +381,15 @@ export function ImportShell({
 		);
 	}
 
+	if (isLocked) return <UnlockGate onUnlock={unlock} />;
+
 	const onFile = async (p: ImportProviderInfo, file: File | undefined) => {
 		if (!file) return;
 		setError(null);
 		setBusy(true);
+		parsing.current?.abort();
+		const parse = new AbortController();
+		parsing.current = parse;
 		try {
 			// A .bramble backup carries its attachments; only its vault is ever read whole, and
 			// that has its own ceiling (see openBackup).
@@ -365,7 +404,7 @@ export function ImportShell({
 				return;
 			}
 			const raw = p.reads === "text" ? await file.text() : new Uint8Array(await file.arrayBuffer());
-			const res = await parseImport(p.id as ImportProvider, raw, parserContext);
+			const res = await parseOffThread(p.id as ImportProvider, raw, parserContext, parse.signal);
 			if (res.imported.length === 0) {
 				// Distinguish an empty file from one where all items failed validation.
 				const noun = res.skipped === 1 ? t`item` : t`items`;
@@ -382,9 +421,18 @@ export function ImportShell({
 			}
 			setProvider(p);
 		} catch (err) {
-			setError(err instanceof Error ? err.message : t`Couldn't read this file.`);
+			if (parse.signal.aborted) return;
+			setError(
+				err instanceof Error && !(err instanceof ParseCrashed)
+					? err.message
+					: t`Couldn't read this file.`,
+			);
 		} finally {
-			setBusy(false);
+			// A newer file took over: the screen is its to settle.
+			if (parsing.current === parse) {
+				parsing.current = null;
+				setBusy(false);
+			}
 		}
 	};
 
@@ -407,9 +455,7 @@ export function ImportShell({
 				return;
 			}
 			if (showResult(res) === 0) {
-				setError(
-					t`Everything in that transfer is already in your vault, so there is nothing to import.`,
-				);
+				setError(t`Everything in that transfer is already in your vault.`);
 				return;
 			}
 			setProvider(p);
@@ -496,9 +542,11 @@ export function ImportShell({
 			setError(
 				err instanceof DamagedAttachmentError
 					? t`An attachment in this backup is damaged, so nothing was imported. You can still restore it as a separate vault.`
-					: err instanceof Error
-						? err.message
-						: t`Couldn't write to the vault.`,
+					: err instanceof AttachmentEntryGoneError
+						? t`An entry these attachments go on was deleted on another device, so nothing was imported. Choose the file again.`
+						: err instanceof Error
+							? err.message
+							: t`Couldn't write to the vault.`,
 			);
 		} finally {
 			setBusy(false);
@@ -509,14 +557,14 @@ export function ImportShell({
 		return (
 			<Shell onClose={onClose}>
 				<Header subtitle={t`Review what we found in your ${provider.label} export`} />
-				<div className="rounded-lg border border-border/50 bg-card/50 backdrop-blur-sm overflow-hidden">
-					<div className="p-4 space-y-3">
+				<div>
+					<div className="space-y-3">
 						<div className="flex items-center gap-2.5">
-							<ShieldCheck className="w-5 h-5 text-primary shrink-0" />
-							<p className="text-sm">
+							<ShieldCheck className="w-5 h-5 text-tint-ink shrink-0" />
+							<p className="text-base">
 								{result.imported.length > 0 ? (
 									<Trans>
-										<span className="text-base">{result.imported.length}</span> items ready to
+										<span className="font-semibold">{result.imported.length}</span> items ready to
 										import
 									</Trans>
 								) : (
@@ -530,12 +578,29 @@ export function ImportShell({
 							</p>
 						)}
 						<AttachmentsLine placed={attachments} />
+						{provider.viaSystem && (
+							// Apple's transfer has no kind for files (#321).
+							<p className="text-xs text-muted-foreground">
+								<Trans>
+									Attachments don't come with a transfer. Import an export file to bring them.
+								</Trans>
+							</p>
+						)}
 						{skippedFiles > 0 && (
 							<p className="text-xs text-muted-foreground">
 								<Plural
 									value={skippedFiles}
-									one="# attachment in this file is left out: this browser can add files only once it's linked to the Bramble desktop app."
-									other="# attachments in this file are left out: this browser can add files only once it's linked to the Bramble desktop app."
+									one="# attachment is left out. Link this browser to the Bramble desktop app to add files."
+									other="# attachments are left out. Link this browser to the Bramble desktop app to add files."
+								/>
+							</p>
+						)}
+						{oversizedFiles > 0 && (
+							<p className="text-xs text-warning">
+								<Plural
+									value={oversizedFiles}
+									one={`# attachment in this file is over ${ATTACHMENT_LIMIT_MB} MB, so it's left out.`}
+									other={`# attachments in this file are over ${ATTACHMENT_LIMIT_MB} MB, so they're left out.`}
 								/>
 							</p>
 						)}
@@ -559,18 +624,13 @@ export function ImportShell({
 						)}
 						{duplicates > 0 && (
 							<p className="text-xs text-muted-foreground">
-								<Trans>
-									{duplicates} more were already in your vault and will not be added again.
-								</Trans>
+								<Trans>{duplicates} more are already in your vault.</Trans>
 							</p>
 						)}
 						{heldBack.length > 0 && (
 							<div className="space-y-2">
 								<p className="text-xs text-muted-foreground">
-									<Trans>
-										{heldBack.length} more look like entries you already have (the same site,
-										username and password, or the same card number), so they are held back.
-									</Trans>
+									<Trans>{heldBack.length} more look like entries you already have.</Trans>
 								</p>
 								<Button variant="secondary" size="sm" onClick={importHeldBack} disabled={busy}>
 									<Trans>Import them anyway</Trans>
@@ -580,8 +640,8 @@ export function ImportShell({
 						{passwordDiffers > 0 && (
 							<p className="text-xs text-muted-foreground">
 								<Trans>
-									{passwordDiffers} share a site and username with an entry you already have, but
-									with a different password. They will be added as new entries.
+									{passwordDiffers} match an entry you already have, but with a different password.
+									They will be added as new entries.
 								</Trans>
 							</p>
 						)}
@@ -599,9 +659,9 @@ export function ImportShell({
 						)}
 						{error && <p className="text-xs text-destructive">{error}</p>}
 					</div>
-					<div className="p-4 bg-muted/30 border-t border-border/50 flex items-center justify-between gap-3">
+					<div className="mt-5 pt-4 border-t border-border flex items-center justify-between gap-3">
 						<Button
-							variant="secondary"
+							variant="text"
 							size="none"
 							onClick={() => {
 								release();
@@ -611,14 +671,15 @@ export function ImportShell({
 								setError(null);
 							}}
 							disabled={busy}
-							className="px-4 py-2 text-sm hover:bg-background/50"
+							className="gap-1.5 px-2 py-1 text-sm"
 						>
 							<ArrowLeft className="w-3.5 h-3.5" />
 							<Trans>Choose another file</Trans>
 						</Button>
 						<Button
 							variant="primary"
-							size="md"
+							size="none"
+							className="px-4 py-2 text-sm font-semibold"
 							onClick={runImport}
 							disabled={busy || (result.imported.length === 0 && attachments.length === 0)}
 						>
@@ -667,11 +728,11 @@ export function ImportShell({
 			<Header
 				subtitle={
 					backupOnly
-						? t`Add an encrypted .bramble backup or export to this vault. Entries you already have aren't added twice.`
+						? t`Add an encrypted .bramble backup or export to this vault. Does not replace on conflict.`
 						: t`Bring your logins, cards and notes over from another manager`
 				}
 			/>
-			<div className="space-y-2.5">
+			<div className="border-t border-border">
 				{providers.map((p) =>
 					p.viaSystem ? (
 						<button
@@ -679,24 +740,27 @@ export function ImportShell({
 							type="button"
 							disabled={busy || exchangeBlocked !== null}
 							onClick={() => void onSystemTransfer(p)}
-							className="w-full flex items-center gap-3 p-4 rounded-lg border border-border/50 bg-card/50 backdrop-blur-sm text-left hover:border-border hover:bg-card/80 active:scale-[0.99] transition-all disabled:opacity-60"
+							className={cn(LIST_ROW, "disabled:opacity-60 disabled:cursor-default")}
 						>
-							<div className="icon-sized flex items-center justify-center w-10 h-10 rounded-lg bg-linear-to-br from-primary/20 to-primary/10 shrink-0">
-								<ArrowLeftRight className="w-4 h-4 text-primary" />
-							</div>
+							<RowTile>
+								<ArrowLeftRight className="w-4 h-4" />
+							</RowTile>
 							<div className="min-w-0 flex-1">
-								<p className="text-sm">{p.label}</p>
-								<p className="text-xs text-muted-foreground">{exchangeBlocked ?? p.blurb}</p>
+								<p className="text-base font-semibold leading-tight">{p.label}</p>
+								<p className="text-xs leading-snug text-muted-foreground">
+									{exchangeBlocked ?? p.blurb}
+								</p>
 							</div>
 						</button>
 					) : (
 						<FilePickerRow
 							key={p.id}
 							accept={p.accept}
-							icon={<span className="text-sm text-primary">{p.label.charAt(0)}</span>}
+							icon={p.label.charAt(0).toUpperCase()}
+							iconName={p.label}
 							title={p.label}
 							subtitle={p.blurb}
-							trailing={<Upload className="w-4 h-4 text-muted-foreground shrink-0" />}
+							trailing={<Upload className="flex-none w-4 h-4 text-muted-foreground" />}
 							onPick={(file) => onFile(p, file)}
 						/>
 					),
@@ -710,10 +774,7 @@ export function ImportShell({
 			)}
 			{error && <p className="text-sm text-destructive text-center mt-4">{error}</p>}
 			<p className="text-xs text-muted-foreground text-center mt-6">
-				<Trans>
-					Files are read on this device only. Nothing is uploaded. Delete the export file once
-					you're done.
-				</Trans>
+				<Trans>Delete the export file once you're done.</Trans>
 			</p>
 		</Shell>
 	);

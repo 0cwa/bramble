@@ -72,6 +72,46 @@ describe("createS3Target with an injected transport", () => {
 		]);
 	});
 
+	it("lists every page, sending each token back as it came", async () => {
+		const page = (keys: string[], token?: string) =>
+			`<ListBucketResult><IsTruncated>${token ? "true" : "false"}</IsTruncated>${
+				token ? `<NextContinuationToken>${token}</NextContinuationToken>` : ""
+			}${keys.map((k) => `<Contents><Key>${k}</Key><Size>1</Size></Contents>`).join("")}</ListBucketResult>`;
+		const pages = [page(["bramble/a"], "12345678901234567890123"), page(["bramble/b"])];
+		const sent: BackupHttpRequest[] = [];
+		const transport: BackupTransport = {
+			async send(req) {
+				sent.push(req);
+				return { status: 200, ok: true, body: new TextEncoder().encode(pages.shift()) };
+			},
+		};
+		const objects = await createS3Target(CFG, transport).list("bramble/");
+		expect(objects.map((o) => o.key)).toEqual(["bramble/a", "bramble/b"]);
+		expect(new URL(sent[1]?.url ?? "").searchParams.get("continuation-token")).toBe(
+			"12345678901234567890123",
+		);
+	});
+
+	it("gives up on a listing that never ends, rather than listing forever", async () => {
+		const { transport, sent } = recorder(
+			"<ListBucketResult><IsTruncated>true</IsTruncated><NextContinuationToken>again</NextContinuationToken></ListBucketResult>",
+		);
+		await expect(createS3Target(CFG, transport).list("bramble/")).rejects.toThrow();
+		expect(sent).toHaveLength(100);
+	});
+
+	// A transport may cap any other reply; a backup has no size limit.
+	it("marks only the download of a whole backup as one", async () => {
+		const { transport, sent } = recorder(LISTING);
+		const target = createS3Target(CFG, transport);
+		await target.get("bramble/x.bramble");
+		await target.list("bramble/");
+		expect(sent.map((r) => [r.method, r.archive === true])).toEqual([
+			["GET", true],
+			["GET", false],
+		]);
+	});
+
 	it("surfaces a failed status as an error", async () => {
 		const { transport } = recorder("denied", 403);
 		await expect(createS3Target(CFG, transport).get("bramble/x")).rejects.toThrow(/403/);
@@ -247,5 +287,38 @@ describe("S3 multipart, for a backup too big for one request", () => {
 			k.endsWith("-vaaaaaaaa.bramble"),
 		);
 		expect([...s3.uploads.keys()].sort()).toEqual(["fresh", "theirs"]);
+	});
+});
+
+// The credentials are bound to the endpoint's origin as WHATWG reads it (credsOriginOf). Sent on as
+// typed, Foundation on iOS reads `https://a.example\@b.example` as b.example.
+describe("the endpoint", () => {
+	it("goes out as the host the credentials are bound to, however it was written", async () => {
+		const { transport, sent } = recorder();
+		for (const endpoint of [
+			"https://s3.example.com\\@evil.example",
+			"https://u:p@s3.example.com/?x#y",
+		]) {
+			await createS3Target({ ...CFG, endpoint }, transport).remove("bramble/x.bramble");
+		}
+		expect(sent.map((r) => r.url)).toEqual([
+			"https://s3.example.com/@evil.example/mybucket/bramble/x.bramble",
+			"https://s3.example.com/mybucket/bramble/x.bramble",
+		]);
+	});
+});
+
+// A listing's keys come from whoever can write to the bucket, and one goes back out as a DELETE.
+describe("object keys", () => {
+	it("go out encoded the way they are signed, and never with a dot segment", async () => {
+		const { transport, sent } = recorder();
+		const target = createS3Target(CFG, transport);
+		await target.remove("my folder/a?b#c(1).bramble");
+		expect(sent.map((r) => r.url)).toEqual([
+			"https://s3.us-west-002.backblazeb2.com/mybucket/my%20folder/a%3Fb%23c%281%29.bramble",
+		]);
+		await expect(target.remove("bramble/../../otherbucket/x.bramble")).rejects.toThrow();
+		await expect(target.get("./x.bramble")).rejects.toThrow();
+		expect(sent).toHaveLength(1);
 	});
 });

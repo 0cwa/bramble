@@ -4,6 +4,7 @@ import { api } from "../platform-api";
 import { sendToOffscreen } from "./offscreen-client";
 import { getAutoLockMinutes } from "./prefs";
 import { clearSession, vaultLocked } from "./session";
+import { CLOSE_DEBOUNCE_MS } from "./view-lock-windows";
 
 // "Immediate" auto-lock (pref.autoLockMinutes < 0): the vault is only unlocked while an
 // extension view is open. Each view (popup, pop-out window, options page) holds a runtime
@@ -14,8 +15,12 @@ import { clearSession, vaultLocked } from "./session";
 // A pop-out hands off popup -> detached window, briefly leaving zero views open; the popup's
 // port disconnects a beat before the new window connects. armViewGrace() (called when a
 // pop-out is requested) keeps the vault unlocked across that gap.
+//
+// A setup tab on its finished screen ("Vault ready") posts VIEW_FINISHED and stops counting as
+// open, or it would hold off the lock until someone closed it. The vault isn't locked there and
+// then, so whoever just typed a password isn't asked for it again: the next view to close locks.
 const VIEW_PORT = "tp-view"; // must match view-port.ts (page side)
-const CLOSE_DEBOUNCE_MS = 150; // near-instant lock on a real close, minus event jitter
+const VIEW_FINISHED = "finished"; // must match view-port.ts (page side)
 const POPOUT_GRACE_MS = 8_000; // popup -> detached-window handoff can be slow to reconnect
 
 const openViews = new Set<chrome.runtime.Port>();
@@ -66,6 +71,9 @@ export function startViewLock(): void {
 			clearTimeout(timer); // a view is open again: cancel any pending close -> lock
 			timer = undefined;
 		}
+		port.onMessage.addListener((message) => {
+			if (message === VIEW_FINISHED) openViews.delete(port);
+		});
 		port.onDisconnect.addListener(() => {
 			openViews.delete(port);
 			if (openViews.size === 0) scheduleCheck();

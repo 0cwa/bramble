@@ -1,8 +1,9 @@
 import { createHash } from "node:crypto";
 import { readFileSync, rmSync } from "node:fs";
 import type { BrowserContext, Page } from "@playwright/test";
-import { launchExtensionContext } from "../extension/fixtures";
-import { optionsUrl, popupUrl, STRONG_PW } from "../extension/helpers";
+import { launchPeerBrowser } from "../extension/fixtures";
+import { attachmentRow, optionsUrl, popupUrl, STRONG_PW } from "../extension/helpers";
+import { fullCode } from "../sync/fixtures";
 import { adb, adbReverse, adbShell, expect, test } from "./fixtures";
 
 // An attachment crosses between the extension and the SHIPPED Android app, both ways, over the
@@ -25,17 +26,13 @@ async function launchInviter(): Promise<{
 	extensionId: string;
 	profileDir: string;
 }> {
-	const { context, extensionId, profileDir } = await launchExtensionContext();
+	const { context, extensionId, profileDir } = await launchPeerBrowser();
 	const page = await context.newPage();
 	page.setDefaultTimeout(60_000);
 	await page.goto(optionsUrl(extensionId));
 	await page.locator("#root").waitFor();
 	return { context, page, extensionId, profileDir };
 }
-
-/** The attachment's own row: the entry card around it matches the same text. */
-const attachmentRow = (page: Page, name: string) =>
-	page.locator("div.rounded-lg.border").filter({ hasText: name }).last();
 
 test("an attachment crosses between the extension and the phone, both ways", async ({
 	page: device,
@@ -82,7 +79,8 @@ test("an attachment crosses between the extension and the phone, both ways", asy
 
 		await inviter.page.getByRole("button", { name: "Settings" }).click();
 		await inviter.page.getByRole("button", { name: "Sync", exact: true }).click();
-		// Device sync's, which comes before the Mailbox card's.
+		await inviter.page.getByRole("button", { name: /^Devices/ }).click();
+		// The Devices page's.
 		await inviter.page
 			.getByRole("button", { name: /Advanced/i })
 			.first()
@@ -95,7 +93,7 @@ test("an attachment crosses between the extension and the phone, both ways", asy
 			.click();
 		await inviter.page.locator('input[type="password"]').first().fill(STRONG_PW);
 		await inviter.page.getByRole("button", { name: "Continue", exact: true }).click();
-		const code = await inviter.page.locator("textarea[readonly]").inputValue();
+		const code = await fullCode(inviter.page);
 
 		// --- joiner: the app on the device ---
 		const joinTab = device.getByRole("button", { name: /^Join a device$/i });
@@ -106,9 +104,9 @@ test("an attachment crosses between the extension and the phone, both ways", asy
 			await device.getByRole("button", { name: /Create new vault/i }).click();
 		}
 		await joinTab.click();
-		const paste = device.getByRole("button", { name: /Paste code instead/i });
+		const paste = device.getByRole("button", { name: /Enter code instead/i });
 		if (await paste.isVisible().catch(() => false)) await paste.click();
-		await device.getByPlaceholder(/Paste the code from your other device/i).fill(code);
+		await device.getByPlaceholder(/Type the 16-digit code/i).fill(code);
 		await device.getByLabel(/Master password/i).fill(STRONG_PW);
 		await device.getByRole("button", { name: /Join vault/i }).click();
 		await expect(inviter.page.getByText(/Is this your device\?/i)).toBeVisible({
@@ -158,9 +156,9 @@ test("an attachment crosses between the extension and the phone, both ways", asy
 			.setInputFiles({ name: "from-phone.jpg", mimeType: "image/jpeg", buffer: fromPhone });
 		await expect(device.getByText("from-phone.jpg")).toBeVisible({ timeout: 120_000 });
 
+		// The window comes back on the entry it was left on.
 		await inviter.page.reload();
-		await goVault.click();
-		await inviter.page.getByText(NAME).click();
+		await expect(inviter.page.getByRole("heading", { name: NAME })).toBeVisible();
 		const inExt = attachmentRow(inviter.page, "from-phone.jpg");
 		await expect(inExt.getByRole("button", { name: "Open attachment" })).toBeVisible({
 			timeout: 300_000,
@@ -189,7 +187,7 @@ test("an attachment crosses between the extension and the phone, both ways", asy
 					.last()
 					.click();
 				await expect(
-					device.getByText(/Choose a vault|Welcome to Bramble|master password to unlock/i).first(),
+					device.getByText(/Choose a vault|Welcome to Bramble|^Locked$/i).first(),
 				).toBeVisible();
 			} catch {
 				// Leave it rather than flailing: a stray vault named after this test is obvious.

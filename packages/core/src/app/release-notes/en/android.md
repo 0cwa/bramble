@@ -1,11 +1,10 @@
 ---
-version: 0.38.0
+version: 0.40.0
 ---
 
-Each vault can now have its own colors, including Catppuccin's palettes.
+Autofill lets you switch vaults.
 
-- Give each vault its own colors in Settings → Appearance: Bramble's, or Catppuccin's Frappé, Macchiato or Mocha. The colors follow the vault to your other devices.
-- You can now import from mSecure, using the CSV its Mac or Windows app exports.
-- Imports from 1Password keep the choices in dropdown fields, show dates as dates, and keep websites on items that aren't logins.
-- If another device saves something this version doesn't know yet, it shows with a note to update Bramble instead of stopping your list from loading.
-- If a sync server loses its data, your devices send each other a full copy when they reconnect, so no change goes missing.
+- With more than one vault, autofill starts on the vault you opened last, and you can switch from its screens.
+- Give a backup destination a name, and each backup card says where it backs up to.
+- A KeePass export opens in KeePassXC even when a value holds a control character.
+- Dark mode's dimmer text is easier to read, and dropdowns follow the Dark or Light theme you picked.

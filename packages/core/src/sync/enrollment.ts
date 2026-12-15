@@ -4,8 +4,8 @@
 // sole authenticator of the joiner. What limits the damage is the invite lifecycle (expiry,
 // single use, the SAS gate), not the code's contents. See docs/p2p-sync.md "Pairing code".
 
-import { z } from "zod";
 import { bytesToBase64 } from "../util/bytes";
+import { z } from "../zod";
 import { EntriesPayloadSchema, forSending } from "./entries-payload";
 import { RosterPayloadSchema } from "./roster";
 
@@ -47,6 +47,9 @@ export const PairingCodeSchema = z.object({
 	was: z.array(z.string()).optional(),
 });
 export type PairingCode = z.infer<typeof PairingCodeSchema>;
+
+export const PAIRING_CODE_EXPIRED =
+	"That pairing code has expired. Generate a new one and try again.";
 
 /** True when this code's window has passed, so the joiner can refuse it before prompting for a
  * password or spinning up a mesh. A code without `exp` (an older inviter) never expires here;

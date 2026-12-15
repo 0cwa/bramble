@@ -1,8 +1,8 @@
 // VLT1 v2 multi-key vault blob format. See docs/vault-format.md.
 
-import { z } from "zod";
 import { VersionVectorSchema } from "./sync/causal";
 import { HlcSchema } from "./sync/hlc";
+import { z } from "./zod";
 
 export const MAGIC = new Uint8Array([0x56, 0x4c, 0x54, 0x31]);
 export const VERSION = 0x02;
@@ -143,7 +143,7 @@ function encodePasswordPayload(slot: PasswordSlot | RecoverySlot): Uint8Array {
 	return out;
 }
 
-function encodeWebauthnPayload(slot: WebauthnSlot): Uint8Array {
+export function encodeWebauthnPayload(slot: WebauthnSlot): Uint8Array {
 	const out = new Uint8Array(WEBAUTHN_FIXED_LEN + slot.credentialId.length);
 	let off = 0;
 	out.set(slot.slotId, off);
@@ -186,7 +186,7 @@ function slicePasswordFields(payload: Uint8Array) {
 	return { slotId, salt, verifier, wrapIv, wrappedVek };
 }
 
-function decodeWebauthnPayload(payload: Uint8Array): WebauthnSlot {
+export function decodeWebauthnPayload(payload: Uint8Array): WebauthnSlot {
 	if (payload.length < WEBAUTHN_FIXED_LEN + 1) {
 		throw new Error(`webauthn slot payload too short: ${payload.length}`);
 	}
@@ -233,11 +233,9 @@ function decodeSlotPayload(kind: number, payload: Uint8Array): Slot {
 	return { kind, payload };
 }
 
-/** Serialize a vault to the VLT1 v2 byte layout. */
-export function encodeVaultBlob(blob: VaultBlob): Uint8Array {
-	const v = VaultBlobSchema.parse(blob);
-
-	const slotPayloads = v.slots.map(encodeSlotPayload);
+/** The slot records (each TLV) as they sit in the file, without the count before them. */
+function encodeSlotRecords(slots: Slot[]): Uint8Array {
+	const slotPayloads = slots.map(encodeSlotPayload);
 	let totalSlotsLen = 0;
 	for (const payload of slotPayloads) {
 		if (payload.length > 0xffff) {
@@ -245,24 +243,43 @@ export function encodeVaultBlob(blob: VaultBlob): Uint8Array {
 		}
 		totalSlotsLen += TLV_PREFIX_LEN + payload.length;
 	}
+	const out = new Uint8Array(totalSlotsLen);
+	let off = 0;
+	for (let i = 0; i < slots.length; i++) {
+		const payload = slotPayloads[i]!;
+		out[off++] = slots[i]!.kind;
+		out[off++] = (payload.length >> 8) & 0xff;
+		out[off++] = payload.length & 0xff;
+		out.set(payload, off);
+		off += payload.length;
+	}
+	return out;
+}
+
+/** A vault's slots exactly as its file holds them: the count, then each TLV record. */
+export function encodeSlots(slots: Slot[]): Uint8Array {
+	const records = encodeSlotRecords(VaultBlobSchema.shape.slots.parse(slots));
+	const out = new Uint8Array(1 + records.length);
+	out[0] = slots.length;
+	out.set(records, 1);
+	return out;
+}
+
+/** Serialize a vault to the VLT1 v2 byte layout. */
+export function encodeVaultBlob(blob: VaultBlob): Uint8Array {
+	const v = VaultBlobSchema.parse(blob);
+	const records = encodeSlotRecords(v.slots);
 
 	const out = new Uint8Array(
-		HEADER_FIXED_LEN + totalSlotsLen + LEN_IV + v.entriesCiphertext.length,
+		HEADER_FIXED_LEN + records.length + LEN_IV + v.entriesCiphertext.length,
 	);
 	let off = 0;
 	out.set(MAGIC, off);
 	off += MAGIC.length;
 	out[off++] = VERSION;
 	out[off++] = v.slots.length;
-	for (let i = 0; i < v.slots.length; i++) {
-		const slot = v.slots[i]!;
-		const payload = slotPayloads[i]!;
-		out[off++] = slot.kind;
-		out[off++] = (payload.length >> 8) & 0xff;
-		out[off++] = payload.length & 0xff;
-		out.set(payload, off);
-		off += payload.length;
-	}
+	out.set(records, off);
+	off += records.length;
 	out.set(v.entriesIv, off);
 	off += LEN_IV;
 	out.set(v.entriesCiphertext, off);

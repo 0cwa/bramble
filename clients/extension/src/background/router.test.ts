@@ -39,7 +39,7 @@ describe("router dispatch", () => {
 		const { handled, resp } = await bg.send({ type: "CRYPTO_GENERATE_VEK" });
 		expect(handled).toBe(true);
 		// Raw offscreen envelope, NOT re-wrapped as { ok: true, data: { ok, data } }.
-		expect(resp).toEqual({ ok: true, data: "VEK_GENERATED" });
+		expect(resp).toEqual({ ok: true, data: null });
 	});
 
 	it("wraps a thrown handler error as { ok: false, error: String(err) }", async () => {
@@ -69,7 +69,23 @@ describe("router dispatch", () => {
 	it("allows CRYPTO_* from an extension-context sender", async () => {
 		const bg = await loadBackground();
 		const { resp } = await bg.send({ type: "CRYPTO_GENERATE_VEK" }, extensionSender);
-		expect(resp).toEqual({ ok: true, data: "VEK_GENERATED" });
+		expect(resp).toEqual({ ok: true, data: null });
+	});
+
+	// The picker and the save card's Username box are extension pages framed in a web page. If
+	// script ever ran in one, it must not be the extension: the page chose when it loaded.
+	it("rejects CRYPTO_* and SYNC_* from an extension page framed in a web page", async () => {
+		const bg = await loadBackground({ sessionSeed: { [TEST_VEK_KEY]: "SEED" } });
+		const framed = {
+			...extensionSender,
+			url: `${extensionSender.origin}/autofill-ui.html`,
+			tab: { id: 3 },
+			frameId: 2,
+		};
+		for (const type of ["CRYPTO_GENERATE_VEK", "CRYPTO_UNLOCK_WITH_VEK", "SYNC_LOCAL_PAYLOAD"]) {
+			const { resp } = await bg.send({ type, payload: {} }, framed);
+			expect(resp).toEqual({ ok: false, error: "forbidden" });
+		}
 	});
 
 	it("rejects SYNC_* from a content-script sender", async () => {
@@ -81,17 +97,18 @@ describe("router dispatch", () => {
 	});
 
 	it("awaits hydration before running handlers (seeded VEK is visible)", async () => {
-		// Seed an unlocked session; AUTOFILL_QUERY should schedule the auto-lock
-		// alarm only when unlocked, proving hydration completed first.
-		const bg = await loadBackground({ sessionSeed: { [TEST_VEK_KEY]: "SEED" } });
-		await setAutofillIndex(bg, []);
-		const before = { ...bg.state.alarms };
-		await bg.send(
-			{ type: "AUTOFILL_QUERY", hasLogin: true },
-			{ origin: "https://example.com", url: "https://example.com/login", tab: { id: 3 } },
-		);
-		expect("vault:autolock" in bg.state.alarms).toBe(true);
-		expect("vault:autolock" in before).toBe(true); // SET_INDEX already scheduled it
+		// Session reads are held, so the message lands while the seeded VEK is still loading.
+		let release = () => {};
+		const held = new Promise<void>((resolve) => {
+			release = resolve;
+		});
+		const bg = await loadBackground({
+			sessionSeed: { [TEST_VEK_KEY]: "SEED" },
+			holdSessionReads: held,
+		});
+		const owner = bg.send({ type: "AUTOFILL_GET_SESSION_OWNER" });
+		release();
+		expect((await owner).resp.ok).toBe(true);
 	});
 });
 

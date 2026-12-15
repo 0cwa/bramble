@@ -1,13 +1,18 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { memoryBlobStore, sameBytes, sha256Hex } from "../../test/memory-blob-store";
 import {
 	identityWasm,
 	peerPipe,
+	relayWasm,
 	rosterOf,
 	sourceFor,
 	testBlobSession,
+	turningAwayRelay,
 } from "../../test/transport-fakes";
+import { bytesToBase64 } from "../../util/bytes";
 import type { BlobStore } from "../../vault/blob-store";
+import { decodeRoster, encodeRoster, type RosterPayload } from "..";
+import { deriveKkPsk } from "../nostr";
 import {
 	type BlobSyncOptions,
 	type StatusSnapshot,
@@ -16,6 +21,7 @@ import {
 	WINDOW,
 } from "./blob-sync";
 import type { PeerSession } from "./mesh";
+import { rosterFingerprint } from "./peer-auth";
 import type { PeerSource } from "./peer-session";
 
 // What has to hold: a file moves only on request, arrives whole and verified, resumes where it
@@ -283,5 +289,94 @@ describe("a session's status", () => {
 		const alone = await testBlobSession("bbbb", idle, memoryBlobStore().store, [file]);
 		expect(await alone.status([file.hash])).toEqual({ [file.hash]: { state: "desktop-only" } });
 		alone.stop();
+	});
+});
+
+describe("a file session leaving a device alone", () => {
+	const R1 = rosterOf(["aaaa", "bbbb"]);
+	const R2 = rosterOf(["aaaa", "bbbb", "cccc"]);
+	const TICK = 10_000;
+	/** As the session reads it: decoded, which fixes key order. */
+	const fp = (r: RosterPayload) => rosterFingerprint(decodeRoster(encodeRoster(r)));
+	const started: { stop(): void }[] = [];
+
+	beforeEach(() => {
+		vi.useFakeTimers({ toFake: ["setInterval", "setTimeout", "Date"] });
+	});
+	afterEach(() => {
+		for (const s of started.splice(0)) s.stop();
+		vi.useRealTimers();
+	});
+
+	/** Its relay path only, over a relay whose mesh is or isn't turning a device away. */
+	async function turning(away: boolean) {
+		const t = turningAwayRelay(away, R1);
+		const unused = sourceFor(peerPipe().a).source;
+		started.push(
+			await testBlobSession("aaaa", unused, memoryBlobStore().store, [], {
+				relay: true,
+				localSources: [],
+				wasm: relayWasm(identityWasm()),
+				join: t.relay.join,
+				fetchLocalRoster: t.fetchLocalRoster,
+			}),
+		);
+		return t;
+	}
+
+	it("reads the roster for turned-away devices only while there are some", async () => {
+		const t = await turning(false);
+		const before = t.reads();
+		await vi.advanceTimersByTimeAsync(3 * TICK);
+		expect(t.reads()).toBe(before);
+		expect(t.letBacks).toEqual([]);
+	});
+
+	it("lets a turned-away device back within a tick of a roster change", async () => {
+		const t = await turning(true);
+		const before = t.reads();
+		await vi.advanceTimersByTimeAsync(TICK);
+		expect(t.letBacks).toEqual([fp(R1)]);
+		t.switchTo(R2);
+		await vi.advanceTimersByTimeAsync(TICK);
+		expect(t.letBacks).toEqual([fp(R1), fp(R2)]);
+		expect(t.reads() - before).toBe(2);
+	});
+
+	it("lets nobody back when the roster can't be read", async () => {
+		const t = await turning(true);
+		t.switchTo(null);
+		await vi.advanceTimersByTimeAsync(TICK);
+		expect(t.letBacks).toEqual([]);
+	});
+});
+
+describe("the key file sync hands auth", () => {
+	it("is derived from the group key, the same on both ends", async () => {
+		const groupKey = crypto.getRandomValues(new Uint8Array(32));
+		const groupKeyB64 = bytesToBase64(groupKey);
+		const link = peerPipe();
+		const wasmA = identityWasm();
+		const wasmB = identityWasm();
+		const opened = vi.spyOn(wasmA, "handshake_start_initiator");
+		const answered = vi.spyOn(wasmB, "handshake_start_responder");
+		const current = (peer: PeerSession): PeerSession => ({ ...peer, peerKk: () => 2 });
+		const a = await start("aaaa", current(link.a), memoryBlobStore().store, [], {
+			groupKeyB64,
+			wasm: wasmA,
+		});
+		const b = await start("bbbb", current(link.b), memoryBlobStore().store, [], {
+			groupKeyB64,
+			wasm: wasmB,
+		});
+		try {
+			await vi.waitFor(() => expect(answered).toHaveBeenCalled());
+			const psk = bytesToBase64(await deriveKkPsk(groupKey));
+			expect(opened.mock.calls).toEqual([["priv-aaaa", "bbbb", psk]]);
+			expect(answered.mock.calls).toEqual([["priv-bbbb", "aaaa", psk]]);
+		} finally {
+			a.stop();
+			b.stop();
+		}
 	});
 });

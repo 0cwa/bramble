@@ -83,6 +83,9 @@ export interface UnwrapPasswordSlotInput extends WrapPasswordSlotInput {
 	verifierB64: string;
 	wrapIvB64: string;
 	wrappedVekB64: string;
+	/** The key it opens takes the place of the one loaded now (pairing again), so the unwrap is
+	 * refused if the vault got locked meanwhile. The extension's sync keys move between the two. */
+	replacesKey?: boolean;
 }
 
 export interface VerifyPasswordSlotInput extends WrapPasswordSlotInput {
@@ -123,7 +126,7 @@ export interface OpenKdbxInput {
 export interface KdbxOpened {
 	entries: KdbxRawEntry[];
 	/** Its attachments, in the form this platform's sealer reads: unpacked files on desktop and
-	 * mobile, staged copies on the extension. Entries refer to them by index. */
+	 * mobile, in memory on the extension. Entries refer to them by index. */
 	attachments: { source: FileSource; size: number }[];
 	/** Drop whatever holds the attachments, once they are sealed or the import is abandoned.
 	 * They are the database's files in the clear, so this is not left to the lock alone. */
@@ -170,6 +173,15 @@ export const CRYPTO_PERSISTENCE_FAILED = "vek_persistence_failed";
 /** A vault's key unwrapped but its entries did not load; the vault was locked again. */
 export const VAULT_OPEN_FAILED = "VAULT_OPEN_FAILED";
 
+/** The device refused a password check until `waitMs` has passed: too many wrong tries in a row.
+ * Only Android counts them so far (UnlockAttempts.kt). */
+export class UnlockWaitError extends Error {
+	constructor(readonly waitMs: number) {
+		super("Too many tries");
+		this.name = "UnlockWaitError";
+	}
+}
+
 /** Why the shell locked the vault. `away`: the app left the screen (mobile), and the unlock
  * returns to where it was. Anything else unlocks to the list. */
 export type ExternalLockCause = "away" | "idle";
@@ -182,12 +194,11 @@ export interface CryptoAdapter {
 	// docs/multiple-vaults.md "Per-vault VEK".
 	withVault?(vaultId: string): CryptoAdapter;
 
-	generateVek(): Promise<string>; // creates VEK + loads it; returns b64 for caching
+	generateVek(): Promise<void>; // creates VEK + loads it
 	unlockWithVek(vekB64: string): Promise<void>; // session resume (offscreen restart)
-	exportVek(): Promise<string>; // session resume (background cache)
 	// Replaces the in-memory VEK. Caller must re-wrap every slot and re-encrypt
-	// every entry before persisting. Returns the new VEK b64.
-	rotateVek(): Promise<string>;
+	// every entry before persisting.
+	rotateVek(): Promise<void>;
 	lock(): Promise<void>;
 	isLocked(): Promise<boolean>;
 	// Fires on a session lock from outside this UI context (background auto-lock).

@@ -7,6 +7,7 @@ import {
 	cornerHas,
 	cornerSpills,
 	cornerText,
+	countBackgroundMessages,
 	createVault,
 	lock,
 	openPopup,
@@ -139,7 +140,7 @@ test("saving while locked overwrites neither login", async ({ context, extension
 
 	await popup.bringToFront();
 	await unlock(popup);
-	await expect(popup.getByText("Items (3)")).toBeVisible({ timeout: 10_000 });
+	await expect(popup.getByText("3 items", { exact: true })).toBeVisible({ timeout: 10_000 });
 	expect(await passwordOf(popup, "example.com")).toContain("Family-New-Pw-2");
 	expect(await passwordOf(popup, "Family account")).toContain("Family-Old-Pw-1");
 	expect(await passwordOf(popup, "Org account")).toContain("Org-Acct-Pw-1");
@@ -167,4 +168,45 @@ test("a long username wraps inside the update card, with one login or several", 
 	await changePassword(page, "Work-Old-Pw-1", "Work-New-Pw-2");
 	expect(await cornerHas(page, ".tp-candidates")).toBe(true);
 	expect(await cornerSpills(page)).toEqual([]);
+});
+
+// document.execCommand("insertText") is trusted input, but no person typed it: no beforeinput
+// precedes it. A page that types a login itself and submits must not raise the card.
+test("a page that types a login itself raises no save card", async ({ context, extensionId }) => {
+	const popup = await context.newPage();
+	await twoAccounts(popup, extensionId);
+
+	const page = await context.newPage();
+	await page
+		.context()
+		.route(/example\.com/, (route) =>
+			route.request().resourceType() === "document"
+				? route.fulfill({ body: CHANGE, headers: { "content-type": "text/html" } })
+				: route.fulfill({ status: 200, body: "" }),
+		);
+	await page.goto("https://example.com/account/password");
+	const captures = await countBackgroundMessages(context, "CORNER_PROMPT_CAPTURE");
+	await page.evaluate(() => {
+		for (const [id, value] of [
+			["cur", "Family-Old-Pw-1"],
+			["new", "Evil-Pw-0verwritten!"],
+			["confirm", "Evil-Pw-0verwritten!"],
+		]) {
+			document.getElementById(id)?.focus();
+			document.execCommand("insertText", false, value);
+		}
+		(document.getElementById("change") as HTMLFormElement).requestSubmit();
+	});
+	// The page has handled its submit, and so has the extension, in the same event.
+	await expect(page.locator("#change")).toHaveCount(0);
+	await expect(page.locator(PROMPT)).toHaveCount(0);
+
+	// A person making the same change is offered the card, and that is the only capture.
+	await page.goto("https://example.com/account/password");
+	await page.locator("#cur").fill("Family-Old-Pw-1");
+	await page.locator("#new").fill("Person-Typed-Pw-2!");
+	await page.locator("#confirm").fill("Person-Typed-Pw-2!");
+	await page.getByRole("button", { name: "Change password" }).click();
+	await expect(page.locator(PROMPT)).toBeAttached({ timeout: 10_000 });
+	expect(await captures()).toBe(1);
 });

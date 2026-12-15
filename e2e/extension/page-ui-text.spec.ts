@@ -5,6 +5,7 @@ import {
 	clickCornerAction,
 	cornerBox,
 	createVault,
+	framesPass,
 	markCenter,
 	markOn,
 	openPopup,
@@ -331,12 +332,16 @@ test("the page's own fonts draw none of the fallback picker or the save card", a
 
 	await page.goto("https://example.com/checkout");
 	await openFallback(page, "#num", "•••• 4242");
-	await page.waitForTimeout(500);
+	// Laid out by now, as its text is read off the accessibility tree; a frame on, a face it took
+	// from the page would be loading.
+	await framesPass(page);
 	expect(await fontsDrawn(page)).toEqual([]);
 
 	await page.goto("https://example.com/signup");
 	await openFallback(page, "#pass", "Use suggested password");
-	await page.waitForTimeout(500);
+	// Laid out by now, as its text is read off the accessibility tree; a frame on, a face it took
+	// from the page would be loading.
+	await framesPass(page);
 	expect(await fontsDrawn(page)).toEqual([]);
 
 	await page.goto("https://example.com/login");
@@ -345,7 +350,9 @@ test("the page's own fonts draw none of the fallback picker or the save card", a
 	await page.getByRole("button", { name: "Sign in" }).click();
 	await expect(page.locator("#bramble-corner-prompt")).toBeAttached({ timeout: 10_000 });
 	await expect.poll(() => accessibleNames(page)).toContain("Save New Login");
-	await page.waitForTimeout(500);
+	// Laid out by now, as its text is read off the accessibility tree; a frame on, a face it took
+	// from the page would be loading.
+	await framesPass(page);
 	expect(await fontsDrawn(page)).toEqual([]);
 
 	// The page's own text in a face it declared loads that face, so a draw would have shown.
@@ -363,6 +370,8 @@ test("the in-field mark's badge and pick chip are read out, and the page finds a
 	await createVault(popup, extensionId);
 	await openPopup(popup, extensionId);
 	await seedExampleLogin(popup);
+	// A second login, for a badge: one entry is what the mark itself says.
+	await seedExampleLogin(popup, "https://example.com", "Work Login");
 	await popup.evaluate(() => chrome.storage.local.set({ "pref.autofillTrigger": "icon" }));
 	await popup.close();
 
@@ -385,7 +394,7 @@ test("the in-field mark's badge and pick chip are read out, and the page finds a
 	}).toPass({ timeout: 20_000 });
 	await markOn(page.locator("#pass"));
 	// The button's name says what a click does, and carries the badge's count.
-	await expect.poll(() => accessibleNames(page)).toContain("Bramble: show the autofill menu (1)");
+	await expect.poll(() => accessibleNames(page)).toContain("Bramble: show the autofill menu (2)");
 	// Both fields wear a mark, but only the one on the field the user is in is read out: the
 	// other is the same button with nothing to say which field it is for.
 	await expect.poll(() => exposedNamed(page, "Bramble: show the autofill menu")).toBe(1);
@@ -394,9 +403,9 @@ test("the in-field mark's badge and pick chip are read out, and the page finds a
 	await page.mouse.click(at.x, at.y);
 	const frame = () => page.frames().find((f) => f.url().includes("autofill-ui.html"));
 	await expect.poll(frame, { timeout: 10_000 }).toBeDefined();
-	await expect(frame()!.locator("[data-entry-id]")).toHaveCount(1, { timeout: 10_000 });
+	await expect(frame()!.locator("[data-entry-id]")).toHaveCount(2, { timeout: 10_000 });
 	await waitOutPickerClickGuard(page);
-	await frame()!.locator("[data-entry-id]").click();
+	await frame()!.locator("[data-entry-id]", { hasText: "Example Login" }).click();
 	await expect(page.locator("#pass")).toHaveValue("s3cr3t-pw-01");
 
 	// The chip holds the entry name for 2s and the live region announces it.

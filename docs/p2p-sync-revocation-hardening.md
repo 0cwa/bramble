@@ -383,7 +383,7 @@ methods (`syncSigningPublicKey` / `signRoster` / `syncAdmissionPublicKey` / `syn
 differently on 2026-11-27: the group admission key below has nothing to pin.) The signature
 model above says `admissionKey` is "TOFU-anchored like `sigKey`", but `verifyRemoteRoster` does NOT
 yet pin it: for a known id it pins `sigKey` only. A compromised member holds the device's `sigKey`
-**secret** (it sits in `chrome.storage.local` in the clear), so it can rewrite an existing member's
+**secret**, so it can rewrite an existing member's
 entry to carry an attacker-controlled `admissionKey` (re-signed with the held sigKey), then admit a
 rogue device under it - bypassing admission WITHOUT the password, defeating the whole point. This
 doesn't block the producer release, but it MUST be closed before the flip. Also before the flip: a
@@ -637,7 +637,10 @@ past the bounds below.
   or not; a day after a final refusal, or as soon as this device's roster changes; ten minutes after
   a hearing that failed on the way or found the list full, doubling each time up to six hours. The
   vault keeps this (`sync.hearings`, 256 devices at most, the latest kept), so a lock and unlock or
-  Sync now doesn't hear a refused device again at once.
+  Sync now doesn't hear a refused device again at once. Thirty seconds after a handshake that died,
+  doubling each time in a row up to five minutes. A device told to wait is left alone for its wait,
+  an hour at most, or until this device's roster changes, instead of being connected again at its
+  every hello; one waiting in line is still closed plainly, so it comes back and keeps its place.
 - **After a hearing.** What the peer still sends is read and dropped until it has been quiet for
   twenty seconds, a minute at most: over the relay nothing tells it this end closed, and its next
   frame would open another connection. The hearing's Noise session is dropped. A session that stops

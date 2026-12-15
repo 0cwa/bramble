@@ -2,7 +2,10 @@
 // the hotkey and the native backdrop. The combobox and its actions land next; see
 // docs/desktop-port.md for the interaction model they implement.
 
+import { EntryTile } from "@core/app/components/EntryTile";
 import { followDisplay } from "@core/app/display";
+import { showLastTint } from "@core/app/tint";
+import { cardSite } from "@core/entry-icons/builtin";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { ArrowDown, ArrowUp, CornerDownLeft, Search } from "lucide-react";
@@ -14,8 +17,12 @@ import "./styles/spotlight.css";
 
 /** Keep the window the same height as the panel, so it is a bare search field until there
  * is something to show. The window is transparent, so an oversized one is not empty space,
- * it is a pane of blur sitting over the desktop with nothing in it. */
-function useWindowTracksContent(ref: React.RefObject<HTMLElement | null>) {
+ * it is a pane of blur sitting over the desktop with nothing in it. `collapsed` says the panel
+ * has nothing typed, which is the height the shell opens it at next. */
+function useWindowTracksContent(
+	ref: React.RefObject<HTMLElement | null>,
+	collapsed: React.RefObject<boolean>,
+) {
 	useEffect(() => {
 		const el = ref.current;
 		if (!el) return;
@@ -23,7 +30,10 @@ function useWindowTracksContent(ref: React.RefObject<HTMLElement | null>) {
 		const sync = () => {
 			cancelAnimationFrame(frame);
 			frame = requestAnimationFrame(() => {
-				void invoke("spotlight_set_height", { height: el.offsetHeight });
+				void invoke("spotlight_set_height", {
+					height: el.offsetHeight,
+					collapsed: collapsed.current,
+				});
 			});
 		};
 		const observer = new ResizeObserver(sync);
@@ -33,7 +43,7 @@ function useWindowTracksContent(ref: React.RefObject<HTMLElement | null>) {
 			observer.disconnect();
 			cancelAnimationFrame(frame);
 		};
-	}, [ref]);
+	}, [ref, collapsed]);
 }
 
 /**
@@ -85,7 +95,15 @@ interface Match {
 	secondary: string;
 	/** A 2FA code can be copied for it. */
 	hasTotp: boolean;
+	/** A login's site, for its built-in icon (docs/entry-icons.md). */
+	site?: string;
+	/** A card's network, for the same. */
+	brand?: string;
 }
+
+/** The site whose built-in icon a result shows: a login's own, or a card's network's. */
+const resultSite = (match: Match) =>
+	match.site ?? (match.brand ? cardSite({ brand: match.brand, number: "" }) : undefined);
 
 /** The shell sends this each time the panel opens (src-tauri/src/spotlight.rs). */
 const SHOWN_EVENT = "spotlight://shown";
@@ -112,7 +130,9 @@ function Spotlight() {
 	const selectedRef = useRef(0);
 	selectedRef.current = selected;
 
-	useWindowTracksContent(panel);
+	const collapsed = useRef(true);
+	collapsed.current = query.length === 0 && outcome === null;
+	useWindowTracksContent(panel, collapsed);
 	// Using the panel is using the vault, so it holds off the auto-lock.
 	useEffect(() => reportActivity(), []);
 
@@ -224,6 +244,9 @@ function Spotlight() {
 		const onShown = () => {
 			setQuery("");
 			setOutcome(null);
+			// The open vault's tint, which the main window keeps in the storage the two share. The
+			// vault may have changed while the panel was hidden.
+			showLastTint();
 			input.current?.focus();
 			// Re-read on every appearance. Tabs are switched while the panel is hidden, so a
 			// target read once would name a page the fill is not going to.
@@ -271,24 +294,36 @@ function Spotlight() {
 			    look past, and on a transparent window it is worse than dead: it is a pane of
 			    blur over whatever they were reading. */}
 			{query.length > 0 && (
-				<div className="border-t border-white/10 py-2">
+				<div className="border-t border-white/10 p-2">
 					{results.length === 0 ? (
-						<p className="px-5 py-3 text-sm text-foreground/70">No matches</p>
+						<p className="px-3 py-3 text-sm text-foreground/70">No matches</p>
 					) : (
 						<ul className="max-h-80 overflow-y-auto">
 							{results.map((match, i) => (
 								<li key={match.id}>
 									{/* Hovering highlights, so pointer and keyboard drive the same selection
-									    rather than each having their own idea of what is current. */}
+									    rather than each having their own idea of what is current. The
+									    highlighted row is the app's open entry: a fill, and a bar in the tint. */}
 									<button
 										type="button"
 										onMouseMove={() => setSelected(i)}
-										className={`w-full flex items-baseline gap-3 px-5 py-2 text-left ${
-											i === selected ? "bg-white/10" : ""
+										className={`relative w-full flex items-center gap-3 rounded-lg px-3 py-1.5 text-left ${
+											i === selected
+												? "bg-white/10 before:absolute before:left-0 before:top-2 before:bottom-2 before:w-[3px] before:rounded-full before:bg-tint-ink"
+												: ""
 										}`}
 									>
-										<span className="text-sm truncate">{match.name}</span>
-										<span className="text-xs text-foreground/70 truncate">{match.secondary}</span>
+										<EntryTile
+											name={match.name}
+											site={resultSite(match)}
+											className="flex-none size-7 rounded-full flex items-center justify-center text-[0.62rem] font-semibold"
+										>
+											{match.name.slice(0, 2).toUpperCase()}
+										</EntryTile>
+										<span className="min-w-0 flex items-baseline gap-3">
+											<span className="text-sm font-semibold truncate">{match.name}</span>
+											<span className="text-xs text-foreground/70 truncate">{match.secondary}</span>
+										</span>
 									</button>
 								</li>
 							))}

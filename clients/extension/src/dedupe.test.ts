@@ -161,8 +161,8 @@ describe("dedupeCapture", () => {
 		expect(result.kind).toBe("update");
 	});
 
-	it("returns update with multiple candidates when several entries match", () => {
-		const index = indexOf(
+	const twoAccounts = () =>
+		indexOf(
 			login({
 				id: "personal",
 				hostnames: ["example.com"],
@@ -176,13 +176,62 @@ describe("dedupeCapture", () => {
 				password: "b",
 			}),
 		);
-		const result = dedupeCapture(index, "example.com", "alice@personal.com", "c");
+
+	it("offers only the typed account's login for an update (#334)", () => {
+		const result = dedupeCapture(twoAccounts(), "example.com", "Alice@Personal.com ", "c");
+		expect(result.kind).toBe("update");
+		if (result.kind !== "update") throw new Error("unreachable");
+		expect(result.candidates.map((c) => c.id)).toEqual(["personal"]);
+	});
+
+	it("saves another account new, keeping the site's logins to update instead (#334)", () => {
+		const result = dedupeCapture(twoAccounts(), "example.com", "bob@example.com", "c");
+		expect(result.kind).toBe("save");
+		if (result.kind !== "save") throw new Error("unreachable");
+		expect(result.others?.map((c) => c.id).sort()).toEqual(["personal", "work"]);
+	});
+
+	it("doesn't pick another account's login for sharing this password", () => {
+		const index = indexOf(
+			login({ id: "alice", hostnames: ["example.com"], username: "alice", password: "p1" }),
+			login({ id: "carol", hostnames: ["example.com"], username: "carol", password: "p2" }),
+		);
+		const result = dedupeCapture(index, "example.com", "bob", "p2");
+		expect(result.kind).toBe("save");
+		if (result.kind !== "save") throw new Error("unreachable");
+		expect(result.others?.map((c) => c.id).sort()).toEqual(["alice", "carol"]);
+	});
+
+	it("names the site's only login when it was saved without a username", () => {
+		const index = indexOf(
+			login({ id: "1", hostnames: ["example.com"], username: "", password: "old" }),
+		);
+		const result = dedupeCapture(index, "example.com", "dave@example.com", "new");
+		expect(result.kind).toBe("update");
+		if (result.kind !== "update") throw new Error("unreachable");
+		expect(result.candidates.map((c) => c.id)).toEqual(["1"]);
+	});
+
+	it("leaves a login without a username to the user when the site has others", () => {
+		const index = indexOf(
+			login({ id: "alice", hostnames: ["example.com"], username: "alice", password: "p1" }),
+			login({ id: "blank", hostnames: ["example.com"], username: "", password: "p2" }),
+		);
+		expect(dedupeCapture(index, "example.com", "dave", "p3").kind).toBe("save");
+	});
+
+	it("takes a username that differs only in case or spaces as the saved one", () => {
+		const index = indexOf(
+			login({ id: "1", hostnames: ["example.com"], username: "alice@example.com", password: "p" }),
+		);
+		expect(dedupeCapture(index, "example.com", " Alice@example.com", "p").kind).toBe("exact");
+	});
+
+	it("offers every login when the page names no account", () => {
+		const result = dedupeCapture(twoAccounts(), "example.com", "", "c");
 		expect(result.kind).toBe("update");
 		if (result.kind !== "update") throw new Error("unreachable");
 		expect(result.candidates).toHaveLength(2);
-		// Same-username candidate floats to the top.
-		expect(result.candidates[0]!.id).toBe("personal");
-		expect(result.candidates[1]!.id).toBe("work");
 	});
 
 	it("ignores card entries when matching", () => {
@@ -198,6 +247,46 @@ describe("dedupeCapture", () => {
 		};
 		const result = dedupeCapture(indexOf(cardEntry), "example.com", "alice", "hunter2");
 		expect(result.kind).toBe("save");
+	});
+
+	// Any host under the site can capture a login, and its card follows the tab to the site's other
+	// hosts. Only a login saved for the capturing host itself is offered as an update; the rest are
+	// left to the save card's menu.
+	describe("a capture on another host of the site", () => {
+		const real = () =>
+			login({ id: "real", hostnames: ["login.example.com"], username: "alice", password: "old" });
+
+		it("offers the site's login only through the save card's menu", () => {
+			const index = indexOf(real());
+			const typed = dedupeCapture(index, "pages.example.com", "alice", "planted");
+			expect(typed).toEqual({ kind: "save", others: [expect.objectContaining({ id: "real" })] });
+			const unnamed = dedupeCapture(index, "pages.example.com", "", "planted");
+			expect(unnamed).toEqual({ kind: "save", others: [expect.objectContaining({ id: "real" })] });
+		});
+
+		it("still knows the login is already saved, so asks nothing", () => {
+			expect(dedupeCapture(indexOf(real()), "pages.example.com", "alice", "old")).toEqual({
+				kind: "exact",
+			});
+		});
+
+		it("offers only the login saved for the host it was typed on", () => {
+			const index = indexOf(
+				real(),
+				login({ id: "here", hostnames: ["www.example.com"], username: "alice", password: "p" }),
+			);
+			const result = dedupeCapture(index, "example.com", "alice", "new");
+			expect(result.kind).toBe("update");
+			if (result.kind !== "update") throw new Error("unreachable");
+			expect(result.candidates.map((c) => c.id)).toEqual(["here"]);
+		});
+
+		it("doesn't name the site's only login as this account renamed", () => {
+			const index = indexOf(
+				login({ id: "real", hostnames: ["login.example.com"], username: "", password: "old" }),
+			);
+			expect(dedupeCapture(index, "pages.example.com", "mallory", "x").kind).toBe("save");
+		});
 	});
 
 	it("respects per-entry subdomainMatch when filtering candidates", () => {

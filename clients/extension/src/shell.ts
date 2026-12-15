@@ -2,8 +2,10 @@
 
 import { bodyToBlob, type HttpBodySource } from "@core/adapters/http";
 import type { OptionsScreen, PopOutHandoff, ShellAdapter } from "@core/adapters/shell";
+import type { PendingSignIn } from "@core/backup/config";
 import { MailboxStatusRecordSchema } from "@core/sync/mailbox";
 import { MembersResponseSchema } from "@core/sync/mailbox/protocol";
+import { SHORT_CODE_UNREACHABLE } from "@core/sync/short-code";
 import { loginHosts } from "@core/vault/autofill-index";
 import { UNLOCK_RP_ID } from "@core/vault/reserved-rp";
 import { setWebauthnInterceptionPauser, setWebauthnRpId } from "@core/vault/webauthn-ceremony";
@@ -20,6 +22,7 @@ import {
 	SyncStatusMsgSchema,
 } from "./sync/messages";
 import { extensionTarget } from "./target";
+import { finishView } from "./view-port";
 
 const DETACHED_FLAG = "detached";
 
@@ -59,11 +62,12 @@ setWebauthnInterceptionPauser(async (run) => {
 
 const manifest = api.runtime.getManifest();
 
-// Both browsers register PLATFORM keys (Touch ID / Windows Hello) under this shared rpID, so one
-// registration unlocks in either. Firefox additionally needs it because it rejects its own
-// moz-extension:// origin as an RP, so its security keys use it too. Chromium's security keys keep
-// the implicit extension-id rpID; see rpIdFor(). Depends on bramble.sh being covered by host_permissions
-// (<all_urls> today) - narrowing that would break unlock. Needs Chrome M122+ / Firefox 150+.
+// Both browsers register every key under this shared rpID: a platform key (Touch ID / Windows Hello)
+// then unlocks in either browser, and a security key's slot can travel to the vault's other devices
+// (docs/security-key-sync.md). Chromium's security keys from before 2026-12 are under the implicit
+// extension-id rpID, so unlock still tries that there (`implicitUsable`); see rpIdFor(). Depends on
+// bramble.sh being covered by host_permissions (<all_urls> today) - narrowing that would break
+// unlock. Needs Chrome M122+ / Firefox 150+.
 // bramble.sh because we OWN it. WebAuthn never verifies ownership of an rpID (there is no DNS or
 // .well-known lookup for a plain rp.id; the check is only "could an origin I have permission for
 // claim this"), so the earlier bramble.app worked despite belonging to someone else. It would
@@ -89,6 +93,16 @@ setWebauthnRpId(canClaimRpId ? UNLOCK_RP_ID : undefined, {
 	implicitUsable: extensionTarget !== "firefox",
 });
 
+/** One step of a one-click backup sign-in, run by the background (background/backup-connect). */
+async function signInCall(type: string, payload: Record<string, unknown>): Promise<unknown> {
+	const res = (await api.runtime.sendMessage({ type, payload })) as
+		| { ok?: boolean; error?: string; data?: unknown }
+		| undefined;
+	if (!res) throw new Error("No response from Bramble's background (reload the extension?).");
+	if (!res.ok) throw new Error(res.error ?? "Sign-in failed.");
+	return res.data;
+}
+
 /** ShellAdapter for the browser-extension platform (options page, pop-out, tab origin, QR scan). */
 export const extensionShell: ShellAdapter = {
 	deviceLabel: extensionDeviceLabel,
@@ -107,6 +121,7 @@ export const extensionShell: ShellAdapter = {
 		// window.close on a tab the script didn't open).
 		window.close();
 	},
+	setupFinished: finishView,
 	// Export a vault backup as a plain download (goes to the browser's download folder). A
 	// one-shot write, not a persisted handle, so it has none of the FSA re-permission cost.
 	async exportBytes(suggestedName: string, bytes: Uint8Array | HttpBodySource, mimeType: string) {
@@ -218,14 +233,16 @@ export const extensionShell: ShellAdapter = {
 	// One-click backup OAuth runs entirely in the background service worker (see
 	// background/backup-connect): launchWebAuthFlow's provider window steals focus and
 	// closes this popup, so the flow can't complete here. We just kick it off and surface
-	// any error; the background persists the target, visible when the popup reopens.
+	// any error; the background keeps the sign-in for approval, there when the popup reopens.
 	async connectBackupOAuth(providerId: string, opts?: { targetId?: string }) {
-		const res = (await api.runtime.sendMessage({
-			type: "BACKUP_OAUTH_CONNECT",
-			payload: { providerId, targetId: opts?.targetId },
-		})) as { ok?: boolean; error?: string } | undefined;
-		if (!res) throw new Error("No response from Bramble's background (reload the extension?).");
-		if (!res.ok) throw new Error(res.error ?? "Sign-in failed.");
+		await signInCall("BACKUP_OAUTH_CONNECT", { providerId, targetId: opts?.targetId });
+	},
+	async pendingBackupSignIn(vaultId?: string) {
+		return ((await signInCall("BACKUP_OAUTH_PENDING", { vaultId })) ??
+			null) as PendingSignIn | null;
+	},
+	async settleBackupSignIn(id: string, use: boolean, vaultId?: string) {
+		await signInCall("BACKUP_OAUTH_SETTLE", { id, use, vaultId });
 	},
 	getDefaultPasswordManager: reconcileDefaultPasswordManager,
 	setDefaultPasswordManager,
@@ -243,7 +260,7 @@ export const extensionShell: ShellAdapter = {
 	// COLORS_KEY, spelled out for the same reason as TEXT_SIZE_KEY above.
 	shareColors(colors) {
 		const COLORS_KEY = "display.colors";
-		const plain = colors.mode === "system" && !colors.light && !colors.dark;
+		const plain = colors.mode === "system" && !colors.light && !colors.dark && !colors.tint;
 		const done = plain
 			? api.storage.local.remove(COLORS_KEY)
 			: api.storage.local.set({ [COLORS_KEY]: colors });
@@ -257,15 +274,6 @@ export const extensionShell: ShellAdapter = {
 			.sendMessage({ type: "AUTOFILL_LAUNCH", payload: { entryId, url } })
 			.catch(() => undefined)) as { ok?: boolean } | undefined;
 		if (!res?.ok) window.open(url, "_blank", "noopener,noreferrer");
-	},
-	async fillLogin(entryId: string) {
-		const res = (await api.runtime
-			.sendMessage({ type: "AUTOFILL_FILL_TAB", payload: { entryId } })
-			.catch(() => undefined)) as { ok?: boolean } | undefined;
-		if (!res?.ok) return false;
-		// The toolbar popup has done its job; a pop-out the user keeps open stays.
-		if (!this.isDetached()) window.close();
-		return true;
 	},
 	async setAutofillTrigger(trigger) {
 		await api.runtime.sendMessage({ type: "AUTOFILL_SET_TRIGGER", payload: { trigger } });
@@ -438,6 +446,15 @@ export const extensionShell: ShellAdapter = {
 	},
 	async startEnrollJoin(opts) {
 		await syncStart("SYNC_ENROLL_JOIN", opts);
+	},
+	async claimShortCode(code) {
+		const res = (await api.runtime.sendMessage({ type: "SYNC_SHORT_CODE_CLAIM", payload: code })) as
+			| { ok?: boolean; data?: unknown; error?: string }
+			| undefined;
+		if (!res?.ok || typeof res.data !== "string") {
+			throw new Error(res?.error ?? SHORT_CODE_UNREACHABLE);
+		}
+		return res.data;
 	},
 	onSyncEvent(callback) {
 		// From the extension only: an enrolled event adds a device to the roster.

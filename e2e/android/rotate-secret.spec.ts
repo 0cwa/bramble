@@ -1,7 +1,8 @@
 import { rmSync } from "node:fs";
 import type { BrowserContext, Page } from "@playwright/test";
-import { launchExtensionContext } from "../extension/fixtures";
+import { launchPeerBrowser } from "../extension/fixtures";
 import { addLogin, lock, optionsUrl, popupUrl, STRONG_PW, unlock } from "../extension/helpers";
+import { fullCode } from "../sync/fixtures";
 import { adbReverse, attachApp, expect, stopApp, test } from "./fixtures";
 
 // Rotate secret and Pair again with the real app on a device as one side: the native crypto core
@@ -25,7 +26,8 @@ interface Extension {
 async function openSync(page: Page): Promise<void> {
 	await page.getByRole("button", { name: "Settings" }).click();
 	await page.getByRole("button", { name: "Sync", exact: true }).click();
-	await expect(page.getByRole("heading", { name: /Device sync/i })).toBeVisible();
+	await page.getByRole("button", { name: /^Devices/ }).click();
+	await expect(page.getByRole("heading", { name: "Devices" })).toBeVisible();
 }
 
 const toList = (page: Page) => page.getByRole("button", { name: "Go to vault" }).click();
@@ -39,7 +41,7 @@ async function invite(page: Page): Promise<string> {
 		.click();
 	await page.locator('input[type="password"]').first().fill(STRONG_PW);
 	await page.getByRole("button", { name: "Continue", exact: true }).click();
-	return page.locator("textarea[readonly]").inputValue();
+	return fullCode(page);
 }
 
 async function rotate(page: Page): Promise<void> {
@@ -55,11 +57,13 @@ async function rotate(page: Page): Promise<void> {
 
 async function pairAgain(page: Page, code: string): Promise<void> {
 	await openSync(page);
+	// Under the Devices page's Advanced.
+	await page.getByRole("button", { name: "Advanced" }).first().click();
 	await page.getByRole("button", { name: "Pair again" }).click();
 	const dialog = page.getByRole("dialog");
-	const paste = dialog.getByRole("button", { name: /Paste code instead/i });
+	const paste = dialog.getByRole("button", { name: /Enter code instead/i });
 	if (await paste.isVisible().catch(() => false)) await paste.click();
-	await dialog.getByPlaceholder(/Paste the code from your other device/i).fill(code);
+	await dialog.getByPlaceholder(/Type the 16-digit code/i).fill(code);
 	await dialog.getByLabel(/Master password/i).fill(STRONG_PW);
 	await dialog.getByRole("button", { name: "Pair again" }).click();
 }
@@ -84,7 +88,7 @@ test("rotating and pairing again between the extension and the app on a device",
 	let joined = false;
 
 	try {
-		const { context, extensionId, profileDir } = await launchExtensionContext();
+		const { context, extensionId, profileDir } = await launchPeerBrowser();
 		const page = await context.newPage();
 		await page.goto(optionsUrl(extensionId));
 		const pw = page.locator('input[type="password"]');
@@ -116,10 +120,10 @@ test("rotating and pairing again between the extension and the app on a device",
 		await device()
 			.getByRole("button", { name: /Join a device/i })
 			.click();
-		const paste = device().getByRole("button", { name: /Paste code instead/i });
+		const paste = device().getByRole("button", { name: /Enter code instead/i });
 		if (await paste.isVisible().catch(() => false)) await paste.click();
 		await device()
-			.getByPlaceholder(/Paste the code from your other device/i)
+			.getByPlaceholder(/Type the 16-digit code/i)
 			.fill(first);
 		await device()
 			.getByLabel(/Master password/i)

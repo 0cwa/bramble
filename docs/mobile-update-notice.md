@@ -6,9 +6,12 @@ apps cannot, so they only say a newer version exists and point at it. Code:
 
 ## What it does
 
-- Once a day at most, while the vault list is open, the app fetches
+- When the vault list appears and the last answered check is a day old, the app fetches
   `https://bramble.sh/ios/latest.json` or `https://bramble.sh/android/latest.json` (Pages Functions,
   see `website/README.md`). The request has no cookies and carries nothing from the vault or device.
+- The saved time of that check is the only timer: both systems suspend the app in the background, and
+  it can stay in memory for weeks without a fresh start. Coming to the foreground is not a trigger. A
+  failed check waits an hour, so being offline does not cost a request on every visit to the list.
 - If that version is newer than the installed one, the vault list shows a card, ahead of the
   What's new, review and default-manager cards, since an update may carry a security fix. One card
   shows at a time, and none for the rest of an open once one is closed (docs/whats-new.md).
@@ -23,6 +26,11 @@ apps cannot, so they only say a newer version exists and point at it. Code:
 - Settings → About → Updates has "Check for updates when Bramble opens". It is on by default, like
   the desktop's, because a fix that reaches nobody fixes nothing. Off means no request at all and no
   card.
+- **Installs another app keeps current** (F-Droid and its clients, Obtainium): Android names the
+  app that installed Bramble (`PackageManager.getInstallSourceInfo`, `InstallSourcePlugin.kt`), and
+  when it is one of those the app makes no request and shows no card. Settings → About → Updates
+  says the app store keeps Bramble up to date instead of offering the switch. Any other installer,
+  the system's package installer after a browser download included, checks as above.
 
 ## Why not install in the app on Android
 
@@ -32,7 +40,4 @@ browser, which already has the user's "install unknown apps" grant from the firs
 
 ## Not handled yet
 
-- Installs that something else keeps current (F-Droid once listed, Obtainium) still see the card.
-  Detecting them needs the installer package name from native code
-  (`PackageManager.getInstallSourceInfo`).
 - The check runs when the vault list mounts, so a locked app never checks.

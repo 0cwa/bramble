@@ -7,6 +7,7 @@ import { Button } from "../../../components/ui/button";
 import { Modal } from "../../../components/ui/modal";
 import { PasswordField } from "../../../components/ui/password-field";
 import { cn } from "../../../components/ui/utils";
+import { useWebauthnHandoff } from "../../../hooks/useWebauthnHandoff";
 import { useSettingsHighlight } from "../settings-search";
 import { Row } from "./primitives";
 
@@ -20,6 +21,9 @@ export function RecoveryCodeSection() {
 		generateRecoveryCode,
 	} = useVault();
 	const { t } = useLingui();
+	// A tap here would close Firefox's popup mid-ceremony, so a key confirms in a window instead.
+	const { mustHandOff, openWindow } = useWebauthnHandoff();
+	const tapsHere = !hasPasswordSlot && !mustHandOff;
 	const [gating, setGating] = useState(false); // showing the password-confirm input
 	const [password, setPassword] = useState("");
 	const [busy, setBusy] = useState(false);
@@ -47,6 +51,7 @@ export function RecoveryCodeSection() {
 			setGating(true);
 			return;
 		}
+		if (mustHandOff) return openWindow();
 		setBusy(true);
 		try {
 			const ok = await verifyWithWebauthnKey();
@@ -83,44 +88,44 @@ export function RecoveryCodeSection() {
 	};
 
 	return (
-		<div
-			ref={highlightRef}
-			className={cn(
-				"space-y-4",
-				highlighted && "rounded-lg border border-primary/40 bg-primary/5 p-3",
-			)}
-		>
+		<div ref={highlightRef} className={cn("space-y-4", highlighted && "rounded-xl bg-muted p-3")}>
 			{highlighted && (
 				<p className="text-xs text-primary">
-					<Trans>
-						You used your emergency code. You can reset it now so the old one stops working.
-					</Trans>
+					<Trans>You used your emergency code. You can reset it now.</Trans>
 				</p>
 			)}
-			<Row
-				icon={<LifeBuoy className="w-4 h-4 text-primary" />}
-				title={t`Emergency code`}
-				subtitle={
-					hasRecoveryCode
-						? t`A one-time backup code that unlocks your vault if you're locked out.`
-						: t`No emergency code yet. Generate one as a backup way in.`
-				}
-			>
-				{!gating && (
-					<Button variant="secondary" size="sm" onClick={() => void begin()} disabled={busy}>
-						{busy && !hasPasswordSlot ? t`Tap your key…` : hasRecoveryCode ? t`Reset` : t`Generate`}
-					</Button>
-				)}
-			</Row>
+			<div className="space-y-1">
+				<Row
+					icon={<LifeBuoy className="w-4 h-4 text-primary" />}
+					title={t`Emergency code`}
+					subtitle={
+						hasRecoveryCode
+							? t`A one-time backup code that unlocks your vault if you're locked out.`
+							: t`No emergency code yet.`
+					}
+				>
+					{!gating && (
+						<Button variant="secondary" size="sm" onClick={() => void begin()} disabled={busy}>
+							{busy && tapsHere
+								? t`Tap your key…`
+								: !hasPasswordSlot && mustHandOff
+									? t`Continue in a window`
+									: hasRecoveryCode
+										? t`Reset`
+										: t`Generate`}
+						</Button>
+					)}
+				</Row>
 
-			{hasRecoveryCode && !gating && (
-				<p className="text-xs text-muted-foreground pl-12">
-					<Trans>Resetting invalidates your old code.</Trans>
-				</p>
-			)}
+				{hasRecoveryCode && !gating && (
+					<p className="text-xs text-muted-foreground">
+						<Trans>Resetting invalidates your old code.</Trans>
+					</p>
+				)}
+			</div>
 
 			{gating && (
-				<form className="ml-12 mt-2 space-y-2" onSubmit={confirmWithPassword}>
+				<form className="mt-2 space-y-2" onSubmit={confirmWithPassword}>
 					<p className="text-xs text-muted-foreground">
 						{hasRecoveryCode ? (
 							<Trans>Confirm your master password to reset the emergency code.</Trans>
@@ -155,7 +160,7 @@ export function RecoveryCodeSection() {
 				</form>
 			)}
 
-			{error && <p className="ml-12 mt-2 text-xs text-destructive">{error}</p>}
+			{error && <p className="mt-2 text-xs text-destructive">{error}</p>}
 
 			<Modal
 				open={freshCode !== null}

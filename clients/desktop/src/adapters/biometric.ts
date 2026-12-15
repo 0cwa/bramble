@@ -20,6 +20,7 @@ const NAMED: readonly string[] = [
 	"appleWatch",
 	"touchIdOrWatch",
 	"windowsHello",
+	"fingerprint",
 ] satisfies BiometryType[];
 
 // Swallowed like mobile's probes: a build that can't reach the gate hides the feature.
@@ -35,7 +36,6 @@ const call = (cmd: string, args: Record<string, unknown>) =>
 	});
 
 export const desktopBiometric: BiometricUnlock = {
-	holdsKeyNatively: true,
 	// Re-arming prompts on both: macOS guards deleting the old Touch ID item with Touch ID (its own
 	// "needs to authenticate" sheet, which appeared right after every unlock while this was true),
 	// and Windows Hello signs to derive its key. So the core never re-arms behind the user's back;
@@ -51,13 +51,16 @@ export const desktopBiometric: BiometricUnlock = {
 	async biometryEnrolled() {
 		return (await status()).biometryEnrolled;
 	},
+	// fprintd (Linux) answers match or no match and holds no key.
+	async sessionOnly() {
+		return (await status()).biometryType === "fingerprint";
+	},
 	isEnabled: (vaultId) => invoke<boolean>("biometric_is_enabled", { vaultId }).catch(() => false),
-	enable: (_vek, vaultId, allowPasscode) => call("biometric_enable", { vaultId, allowPasscode }),
+	enable: (vaultId, allowPasscode) => call("biometric_enable", { vaultId, allowPasscode }),
 	async unlock(vaultId, allowPasscode) {
 		await call("biometric_unlock", { vaultId, allowPasscode });
 		// The key is loaded now, which unlockWithVek would otherwise have reported (./crypto.ts).
 		markUnlocked();
-		return null;
 	},
 	disable: (vaultId) => call("biometric_disable", { vaultId }),
 };

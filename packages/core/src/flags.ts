@@ -20,6 +20,14 @@ export interface Flags {
 	rotateVaultSecret: boolean;
 	/** Offer Identity entries: create, and import from other formats. See docs/identities.md. */
 	identityEntries: boolean;
+	/** Show entry icons: the built-in pack, card networks, the icon picker and Fetch site icons.
+	 * Off, every tile is the coloured letter, and a saved icon still syncs and survives an edit.
+	 * See docs/entry-icons.md. */
+	entryIcons: boolean;
+	/** A security key added once unlocks every device of the sync group, and Chrome adds security
+	 * keys under the shared rpID. Off, keys stay on the device that added them, as before, and
+	 * Chrome keeps its implicit rpID for new ones. See docs/security-key-sync.md. */
+	securityKeySync: boolean;
 }
 
 export const flags: Flags = flagsJson;
@@ -81,15 +89,17 @@ export const CAPABILITIES = {
 	cloudBackup: { extension: true, mobile: true, desktop: true },
 	// EXTERNAL security keys (YubiKey) as an unlock slot. Firefox registers them under the shared
 	// rpID (its own origin is refused), and has PRF for keys from 135 (152 and macOS 26.4 on a Mac).
-	// The desktop app talks to the key natively (src-tauri/src/security_key). Mobile webviews have
-	// no `prf`. See docs/security-keys-desktop-firefox.md.
-	securityKeys: { chromium: true, firefox: true, android: false, ios: false, desktop: true },
+	// The desktop and mobile apps talk to the key natively (src-tauri/src/security_key, the
+	// SecurityKey plugin: AuthenticationServices on iOS 26.4+, yubikit on Android), and hide it where
+	// they can't. See docs/security-keys-desktop-firefox.md and docs/security-keys-mobile.md.
+	securityKeys: { chromium: true, firefox: true, android: true, ios: true, desktop: true },
 	// Touch ID / Windows Hello as an unlock slot. Browsers only: the desktop app keeps its own
 	// OS-gated unlock (docs/desktop-biometric-unlock.md). Tap to unlock shows wherever this or
 	// securityKeys is on (useWebauthnUnlock); Firefox needs an explicit rpID, see docs/security-keys.md.
 	platformKeys: { chromium: true, firefox: true, android: false, ios: false, desktop: false },
-	// Turning the master password off, leaving keys as the only way in. Off on desktop because its
-	// AutoFill extension unlocks with the password slot; see docs/security-keys-desktop-firefox.md.
+	// Turning the master password off, leaving keys as the only way in. Off in the apps because
+	// their AutoFill extensions unlock with the password slot (or the phone's biometric cache); see
+	// docs/security-keys-desktop-firefox.md and docs/security-keys-mobile.md.
 	keyOnlyUnlock: { chromium: true, firefox: true, android: false, ios: false, desktop: false },
 	// Corner-prompt / Android autofill save; no iOS save surface. Desktop has no page of
 	// its own to capture from; the extension keeps doing this even once the two are paired.
@@ -169,10 +179,10 @@ export const CAPABILITIES = {
 	// The "Immediate" auto-lock: lock when the last popup closes (extension) or on backgrounding
 	// (mobile). Desktop has no such moment: it lives in the tray, and its panel only works unlocked.
 	immediateAutoLock: { extension: true, mobile: true, desktop: false },
-	// Separate "lock when the OS screen locks" toggle. Chromium only: Firefox's idle API never
-	// reports "locked", and mobile locks on app backgrounding via the auto-lock setting. See issue #6.
-	// Desktop OSes emit a real screen-lock signal, but nothing subscribes to it yet.
-	lockOnScreenLock: { chromium: true, firefox: false, android: false, ios: false, desktop: false },
+	// Separate "lock when the OS screen locks" toggle. Not Firefox: its idle API never reports
+	// "locked". Not mobile: it locks on app backgrounding via the auto-lock setting. See issue #6.
+	// Desktop also locks when another user takes the screen or the computer slept (autolock.rs).
+	lockOnScreenLock: { chromium: true, firefox: false, android: false, ios: false, desktop: true },
 	// SIMULTANEOUS multi-vault sync: several vaults each syncing on their own connection at once.
 	// Extension only. Mobile is single-active - its sync-manager targets the active vault's namespaced
 	// keys, and only the vault you're in syncs. This flag no longer gates any UI (join + per-vault
@@ -189,9 +199,16 @@ export const CAPABILITIES = {
 	// The hosted mailbox's price and every link to the website's account page. Never on iOS, which
 	// shows no price and no purchase path (docs/mailbox-service.md, "Buying from the apps").
 	mailboxPurchase: { chromium: true, firefox: true, android: true, ios: false, desktop: true },
+	// Subscribing in the app through the App Store, and deleting the account there
+	// (docs/mailbox-app-store.md). iOS only: the other apps link to the website for both.
+	mailboxAppStore: { chromium: false, firefox: false, android: false, ios: true, desktop: false },
 	// Ctrl/Cmd with plus, minus and 0 step Settings' Text size. Desktop only: the extension popup
 	// keeps the browser's own zoom, and phones have no keyboard to speak of.
 	textSizeKeys: { extension: false, mobile: false, desktop: true },
+	// Fetching a site's icon from the site, a setting off by default (docs/entry-icons.md). The
+	// extension's own fetch caps a reply's size and time; the desktop and mobile transports turn
+	// this on once theirs do too.
+	iconFetch: { extension: true, mobile: false, desktop: false },
 } satisfies Record<string, Capability>;
 
 export type CapabilityKey = keyof typeof CAPABILITIES;

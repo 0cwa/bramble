@@ -1,12 +1,12 @@
 ---
-version: 1.33.0
+version: 1.35.0
 ---
 
-Ogni cassaforte può ora avere i propri colori, incluse le palette di Catppuccin.
+Il riempimento automatico suggerisce password complesse e salva gli accessi con cui ci si registra.
 
-- Assegni a ogni cassaforte i propri colori in Impostazioni → Aspetto: i colori di Bramble oppure le palette Frappé, Macchiato o Mocha di Catppuccin. I colori seguono la cassaforte sugli altri dispositivi.
-- Ora è possibile importare da mSecure utilizzando il CSV esportato dall'app per Mac o Windows.
-- Le importazioni da 1Password mantengono le scelte nei menu a tendina, mostrano le date come date e conservano i siti web sugli elementi che non sono accessi.
-- Passaporti, patenti di guida e documenti d'identità importati da un'altra app arrivano con nomi dei campi chiari e numeri nascosti.
-- Se un altro dispositivo salva qualcosa che questa versione non riconosce ancora, l'elemento viene mostrato con una nota che invita ad aggiornare Bramble invece di impedire il caricamento dell'elenco.
-- Se un server di sincronizzazione perde i propri dati, i dispositivi si inviano reciprocamente una copia completa quando si riconnettono, così nessuna modifica va persa.
+- Su iOS 26.2 e versioni successive, il riempimento automatico suggerisce una password complessa nei moduli di registrazione e salva gli accessi con cui ci si registra o che vengono modificati. Su iOS 18 e versioni successive può inserire testo in qualsiasi campo.
+- Con più di una cassaforte, il riempimento automatico si avvia sull'ultima cassaforte aperta e si può passare da una all'altra dalle relative schermate.
+- Assegnare un nome a una destinazione di backup: ogni scheda di backup indica dove viene eseguito il backup.
+- Un'esportazione KeePass si apre in KeePassXC anche quando un valore contiene un carattere di controllo.
+- Il testo attenuato della modalità scura è più leggibile e i menu a discesa seguono il tema scuro o chiaro selezionato.
+- La funzione Backup su cloud è di nuovo visibile in Impostazioni anche nelle versioni precedenti di iOS.

@@ -9,10 +9,11 @@ import { t } from "./i18n";
 import { EARLY_CLICK_MS, hostIsTrustworthy } from "./legibility";
 import { isExtensionAlive, markExtensionDead, onTeardown, safeSendMessage } from "./lifecycle";
 import { styleShadow } from "./shadow-style";
-import { html } from "./template";
+import { html, nest } from "./template";
 import { applyTextScale, watchTextScale } from "./text-scale";
 import { applyColors } from "./theme-colors";
 import type { CornerPromptPayload } from "./types";
+import { type VisibilityVouch, vouchVisibility } from "./visibility-vouch";
 
 const CORNER_ID = "bramble-corner-prompt";
 
@@ -25,7 +26,53 @@ let cornerPromptEl: HTMLElement | null = null;
 // Closed shadow root of the corner prompt; in-card DOM queries go through this.
 let cornerShadow: ShadowRoot | null = null;
 let currentPrompt: CornerPromptPayload | null = null;
-let cornerShownAt = 0;
+// When a frame first found the card on screen and laid out as the frame before it did (a
+// performance.now() time), or null while the last frame found it hidden, covered or moved, or none
+// has looked since it appeared or was put back. A click counts only EARLY_CLICK_MS after it, so a
+// page can't move, fade or relayout the card under a click already on its way. It counts from a
+// frame, not from the change: a page that keeps its main thread busy holds a change off screen
+// while time runs.
+let cornerSteadySince: number | null = null;
+// The card's box and its gated buttons' places as the last frame saw them. The buttons are measured
+// too: page CSS inherited through the shadow boundary (`direction`, for one) can move them inside a
+// box that stays put. Their layout, not their drawn box, which a press scales.
+let cornerLayout = "";
+let cornerWatch: number | null = null;
+
+function cornerLayoutNow(): string {
+	if (!cornerPromptEl || !cornerShadow) return "";
+	const r = cornerPromptEl.getBoundingClientRect();
+	const buttons = [...cornerShadow.querySelectorAll<HTMLElement>(CONSENT_BUTTONS)].map(
+		(b) => `${b.offsetLeft},${b.offsetTop},${b.offsetWidth},${b.offsetHeight}`,
+	);
+	return [`${r.x},${r.y},${r.width},${r.height}`, ...buttons].join(";");
+}
+
+/** Watches the card every frame while it is in the page. It has to be seen steady afresh. */
+function watchCorner(): void {
+	stopCornerWatch();
+	cornerSteadySince = null;
+	cornerLayout = "";
+	const tick = (): void => {
+		cornerWatch = null;
+		// Gone, for good or until it is put back and watched again.
+		if (!cornerPromptEl?.isConnected) {
+			cornerSteadySince = null;
+			return;
+		}
+		const layout = cornerLayoutNow();
+		if (layout !== cornerLayout || !hostIsTrustworthy(cornerPromptEl)) cornerSteadySince = null;
+		else cornerSteadySince ??= performance.now();
+		cornerLayout = layout;
+		cornerWatch = requestAnimationFrame(tick);
+	};
+	cornerWatch = requestAnimationFrame(tick);
+}
+
+function stopCornerWatch(): void {
+	if (cornerWatch !== null) cancelAnimationFrame(cornerWatch);
+	cornerWatch = null;
+}
 
 // The save card's Username is typed in an extension-origin frame: a box in the page's own
 // document, closed shadow root or not, hands the page every keystroke. See docs/autofill.md.
@@ -58,23 +105,70 @@ const remounter = new MutationObserver(() => {
 		return;
 	}
 	document.body.appendChild(cornerPromptEl);
+	watchCorner();
 });
 
-// Passkey consent counts only on a card the user can see, and not in its first moments (a click
-// aimed at whatever sat there before): a page could otherwise fade or cover it under the cursor.
-const PASSKEY_CONSENT = new Set(["passkey-approve", "passkey-pick"]);
+// Consent counts only on a card the user can see, and not in its first moments or just after it
+// moved (a click aimed at whatever sat there before): a page could otherwise fade, cover or move
+// it under the cursor. A click must also be vouched for by the browser; keys need not be, as the
+// page can't focus the card. Show is held to the same, as it puts the password on screen.
+const CONSENT = new Set([
+	"passkey-approve",
+	"passkey-pick",
+	"save",
+	"save-new",
+	"update",
+	"save-unlock-first",
+	"toggle-password",
+]);
+const CONSENT_BUTTONS = [...CONSENT].map((a) => `[data-tp-action="${a}"]`).join();
+let cornerVouch: VisibilityVouch | null = null;
 
-function consentClickCounts(): boolean {
+function consentCounts(e: Event): boolean {
 	if (!cornerPromptEl || !hostIsTrustworthy(cornerPromptEl)) return false;
-	return Date.now() - cornerShownAt >= EARLY_CLICK_MS;
+	// The page took the card out and put it back itself.
+	if (cornerWatch === null) {
+		watchCorner();
+		return false;
+	}
+	// Moved since the last frame: the click may be aimed at what was there.
+	if (cornerLayoutNow() !== cornerLayout) return false;
+	if (cornerSteadySince === null || performance.now() - cornerSteadySince < EARLY_CLICK_MS) {
+		return false;
+	}
+	const pointer = (e as MouseEvent).detail > 0;
+	if (pointer && cornerVouch) {
+		if (cornerVouch.justVisible()) return false;
+		if (!cornerVouch.visible()) {
+			showKeyboardHint();
+			return false;
+		}
+	}
+	return true;
+}
+
+/** Under a refused click, say how to answer from the keyboard instead. */
+function showKeyboardHint(): void {
+	const card = cornerShadow?.querySelector(".tp-card");
+	if (!card || card.querySelector(".tp-hint")) return;
+	const hint = document.createElement("div");
+	hint.className = "tp-hint";
+	hint.setAttribute("role", "status");
+	hint.textContent = t("cardUseKeyboard");
+	const actions = card.querySelector(".tp-actions");
+	if (actions) actions.before(hint);
+	else card.append(hint);
 }
 
 function removeCornerPrompt(): void {
 	remounter.disconnect();
+	stopCornerWatch();
 	if (cornerPromptEl) {
 		cornerPromptEl.remove();
 		cornerPromptEl = null;
 	}
+	cornerVouch?.stop();
+	cornerVouch = null;
 	cornerShadow = null;
 	currentPrompt = null;
 	usernameField = null;
@@ -110,6 +204,10 @@ function buildSaveLoginBody(p: Extract<CornerPromptPayload, { kind: "save-login"
 		hostname,
 		primaryAction,
 		primaryLabel,
+		// Shown on another host of the site than the one that captured it (a sign-in landing on
+		// www.): that page never had the login, so its document gets neither value. The Username
+		// frame, which it can't read, still shows the username.
+		elsewhere: location.hostname !== hostname,
 	});
 }
 
@@ -228,12 +326,35 @@ async function saveWithUsername(
 	await flushUsernameField();
 	// The card went, or another took its place, while the frame answered.
 	if (!prompt || currentPrompt !== prompt) return;
-	const editedUsername = usernameField?.value ?? undefined;
-	sendCornerResponse(action, {
-		...extra,
-		...(editedUsername === undefined ? {} : { editedUsername }),
-	});
+	sendCornerResponse(action, { ...extra, ...replyUsername() });
 	removeCornerPrompt();
+}
+
+/** The Username box's text, or the username an update card shows, which may have been typed on
+ *  the save card it came from. */
+function replyUsername(): { editedUsername?: string } {
+	const typed =
+		usernameField?.value ??
+		(currentPrompt?.kind === "update-login" ? currentPrompt.newUsername : undefined);
+	return typed === undefined ? {} : { editedUsername: typed };
+}
+
+/** The save card's menu: the same sign-in as an update to one of the site's logins. */
+async function updateExisting(
+	prompt: Extract<CornerPromptPayload, { kind: "save-login" }>,
+): Promise<void> {
+	saving = true;
+	await flushUsernameField();
+	if (currentPrompt !== prompt || !prompt.others?.length) return;
+	handleCornerPromptShow({
+		kind: "update-login",
+		promptId: prompt.promptId,
+		hostname: prompt.hostname,
+		locked: prompt.locked,
+		candidates: prompt.others,
+		newPassword: prompt.password,
+		newUsername: usernameField?.value ?? prompt.username,
+	});
 }
 
 /** The update card's login: the one picked, or the only one offered. */
@@ -264,7 +385,7 @@ function handleCornerCardClick(e: Event): void {
 	if (!actionEl || !cornerShadow?.contains(actionEl)) return;
 	const action = actionEl.dataset.tpAction;
 	if (!action || !currentPrompt) return;
-	if (PASSKEY_CONSENT.has(action) && !consentClickCounts()) return;
+	if (CONSENT.has(action) && !consentCounts(e)) return;
 
 	if (action === "toggle-password") {
 		const pw = cornerShadow.querySelector<HTMLInputElement>("#tp-password");
@@ -281,26 +402,34 @@ function handleCornerCardClick(e: Event): void {
 		}
 		const menu = document.createElement("div");
 		menu.className = "tp-menu";
-		menu.innerHTML = html`<button data-tp-action="never">${t("menuNeverForSite")}</button>`;
+		const update =
+			currentPrompt.kind === "save-login" && currentPrompt.others?.length
+				? html`<button data-tp-action="update-existing">${t("menuUpdateExisting")}</button>`
+				: "";
+		menu.innerHTML = html`${nest(update)}<button data-tp-action="never">${t("menuNeverForSite")}</button>`;
 		const actions = cornerShadow.querySelector(".tp-actions");
 		(actions ?? cornerShadow).appendChild(menu);
 		return;
 	}
 
+	if (action === "update-existing") {
+		if (currentPrompt.kind === "save-login") void updateExisting(currentPrompt);
+		return;
+	}
 	if (action === "save") {
 		void saveWithUsername("save");
 		return;
 	}
 	if (action === "save-new") {
 		// Its own action: a plain "save" re-runs dedupe, which folds a single match back into an update.
-		sendCornerResponse("save-new");
+		sendCornerResponse("save-new", replyUsername());
 		removeCornerPrompt();
 		return;
 	}
 	if (action === "update") {
 		const chosenEntryId = chosenUpdateTarget(cornerShadow);
 		if (!chosenEntryId) return;
-		sendCornerResponse("update", { chosenEntryId });
+		sendCornerResponse("update", { chosenEntryId, ...replyUsername() });
 		removeCornerPrompt();
 		return;
 	}
@@ -382,7 +511,7 @@ export function handleCornerPromptShow(payload: CornerPromptPayload): void {
 			primaryLabel: label,
 			locked: payload.locked,
 			requester: payload.requester,
-			pageHost: location.hostname,
+			pageOrigin: location.origin,
 		});
 	}
 	// The card's box styling lives on the inner .tp-card (not :host) so a host
@@ -398,8 +527,9 @@ export function handleCornerPromptShow(payload: CornerPromptPayload): void {
 
 	cornerPromptEl = root;
 	cornerShadow = shadow;
-	cornerShownAt = Date.now();
 	document.body.appendChild(root);
+	cornerVouch = vouchVisibility(root);
+	watchCorner();
 	// Passkey cards are left alone: their consent rules assume the card was never moved.
 	if (payload.kind === "save-login" || payload.kind === "update-login") {
 		remounts = 0;

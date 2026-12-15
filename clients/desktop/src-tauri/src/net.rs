@@ -4,8 +4,8 @@
 //! not an API that sends no CORS headers at all. So a request to a third party is sent from here,
 //! where there is no origin to refuse and no browser to enforce one.
 //!
-//! Every request this process makes goes through `request` (`send` reads its reply whole), so the
-//! two rules hold once rather than per caller. Both are the same ones `@core/adapters/http` documents for the JS side:
+//! Every request this process makes goes through `request` (`send` reads its reply whole, up to a
+//! limit), so the two rules hold once rather than per caller. Both are the same ones `@core/adapters/http` documents for the JS side:
 //!
 //! - **No ambient cookies.** The credential is the header the caller set and nothing else. The
 //!   `cookies` feature is deliberately absent from the reqwest dependency, so there is no cookie
@@ -33,6 +33,23 @@ pub struct HttpReply {
     pub headers: HashMap<String, String>,
 }
 
+/// A reply as raw IPC bytes for the webview: its status and headers as JSON behind a 4-byte
+/// little-endian length, then the body (`fromRaw` in the desktop's adapters/http.ts). As JSON the
+/// body would be an array of numbers many times its size, which a restore's whole backup can't
+/// afford.
+pub fn into_raw(reply: HttpReply) -> tauri::ipc::Response {
+    let head = serde_json::to_vec(&serde_json::json!({
+        "status": reply.status,
+        "headers": reply.headers,
+    }))
+    .unwrap_or_default();
+    let mut out = Vec::with_capacity(4 + head.len() + reply.body.len());
+    out.extend_from_slice(&(head.len() as u32).to_le_bytes());
+    out.extend_from_slice(&head);
+    out.extend_from_slice(&reply.body);
+    tauri::ipc::Response::new(out)
+}
+
 /// Time to get a connection, everywhere. A host that accepts nothing fails fast whatever the
 /// caller is doing.
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(20);
@@ -40,12 +57,17 @@ const CONNECT_TIMEOUT: Duration = Duration::from_secs(20);
 /// An API call, with somebody waiting on it.
 const API_TIMEOUT: Duration = Duration::from_secs(60);
 
+/// The most of a reply read into memory unless the caller expects more: an API answer, a listing
+/// or a mailbox message (16 MiB at most) fits with room to spare. Without it, a server could send
+/// as much as it liked, and a backup run that dies with the app is due again at the next launch.
+pub const REPLY_LIMIT: u64 = 32 * 1024 * 1024;
+
 /// A vault blob over a home connection's upload. Long because a backup runs unattended, and
 /// bounded at all because without it one provider that accepts a connection and then says nothing
 /// would hang the run, and the caller's in-flight latch with it, until the app restarted.
 pub const UPLOAD_TIMEOUT: Duration = Duration::from_secs(600);
 
-/// Send one request and read the whole reply.
+/// Send one request and read the whole reply, refusing one over `limit` bytes.
 ///
 /// Callers pass a parsed `Url` and the final header list, so a signed request cannot diverge
 /// between what was signed and what goes out.
@@ -55,8 +77,17 @@ pub async fn send(
     headers: Vec<(String, String)>,
     body: Vec<u8>,
     timeout: Duration,
+    limit: u64,
 ) -> Res<HttpReply> {
-    send_body(method, url, headers, reqwest::Body::from(body), timeout).await
+    send_body(
+        method,
+        url,
+        headers,
+        reqwest::Body::from(body),
+        timeout,
+        limit,
+    )
+    .await
 }
 
 /// The timeout for a streamed upload of `size` bytes. Scaled, because a fixed one would cut off a
@@ -73,6 +104,7 @@ pub async fn send_body(
     headers: Vec<(String, String)>,
     body: reqwest::Body,
     timeout: Duration,
+    limit: u64,
 ) -> Res<HttpReply> {
     let res = request(method, url, headers, body, timeout).await?;
     let status = res.status().as_u16();
@@ -81,16 +113,33 @@ pub async fn send_body(
         .iter()
         .filter_map(|(k, v)| Some((k.as_str().to_string(), v.to_str().ok()?.to_string())))
         .collect();
-    let body = res
-        .bytes()
-        .await
-        .map_err(|e| format!("response failed: {e}"))?
-        .to_vec();
+    let body = read_within(res, limit).await?;
     Ok(HttpReply {
         status,
         body,
         headers,
     })
+}
+
+/// A reply's body, refused once it is more than `limit` bytes: up front when it says so, else as
+/// soon as that many have arrived.
+async fn read_within(mut res: reqwest::Response, limit: u64) -> Res<Vec<u8>> {
+    let too_long = || format!("the reply is over {limit} bytes");
+    if res.content_length().is_some_and(|n| n > limit) {
+        return Err(too_long());
+    }
+    let mut body = Vec::new();
+    while let Some(chunk) = res
+        .chunk()
+        .await
+        .map_err(|e| format!("response failed: {e}"))?
+    {
+        if (body.len() + chunk.len()) as u64 > limit {
+            return Err(too_long());
+        }
+        body.extend_from_slice(&chunk);
+    }
+    Ok(body)
 }
 
 /// Send one request under the rules above and hand back the response unread, for a caller that
@@ -152,7 +201,7 @@ pub async fn http_send(
     url: String,
     headers: HashMap<String, String>,
     body: Option<Vec<u8>>,
-) -> Res<HttpReply> {
+) -> Res<tauri::ipc::Response> {
     // A crate command is not gated by `capabilities/*.json` (those cover plugin permissions), so
     // without this check the always-on-top spotlight panel could reach any host on the internet,
     // and that window is deliberately the narrowest surface in the app.
@@ -166,13 +215,80 @@ pub async fn http_send(
         headers.into_iter().collect(),
         body.unwrap_or_default(),
         API_TIMEOUT,
+        REPLY_LIMIT,
     )
     .await
+    .map(into_raw)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A server that answers one request with `head` and then `body`, and closes.
+    fn answer_once(head: String, body: Vec<u8>) -> reqwest::Url {
+        use std::io::{Read, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/", listener.local_addr().unwrap());
+        std::thread::spawn(move || {
+            let (mut s, _) = listener.accept().unwrap();
+            let mut buf = [0u8; 2048];
+            let _ = s.read(&mut buf).unwrap();
+            let _ = s.write_all(head.as_bytes());
+            let _ = s.write_all(&body);
+        });
+        reqwest::Url::parse(&url).unwrap()
+    }
+
+    fn get(url: reqwest::Url, limit: u64) -> Res<HttpReply> {
+        tauri::async_runtime::block_on(send(
+            "GET",
+            url,
+            vec![],
+            vec![],
+            Duration::from_secs(5),
+            limit,
+        ))
+    }
+
+    #[test]
+    fn a_raw_reply_is_its_head_then_its_body() {
+        let reply = HttpReply {
+            status: 207,
+            body: vec![0, 255, 7],
+            headers: HashMap::from([("etag".to_string(), "\"x\"".to_string())]),
+        };
+        let Ok(tauri::ipc::InvokeResponseBody::Raw(raw)) =
+            tauri::ipc::IpcResponse::body(into_raw(reply))
+        else {
+            panic!("not raw");
+        };
+        let len = u32::from_le_bytes(raw[..4].try_into().unwrap()) as usize;
+        let head: serde_json::Value = serde_json::from_slice(&raw[4..4 + len]).unwrap();
+        assert_eq!(head["status"], 207);
+        assert_eq!(head["headers"]["etag"], "\"x\"");
+        assert_eq!(&raw[4 + len..], &[0, 255, 7]);
+    }
+
+    #[test]
+    fn a_reply_is_read_only_up_to_its_limit() {
+        let declared = format!(
+            "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+            64u64 << 30
+        );
+        let refused = get(answer_once(declared, vec![]), 1024).err().unwrap();
+        assert!(refused.contains("over 1024 bytes"), "{refused}");
+
+        let undeclared = "HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n".to_string();
+        let refused = get(answer_once(undeclared, vec![b'x'; 4096]), 1024)
+            .err()
+            .unwrap();
+        assert!(refused.contains("over 1024 bytes"), "{refused}");
+
+        let fits = "HTTP/1.1 200 OK\r\nContent-Length: 1024\r\nConnection: close\r\n\r\n";
+        let reply = get(answer_once(fits.to_string(), vec![b'y'; 1024]), 1024).unwrap();
+        assert_eq!(reply.body, vec![b'y'; 1024]);
+    }
 
     #[test]
     fn replies_carry_lowercased_headers() {
@@ -192,6 +308,7 @@ mod tests {
             vec![],
             vec![],
             Duration::from_secs(5),
+            REPLY_LIMIT,
         ))
         .unwrap();
         assert_eq!(

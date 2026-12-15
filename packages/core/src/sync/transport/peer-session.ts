@@ -5,7 +5,8 @@
 // flows stay testable with a fake mesh. See docs/p2p-sync.md.
 
 import { base64ToBytes } from "../../util/bytes";
-import { deriveIceUrl, fetchIceServers, sameHost } from "./ice";
+import { deriveIceUrl, fetchIceServers, type IceAnswer, sameHost } from "./ice";
+import { iceCredentials } from "./ice-cache";
 import { joinMesh, type Mesh, type MeshOptions, type PeerSession } from "./mesh";
 import { makeNostr, type NostrWasm } from "./nostr-signer";
 
@@ -38,7 +39,13 @@ export interface MeshSession {
 	/** Push this device's current payload to all peers now, rather than waiting for the rebroadcast
 	 * tick. Populated by roster-sync (ongoing sync); enrollment sessions omit it. */
 	broadcastNow?(): Promise<void>;
+	/** See Mesh.turningAway. Absent for a local peer source, which turns nobody away for a time. */
+	turningAway?(): boolean;
+	/** See Mesh.letBack. */
+	letBack?(roster: number): void;
 }
+
+type Joined = Stoppable & Partial<Pick<Mesh, "turningAway" | "letBack">>;
 
 export interface MeshSessionOptions {
 	relayUrl: string;
@@ -54,6 +61,8 @@ export interface MeshSessionOptions {
 	/** WebRTC only, direct or by TURN, never relay-forwarded through the signalling relay. For
 	 * the blob session. See MeshOptions.webrtcOnly. */
 	webrtcOnly?: boolean;
+	/** See MeshOptions.relayOnly. Also skips the ICE fetch, which would mint TURN for nothing. */
+	relayOnly?: boolean;
 	/** See MeshOptions.onPeerState. */
 	onPeerState?: MeshOptions["onPeerState"];
 	/** Handle one authenticated peer (run the handshake + the role's phase). */
@@ -61,8 +70,8 @@ export interface MeshSessionOptions {
 	/** Caller cleanup beyond the mesh, e.g. a re-broadcast timer. Run once on stop(). */
 	onStop?: () => void;
 	/** The mesh joiner; overridden in tests with a fake. */
-	join?: (opts: MeshOptions) => Promise<Stoppable>;
-	fetchIce?: (iceUrl: string, ticket?: string | null) => Promise<RTCIceServer[]>;
+	join?: (opts: MeshOptions) => Promise<Joined>;
+	fetchIce?: (iceUrl: string, ticket?: string | null) => Promise<IceAnswer>;
 	/** Take peers from here instead of the relay mesh. `relayUrl`, `groupKeyB64`, `iceUrl` and
 	 * `roomLabel` are then unused: there is no room to join and no signalling to do. */
 	peerSource?: PeerSource;
@@ -88,24 +97,27 @@ export async function startMeshSession(opts: MeshSessionOptions): Promise<MeshSe
 			},
 		};
 	}
-	const join: (opts: MeshOptions) => Promise<Stoppable> = opts.join ?? joinMesh;
+	const join: (opts: MeshOptions) => Promise<Joined> = opts.join ?? joinMesh;
 	const fetchIce = opts.fetchIce ?? fetchIceServers;
+	const iceFor = iceCredentials(async (ticket) => {
+		const iceUrl = opts.iceUrl || deriveIceUrl(opts.relayUrl);
+		// The ticket is the relay's; an ICE endpoint elsewhere has no use for it.
+		const answer = await fetchIce(iceUrl, sameHost(iceUrl, opts.relayUrl) ? ticket : null);
+		opts.report(answer.servers.length ? "ICE: relay servers ready" : "ICE: direct (host) only");
+		return answer;
+	});
 	const mesh = await join({
 		relayUrl: opts.relayUrl,
 		groupKey: base64ToBytes(opts.groupKeyB64),
 		roomLabel: opts.roomLabel,
 		signer: await makeNostr(opts.wasm, opts.relayUrl),
-		// Mint at peer creation, including reconnects: the inviter may wait longer than
-		// a credential's lifetime, and an ongoing mesh can outlive many TURN TTLs.
-		getIceServers: async (ticket) => {
-			const iceUrl = opts.iceUrl || deriveIceUrl(opts.relayUrl);
-			// The ticket is the relay's; an ICE endpoint elsewhere has no use for it.
-			const servers = await fetchIce(iceUrl, sameHost(iceUrl, opts.relayUrl) ? ticket : null);
-			opts.report(servers.length ? "ICE: relay servers ready" : "ICE: direct (host) only");
-			return servers;
-		},
+		// Asked for at each new connection, reconnects included: the inviter may wait longer than a
+		// credential lives, and a mesh outlives many. Per session and per peer, a young answer is
+		// reused for that peer's next connection (ice-cache.ts).
+		getIceServers: opts.relayOnly ? undefined : iceFor,
 		epochRooms: opts.epochRooms,
 		webrtcOnly: opts.webrtcOnly,
+		relayOnly: opts.relayOnly,
 		onPeerState: opts.onPeerState,
 		onStatus: opts.report,
 		onPeer: (peer) => void opts.onPeer(peer).catch((e) => opts.report(`peer error: ${String(e)}`)),
@@ -118,6 +130,8 @@ export async function startMeshSession(opts: MeshSessionOptions): Promise<MeshSe
 			opts.onStop?.();
 			mesh.stop();
 		},
+		turningAway: mesh.turningAway?.bind(mesh),
+		letBack: mesh.letBack?.bind(mesh),
 	};
 }
 

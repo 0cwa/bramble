@@ -76,14 +76,20 @@ function mount(
 		syncNow?: () => Promise<void>;
 		keepUnlockedWhileAway?: (until: number) => void;
 		shareText?: (text: string) => Promise<void>;
+		/** The app this runs in; the desktop app's unless said. */
+		target?: string;
+		/** Reading the group fails. */
+		unreadable?: boolean;
+		openSetup?: (screen?: string) => Promise<void>;
 	} = {},
 ) {
 	const listeners: ((e: SyncEvent) => void)[] = [];
 	const statusListeners: ((s: string, at: number) => void)[] = [];
 	const approveEnrollment = vi.fn(async (_approved: boolean) => {});
 	const platform = {
-		target: "desktop",
+		target: opts.target ?? "desktop",
 		shell: {
+			openSetup: opts.openSetup,
 			onSyncEvent: (cb: (e: SyncEvent) => void) => {
 				listeners.push(cb);
 				return () => {};
@@ -102,7 +108,10 @@ function mount(
 			shareText: opts.shareText,
 		},
 		storage: {
-			getMeta: async (k: string) => (k === "sync.group" ? opts.group : opts.meta?.[k]),
+			getMeta: async (k: string) => {
+				if (k === "sync.group" && opts.unreadable) throw new Error("storage is unavailable");
+				return k === "sync.group" ? opts.group : opts.meta?.[k];
+			},
 			setMeta: h.setMeta,
 			removeMeta: h.removeMeta,
 			subscribeMeta: () => () => {},
@@ -220,14 +229,14 @@ describe("the device list", () => {
 describe("the sync status", () => {
 	it("says synced while the group knows this device", async () => {
 		mount({ group: groupOf("me", "peer") });
-		expect(await screen.findByText("Synced · 2 devices")).toBeTruthy();
+		expect(await screen.findByText("Synced")).toBeTruthy();
 	});
 
 	it("says not syncing when the group no longer knows this device's key", async () => {
 		mount({ group: groupOf("old-me", "peer") });
 		expect(await screen.findByText(/no longer recognize this one/)).toBeTruthy();
 		expect(screen.queryByText(/^Synced/)).toBeNull();
-		const add = screen.getByRole("button", { name: /Add another device/ }) as HTMLButtonElement;
+		const add = screen.getByRole("button", { name: "Add a device" }) as HTMLButtonElement;
 		expect(add.disabled).toBe(true);
 	});
 
@@ -241,9 +250,67 @@ describe("the sync status", () => {
 		expect(await screen.findByText(/can't read its sync key right now/)).toBeTruthy();
 		expect(screen.queryByText(/^Synced/)).toBeNull();
 	});
+
+	// The app records why under sync.stopped. Starting again is what applies a fixed address, so
+	// Sync now stays, even before another device has joined.
+	it("says not syncing, and where to look, when the relay address can't be a relay", async () => {
+		mount({ group: groupOf("me"), meta: { "sync.stopped": "relay" }, syncNow: async () => {} });
+		expect(
+			await screen.findByText("Not syncing: the Nostr relay URL under Advanced isn't valid."),
+		).toBeTruthy();
+		expect(screen.queryByText("Waiting for a device to join…")).toBeNull();
+		expect(screen.getByRole("button", { name: "Sync now" })).toBeTruthy();
+	});
+
+	it("says not syncing when sync couldn't start for another reason", async () => {
+		mount({ group: groupOf("me", "peer"), meta: { "sync.stopped": "failed" } });
+		expect(await screen.findByText(/sync couldn't start/)).toBeTruthy();
+		expect(screen.queryByText(/^Synced/)).toBeNull();
+	});
+});
+
+// Two ways in, side by side: invite a device to this vault, or join one another device invited
+// this one to. Joining makes a vault of its own, so only the extension, which holds several, offers it.
+describe("adding and joining", () => {
+	it("before any device: one line, Add a device and Join a device", async () => {
+		const openSetup = vi.fn(async () => {});
+		mount({ target: "chromium", openSetup });
+		expect(
+			await screen.findByText("Sync this vault with your phone, computer or another browser."),
+		).toBeTruthy();
+		expect(screen.getByRole("button", { name: "Add a device" })).toBeTruthy();
+		fireEvent.click(screen.getByRole("button", { name: "Join a device" }));
+		expect(openSetup).toHaveBeenCalledWith("join");
+	});
+
+	it("says so when this vault's sync can't be read, rather than offering to invite", async () => {
+		mount({ unreadable: true });
+		expect(
+			await screen.findByText(
+				"Couldn't read this vault's sync settings. Lock and unlock to try again.",
+			),
+		).toBeTruthy();
+		expect(screen.queryByRole("button", { name: "Add a device" })).toBeNull();
+	});
+
+	it("offers no Join a device where the app holds one vault", async () => {
+		mount({ target: "ios" });
+		await screen.findByRole("button", { name: "Add a device" });
+		expect(screen.queryByRole("button", { name: "Join a device" })).toBeNull();
+		expect(screen.queryByText(/accepts an existing invite/)).toBeNull();
+	});
 });
 
 // People send this log with bug reports, and the desktop app lets nothing be selected by default.
+// It sits under Advanced, with the relay settings.
+const openAdvanced = async () =>
+	fireEvent.click(await screen.findByRole("button", { name: "Advanced" }));
+/** A device in the list is removed from its ⋯ menu, then confirmed in place. */
+const removeFromList = async (device: string) => {
+	fireEvent.click(await screen.findByRole("button", { name: `Options for ${device}` }));
+	fireEvent.click(screen.getByRole("menuitem", { name: "Remove" }));
+};
+
 describe("the sync log", () => {
 	it("copies every line, dated, with the button in its corner", async () => {
 		const writeText = vi.fn(async (_text: string) => {});
@@ -251,6 +318,7 @@ describe("the sync log", () => {
 		const { status } = mount({ group: groupOf("me", "peer") });
 		status("relay connected (nostr.example.com)", new Date(2025, 0, 2, 3, 4, 5).getTime());
 		status("ignored bad-signature event from b941d388", new Date(2025, 0, 2, 3, 4, 6).getTime());
+		await openAdvanced();
 
 		fireEvent.click(await screen.findByRole("button", { name: "Copy log" }));
 
@@ -265,6 +333,7 @@ describe("the sync log", () => {
 		const { status } = mount({ group: groupOf("me", "peer") });
 		status("relay connected (nostr.example.com)");
 		status("reconnecting to the relay…", new Date(2025, 0, 2, 3, 4, 5).getTime());
+		await openAdvanced();
 
 		const today = await screen.findByText("relay connected (nostr.example.com)");
 		expect(today.previousElementSibling?.textContent).toMatch(/^\d\d:\d\d:\d\d$/);
@@ -287,6 +356,7 @@ describe("the sync log", () => {
 			},
 		});
 		status("synced with tG/Lnb18 ✅", new Date(2025, 0, 2, 3, 4, 5).getTime());
+		await openAdvanced();
 
 		expect(await screen.findByText("synced with tG/Lnb18 (Alice's iPad) ✅")).toBeTruthy();
 		// Copies end up in public bug reports.
@@ -297,13 +367,15 @@ describe("the sync log", () => {
 	it("can be selected on the desktop", async () => {
 		const { status } = mount({ group: groupOf("me", "peer") });
 		status("relay connected (nostr.example.com)");
+		await openAdvanced();
 		const line = await screen.findByText("relay connected (nostr.example.com)");
 		expect(line.closest("[data-selectable]")).toBeTruthy();
 	});
 
 	it("isn't shown, and offers nothing to copy, before anything is logged", async () => {
 		mount({ group: groupOf("me", "peer") });
-		await screen.findByText("Synced · 2 devices");
+		await screen.findByText("Synced");
+		await openAdvanced();
 		expect(screen.queryByRole("button", { name: "Copy log" })).toBeNull();
 	});
 });
@@ -324,7 +396,7 @@ describe("sync now", () => {
 		expect(button.disabled).toBe(false);
 	});
 
-	it("says in the log when the restart fails", async () => {
+	it("says when the restart fails, on screen and in the log", async () => {
 		mount({
 			group: groupOf("me", "peer"),
 			syncNow: async () => {
@@ -332,6 +404,8 @@ describe("sync now", () => {
 			},
 		});
 		fireEvent.click(await screen.findByRole("button", { name: "Sync now" }));
+		expect(await screen.findByText("unlock this vault first")).toBeTruthy();
+		await openAdvanced();
 		expect(await screen.findByText("error: unlock this vault first")).toBeTruthy();
 	});
 
@@ -349,7 +423,7 @@ describe("sync now", () => {
 
 	it("isn't offered where the app can't restart sync", async () => {
 		mount({ group: groupOf("me", "peer") });
-		await screen.findByText("Synced · 2 devices");
+		await screen.findByText("Synced");
 		expect(screen.queryByRole("button", { name: "Sync now" })).toBeNull();
 	});
 });
@@ -389,11 +463,11 @@ describe("the relay setting", () => {
 
 	it("invites over the hosted relay with the field cleared", async () => {
 		h.verifyMasterPassword.mockResolvedValueOnce(true);
-		h.inviteDevice.mockResolvedValueOnce("bramble-pair-1.x");
+		h.inviteDevice.mockResolvedValueOnce({ code: "bramble-pair-1.x", shortCode: null });
 		mount({ group: groupOf("me", "other") });
 		fireEvent.change(await relayField(), { target: { value: "" } });
 
-		fireEvent.click(screen.getByRole("button", { name: "Add another device" }));
+		fireEvent.click(screen.getByRole("button", { name: "Add a device" }));
 		fireEvent.change(await screen.findByLabelText("Master password"), {
 			target: { value: "pw" },
 		});
@@ -408,10 +482,10 @@ describe("the relay setting", () => {
 	it("shows the whole pairing code, wrapped over several lines", async () => {
 		const long = `bramble-pair-1.${"x".repeat(300)}`;
 		h.verifyMasterPassword.mockResolvedValueOnce(true);
-		h.inviteDevice.mockResolvedValueOnce(long);
+		h.inviteDevice.mockResolvedValueOnce({ code: long, shortCode: null });
 		mount({ group: groupOf("me", "other") });
 
-		fireEvent.click(await screen.findByRole("button", { name: "Add another device" }));
+		fireEvent.click(await screen.findByRole("button", { name: "Add a device" }));
 		fireEvent.change(await screen.findByLabelText("Master password"), {
 			target: { value: "pw" },
 		});
@@ -439,8 +513,8 @@ describe("carrying the code to another app", () => {
 
 	async function openInvite() {
 		h.verifyMasterPassword.mockResolvedValueOnce(true);
-		h.inviteDevice.mockResolvedValueOnce(CODE);
-		fireEvent.click(await screen.findByRole("button", { name: "Add another device" }));
+		h.inviteDevice.mockResolvedValueOnce({ code: CODE, shortCode: null });
+		fireEvent.click(await screen.findByRole("button", { name: "Add a device" }));
 		fireEvent.change(await screen.findByLabelText("Master password"), {
 			target: { value: "pw" },
 		});
@@ -489,6 +563,108 @@ describe("carrying the code to another app", () => {
 	});
 });
 
+describe("the short code", () => {
+	const SHORT = "4821-0937-5562-1847";
+	const FULL = "bramble-pair-1.x";
+
+	async function openInvite(shortCode: string | null) {
+		h.verifyMasterPassword.mockResolvedValueOnce(true);
+		h.inviteDevice.mockResolvedValueOnce({ code: FULL, shortCode });
+		const mounted = mount({ group: groupOf("me", "other") });
+		fireEvent.click(await screen.findByRole("button", { name: "Add a device" }));
+		fireEvent.change(await screen.findByLabelText("Master password"), {
+			target: { value: "pw" },
+		});
+		fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+		await screen.findByText("Add a device", { selector: "h2" });
+		return mounted;
+	}
+	const fullCode = () => screen.queryByRole("textbox", { name: "Pairing code" });
+	const shortCode = () =>
+		screen.queryByRole("textbox", { name: "Short code" }) as HTMLInputElement | null;
+	const showFull = () =>
+		screen.getByRole("button", { name: "Show full code (for older versions)" });
+
+	it("the waiting hint asks for the code to be entered, not pasted", async () => {
+		mount({ group: groupOf("me") });
+		expect(
+			await screen.findByText(
+				"Open Bramble on your other device and scan the code, or enter it there.",
+			),
+		).toBeTruthy();
+	});
+
+	it("shows the short code under the QR and the full code behind a disclosure", async () => {
+		await openInvite(SHORT);
+		expect(((await screen.findByLabelText("Short code")) as HTMLInputElement).value).toBe(SHORT);
+		expect(shortCode()?.readOnly).toBe(true);
+		expect(screen.getByText("Or type this code on your other device:")).toBeTruthy();
+		expect(fullCode()).toBeNull();
+		expect(showFull().getAttribute("aria-expanded")).toBe("false");
+
+		fireEvent.click(showFull());
+		expect((fullCode() as HTMLTextAreaElement).value).toBe(FULL);
+		expect(showFull().getAttribute("aria-expanded")).toBe("true");
+	});
+
+	it("notes a wrong try and keeps the short code up", async () => {
+		const { emit } = await openInvite(SHORT);
+		await screen.findByLabelText("Short code");
+		emit({ kind: "short-code-wrong-try", triesLeft: 4 });
+		expect(screen.getByText("A wrong code was entered on another device.")).toBeTruthy();
+		expect(shortCode()?.value).toBe(SHORT);
+	});
+
+	it("takes the short code down after too many wrong tries, keeping the QR and the full code", async () => {
+		const { emit } = await openInvite(SHORT);
+		await screen.findByLabelText("Short code");
+		emit({ kind: "short-code-withdrawn" });
+		expect(shortCode()).toBeNull();
+		expect(screen.queryByDisplayValue(SHORT)).toBeNull();
+		expect(
+			screen.getByText("Too many wrong tries. Scan the QR code, or generate a new code."),
+		).toBeTruthy();
+		fireEvent.click(showFull());
+		expect((fullCode() as HTMLTextAreaElement).value).toBe(FULL);
+	});
+
+	it("shows the full code in its place once the short code stops working", async () => {
+		const { emit } = await openInvite(SHORT);
+		await screen.findByLabelText("Short code");
+		emit({ kind: "short-code-ended" });
+		expect(shortCode()).toBeNull();
+		expect(
+			screen.queryByRole("button", { name: "Show full code (for older versions)" }),
+		).toBeNull();
+		expect((fullCode() as HTMLTextAreaElement).value).toBe(FULL);
+	});
+
+	it("never shows a short code whose room failed before the invite came back", async () => {
+		h.verifyMasterPassword.mockResolvedValueOnce(true);
+		const { emit } = mount({ group: groupOf("me", "other") });
+		h.inviteDevice.mockImplementationOnce(async () => {
+			emit({ kind: "short-code-ended" });
+			return { code: FULL, shortCode: SHORT };
+		});
+		fireEvent.click(await screen.findByRole("button", { name: "Add a device" }));
+		fireEvent.change(await screen.findByLabelText("Master password"), {
+			target: { value: "pw" },
+		});
+		fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+		await screen.findByRole("textbox", { name: "Pairing code" });
+		expect(shortCode()).toBeNull();
+	});
+
+	it("shows the full code as before when there is no short code", async () => {
+		await openInvite(null);
+		expect(shortCode()).toBeNull();
+		expect(
+			screen.queryByRole("button", { name: "Show full code (for older versions)" }),
+		).toBeNull();
+		expect((fullCode() as HTMLTextAreaElement).value).toBe(FULL);
+	});
+});
+
 describe("device names", () => {
 	const STAMP = { wall: 5, counter: 0, node: "me" };
 	function synced(settings: SyncedSettings | undefined, ready = true) {
@@ -503,7 +679,8 @@ describe("device names", () => {
 		return { access, writes };
 	}
 	const rename = async (device: string, typed: string, key: string) => {
-		fireEvent.click(await screen.findByRole("button", { name: `Rename ${device}` }));
+		fireEvent.click(await screen.findByRole("button", { name: `Options for ${device}` }));
+		fireEvent.click(screen.getByRole("menuitem", { name: "Rename" }));
 		const field = screen.getByLabelText("Device name");
 		fireEvent.change(field, { target: { value: typed } });
 		fireEvent.keyDown(field, { key });
@@ -514,7 +691,7 @@ describe("device names", () => {
 		mount({ group: groupOf("me", "peer"), synced: access });
 		expect(await screen.findByText("Work laptop")).toBeTruthy();
 		expect(screen.queryByText("peer")).toBeNull();
-		expect(screen.getByRole("button", { name: "Remove Work laptop" })).toBeTruthy();
+		expect(screen.getByRole("button", { name: "Options for Work laptop" })).toBeTruthy();
 	});
 
 	it("shows the device's own name again once the given one is cleared", async () => {
@@ -572,7 +749,7 @@ describe("removing a device", () => {
 
 	it("names another entry of the same device, which goes with it", async () => {
 		mount({ group });
-		fireEvent.click(await screen.findByRole("button", { name: "Remove phone" }));
+		await removeFromList("phone");
 		expect(
 			await screen.findByText("This also removes phone2, which uses the same keys."),
 		).toBeTruthy();
@@ -580,7 +757,7 @@ describe("removing a device", () => {
 
 	it("says nothing extra for a device alone on its keys", async () => {
 		mount({ group });
-		fireEvent.click(await screen.findByRole("button", { name: "Remove tablet" }));
+		await removeFromList("tablet");
 		await screen.findByRole("button", { name: "Remove" });
 		expect(screen.queryByText(/This also removes/)).toBeNull();
 	});
@@ -627,7 +804,7 @@ describe("what each device needs", () => {
 			group: group(),
 			meta: { "sync.waiting": [{ entry: tablet, records: [], at: Date.now() }] },
 		});
-		await screen.findByText("Tablet is waiting to sync with this device");
+		await screen.findByText("Tablet wants to sync");
 		fireEvent.click(screen.getByRole("button", { name: "Remove Tablet" }));
 		// What the user saw, so a device that changed under it is refused rather than removed.
 		await waitFor(() =>
@@ -653,7 +830,7 @@ describe("what each device needs", () => {
 			group: group(),
 			meta: { "sync.waiting": [{ entry: tablet, records: [], at: Date.now() }] },
 		});
-		await screen.findByText("Tablet is waiting to sync with this device");
+		await screen.findByText("Tablet wants to sync");
 	});
 
 	it("says when a waiting device uses another password", async () => {
@@ -686,10 +863,10 @@ describe("what each device needs", () => {
 			meta: { ...keyed, "sync.introduced": { devices: introducedFar, declined: [] } },
 		});
 		expect(await screen.findByText("pk-p hone")).toBeTruthy();
-		expect(screen.getByRole("button", { name: "Remove Phone" })).toBeTruthy();
-		expect(screen.getByRole("button", { name: "Disconnect" })).toBeTruthy();
+		expect(screen.getByRole("button", { name: "Options for Phone" })).toBeTruthy();
+		expect(screen.getByRole("button", { name: "Stop syncing this device" })).toBeTruthy();
 		// Dropped on the way in, as a member's roster drops it.
-		expect(screen.queryByText(/Tablet is waiting/)).toBeNull();
+		expect(screen.queryByText(/Tablet wants to sync/)).toBeNull();
 	});
 
 	it("says when this device's password is old", async () => {
@@ -717,8 +894,8 @@ describe("what each device needs", () => {
 
 	it("disconnecting forgets the admission state and the waiting list", async () => {
 		mount({ group: group(), meta: keyed });
-		fireEvent.click(await screen.findByRole("button", { name: "Disconnect" }));
-		fireEvent.click(await screen.findByRole("button", { name: "Confirm disconnect" }));
+		fireEvent.click(await screen.findByRole("button", { name: "Stop syncing this device" }));
+		fireEvent.click(await screen.findByRole("button", { name: "Stop syncing" }));
 		await vi.waitFor(() =>
 			expect(h.removeMeta.mock.calls.map((c) => (c as unknown[])[0])).toEqual(
 				expect.arrayContaining([
@@ -735,7 +912,7 @@ describe("what each device needs", () => {
 	it("a device admitted elsewhere no longer shows as waiting", async () => {
 		mount({ group: group(), meta: { "sync.waiting": [{ entry: phone, records: [], at: 1 }] } });
 		await screen.findByText("Laptop");
-		expect(screen.queryByText("Phone is waiting to sync with this device")).toBeNull();
+		expect(screen.queryByText("Phone wants to sync")).toBeNull();
 	});
 
 	const introduced = (key: string) => [
@@ -765,7 +942,7 @@ describe("what each device needs", () => {
 	it("offers a way in for a device a member named with a record this device trusts", async () => {
 		const named = [{ entry: tablet, records: [admit("K", tablet)], at: Date.now() }];
 		mount({ group: group(), meta: { ...keyed, "sync.waiting": named } });
-		await screen.findByText("Tablet is waiting to sync with this device");
+		await screen.findByText("Tablet wants to sync");
 		fireEvent.click(screen.getByRole("button", { name: "Let Tablet in" }));
 		await waitFor(() => expect(h.letInWaitingDevice).toHaveBeenCalledWith(tablet));
 		// Its own word only: that line is for a device that introduced itself.
@@ -828,7 +1005,7 @@ describe("what each device needs", () => {
 	it("shows a waiting device's key and when it was added, as a member's roster gave them", async () => {
 		const named = [{ entry: tablet, records: [], at: Date.now() }];
 		mount({ group: group(), meta: { ...keyed, "sync.waiting": named } });
-		await screen.findByText("Tablet is waiting to sync with this device");
+		await screen.findByText("Tablet wants to sync");
 		expect(screen.getAllByText(/^pk-t able t · added /)).toHaveLength(1);
 	});
 
@@ -838,7 +1015,7 @@ describe("what each device needs", () => {
 			group: group(),
 			meta: { ...keyed, "sync.introduced": { devices: own, declined: [] } },
 		});
-		await screen.findByText("A device is waiting to sync with this device");
+		await screen.findByText("A device wants to sync");
 		expect(screen.queryByText(/Your bank/)).toBeNull();
 		expect(screen.getByText("pk-t able t")).toBeTruthy();
 		expect(screen.queryByText(/^pk-t able t · added/)).toBeNull();
@@ -904,12 +1081,16 @@ describe("Pair again", () => {
 	it("stays open while the group is held out of storage", async () => {
 		const opts: { group?: unknown } = { group: groupOf("me", "peer") };
 		const { emit } = mount(opts);
+		await screen.findByText("Synced");
+		await openAdvanced();
 		fireEvent.click(await screen.findByRole("button", { name: "Pair again" }));
 		expect(screen.getByRole("dialog")).toBeTruthy();
 		opts.group = undefined;
 		emit({ kind: "roster" } as SyncEvent);
-		await waitFor(() => expect(screen.queryByRole("button", { name: "Disconnect" })).toBeNull());
+		await waitFor(() =>
+			expect(screen.queryByRole("button", { name: "Stop syncing this device" })).toBeNull(),
+		);
 		expect(screen.getByRole("dialog")).toBeTruthy();
-		expect(screen.getByPlaceholderText(/Paste the code from your other device/i)).toBeTruthy();
+		expect(screen.getByPlaceholderText(/Type the 16-digit code/i)).toBeTruthy();
 	});
 });

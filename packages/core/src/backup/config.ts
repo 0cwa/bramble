@@ -1,5 +1,7 @@
 import { TRANSFER_INTERRUPTED } from "../adapters/http";
+import { base64ToBytes, bytesToBase64 } from "../util/bytes";
 import type { AttachmentListCache, BackupBlocked } from "./archive";
+import type { SnapshotRecord } from "./orchestrator";
 import type { ProviderConfig } from "./types";
 
 // Device-local backup targets, per vault. Non-secret fields are stored in the clear via
@@ -45,11 +47,14 @@ export function credsAreOsHeld(creds: TargetCreds): creds is OsHeldCreds {
 	return creds.wrap === "os";
 }
 
-/** One configured backup destination. The vault can have many, each on its own schedule. */
-export interface BackupTargetConfig {
+/** One configured backup destination. The vault can have many, each on its own schedule. Its
+ * `snapshots` and `olderSnapshots` are what a prune may delete (see SnapshotRecord). */
+export interface BackupTargetConfig extends SnapshotRecord {
 	id: string;
 	providerId: string; // provider tile id (drives the icon/name), e.g. "backblaze"
 	provider: "s3" | "webdav" | "dropbox" | "gdrive";
+	/** The user's own name for it, shown in place of the provider's (issue #353). */
+	name?: string;
 	endpoint?: string;
 	region?: string;
 	bucket?: string;
@@ -59,6 +64,8 @@ export interface BackupTargetConfig {
 	frequency: BackupFrequency;
 	keep: number;
 	creds: TargetCreds; // VEK-wrapped secret fields, or a marker that the OS holds them
+	/** The account a one-click sign-in was approved for, as its provider names it. */
+	account?: string;
 	/** Adopted from the pre-per-vault device-global list, so its snapshots keep the old shared
 	 * folder layout (see targetPrefixFor). Cleared once the user picks a folder for this vault. */
 	sharedFolder?: boolean;
@@ -79,10 +86,43 @@ export interface BackupTargetConfig {
 	failedAt?: number;
 }
 
+/**
+ * A one-click sign-in waiting for the user to approve the account it names. Nothing is backed up
+ * with it until then: a sign-in's code is bound to its state and PKCE challenge, both readable in
+ * the consent URL, and never to who signed in. `targetId` is the target a Reconnect is for.
+ */
+export interface PendingSignIn {
+	/** This sign-in, as against a newer one that may replace it: settling names it, so what is kept
+	 * is what the user was shown. */
+	id: string;
+	provider: "dropbox" | "gdrive";
+	account: string;
+	targetId?: string;
+}
+
+/** `list` with an approved sign-in applied: target `id` gets the new credentials and account, or,
+ * with no such target, is added for them. */
+export function applySignIn(
+	list: BackupTargetConfig[],
+	id: string,
+	signIn: { provider: PendingSignIn["provider"]; account: string; creds: TargetCreds },
+): BackupTargetConfig[] {
+	const { provider, account, creds } = signIn;
+	if (list.some((t) => t.id === id)) {
+		return list.map((t) => (t.id === id ? { ...t, creds, account, lastError: undefined } : t));
+	}
+	return [
+		...list,
+		{ id, providerId: provider, provider, frequency: "daily", keep: 30, creds, account },
+	];
+}
+
 /** What one target's backup attempt produced: a vault hash on success, a message on failure. */
 export interface BackupOutcome {
 	/** The vault the run uploaded, or, alongside an error, the one it was trying to. */
 	hash?: string;
+	/** What the folder holds of this device's snapshots after a success (see SnapshotRecord). */
+	record?: SnapshotRecord;
 	error?: string;
 	/** Not attempted: the vault cannot be backed up whole yet. Neither a success nor a failure. */
 	blocked?: BackupBlocked;
@@ -122,6 +162,10 @@ export function applyBackupOutcomes(
 			? { ...t, lastError: r.error, failedAt: now, failures: (t.failures ?? 0) + 1 }
 			: {
 					...t,
+					...(r.record && {
+						snapshots: r.record.snapshots,
+						olderSnapshots: r.record.olderSnapshots,
+					}),
 					lastBackupAt: now,
 					lastVaultHash: r.hash,
 					lastError: undefined,
@@ -149,6 +193,81 @@ type WebdavSecrets = { username: string; password: string };
 /** Dropbox and Google Drive: an OAuth refresh token. */
 type DropboxSecrets = { refreshToken: string };
 export type BackupSecrets = S3Secrets | WebdavSecrets | DropboxSecrets;
+
+type CredsBinding = Pick<BackupTargetConfig, "provider" | "endpoint" | "serverUrl">;
+
+/** The one origin a target's credentials may be sent to: its S3 endpoint's or its WebDAV server's.
+ * Null for Dropbox and Google Drive, which reach only their own fixed APIs, and for an address
+ * that does not parse. */
+export function credsOriginOf(t: CredsBinding): string | null {
+	const raw = t.provider === "s3" ? t.endpoint : t.provider === "webdav" ? t.serverUrl : undefined;
+	try {
+		return raw ? new URL(raw).origin : null;
+	} catch {
+		return null;
+	}
+}
+
+/**
+ * What goes under the vault key for a target's credentials: the secrets, and the provider and
+ * origin they are for.
+ *
+ * The target's address is stored in the clear beside its sealed credentials, so anything that can
+ * write that storage could otherwise point the next backup, and the credentials, at its own
+ * server. Sealed with them, the address cannot be changed without the vault key: `openSealedSecrets`
+ * refuses credentials whose sealed address is not the target's.
+ */
+export function sealedSecrets(secrets: BackupSecrets, t: CredsBinding): string {
+	return JSON.stringify({ provider: t.provider, origin: credsOriginOf(t), secrets });
+}
+
+/** `lastError` for credentials sealed for another address or provider than the target now names.
+ * A code, like FOREIGN_CREDS_ERROR, so the panel can say it in the reader's language. */
+export const MOVED_CREDS_ERROR = "backup/moved-creds";
+
+/**
+ * Open the plaintext of a target's vault-sealed credentials, refusing (MOVED_CREDS_ERROR) any
+ * sealed for another address or provider. `legacy` marks credentials sealed before the address
+ * went in with them, which no backup uses: only `bindOldFormCreds` takes them, once, under the
+ * unlocked vault.
+ */
+export function openSealedSecrets(
+	plaintext: string,
+	t: CredsBinding,
+): { secrets: BackupSecrets; legacy: boolean } {
+	const sealed: unknown = JSON.parse(plaintext);
+	if (typeof sealed !== "object" || sealed === null) throw new Error("Unreadable credentials");
+	if (!("secrets" in sealed) || typeof sealed.secrets !== "object" || sealed.secrets === null) {
+		return { secrets: sealed as BackupSecrets, legacy: true };
+	}
+	const { provider, origin } = sealed as { provider?: unknown; origin?: unknown };
+	if (provider !== t.provider || origin !== credsOriginOf(t)) {
+		throw new Error(MOVED_CREDS_ERROR);
+	}
+	return { secrets: sealed.secrets as BackupSecrets, legacy: false };
+}
+
+/** Credentials opened in their pre-address form, by target id: sealed again with the address
+ * (`to`), or refused as a copy put back after that (no `to`). */
+export type Resealed = Map<string, { from: WrappedCreds; to?: WrappedCreds }>;
+
+/** Put re-sealed credentials in place of the ones they were opened from, and mark refused ones,
+ * unless a target's credentials were changed since (an edit wins). */
+export function applyResealed(
+	targets: BackupTargetConfig[],
+	resealed: Resealed,
+): BackupTargetConfig[] {
+	return targets.map((t) => {
+		const r = resealed.get(t.id);
+		const unchanged =
+			r &&
+			!credsAreOsHeld(t.creds) &&
+			t.creds.iv === r.from.iv &&
+			t.creds.ciphertext === r.from.ciphertext;
+		if (!unchanged) return t;
+		return r.to ? { ...t, creds: r.to } : { ...t, lastError: MOVED_CREDS_ERROR };
+	});
+}
 
 /** Combine a target's non-secret config with unwrapped secrets into a ProviderConfig. */
 export function toProviderConfig(cfg: BackupTargetConfig, secrets: BackupSecrets): ProviderConfig {
@@ -197,6 +316,18 @@ export function forAuthenticatingTransport(cfg: ProviderConfig): ProviderConfig 
 export function backupPrefix(cfg: BackupTargetConfig): string {
 	const folder = cfg.provider === "webdav" ? cfg.path : cfg.prefix;
 	return folder?.trim().replace(/^\/+|\/+$/g, "") || "bramble";
+}
+
+/** The folder a target's snapshots go to. Its record of what this device wrote is only for it. */
+export function targetFolder(cfg: BackupTargetConfig): string {
+	return JSON.stringify([
+		cfg.provider,
+		cfg.endpoint,
+		cfg.bucket,
+		cfg.serverUrl,
+		backupPrefix(cfg),
+		cfg.sharedFolder === true,
+	]);
 }
 
 /**
@@ -323,17 +454,108 @@ function attachmentListKeyFor(vaultId: string): string {
 	return `backup.attachments:${vaultId}`;
 }
 
-/** An AttachmentListCache in the platform's meta storage, scoped to one vault. */
+/**
+ * The key that tags cached attachment lists, or null where there is none. Kept somewhere a process
+ * that can only write the app's own storage cannot read: the OS credential store on the desktop,
+ * session memory elsewhere.
+ */
+export type ListTagKey = () => Promise<CryptoKey | null>;
+
+/** A ListTagKey kept in `store`: made on first use, then read back. A store that fails gives no
+ * key, and is asked again next time. */
+export function storedTagKey(store: {
+	get(): Promise<string | null | undefined>;
+	set(value: string): Promise<void>;
+}): ListTagKey {
+	let pending: Promise<CryptoKey | null> | undefined;
+	return () => {
+		if (!pending) {
+			const loading = (async () => {
+				try {
+					let raw = await store.get();
+					if (!raw) {
+						raw = bytesToBase64(globalThis.crypto.getRandomValues(new Uint8Array(32)));
+						await store.set(raw);
+					}
+					return await globalThis.crypto.subtle.importKey(
+						"raw",
+						new Uint8Array(base64ToBytes(raw)),
+						{ name: "HMAC", hash: "SHA-256" },
+						false,
+						["sign", "verify"],
+					);
+				} catch {
+					return null;
+				}
+			})();
+			pending = loading;
+			void loading.then((k) => {
+				if (!k && pending === loading) pending = undefined;
+			});
+		}
+		return pending;
+	};
+}
+
+/** What a list's tag covers: the vault, the exact bytes it was read from, and what it names. */
+function listTagged(
+	vaultId: string,
+	list: { vaultHash: string; hashes: string[] },
+): Uint8Array<ArrayBuffer> {
+	return new TextEncoder().encode(
+		JSON.stringify(["bramble.attachment-list", vaultId, list.vaultHash, list.hashes]),
+	);
+}
+
+/**
+ * An AttachmentListCache in the platform's meta storage, scoped to one vault, and tagged.
+ *
+ * The meta storage is a plain file anything running as the user can rewrite, and a locked vault's
+ * backup takes from this list what it carries: an empty list in its place would send up the vault
+ * without its attachments, stamped a success, and keep-N would retire the complete snapshots. So a
+ * list counts only with the tag this app gave it. Without a key nothing is cached, and a locked
+ * vault waits until it is unlocked, as it would with no list at all.
+ */
 export function metaListCache(
 	meta: {
 		getMeta<T>(key: string): Promise<T | null | undefined>;
 		setMeta(key: string, value: unknown): Promise<void>;
 	},
 	vaultId: string,
+	tagKey: ListTagKey,
 ): AttachmentListCache {
 	const key = attachmentListKeyFor(vaultId);
 	return {
-		get: async () => (await meta.getMeta<{ vaultHash: string; hashes: string[] }>(key)) ?? null,
-		set: (list) => meta.setMeta(key, list),
+		get: async () => {
+			const k = await tagKey();
+			if (!k) return null;
+			const stored = await meta.getMeta<{ vaultHash?: unknown; hashes?: unknown; tag?: unknown }>(
+				key,
+			);
+			if (
+				!stored ||
+				typeof stored.vaultHash !== "string" ||
+				!Array.isArray(stored.hashes) ||
+				!stored.hashes.every((h) => typeof h === "string") ||
+				typeof stored.tag !== "string"
+			) {
+				return null;
+			}
+			const list = { vaultHash: stored.vaultHash, hashes: stored.hashes as string[] };
+			let tag: Uint8Array<ArrayBuffer>;
+			try {
+				tag = new Uint8Array(base64ToBytes(stored.tag));
+			} catch {
+				return null;
+			}
+			const ok = await globalThis.crypto.subtle.verify("HMAC", k, tag, listTagged(vaultId, list));
+			return ok ? list : null;
+		},
+		set: async (list) => {
+			const k = await tagKey();
+			if (!k) return;
+			const tag = await globalThis.crypto.subtle.sign("HMAC", k, listTagged(vaultId, list));
+			await meta.setMeta(key, { ...list, tag: bytesToBase64(new Uint8Array(tag)) });
+		},
 	};
 }

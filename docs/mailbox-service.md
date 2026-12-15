@@ -96,8 +96,9 @@ Any of these is a failure even if everything else works:
 | $2 per month, 1 GB of held data per account | owner |
 | Sold by the month, at least 6 and at most 36 at a time | owner |
 | No free trial | owner |
-| Purchases on the website only; no in-app purchase or purchase flow in the iOS app | owner |
-| ...and accounts are created there too: no app creates an account number | owner |
+| Purchases on the website only; no in-app purchase or purchase flow in the iOS app | owner, replaced 2026-12-11 |
+| ...and accounts are created there too: no app creates an account number | owner, replaced 2026-12-11 |
+| The iOS app sells an auto-renewing App Store subscription, and creates the account itself ([mailbox-app-store.md](mailbox-app-store.md)) | owner (2026-12-11) |
 | Auto-renew as an opt-in on the account page, off by default (2026-12-04) | owner |
 | ...a card saved at Stripe and charged from billing's daily cron, no Stripe Billing subscription | owner |
 | ...tax from the location saved with the card | owner |
@@ -439,8 +440,8 @@ without trusting them now. Edits that any honest member merged before the revoca
 spread, because that member's own deltas carry them.
 
 **One signing key per vault, per device.** If one key were a member of two mailboxes, the server
-could link them. The extension already stores the signing key per vault (`getStoredSigningKey`
-in `clients/extension/src/sync/sync-config.ts`); mobile and desktop store one per device
+could link them. The extension already stores the signing key per vault
+(`clients/extension/src/background/device-keys.ts`); mobile and desktop store one per device
 (`sync.signingKey` in `clients/mobile/src/sync/sync-manager.ts` and
 `clients/desktop/src/sync/keys.ts`). Both sync one vault at a time today (`perVaultSync` in
 `core/flags.ts`), but a user can still switch the mailbox on in two vaults. So on mobile and
@@ -500,7 +501,8 @@ node      self-host: Node + SQLite + disk or S3, Docker; Entitlement = none or a
 - **Billing is a separate Worker** in a private repo, not part of this package: accounts behind
   ALTCHA, checkout, the Stripe and BTCPay webhooks, the tax ledger. It holds the Stripe and BTCPay
   secrets and the link key, and talks to the mailbox Worker over a service binding through the
-  `Accounts` RPC (open, resolve, credit, freeze), the only contract between them. The mailbox
+  `Accounts` RPC (open, resolve, credit, freeze, and the calls listed under "Billing's way in"),
+  the only contract between them. The mailbox
   Worker never sees payment data, and a self-hoster never needs billing.
 - **Where it lives.** In this monorepo, as a pnpm workspace entry, deployed by its own workflow
   as the website is. One change can then move both ends of the wire (the client in
@@ -537,8 +539,12 @@ node      self-host: Node + SQLite + disk or S3, Docker; Entitlement = none or a
   - A number is 25 digits in groups of 5, stored as an HMAC under the `ACCOUNT_KEY` secret.
   - Status is `GET /v1/accounts/status` with the number in `x-bramble-account`.
   - An active member moves a mailbox with `PUT /v1/mailboxes/:id/account`.
-- **Billing's way in** is the `Accounts` RPC entrypoint (open, resolve, credit, freeze). Billing
-  keeps the account id, never the number.
+- **Billing's way in** is the `Accounts` RPC entrypoint (open, resolve, credit, freeze, remove,
+  status, setRenewal). Billing keeps the account id, never the number.
+  - For support and counts it can also read, never change: `list` pages through accounts (id,
+    created, paid through, frozen; never the key hash), `summary` gives one account the same way
+    with its stored bytes and mailbox count, and `stats` counts accounts (all, active, frozen, and
+    those opened or first paid for in a range), with no ids.
   - Its shape is stated as `AccountsRpc` and held by a type test, since billing lives in another
     repo and nothing here would fail if the RPC drifted.
   - An error crossing it carries only the innermost message, never Drizzle's, which quotes the
@@ -546,8 +552,8 @@ node      self-host: Node + SQLite + disk or S3, Docker; Entitlement = none or a
 - **The sweep** runs on an hourly cron. Its orphan pass asks D1 about a mailbox's run of keys at
   a time.
 - **Limits and logs.**
-  - Workers Rate Limiting bindings limit each mailbox and each account's status, with thresholds
-    in `wrangler.jsonc`.
+  - Workers Rate Limiting bindings limit each mailbox, each account's status, and every mailbox
+    request per salted address hash, with thresholds in `wrangler.jsonc`.
   - Unexpected errors log only the database's own message, never Drizzle's, which quotes the
     parameters.
   - Invocation logs and traces are off.
@@ -661,7 +667,9 @@ The account number travels in a request header, never a URL, so it cannot land i
   environment. A post that would exceed it is refused with a clear error. Collection keeps
   working, the device keeps its data, and P2P is unaffected.
 - **Rate limits** per mailbox and per account, and per salted address hash on the unauthenticated
-  endpoints (new account, checkout).
+  endpoints (new account, checkout). Hosted, every mailbox request is also limited per salted
+  address hash before its signature is checked or anything is read, so naming made-up mailbox ids
+  can't get around the per-mailbox limit.
 - **ALTCHA** proof of work on new account and checkout: self-hosted, no cookies, no tracking, and
   verified in the Worker with spent challenges remembered in D1. Proof of work only raises a
   bot's cost, so it is paired with the rate limits, never relied on alone.
@@ -764,18 +772,21 @@ it and this account until you turn it off."
     sealed under billing's key as the refund window's PaymentIntent is; the months each renewal
     buys; the country and province the card's billing address gave, for tax; the state; and the
     current period's reference.
-  - Turning it off, a dispute on any of its charges, deleting the account, or giving up after
-    failures deletes the Customer at Stripe (which takes the card with it) and the row, at once.
+  - Turning it off, a refund of any purchase, a dispute on any of its charges, deleting the
+    account, or giving up after failures deletes the Customer at Stripe (which takes the card with
+    it) and the row, at once.
     The account is then back under the 120-day rule from its last payment.
-- **Turning it on.** Choosing Credit/Debit card on the account page offers it first, as a switch
-  ("Renew automatically"), off, with the trade-off beside it; each renewal then buys the months of
-  that purchase. Switched on, billing creates the empty Customer, and the purchase's Checkout saves
+- **Turning it on.** Paying by card on the account page offers it as a box ("Renew automatically"),
+  unticked, beside Pay, and never with a coin; each renewal then buys the months of that purchase. Switched on, billing creates the empty Customer, and the purchase's Checkout saves
   the card on it for charges made while the buyer is away (`setup_future_usage`), with the billing
   address required: one trip to Stripe, and the bank's check runs once, so later renewals usually
   need none. The paid webhook records the sale, then reads the card and its address from the
   PaymentIntent and writes the row. Once auto-renew exists, the page shows its own section to manage
   it; a card saved there (another card, or one to replace a card that failed) goes through Checkout
-  in setup mode, which charges nothing unless the paid time ends within 7 days.
+  in setup mode, which charges nothing unless the paid time ends within 7 days. The section also
+  shows, switched off, on an account with more than 7 days of paid time left, so someone who already
+  paid can turn it on without buying: the switch saves a card the same way, for 12 months a renewal
+  until they change it, and nothing is charged until the renewal is due.
 - **Renewing.** Billing's daily cron reads each row's paid-through date over the Accounts RPC.
   From 7 days before it, it charges one renewal:
   1. A `refs` row for a new reference holds the account, the days, and the tax Stripe Tax
@@ -789,8 +800,12 @@ it and this account until you turn it off."
 
   Buying by hand meanwhile moves the paid-through date, so the renewal waits for the new one. A
   frozen account (an open dispute) is not charged.
-- **Refunds and disputes.** A renewal is a purchase: refundable for 14 days, less the days since,
-  and disputable as any other. A dispute on one also turns auto-renew off.
+- **Refunds and disputes.** A renewal is a purchase: refundable for 14 days and disputable as any
+  other. Charged 7 days early, it counts its used days from when the time it buys begins (the
+  purchase keeps `renewal_start`, the paid-through it extended), so a renewal refunded before then
+  comes back in full. Any refund turns auto-renew off before Stripe is asked for the money: left on,
+  a refund that brings the paid time within 7 days of ending would be charged again by the next daily
+  run. A dispute on any purchase also turns it off.
 - **Failed charges.** Nothing is lost by one: past its paid time an account only collects, and
   nothing waiting is deleted. Stripe's decline code sorts a failure into one of three kinds:
 
@@ -819,13 +834,12 @@ it and this account until you turn it off."
   access to SetupIntents and PaymentMethods, and the webhook adds `payment_intent.succeeded`.
 - **As built.** Billing's `renewals.ts`, `/v1/checkout` with `renew`, and the routes `/v1/renewal`,
   `/v1/renewal/start`, `/v1/renewal/months` and `/v1/renewal/stop` (each opened with the number). A purchase clears a
-  `stopped` state on the account. The account page's section and the privacy policy's paragraph are
-  behind the website flag `autorenew` until billing is deployed with it. The apps' paid-time card
-  (`MailboxExpiryCard`) shows each state; on iOS, auto-renew on shows no card and the others show
-  the plain one, since the iOS app names no price and no website. Launching: deploy the mailbox
-  (migration 0004) and billing (migration 0003, the Stripe key's permissions and webhook event),
-  then drop the flag, move the policy's effective date, and add auto-renew to the mailbox help
-  article.
+  `stopped` state on the account. The account page offers it once a card is chosen and manages it
+  in its own section; the privacy policy and the mailbox help article describe it. The apps'
+  paid-time card (`MailboxExpiryCard`) shows each state; on iOS, auto-renew on shows no card and the
+  others show the plain one, since the iOS app names no price and no website. Launched 8 December
+  2026, after the mailbox (migration 0004) and billing (migration 0003, the Stripe key's
+  permissions and webhook event) were deployed.
 
 ### Crypto: BTCPay Server
 
@@ -840,8 +854,8 @@ it and this account until you turn it off."
   the webhook adds the time.
 - **No crypto refunds** in v1 (design call). A refund would mean collecting a return address, a
   new data point.
-- **As built** (billing's plan 6). The account page offers **Credit/Debit card**, **Bitcoin** and
-  **Monero** as three buttons of equal weight. A coin first asks where the buyer lives (a country,
+- **As built** (billing's plan 6). The account page offers **Card**, **Bitcoin** and **Monero** as
+  three choices of equal weight, with one Pay button. A coin first asks where the buyer lives (a country,
   and a province in Canada; nothing is guessed from the connection), then asks billing for a BTCPay
   invoice of the months at $2 plus the tax Stripe Tax calculates for that place (none in the United
   States, where there's no registration), payable in that coin only, and opens it. The invoice
@@ -856,6 +870,10 @@ it and this account until you turn it off."
   province) the buyer picks, calculated by Stripe Tax; no US tax without a state registration.
 
 ### Buying from the apps
+
+The iOS part of this section is replaced by [mailbox-app-store.md](mailbox-app-store.md): the iOS
+app sells an auto-renewing App Store subscription through StoreKit and creates the account itself.
+It is built and waits on its App Store Connect setup; until then the iOS app behaves as below.
 
 Purchases happen **only on the website** (`website/`, a checkout page that posts to the billing
 Worker and hands off to Stripe or BTCPay). No app sells anything in-app.
@@ -888,7 +906,7 @@ Worker and hands off to Stripe or BTCPay). No app sells anything in-app.
   Since 2025 the US storefront allows purchase links without an entitlement (3.1.1(a)); this
   design uses none anywhere.
 - **Android** (APKs from GitHub), **the extensions** and **desktop** have no store rule in the
-  way. "Add time" opens the website's checkout in the browser with the account number in the URL
+  way. "Activate" or "Extend" opens the website's checkout in the browser with the account number in the URL
   **fragment**, which browsers never send to a server, so it cannot land in a log. The page reads
   it and posts it in a request body.
 
@@ -915,10 +933,11 @@ Worker and hands off to Stripe or BTCPay). No app sells anything in-app.
     `bramble.paidThrough` from before checkout), never a URL, a cookie or `localStorage`.
   - Billing and the mailbox are `https://billing.bramble.sh` and `https://mailbox.bramble.sh`.
     `PUBLIC_BILLING_URL` and `PUBLIC_MAILBOX_URL` point a local run at local Workers.
-- **The apps.** The price, "Get an account number" and "Add time" sit behind the capability
-  `mailboxPurchase`, which is off on iOS only. "Add time" opens `accountPageUrl(number)`.
+- **The apps.** The price, "Get an account number" and "Activate" or "Extend" sit behind the capability
+  `mailboxPurchase`, which is off on iOS only. "Activate" (before the first payment, or once it has ended) and "Extend" open
+  `accountPageUrl(number)`.
 - **iOS** signs in with a number ("Sign in") and shows the number masked, the paid time, the
-  storage used and, from 14 days out, "Paid time ends {date}". Nothing else.
+  storage used and, from 14 days out, "Mailbox active until {date}". Nothing else.
 
 ## Clients
 
@@ -1036,10 +1055,10 @@ in-process wiring, for the unlocked active vault.
   nothing visibly breaks while the mailbox stops carrying anything. The vault list therefore
   carries a card in its one spot (docs/whats-new.md), after the update notice and What's new.
   There is no email to warn by.
-  - From 14 days out: "Mailbox time ends {date}", with Buy more time and Stop using the mailbox.
+  - From 14 days out: "Mailbox active until {date}", with Extend and Stop using the mailbox.
     Closing it holds on this device until 3 days out, when it comes back once. Buying more time
     moves the date, so an earlier close no longer counts.
-  - Once the time has ended: "Mailbox time ended {date}", and it can't be closed. It goes when
+  - Once the time has ended: "Mailbox ended {date}", with Activate, and it can't be closed. It goes when
     time is bought or the group stops using the mailbox.
   - Stop using the mailbox asks first, then turns the mailbox off for the whole group, as the
     Mailbox card's button does, which ends the card on every device. The account and any time

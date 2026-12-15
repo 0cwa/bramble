@@ -1,11 +1,16 @@
-import { readFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { expect, test } from "./fixtures";
 import {
 	createVault,
+	entryRow,
 	gotoBackups,
 	lock,
 	openExampleLogin,
 	optionsUrl,
+	POPOUT_SIZE,
 	popupUrl,
 	STRONG_PW,
 	seedExampleLogin,
@@ -37,6 +42,8 @@ test("attaches a file, then opens it byte for byte after a lock", async ({
 	// The name is sealed, so seeing it means the record's metadata opened again.
 	await expect(popup.getByText("tax return 2026.pdf")).toBeVisible();
 
+	// An entry's screen has its own header: locking is on the list's.
+	await popup.getByRole("button", { name: "Go back" }).click();
 	await lock(popup);
 	await unlock(popup);
 	await popup.getByText("Example Login").click();
@@ -78,6 +85,7 @@ async function listWithExampleLogin(
 ) {
 	await createVault(await context.newPage(), extensionId);
 	const popup = await context.newPage();
+	await popup.setViewportSize(POPOUT_SIZE);
 	await popup.goto(`${popupUrl(extensionId)}${detached ? "?detached=1" : ""}`);
 	await expect(popup.locator("#root")).not.toBeEmpty();
 	await seedExampleLogin(popup);
@@ -97,7 +105,7 @@ test("attaches a file from the list's menu (#260)", async ({ context, extensionI
 	});
 	await expect(popup.getByText("Attached receipt.pdf")).toBeVisible();
 
-	await popup.getByRole("button", { name: "Open Example Login" }).click();
+	await entryRow(popup, "Example Login").click();
 	await expect(popup.getByText("receipt.pdf", { exact: true })).toBeVisible();
 });
 
@@ -127,10 +135,8 @@ test("duplicates a login from the list's menu (#259)", async ({ context, extensi
 	await popup.getByRole("button", { name: "Duplicate" }).click();
 	await expect(popup.getByLabel("Name", { exact: true })).toHaveValue("Example Login (copy)");
 	await popup.getByRole("button", { name: /Save Login/i }).click();
-	await expect(popup.getByRole("button", { name: "Open Example Login (copy)" })).toBeVisible();
-	await expect(
-		popup.getByRole("button", { name: "Open Example Login", exact: true }),
-	).toBeVisible();
+	await expect(entryRow(popup, "Example Login (copy)")).toBeVisible();
+	await expect(entryRow(popup, "Example Login")).toBeVisible();
 });
 
 // A backup of a vault with attachments is one ZIP carrying the files. Export it from one vault,
@@ -147,7 +153,7 @@ test("an exported backup carries the attachment into the vault it restores", asy
 	});
 	await expect(popup.getByText("deed.pdf")).toBeVisible();
 
-	await popup.getByRole("button", { name: "Go to vault" }).click();
+	await popup.getByRole("button", { name: "Go back" }).click();
 	await gotoBackups(popup);
 	const exporting = popup.waitForEvent("download");
 	await popup.getByRole("button", { name: "Export an encrypted backup" }).click();
@@ -166,6 +172,7 @@ test("an exported backup carries the attachment into the vault it restores", asy
 	await restore.locator('input[type="password"]').first().fill(STRONG_PW);
 	await restore.getByRole("button", { name: /Restore vault/i }).click();
 	await expect(restore.getByRole("heading", { name: /Vault added/i })).toBeVisible();
+	await expect(restore.getByText(/isn't in this backup/)).toHaveCount(0);
 
 	// Open the restored vault and read the file back out of its own store. Restoring locked this
 	// popup, and it reads the vault list when it opens, so reopen it as a user would.
@@ -178,4 +185,46 @@ test("an exported backup carries the attachment into the vault it restores", asy
 	await popup.getByRole("button", { name: "Open attachment" }).click();
 	const saved = readFileSync((await (await downloading).path()) as string);
 	expect(saved.equals(BODY)).toBe(true);
+});
+
+// A backup that went up without its attachments (made while the vault was locked, from a list
+// that was wrong) still restores, and says what it is missing while the file is still to hand.
+test("restoring a backup without the attachments its vault lists says so", async ({
+	context,
+	extensionId,
+}) => {
+	const popup = await openExampleLogin(context, extensionId, { detached: true });
+	await popup.locator('input[type="file"]').setInputFiles({
+		name: "deed.pdf",
+		mimeType: "application/pdf",
+		buffer: BODY,
+	});
+	await expect(popup.getByText("deed.pdf")).toBeVisible();
+	await popup.getByRole("button", { name: "Go back" }).click();
+	await gotoBackups(popup);
+	const exporting = popup.waitForEvent("download");
+	await popup.getByRole("button", { name: "Export an encrypted backup" }).click();
+	const archive = (await (await exporting).path()) as string;
+	// Just the vault, as a backup without its attachments would be.
+	const bare = path.join(mkdtempSync(path.join(tmpdir(), "bramble-bare-")), "bare.bramble");
+	writeFileSync(bare, execFileSync("unzip", ["-p", archive, "vault.bramble"]));
+
+	const note = "1 attachment isn't in this backup";
+	const restore = await context.newPage();
+	await restore.goto(`${optionsUrl(extensionId)}?screen=restore`);
+	await restore.locator('input[type="file"]').setInputFiles(bare);
+	await restore.locator('input[type="password"]').first().fill(STRONG_PW);
+	await restore.getByRole("button", { name: /Restore vault/i }).click();
+	await expect(restore.getByRole("heading", { name: /Vault added/i })).toBeVisible();
+	await expect(restore.getByText(note, { exact: false })).toBeVisible();
+
+	// Restoring from Add a vault, which otherwise moves straight on, stops to say so too.
+	const adding = await context.newPage();
+	await adding.goto(optionsUrl(extensionId));
+	await adding.getByRole("button", { name: /Restore from backup/i }).click();
+	await adding.locator('input[type="file"]').setInputFiles(bare);
+	await adding.locator('input[type="password"]').first().fill(STRONG_PW);
+	await adding.getByRole("button", { name: /Restore vault/i }).click();
+	await expect(adding.getByText(note, { exact: false })).toBeVisible();
+	await expect(adding.getByRole("button", { name: "Done" })).toBeVisible();
 });

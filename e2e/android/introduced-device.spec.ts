@@ -1,14 +1,14 @@
 import { rmSync } from "node:fs";
 import type { BrowserContext, Page } from "@playwright/test";
-import { launchExtensionContext } from "../extension/fixtures";
+import { launchPeerBrowser } from "../extension/fixtures";
 import { optionsUrl, popupUrl, unlock } from "../extension/helpers";
 import {
 	addLogin,
 	createVault,
 	enterCode,
+	fullCode,
 	gotoSync,
 	PW,
-	pairingCodeField,
 	useLocalRelay,
 } from "../sync/fixtures";
 import { adbReverse, attachApp, expect, stopApp, test } from "./fixtures";
@@ -34,7 +34,7 @@ interface Browser {
 }
 
 async function launchBrowser(): Promise<Browser> {
-	const { context, extensionId, profileDir } = await launchExtensionContext();
+	const { context, extensionId, profileDir } = await launchPeerBrowser();
 	const page = await context.newPage();
 	await page.goto(optionsUrl(extensionId));
 	await page.locator("#root").waitFor();
@@ -60,7 +60,7 @@ async function codeFrom(page: Page): Promise<string> {
 			.click();
 	await page.locator('input[type="password"]').first().fill(PW);
 	await page.getByRole("button", { name: "Continue", exact: true }).click();
-	const code = await pairingCodeField(page).inputValue();
+	const code = await fullCode(page);
 	const { relay } = JSON.parse(
 		Buffer.from(code.replace("bramble-pair-1.", ""), "base64").toString("utf8"),
 	) as { relay: string };
@@ -124,12 +124,14 @@ async function letIn(list: Page, devices: number): Promise<void> {
 	});
 	await expect(list.getByRole("button", { name: "Let in", exact: true })).toHaveCount(0);
 	await list.getByRole("button", { name: "Review", exact: true }).click();
-	await expect(list.getByText("A device is waiting to sync with this device")).toBeVisible();
+	await expect(list.getByText("A device wants to sync", { exact: true })).toBeVisible();
 	await expect(list.getByText("Let it in if it's yours.")).toBeVisible();
 	await expect(list.getByText(/^\S{4} \S{4} \S{4} \S{4}$/)).toHaveCount(1);
 	await list.getByRole("button", { name: /^Let .+ in$/ }).click();
 	await expect(list.getByText(/is waiting to sync with this device/)).toHaveCount(0);
-	await expect(list.getByText(new RegExp(`${devices} devices`))).toBeVisible({ timeout: 30_000 });
+	await expect(list.getByRole("button", { name: /^Options for / })).toHaveCount(devices, {
+		timeout: 30_000,
+	});
 	await list.getByRole("button", { name: "Go to vault" }).click();
 }
 

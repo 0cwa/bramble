@@ -1,12 +1,12 @@
 ---
-version: 1.33.0
+version: 1.35.0
 ---
 
-Cada cofre agora pode ter suas próprias cores, incluindo as paletas do Catppuccin.
+O AutoFill sugere senhas fortes e salva os logins que você usa ao se cadastrar.
 
-- Agora é possível dar a cada cofre suas próprias cores em Configurações → Aparência: as cores do Bramble ou as paletas Frappé, Macchiato ou Mocha do Catppuccin. As cores acompanham o cofre em seus outros dispositivos.
-- Agora é possível importar do mSecure usando o CSV exportado pelo aplicativo para Mac ou Windows.
-- As importações do 1Password mantêm as opções em campos suspensos, exibem datas como datas e mantêm sites em itens que não são logins.
-- Passaportes, carteiras de motorista e documentos de identidade trazidos de outro aplicativo chegam com nomes de campos claros e com os números ocultos.
-- Se outro dispositivo salvar algo que esta versão ainda não reconhece, o item aparece com uma nota para atualizar o Bramble em vez de impedir o carregamento da sua lista.
-- Se um servidor de sincronização perder os dados, os seus dispositivos enviam uns aos outros uma cópia completa quando se reconectam, para que nenhuma alteração se perca.
+- No iOS 26.2 ou posterior, o AutoFill sugere uma senha forte em formulários de cadastro e salva os logins que você usa ao se cadastrar ou que você altera. No iOS 18 ou posterior, ele pode inserir texto em qualquer campo.
+- Com mais de um cofre, o AutoFill inicia no cofre aberto por último, e você pode alternar a partir das telas dele.
+- Atribua um nome ao destino do backup e cada cartão de backup indica para onde faz backup.
+- Uma exportação KeePass abre no KeePassXC mesmo quando um valor contém um caractere de controle.
+- O texto menos brilhante do modo escuro é mais fácil de ler, e os menus suspensos seguem o tema Escuro ou Claro que você escolheu.
+- Backups na nuvem aparecem novamente em Configurações em versões mais antigas do iOS.

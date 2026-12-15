@@ -22,8 +22,8 @@ export function memoryStorageArea(store: Record<string, unknown>) {
 			return out;
 		},
 		set: async (obj: Record<string, unknown>) => Object.assign(store, obj),
-		remove: async (key: string) => {
-			delete store[key];
+		remove: async (keys: string | string[]) => {
+			for (const k of Array.isArray(keys) ? keys : [keys]) delete store[k];
 		},
 	};
 }
@@ -53,6 +53,8 @@ export interface ChromeMockOptions {
 	openTabs?: Array<{ id?: number; url?: string }>;
 	/** Model Chrome delivering session onChanged after set/remove has already resolved. */
 	deferSessionStorageChanges?: boolean;
+	/** Session reads wait on this, so a test can send while hydration is still in flight. */
+	holdSessionReads?: Promise<unknown>;
 }
 
 export interface BackgroundHarness {
@@ -72,8 +74,8 @@ export interface BackgroundHarness {
 	fireStartup: () => void;
 	fireWindowCreated: (win: AnyMsg) => void;
 	/** Simulate a view (popup/options/pop-out) opening a runtime port; returns a handle whose
-	 * disconnect() models the view closing. */
-	fireConnect: (name?: string) => { disconnect: () => void };
+	 * disconnect() models the view closing, and post() a message from it. */
+	fireConnect: (name?: string) => { disconnect: () => void; post: (message: unknown) => void };
 	/** Drain pending microtasks + timers so async listener work settles. */
 	flush: () => Promise<void>;
 	/** Deliver deferred session storage notifications, if that mode was requested. */
@@ -188,12 +190,10 @@ export function defaultOffscreen(msg: AnyMsg): OffscreenResponse {
 	switch (msg.type) {
 		case "CRYPTO_GENERATE_VEK":
 			return { ok: true, data: "VEK_GENERATED" };
-		case "CRYPTO_EXPORT_VEK":
-			return { ok: true, data: "VEK_EXPORTED" };
 		case "CRYPTO_ROTATE_VEK":
 			return { ok: true, data: "VEK_ROTATED" };
-		// Unwraps now reply {ok, vekB64}: the recovered vek rides back with the result (no separate
-		// EXPORT_VEK round-trip), and the background caches it then strips the reply to the boolean.
+		// Unwraps reply {ok, vekB64}: the background caches the recovered vek, then strips the reply
+		// to the boolean.
 		case "CRYPTO_UNWRAP_PASSWORD_SLOT":
 		case "CRYPTO_UNWRAP_WEBAUTHN_SLOT":
 			return { ok: true, data: { ok: true, vekB64: "VEK_EXPORTED" } };
@@ -275,7 +275,10 @@ function makeChrome(opts: ChromeMockOptions): { chrome: any; state: HarnessState
 	};
 
 	const area = (store: Record<string, unknown>, areaName: string) => ({
-		get: vi.fn(async (query?: unknown) => read(store, query ?? null)),
+		get: vi.fn(async (query?: unknown) => {
+			if (areaName === "session") await opts.holdSessionReads;
+			return read(store, query ?? null);
+		}),
 		set: vi.fn(async (obj: Record<string, unknown>) => {
 			const changes: Record<string, unknown> = {};
 			for (const [key, value] of Object.entries(obj)) {
@@ -487,12 +490,19 @@ export async function loadBackground(opts: ChromeMockOptions = {}): Promise<Back
 		},
 		fireConnect: (name = "tp-view") => {
 			const disconnectListeners: Array<() => void> = [];
+			const messageListeners: Array<(message: unknown) => void> = [];
 			const port = {
 				name,
 				onDisconnect: { addListener: (fn: () => void) => disconnectListeners.push(fn) },
+				onMessage: {
+					addListener: (fn: (message: unknown) => void) => messageListeners.push(fn),
+				},
 			};
 			state.listeners.connect?.(port);
 			return {
+				post: (message) => {
+					for (const fn of [...messageListeners]) fn(message);
+				},
 				disconnect: () => {
 					for (const fn of [...disconnectListeners]) fn();
 				},

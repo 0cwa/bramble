@@ -3,11 +3,11 @@
 // beside it. The Mac apps write `typeName` + `secureContents`, the Windows apps `category` +
 // `overview` + `details`; both are read. docs/onepassword-1pif-import.md records the format.
 
-import { z } from "zod";
 import type { CardEntryData, EntryData, LoginEntryData } from "../hooks/useVault";
 import { cardBrand } from "../util/card";
 import { mimeFor } from "../vault/mime";
 import { normalizeTags } from "../vault/tags";
+import { z } from "../zod";
 import { type IdentityFieldMap, toIdentity } from "./identity";
 import { hostLabel, type RawField, summarize, toCustomFields } from "./shared";
 import type { ImportAttachment, ImportParserContext, ImportResult } from "./types";
@@ -235,15 +235,15 @@ function extras(
 }
 
 function urlsOf(item: PifItem, c: Contents): string[] {
-	const out: string[] = [];
+	const out = new Set<string>();
 	const push = (u: string | null | undefined) => {
-		if (u && !out.includes(u)) out.push(u);
+		if (u) out.add(u);
 	};
 	for (const u of c.URLs ?? []) push(u.url);
 	push(item.location);
 	for (const u of item.overview?.URLs ?? []) push(u.u);
 	push(item.overview?.url);
-	return out;
+	return [...out];
 }
 
 const formText = (f: FormField) =>
@@ -415,10 +415,10 @@ function folderPath(id: string | null | undefined, folders: Map<string, PifItem>
 		const folder = folders.get(at);
 		if (!folder) break;
 		const name = folder.title ?? folder.overview?.title;
-		if (name) path.unshift(name);
+		if (name) path.push(name);
 		at = folder.folderUuid ?? folder.parent;
 	}
-	return path;
+	return path.reverse();
 }
 
 /** Files under attachments/<item uuid>/ beside a zipped data.1pif. Previews are left out. */
@@ -432,7 +432,9 @@ function attachmentsByItem(
 		if (!path.startsWith(dir)) continue;
 		const m = /^attachments\/([^/]+)\/([^/]+)$/i.exec(path.slice(dir.length));
 		if (!m?.[1] || !m[2] || m[2].startsWith(".")) continue;
-		out.set(m[1], [...(out.get(m[1]) ?? []), { name: m[2], bytes }]);
+		const list = out.get(m[1]);
+		if (list) list.push({ name: m[2], bytes });
+		else out.set(m[1], [{ name: m[2], bytes }]);
 	}
 	return out;
 }

@@ -31,12 +31,14 @@ wasm = [
     "getrandom/js",
     "dep:snow",
     "dep:k256",
+    "dep:libcrux-ml-kem",
 ]
 # Binding-free native build: the desktop app (Tauri) links this crate as an ordinary
 # cargo dependency and calls the functions directly, so it wants the sync modules with
-# neither binding layer's attributes. Carries snow/k256 for handshake + nostr; `ffi`
-# builds on it rather than duplicating the list. See docs/desktop-port.md.
-native = ["dep:snow", "dep:k256"]
+# neither binding layer's attributes. Carries snow/k256 for handshake + nostr and libcrux-ml-kem for
+# the short code's seal; `ffi` builds on it rather than duplicating the list. See
+# docs/desktop-port.md.
+native = ["dep:snow", "dep:k256", "dep:libcrux-ml-kem"]
 # Metadata scrubbing for attachments (docs/attachment-metadata-scrubbing.md). Turned on by the apps
 # that attach files: the desktop, the iOS and Android apps (scripts/build-crypto-ffi.sh), and the
 # extension's scrub-only wasm. Not by the main wasm build, nor the slim glue the AutoFill extensions
@@ -116,8 +118,9 @@ ed25519 = { version = "2", default-features = false, features = ["alloc", "pkcs8
 # See docs/p2p-sync-revocation-hardening.md, "Pairing proves the password". ---
 curve25519-dalek = { version = "4", default-features = false, features = ["alloc", "zeroize"] }
 
-# --- KDBX4 import (both layers: import runs in the main app) ---
-aes = "0.8"
+# --- KDBX4 import (both layers: import runs in the main app). `zeroize` also covers aes-gcm, which
+# has no such feature: without it every op under the VEK leaves its key schedule in memory. ---
+aes = { version = "0.8", features = ["zeroize"] }
 cbc = { version = "0.1", features = ["alloc"] }
 chacha20 = "0.9"
 flate2 = "1"        # default backend is pure-Rust miniz_oxide -> wasm-clean
@@ -128,6 +131,9 @@ crc32fast = { version = "1", optional = true }
 # 0.42: the newest whose aes/cbc/sha2 majors match the crate's, and the first with nesting-depth
 # limits (RUSTSEC-2026-0187).
 lopdf = { version = "0.42", default-features = false, optional = true }
+# --- The short code's ML-KEM-768 seal (short_code_kem.rs). Only its formally verified portable code is
+# called. See docs/post-quantum.md, "Library and parameters". ---
+libcrux-ml-kem = { version = "=0.0.13", default-features = false, features = ["mlkem768"], optional = true }
 
 # Host-only: build.rs parses packages/core/src/flags.json to generate feature-flag constants; not
 # shipped in the binary.

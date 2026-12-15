@@ -23,6 +23,7 @@ const h = vi.hoisted(() => ({
 	scrubPref: true,
 	attached: [] as unknown[],
 	outcome: null as string | null,
+	presented: undefined as "shown" | undefined,
 }));
 
 vi.mock("../../hooks/usePrefs", () => ({
@@ -48,7 +49,7 @@ const actions = {
 		return h.status;
 	},
 	describeFile: async () => ({ name: "passport.pdf", mime: "application/pdf" }),
-	openFile: async () => {},
+	openFile: async () => h.presented,
 	saveFile: async (r: FileRecord) => {
 		h.saved.push(r.hash);
 		return true;
@@ -60,6 +61,12 @@ const actions = {
 	},
 	pickFile: async () => null,
 };
+
+const navigate = vi.fn();
+vi.mock("@tanstack/react-router", async (importOriginal) => ({
+	...(await importOriginal<typeof import("@tanstack/react-router")>()),
+	useNavigate: () => navigate,
+}));
 
 vi.mock("../hooks/usePopOut", () => ({
 	usePopOut: () => ({ canPopOut: false, popOut: () => {} }),
@@ -110,6 +117,8 @@ beforeEach(() => {
 	h.scrubPref = true;
 	h.attached = [];
 	h.outcome = null;
+	h.presented = undefined;
+	navigate.mockClear();
 });
 
 // #217: Android's share sheet has no reliable "save to device", so it gets a Save of its own.
@@ -138,6 +147,30 @@ describe("saving an attachment", () => {
 });
 
 afterEach(cleanup);
+
+// The desktop opens only documents and pictures itself; anything else it shows in its folder.
+describe("opening an attachment", () => {
+	it("says so when the file was shown in its folder instead", async () => {
+		h.held = new Set([record(1).hash]);
+		h.presented = "shown";
+		mount("desktop");
+		fireEvent.click(await screen.findByRole("button", { name: "Open attachment" }));
+		expect((await screen.findByRole("status")).textContent).toBe("Shown in its folder");
+	});
+
+	it("says nothing when it opened", async () => {
+		h.held = new Set([record(1).hash]);
+		mount("desktop");
+		fireEvent.click(await screen.findByRole("button", { name: "Open attachment" }));
+		await waitFor(() =>
+			expect(screen.getByRole("button", { name: "Open attachment" })).not.toHaveProperty(
+				"disabled",
+				true,
+			),
+		);
+		expect(screen.queryByText("Shown in its folder")).toBeNull();
+	});
+});
 
 describe("a file not on this device yet", () => {
 	const H = record(1).hash;
@@ -207,33 +240,51 @@ describe("a file not on this device yet", () => {
 	});
 });
 
-// Firefox has no WebRTC in an extension, so the desktop link is the only way a file leaves it. Until
-// it is linked, a file attached there would never reach another device.
+// Firefox adds files only through the desktop link (flags.ts, `addFiles`): until it is linked, a
+// file attached there might never reach another device. It says so where the files are, rather
+// than leaving the section out.
 describe("Firefox, which adds files only once linked to the desktop app", () => {
-	it("unlinked, still lists and opens the entry's files, but offers no attach", async () => {
+	const LINK_FIRST = { name: "Link the desktop app to attach files" };
+	const linkFirst = () => screen.queryByRole("button", LINK_FIRST);
+
+	it("unlinked, still lists and opens the entry's files, and says how to attach more", async () => {
 		h.held = new Set([record(1).hash]);
 		mount("firefox", false);
 		expect(await screen.findByRole("button", { name: "Open attachment" })).toBeTruthy();
 		expect(screen.queryByText("Attach a file")).toBeNull();
+		expect(await screen.findByRole("button", LINK_FIRST)).toBeTruthy();
 	});
 
-	it("unlinked, draws nothing for an entry without files", () => {
+	it("unlinked, shows the section for an entry without files, and the way to the link", async () => {
 		h.files = [];
-		const { container } = mount("firefox", false);
-		expect(container.textContent).toBe("");
+		mount("firefox", false);
+		fireEvent.click(await screen.findByRole("button", LINK_FIRST));
+		expect(screen.getByText("Attachments")).toBeTruthy();
+		expect(navigate).toHaveBeenCalledWith({
+			to: "/settings",
+			search: { tab: "sync", page: "desktop" },
+		});
 	});
 
-	it("without a desktop link at all, offers no attach", async () => {
+	it("without a desktop link at all, offers no attach and no way to one", async () => {
 		h.held = new Set([record(1).hash]);
 		mount("firefox");
 		expect(await screen.findByRole("button", { name: "Open attachment" })).toBeTruthy();
 		expect(screen.queryByText("Attach a file")).toBeNull();
+		expect(linkFirst()).toBeNull();
+	});
+
+	it("without a desktop link at all, draws nothing for an entry without files", () => {
+		h.files = [];
+		const { container } = mount("firefox");
+		expect(container.textContent).toBe("");
 	});
 
 	it("linked, offers attach like any other browser", async () => {
 		h.files = [];
 		mount("firefox", true);
 		expect(await screen.findByText("Attach a file")).toBeTruthy();
+		expect(linkFirst()).toBeNull();
 	});
 });
 

@@ -112,6 +112,9 @@ What limits the damage is the **invite lifecycle**, not the code's contents:
    stops to compare the digits, which punishes the one behaviour the SAS depends on.
 5. **The SAS gate** below, which is what makes a race visible rather than silent.
 
+A computer that can't scan types a 16-digit short code instead, which fetches this code over a
+CPace-checked session and never carries it: [short-pairing-code.md](short-pairing-code.md).
+
 #### Short authentication string (SAS)
 
 After the handshake, **the joiner speaks first**: it sends its roster entry, and the inviter
@@ -223,6 +226,13 @@ DTLS alone does not defend against a malicious *signaling* path. The roster hand
 relay is not in the roster, so it cannot complete the handshake and cannot derive the channel
 key.
 
+The handshake is Noise KK between the two roster keys. When both builds speak it, a PSK derived from
+the group key is mixed in after the second message (KKpsk2): every mesh payload says `kk: 2`, and
+peer auth reads the other device's flag. A recorded session then needs the group key as well as
+X25519, so a quantum computer breaking X25519 later doesn't open it (Phase 2 of
+[post-quantum.md](post-quantum.md)). A session with an older build runs plain KK, and the sync log
+says so. The desktop link runs plain KK: it never crosses a network.
+
 What a malicious or impostor relay can therefore do:
 
 | Attack | Result |
@@ -320,7 +330,11 @@ gone), direct fails and the channel needs a **TURN relay** both peers can always
 each connection the client fetches ICE servers from a minting endpoint (`POST /ice-servers` on the
 relay Worker, which mints short-lived Cloudflare TURN credentials server-side, rationed as in
 [turn-credentials.md](turn-credentials.md)) and passes them to
-`RTCPeerConnection`; the fetch failing degrades to host-only, not an error. TURN only ever relays
+`RTCPeerConnection`; the fetch failing, or not answering in 10 s, degrades to host-only, not an
+error. When the answer says how long its credentials live (`ttl`) and that they can be used again
+(`reuse: true`; older relays send a ttl alone), the next connection to the same device within the
+first fifth of that, 30 minutes at most, reuses them rather than asking again; one device's
+credentials never serve another device or another session. TURN only ever relays
 the **DTLS + Noise ciphertext**, so it is the same "dumb untrusted pipe" as the signaling relay
 (it learns that the two endpoints synced and the byte volume, nothing more; behind a VPN it sees
 the VPN's exit IP). The ICE endpoint **derives from the relay URL** by default (one Worker serves
@@ -414,6 +428,24 @@ as long as they ran and never synced or paired. Now a connection that hasn't ope
 fails first, moves the pair to relay-forward for the rest of the session, and the other side follows;
 see [firefox-port.md](firefox-port.md), "Firefox P2P transport". Connections the mesh closes itself
 (a newer offer, a skip, stopping) don't count. The blob session is WebRTC-only and keeps the 60 s.
+
+**A device turned away is left alone, and told so.** A device that isn't in the roster and isn't
+heard now (declined, revoked, a full line, a wait after its last hearing, or a session that holds no
+hearings) used to be closed plainly, so its next hello set the connection up again, with new TURN
+credentials each time, for as long as both ran; and when it was the side offering, the offer nobody
+answered moved the pair to the relay. Now the session skips it for the time the hearing gate gives, at
+most an hour (`PeerSession.skip(forMs, roster)`): its hellos, offers, candidates and relay data are
+ignored, and a setup still waiting on ICE is dropped. It is told with an addressed `away` carrying the
+time, said again to its first offer after that in case the first was lost, and to a later offer at
+most once a minute, for a device that started its session over. A device told `away` starts nothing
+toward the sender until the time is up, ends what it was starting without the relay fallback, and
+still answers the sender's offers and relay data, which end the wait. While a device is
+left alone, roster-sync (every 4 s) and blob-sync (every 10 s) read the roster, and one unlike the
+roster the decision was made against ends the wait at once: the hellos name each such device in
+`back` until it connects or its time would have run out, so one hello lost on the way costs no more
+than the next. One waiting in line is still closed plainly, so it keeps its place. Builds without
+`away` drop it, or take it as an empty candidate on a connection that is ending anyway, and read
+nothing of a hello but `rtc` and `relayTo`.
 
 **Sync now restarts by hand.** Settings, Sync has a **Sync now** button (issue #230) that does what an
 unlock does, without the lock: it stops this vault's sessions and starts them again, so every peer is
@@ -513,6 +545,10 @@ change, not a check moved around.
   device 2026-09-01: a webauthn key registered on one browser is absent from a vault joined from
   it.
 
+  Security keys are the exception with the `securityKeySync` flag on (built 2026-12, off): each travels as a record in the synced settings
+  and each device writes it into its own file ([security-key-sync.md](security-key-sync.md)). The
+  rest of this note still holds for every other slot.
+
   What actually happens: **each device mints its own slots and they never travel.** A joining
   device rebuilds its vault (`enroll-host.ts` via `buildVaultBytes`) with the slot it just made,
   plus the inviter's forwarded `recoverySlots`. So the master password works everywhere because
@@ -581,13 +617,18 @@ plaintext, and a conflict loser still drops its rows like any other edit.
 
 ## Device management & revocation
 
-The Settings "Device sync" panel (shared `SyncConnectSection`, so extension + mobile get it) is
-state-aware: not-in-a-group shows add/join; in-a-group shows a status dot, the **devices list**
-(label, key fingerprint, added date, a "this device" marker keyed by public key), a per-device
-**remove**, **Disconnect** (leave the group, go offline-only), and a demoted "Add another device".
-Source of truth is the persisted `sync.group` roster.
+Settings → Sync lists the ways a vault syncs (Devices, Mailbox, and the desktop link: Desktop app
+in the extension, Browsers in the desktop app), each a row with a line of status and a page of its
+own (`screens/Settings/sync/`, the `page` search param). The Devices page (shared
+`SyncConnectSection`, so every platform gets it) draws nothing until the group is read, then is
+state-aware: not-in-a-group shows one line, Add a device and, on the extension, Join a device
+(setup's join, since joining makes a vault of its own); in-a-group shows any waiting device as a
+card, a status line with Sync now, the **devices list** (label, key fingerprint, added date, a
+"this device" marker keyed by public key, Rename and Remove in a ⋯ menu), Add a device, Advanced
+(the relays, the sync log, Pair again) and **Stop syncing this device** (leave the group, go
+offline-only). Source of truth is the persisted `sync.group` roster.
 
-- **Remove (revoke), built.** A trash icon on each non-"this device" row → confirm →
+- **Remove (revoke), built.** Remove in each non-"this device" row's menu → confirm →
   `useVault.removeDevice(id)` → a roster `revoked` tombstone (`revokeDevice`) persisted to
   `sync.group`. The roster CRDT already drops revoked ids from `devices` (`mergeRosters` /
   `activeDevices`), and roster-sync auth checks membership in `devices`, so a revoked key is
@@ -624,6 +665,14 @@ Source of truth is the persisted `sync.group` roster.
   old id would be dropped everywhere (it couldn't see itself; peers couldn't see it). `joinGroup`
   therefore rotates the device id first (`rotateDeviceId`), so a re-add enters as a genuinely new
   member while the old id stays dead. See docs/p2p-sync-revocation-hardening.md.
+- **A joiner's id is bound to its key.** The new id is `keyBoundId` (sync/device-clock.ts):
+  `k1-<nonce>-<tag>`, the tag being the first 16 bytes of SHA-256 over a domain string, the nonce and
+  the joiner's key. The inviter checks it against the key the joiner proved in the handshake
+  (`isKeyBoundId`, enroll-host `recvJoinerHello`), so only the holder of a key can join under an id
+  made for it. The check sits in `mayEnroll`, so an entry heard from a member, or seated earlier by
+  an older version that didn't check, is held to it too. An older version's joiner sends a random id, which is still let in, unless the
+  roster holds it under another key or a record names it under another key (`mayEnroll`). Once no
+  supported version joins that way, refuse those ids too.
 - **A revoked device is not notified.** The tombstone can't reach it (every survivor refuses it), so
   it keeps a stale "still synced" UI but has no access. Accepted: there is deliberately **no remote
   self-destruct** (it would only fire on honest devices and arm a compromised member to wipe peers;
@@ -643,9 +692,10 @@ Source of truth is the persisted `sync.group` roster.
   `device.name:<id>` instead, so any device names any device and the name rides the entries payload.
   The roster `label` stays the device's own default and shows whenever no name was given. See
   docs/synced-settings.md ("Device names").
-- **Secure storage, done.** The device keypair (and group key) now live in Keychain/Keystore on
-  mobile and `chrome.storage` on the extension (the earlier plaintext-`Preferences` note is
-  resolved).
+- **Secure storage, done.** The device keypair lives in Keychain/Keystore on mobile, and in
+  `chrome.storage` on the extension with its private half sealed under the vault's key. The
+  group key stays in Preferences and `chrome.storage`. The earlier plaintext-`Preferences` note
+  is resolved.
 
 ## Build / packaging notes
 
@@ -664,10 +714,11 @@ device management). Notes on how it maps to code:
 
 - **Transport-free core** (`packages/core/src/sync/`): merge kernel + HLC, entries
   payload + tombstones, `applyRemotePayload`, roster CRDT, the nostr signaling codec
-  + `connectSignaling`, the pairing/enrollment codecs. The Noise (KK + XXpsk3) and
+  + `connectSignaling`, the pairing/enrollment codecs. The Noise (KK, KKpsk2 and XXpsk3) and
   BIP340 primitives are in `packages/core-rust`.
 - **Transport + hosts** (`packages/core/src/sync/transport/`): `mesh` (relay + discovery
-  + WebRTC peers), `ice` (`deriveIceUrl` + `fetchIceServers` for STUN/TURN), `handshake`
+  + WebRTC peers), `ice` (`deriveIceUrl` + `fetchIceServers` for STUN/TURN, and `ice-cache`
+  keeping a young answer per peer), `handshake`
   (one runner for KK and XXpsk3), `peer-session` (the shared mesh-session lifecycle: join
   room + per-peer handler + teardown, returned as a handle so there is no module-level
   singleton), with `enroll-host` (enrollment) and `roster-sync` (continuous sync) each a
@@ -676,10 +727,10 @@ device management). Notes on how it maps to code:
   in-process in the webview (`clients/mobile/src/sync/sync-manager.ts`).
 - **Cross-network TURN** (`services/nostr-relay/cf-worker` + `transport/ice.ts`): the relay Worker's
   `POST /ice-servers` mints short-lived Cloudflare TURN credentials; `startMeshSession`
-  fetches them (URL derived from the relay, or an explicit override) and passes them to the
-  peers, so enrollment *and* ongoing sync cross networks/VPNs. The relay + ICE URLs are
-  configurable in Settings (persisted; the ICE field pre-fills the derived endpoint) and ride
-  the pairing code so a joiner adopts them.
+  fetches them (URL derived from the relay, or an explicit override), reusing a young answer for
+  the same peer, and passes them to the peers, so enrollment *and* ongoing sync cross
+  networks/VPNs. The relay + ICE URLs are configurable in Settings (persisted; the ICE field
+  pre-fills the derived endpoint) and ride the pairing code so a joiner adopts them.
 - **Device management** (`SyncConnectSection` + `useSyncEnrollment.removeDevice`): per-device
   revoke (roster tombstone) with the roster gossiped alongside entries in `roster-sync` (the
   `{entries, roster}` envelope) so revocations converge; see "Device management & revocation".

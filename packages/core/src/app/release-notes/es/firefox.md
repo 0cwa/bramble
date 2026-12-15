@@ -1,12 +1,11 @@
 ---
-version: 1.44.0
+version: 1.46.0
 ---
 
-El icono de Bramble ahora aparece en todos los campos que puede rellenar, y cada bóveda puede tener sus propios colores.
+Dé un nombre a sus destinos de copia de seguridad, y el texto más tenue del modo oscuro es más fácil de leer.
 
-- El icono de Bramble ahora aparece a la vez en todos los campos que puede rellenar, no solo en el que está usando: inicios de sesión, tarjetas, códigos de un solo uso y campos de correo electrónico para los que puede crear un alias.
-- Puede asignar a cada bóveda sus propios colores en Configuración → Apariencia: los de Bramble o los de Catppuccin (Frappé, Macchiato o Mocha). Los colores acompañan a la bóveda en sus otros dispositivos.
-- Ahora puede importar desde mSecure mediante el CSV que exporta su aplicación para Mac o Windows.
-- Las importaciones desde 1Password conservan las opciones de los campos desplegables, muestran las fechas como fechas y mantienen los sitios web en elementos que no son inicios de sesión.
-- Si otro dispositivo guarda algo que esta versión aún no conoce, aparece con una nota para actualizar Bramble en lugar de impedir que su lista se cargue.
-- Si un servidor de sincronización pierde sus datos, sus dispositivos se envían una copia completa entre sí cuando se vuelven a conectar, para que no se pierda ningún cambio.
+- Dé un nombre al destino de la copia de seguridad y cada tarjeta de copia de seguridad indica dónde se realiza la copia.
+- Si Firefox no permite que Bramble registre una llave de seguridad, Bramble indica ahora qué ajuste de Firefox debe cambiar.
+- Una exportación de KeePass se abre en KeePassXC incluso cuando un valor contiene un carácter de control.
+- El texto más tenue del modo oscuro es más fácil de leer y los menús desplegables siguen el tema oscuro o claro que eligió.
+- Correcciones de seguridad.

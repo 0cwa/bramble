@@ -170,3 +170,47 @@ export const test = base.extend<{ browser: Browser; context: BrowserContext; pag
 });
 
 export const expect = test.expect;
+
+/** From wherever the app is, to the vault picker's "Create new vault". */
+export async function toCreateNew(device: Page): Promise<void> {
+	await device.reload();
+	await device.locator("#root").waitFor();
+	const lock = device.getByRole("button", { name: "Lock vault", exact: true });
+	const switchLink = device.getByRole("button", { name: /Choose a different vault/i });
+	const create = device.getByRole("button", { name: /Create (new|another) vault/i }).first();
+	// The root renders before the screen in it does: wait for one of the three.
+	await expect(lock.or(switchLink).or(create).first()).toBeVisible();
+	if (await lock.isVisible()) {
+		await lock.click();
+		await expect(switchLink.or(create).first()).toBeVisible();
+	}
+	if (await switchLink.isVisible()) await switchLink.click();
+	await create.click();
+}
+
+/** Delete the vault a spec made, the active one, unlocking it again if it locked. */
+export async function deleteActiveVault(device: Page, password: string): Promise<void> {
+	try {
+		await device.reload();
+		await device.locator("#root").waitFor();
+		const unlock = device.getByLabel(/Master password/i);
+		if (await unlock.isVisible().catch(() => false)) {
+			await unlock.fill(password);
+			await device.keyboard.press("Enter");
+		}
+		await device.getByRole("button", { name: "Settings" }).click();
+		await device.getByRole("button", { name: "General", exact: true }).click();
+		await device
+			.getByRole("button", { name: /Delete this vault/i })
+			.first()
+			.click();
+		await device.getByLabel(/Master password/i).fill(password);
+		await device
+			.getByRole("button", { name: /Delete this vault/i })
+			.last()
+			.click();
+		await expect(device.getByText(/Choose a vault|Welcome to Bramble/i).first()).toBeVisible();
+	} catch {
+		// Leave it rather than flailing: a stray e2e-* vault is obvious and harmless.
+	}
+}

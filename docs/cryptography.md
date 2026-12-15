@@ -84,7 +84,9 @@ slot's verifier. It does **not** generate a new VEK. The reasons:
 Keeping the VEK stable lets those other slots survive a password change
 untouched. The cost is no VEK forward-secrecy on password change. That is
 acceptable because a leaked *password* is still fully addressed: its KEK and
-verifier are replaced, so the old password no longer unlocks. Entries are never
+verifier are replaced, so the old password no longer unlocks, and an older copy
+of the file put back is refused (see "Older files" in
+[vault-format.md](vault-format.md)). Entries are never
 re-encrypted (same VEK), so a bad write can only damage the password-unlock path,
 not the data. The write is verified after the fact and rolled back from backup if
 the post-write verifier check fails.
@@ -133,7 +135,7 @@ Nothing at rest depends on public-key crypto. Every stored key is reached throug
 symmetric steps only: Argon2id or HKDF to a KEK, then AES-256-GCM wraps of the VEK
 and the DEKs. The same holds for backups (the sealed vault blob), `.bramble` exports
 (a per-file key in a password slot), attachments, and mailbox messages (AES-256-GCM
-under a key derived from the group key, `core-rust/src/mailbox.rs`). A copy taken
+under a key from the VEK, salted with the group key, `core-rust/src/mailbox.rs`). A copy taken
 today is bounded by AES-256 under Grover (about 128 bits) and by the password through
 Argon2id, and a quantum computer shortens neither in any meaningful way.
 
@@ -144,16 +146,22 @@ as it is now. This is why issue #293 was declined.
 X25519 does carry data in three places (`core-rust/src/handshake.rs`):
 
 - **Enrollment** (Noise XXpsk3). The bundle (VEK, group key, entries) travels under
-  transport keys that mix in the 32-byte PSK from the pairing code, which never
-  crosses the network. A recorded enrollment cannot be decrypted later without the
-  code.
-- **Ongoing P2P sync** (Noise KK, no PSK, inside DTLS, which is also classical). The
-  one channel protected by X25519 alone. Entries inside are already sealed under the
-  VEK, so a recorded session would later expose metadata only: the roster (device
-  names, public keys), entry ids and HLC stamps, tombstones, synced settings, file
-  hashes and sizes. Mixing a PSK derived from the group key into this handshake
-  (KKpsk2) would close it. Not done yet; it needs version-skew handling, since older
-  peers speak plain KK.
+  transport keys that mix in the 32-byte PSK from the pairing code. Paired by QR code
+  or full code, the PSK never crosses the network, so a recorded enrollment cannot be
+  decrypted later without the code. Paired by short code, the full code crosses inside
+  the courier sealed to a one-time ML-KEM-768 key as well as under X25519, so a
+  recording of both can't be decrypted later either (Phase 1 of
+  [post-quantum.md](post-quantum.md)).
+- **Ongoing P2P sync** (Noise KKpsk2 inside DTLS, which is also classical). The PSK
+  is an HKDF subkey of the group key (info `bramble/sync/kk-psk/v1`), mixed in after
+  the second message, so a recorded session can't be decrypted later without the group
+  key, as relay-forwarded frames (sealed under the group key) already couldn't. Entries
+  inside are sealed under the VEK as well, but a session would otherwise expose the
+  roster (device names, public keys), entry ids and HLC stamps, tombstones, file hashes
+  and sizes, and synced settings, which include secrets: the email-alias provider's API
+  key, a custom mailbox's token and the mailbox account number. A session with a build
+  from before KKpsk2 runs plain KK, X25519 alone, until that device updates, and the
+  sync log says so (Phase 2 of [post-quantum.md](post-quantum.md)).
 - **Desktop link** (Noise XX, then KK). Runs over a local socket, so there is no
   network traffic to record.
 
@@ -167,8 +175,8 @@ classical key agreement.
 
 ## Session resume
 
-After Chrome kills the service worker, the offscreen document caches the VEK in
-`chrome.storage.session` and re-injects it via `unlock_with_vek`, so the user
+The background keeps each open vault's VEK in `chrome.storage.session` (`vek-store.ts`)
+and sends it with every crypto op, so when Chrome kills the service worker the user
 does not retype their password. See [auth-and-unlock.md](auth-and-unlock.md) and
 [storage.md](storage.md).
 

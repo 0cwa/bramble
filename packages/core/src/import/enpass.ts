@@ -3,10 +3,10 @@
 // importer (bitwarden/clients, libs/importer/src/importers/enpass) and its test data. Every
 // template field is exported whether filled or not, so blank fields are the norm, not a fault.
 
-import { z } from "zod";
 import type { CardEntryData, EntryData, LoginEntryData } from "../hooks/useVault";
 import { cardBrand, cardBrandNamed } from "../util/card";
 import { normalizeTags } from "../vault/tags";
+import { z } from "../zod";
 import { type IdentityFieldMap, toIdentity } from "./identity";
 import {
 	asText,
@@ -316,9 +316,9 @@ function folderPaths(folders: Folders): (uuid: string) => string[] {
 		const seen = new Set<string>();
 		for (let f = byId.get(uuid); f?.uuid && !seen.has(f.uuid); f = byId.get(f.parent_uuid ?? "")) {
 			seen.add(f.uuid);
-			path.unshift(f.title ?? "");
+			path.push(f.title ?? "");
 		}
-		return path;
+		return path.reverse();
 	};
 }
 

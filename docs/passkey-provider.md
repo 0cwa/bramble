@@ -142,11 +142,11 @@ The extension already decrypts the vault natively via App Group + uniffi. What w
   immediately and the vault catches up silently: (1) the drain runs on app **foreground**
   (`visibilitychange`), not only on an unlock transition — returning from a Safari create to an
   already-unlocked vault has no lock/unlock change to ride; (2) at create-time AutoFillProbe also
-  writes the two derived caches it can reach — appends the passkey to the assertion bundle and
-  registers its `ASPasskeyCredentialIdentity` (`saveCredentialIdentities` = additive upsert) — so
-  sign-in works before the main app reconciles. Both are byte-identical to the main app's
-  `setIndex` rebuild, so the next-unlock reconciliation (drain -> vault -> full
-  `replaceCredentialIdentities`) is idempotent. Why writes still can't happen with the app fully
+  registers its `ASPasskeyCredentialIdentity` (`saveCredentialIdentities` = additive upsert), and a
+  sign-in reads the assertion bundle together with the pending-passkey queue (`loadPasskeyBundle`,
+  `AppGroupHandoff.withPending`), so sign-in works before the main app reconciles. Only the app
+  writes the bundle, whole and under the App Group lock. The next-unlock reconciliation (drain -> vault -> bundle and full `replaceCredentialIdentities`) is
+  idempotent. Why writes still can't happen with the app fully
   closed: the vault write needs the main app's HLC stamping + single-writer discipline + TS
   mutation layer; iOS won't run that headlessly for us and the extension can't wake the app, so
   the durable commit rides the next app open. The residual gap (create, never open the app, then
@@ -252,11 +252,13 @@ render as timeout/cancelled copy ("The request either timed out, was canceled or
 already registered"). `warnUnverifiedBrowserHash` logs the caller's package **and its signing
 fingerprints** precisely so the fix is a copy-paste into `BROWSERS`.
 
-`BROWSERS` is a hand-curated subset of 15 packages: 9 from Google's GPM privileged-apps list
+`BROWSERS` is a hand-curated list of 22 packages: 9 from Google's GPM privileged-apps list
 (Samsung Internet stable + beta added for #70, release key only; Waterfox for #202, plus the
 different key its GitHub APKs carry), Vivaldi's 3 channels, Vanadium (read on-device, since listed
-in GPM with the same key), and 2 privacy browsers absent from GPM (IronFox, Fennec F-Droid) read
-on-device. As of 2026-10-16 the GPM list carries 73 packages, so 60 remain unlisted and each would fail at stage 2 once it cleared stage 1. No Xiaomi browser is in it
+in GPM with the same key), 2 privacy browsers absent from GPM (IronFox, Fennec F-Droid) read
+on-device, and 7 more absent from GPM (IronFox Nightly, Cromite, CalyxOS Chromium, iodéOS Firefox,
+Iceraven, WebLibre stable + alpha) taken from a community-maintained list that agrees with our
+on-device keys for IronFox and Fennec F-Droid; those 7 are not yet confirmed on-device. As of 2026-10-16 the GPM list carries 73 packages, so 60 remain unlisted and each would fail at stage 2 once it cleared stage 1. No Xiaomi browser is in it
 (`com.mi.globalbrowser` is absent, and the list's generic `com.android.browser` entry names no
 vendor). Syncing the full list would close that class, at the cost of extending the
 autofill `webDomain` trust to those packages, so it is a deliberate decision rather than a
@@ -475,7 +477,11 @@ local "which provider made this passkey" UIs. Worth doing for attribution, not l
   passkey-only accounts and on sites that treat UV as a second factor.
 - **Caller binding.** Android binds every rpId to its caller: a verified privileged browser's origin
   must be that site, and an app needs the rpId's `assetlinks.json` to vouch for it. Chrome takes the
-  origin from its own stamp on the proxied request, Firefox from the message sender.
+  origin from its own stamp on the proxied request, Firefox from the message sender. Chrome's proxy
+  skips WebAuthn's focus check, so a request is served only from the focused tab: a top-level one
+  must be that tab's origin, and a cross-origin frame's must be a frame the tab holds, which the
+  content script in each frame answers for (`PASSKEY_FRAME_HERE`, given 3 s for a frame that asks
+  before its content script runs). The card and the confirm window name a frame by its whole origin.
 - **Response JSON completeness (device-verified against webauthn.io).** Chrome validates
   `completeCreateRequest` against the W3C `RegistrationResponseJSON` and rejects a partial one with
   `Invalid responseJson: field missing or invalid: <field>` (which makes `create()` hang, so the RP

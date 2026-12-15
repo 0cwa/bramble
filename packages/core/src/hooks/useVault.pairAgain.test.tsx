@@ -2,10 +2,15 @@
 import { act, cleanup } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Platform } from "../context/PlatformContext";
-import { encodePairingCode } from "../sync/enrollment";
+import { encodePairingCode, INVITE_TTL_MS } from "../sync/enrollment";
 import { groupFingerprint } from "../sync/former-groups";
+import { formatShortCode } from "../sync/short-code";
 import { mountVaultActions } from "../test/vault-harness";
+import { bytesToBase64 } from "../util/bytes";
+import { OlderVaultFileError } from "../vault/slot-mark";
+import { recordFor, unlockKeySetting } from "../vault/unlock-keys";
 import { VAULT_REGISTRY_KEY } from "../vault/vault-registry";
+import { SLOT_KIND_WEBAUTHN, type WebauthnSlot } from "../vault-format";
 
 afterEach(cleanup);
 
@@ -74,10 +79,16 @@ function makePlatform(
 		/** The group's vault arrives but won't open: a failure past the handshake, before any write. */
 		arrivedUnreadable?: boolean;
 		restoreFails?: boolean;
+		/** The write is refused as over an older file: it writes nothing. */
+		refuseWrite?: boolean;
 		/** The other device never answers: the host says nothing at all. */
 		silentJoin?: boolean;
+		/** The host loads the group's key before the join fails. */
+		joinLoadsGroupKey?: boolean;
 		ownPayload?: object;
 		group?: string | null;
+		/** The marks of each vault's unlock methods (vault/slot-mark), where kept. */
+		marks?: Map<string, string>;
 	} = {},
 ): Harness {
 	const h: Harness = {
@@ -120,6 +131,7 @@ function makePlatform(
 		}),
 		readVaultBlob: vi.fn(async () => new Uint8Array([onDisk])),
 		writeVaultBlob: vi.fn(async (bytes: Uint8Array) => {
+			if (over.refuseWrite) throw new OlderVaultFileError("live");
 			h.writes++;
 			h.steps.push("write");
 			onDisk = bytes[0] as number;
@@ -130,6 +142,8 @@ function makePlatform(
 			onDisk = 1;
 			return true;
 		}),
+		// The copy kept from before the one write: this vault's own.
+		readVaultBackup: vi.fn(async () => new Uint8Array([1])),
 	};
 	const crypto = {
 		isLocked: vi.fn(async () => false),
@@ -189,6 +203,7 @@ function makePlatform(
 		}),
 		startEnrollJoin: vi.fn(async () => {
 			h.steps.push("handshake");
+			if (over.joinLoadsGroupKey) loaded = "group";
 			if (over.silentJoin) return;
 			if (h.meta["sync.group:v1"]) h.steps.push("old-group-still-stored");
 			if (h.meta["sync.held:v1"]) h.steps.push("held-on-disk");
@@ -207,12 +222,20 @@ function makePlatform(
 			});
 		}),
 	};
+	const { marks } = over;
 	h.platform = {
 		storage,
 		crypto,
 		autofill: { clearIndex: vi.fn(async () => {}), setIndex: vi.fn(async () => {}) },
 		shell,
 		clipboard: {},
+		...(marks && {
+			slotMarks: {
+				get: async (id: string) => marks.get(id) ?? null,
+				set: async (id: string, mark: string) => void marks.set(id, mark),
+				remove: async (id: string) => void marks.delete(id),
+			},
+		}),
 	} as unknown as Platform;
 	return h;
 }
@@ -256,12 +279,46 @@ describe("pairAgain", () => {
 		expect(h.steps.indexOf("handshake")).toBeLessThan(h.steps.indexOf("unwrap:arrived"));
 		expect(h.steps.indexOf("unwrap:arrived")).toBeLessThan(h.steps.indexOf("seal:group"));
 		expect(h.writes).toBe(1);
+		// The group's key takes the place of this vault's: refused if the vault locked meanwhile.
+		expect(h.platform.crypto.unwrapVekPassword).toHaveBeenCalledWith(
+			expect.objectContaining({ replacesKey: true }),
+		);
 
 		const merged = lastSealed(h);
 		expect(merged.entries.map((e) => e.id).sort()).toEqual(["mine", "theirs"]);
 		expect(merged.entries.find((e) => e.id === "mine")?.ciphertext).toBe("sealed-under-group");
 		// The group's slots: this device's new password slot and the group's emergency code.
 		expect(encoded.at(-1)?.slots.map((s) => s.slotId[0])).toEqual([9]);
+	});
+
+	// Keys come from the group's vault only: one this device added after the group rotated wraps the
+	// key the group no longer uses, and no removal for it exists there (docs/security-key-sync.md).
+	it("brings none of this device's security key records into the merged vault", async () => {
+		const slot: WebauthnSlot = {
+			kind: SLOT_KIND_WEBAUTHN,
+			slotId: filled(16, 4),
+			credentialId: filled(20, 5),
+			salt: filled(32, 6),
+			verifier: filled(32, 7),
+			wrapIv: filled(12, 8),
+			wrappedVek: filled(48, 9),
+		};
+		const stamp = { wall: 3, counter: 0, node: "phone" };
+		const h = makePlatform({
+			ownSettings: {
+				[unlockKeySetting(bytesToBase64(slot.slotId))]: {
+					hlc: stamp,
+					value: recordFor(slot, { label: "YubiKey", addedAt: 1 }),
+				},
+				"vault.name": { hlc: stamp, value: "Personal" },
+			},
+		});
+		const get = await actions(h);
+		await act(async () => {
+			await get().pairAgain(await codeFor([await groupFingerprint(OLD_GROUP)]), "hunter2");
+		});
+		const merged = JSON.parse(h.sealed.at(-1) as string) as { settings?: Record<string, unknown> };
+		expect(Object.keys(merged.settings ?? {})).toEqual(["vault.name"]);
 	});
 
 	// A key load starts a host's sync with whatever group is stored: it must find none meanwhile,
@@ -294,6 +351,90 @@ describe("pairAgain", () => {
 		);
 		expect(h.steps.at(-1)).toBe("sync-now");
 		expect(h.locks).toBe(0);
+	});
+
+	it("takes a short code, fetching the full one first", async () => {
+		const h = makePlatform();
+		const get = await actions(h);
+		const full = await codeFor([await groupFingerprint(OLD_GROUP)]);
+		const claimShortCode = vi.fn(async () => full);
+		Object.assign(h.platform.shell, { claimShortCode });
+		const short = { room: "4821", secret: "73914562830", relayUrl: null };
+
+		await act(async () => {
+			await get().pairAgain(formatShortCode(short), "hunter2");
+		});
+
+		expect(claimShortCode).toHaveBeenCalledWith(short);
+		expect((h.meta["sync.group:v1"] as { groupKey: string }).groupKey).toBe(NEW_GROUP);
+	});
+
+	// The other device hands the full code over once. A wrong password here leaves its invite open,
+	// so typing the same short code again has to work.
+	it("takes the same short code again after a wrong password", async () => {
+		const h = makePlatform();
+		const verify = h.platform.crypto.verifyPasswordSlot as ReturnType<typeof vi.fn>;
+		verify.mockResolvedValueOnce(false);
+		const get = await actions(h);
+		const full = await codeFor([await groupFingerprint(OLD_GROUP)]);
+		const claimShortCode = vi.fn(async () => full);
+		Object.assign(h.platform.shell, { claimShortCode });
+		const short = formatShortCode({ room: "4821", secret: "73914562830", relayUrl: null });
+
+		await act(async () => {
+			await expect(get().pairAgain(short, "nope")).rejects.toThrow(/incorrect/i);
+		});
+		await act(async () => {
+			await get().pairAgain(short.replaceAll("-", " "), "hunter2");
+		});
+
+		expect(claimShortCode).toHaveBeenCalledTimes(1);
+		expect((h.meta["sync.group:v1"] as { groupKey: string }).groupKey).toBe(NEW_GROUP);
+	});
+
+	// The full code carries the group key, so it goes once it has done its job.
+	it("forgets the fetched code once it has paired", async () => {
+		const h = makePlatform();
+		const get = await actions(h);
+		const full = await codeFor([await groupFingerprint(OLD_GROUP)]);
+		const claimShortCode = vi.fn(async () => full);
+		Object.assign(h.platform.shell, { claimShortCode });
+		const short = formatShortCode({ room: "4821", secret: "73914562830", relayUrl: null });
+
+		await act(async () => {
+			await get().pairAgain(short, "hunter2");
+		});
+		await act(async () => {
+			await expect(get().pairAgain(short, "hunter2")).rejects.toThrow(/already in that sync group/);
+		});
+
+		expect(claimShortCode).toHaveBeenCalledTimes(2);
+	});
+
+	it("forgets the fetched code once the invite it came from has run out", async () => {
+		const h = makePlatform();
+		const verify = h.platform.crypto.verifyPasswordSlot as ReturnType<typeof vi.fn>;
+		verify.mockResolvedValueOnce(false);
+		const get = await actions(h);
+		const full = await codeFor([await groupFingerprint(OLD_GROUP)]);
+		const claimShortCode = vi.fn(async () => full);
+		Object.assign(h.platform.shell, { claimShortCode });
+		const short = formatShortCode({ room: "4821", secret: "73914562830", relayUrl: null });
+
+		vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+		try {
+			await act(async () => {
+				await expect(get().pairAgain(short, "nope")).rejects.toThrow(/incorrect/i);
+			});
+			vi.advanceTimersByTime(INVITE_TTL_MS);
+		} finally {
+			vi.useRealTimers();
+		}
+		await act(async () => {
+			await get().pairAgain(short, "hunter2");
+		});
+
+		expect(claimShortCode).toHaveBeenCalledTimes(2);
 	});
 
 	// A vault that itself rotated earlier knows the group it left; that is the same vault too.
@@ -365,6 +506,22 @@ describe("pairAgain", () => {
 		expect(h.meta["sync.deviceId:v1"]).toBe("phone");
 	});
 
+	it("locks when the join fails with the group's key loaded", async () => {
+		const h = makePlatform({
+			joinError: "Your other device didn't confirm this pairing.",
+			joinLoadsGroupKey: true,
+		});
+		const get = await actions(h);
+		const code = await codeFor([await groupFingerprint(OLD_GROUP)]);
+		await act(async () => {
+			await expect(get().pairAgain(code, "hunter2")).rejects.toThrow(/didn't confirm/i);
+		});
+		expect(h.writes).toBe(0);
+		expect(h.locks).toBe(1);
+		expect(h.steps).not.toContain("sync-now");
+		expect((h.meta["sync.group:v1"] as { groupKey: string }).groupKey).toBe(OLD_GROUP);
+	});
+
 	// The backup is the last save's until this flow writes: restoring before then would lose it.
 	it("restores nothing when it fails before writing, and goes back into its group", async () => {
 		const h = makePlatform({ arrivedUnreadable: true });
@@ -378,6 +535,17 @@ describe("pairAgain", () => {
 		expect(h.locks).toBe(1);
 		expect((h.meta["sync.group:v1"] as { groupKey: string }).groupKey).toBe(OLD_GROUP);
 		expect(h.meta["sync.held:v1"]).toBeUndefined();
+	});
+
+	it("restores nothing when its write is refused, and goes back into its group", async () => {
+		const h = makePlatform({ refuseWrite: true });
+		const get = await actions(h);
+		const code = await codeFor([await groupFingerprint(OLD_GROUP)]);
+		await act(async () => {
+			await expect(get().pairAgain(code, "hunter2")).rejects.toThrow();
+		});
+		expect(h.steps).not.toContain("restore");
+		expect((h.meta["sync.group:v1"] as { groupKey: string }).groupKey).toBe(OLD_GROUP);
 	});
 
 	// The old group would hear from a vault under the new key: the lost device is in it.
@@ -442,6 +610,34 @@ describe("pairAgain", () => {
 		expect(h.steps).toContain("restore");
 		expect(h.locks).toBe(1);
 		expect((h.meta["sync.group:v1"] as { groupKey: string }).groupKey).toBe(OLD_GROUP);
+	});
+});
+
+describe("pairAgain, where the device keeps a mark of the vault's unlock methods", () => {
+	it("moves the mark to the group's, and back with the file when the merge doesn't verify", async () => {
+		const marks = new Map<string, string>();
+		const code = await codeFor([await groupFingerprint(OLD_GROUP)]);
+		const ok = makePlatform({ marks });
+		const okGet = await actions(ok);
+		// The first read of the file marks it.
+		await vi.waitFor(() => expect(marks.get("v1")).toBeDefined());
+		const own = marks.get("v1");
+		await act(async () => {
+			await okGet().pairAgain(code, "hunter2");
+		});
+		expect(marks.get("v1")).not.toBe(own);
+		cleanup();
+
+		const failing = new Map<string, string>();
+		const h = makePlatform({ failVerify: true, marks: failing });
+		const get = await actions(h);
+		await vi.waitFor(() => expect(failing.get("v1")).toBeDefined());
+		const before = failing.get("v1");
+		await act(async () => {
+			await expect(get().pairAgain(code, "hunter2")).rejects.toThrow(/nothing was changed/i);
+		});
+		expect(h.steps).toContain("restore");
+		expect(failing.get("v1")).toBe(before);
 	});
 });
 

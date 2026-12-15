@@ -13,6 +13,7 @@ mod biometric;
 mod crypto;
 mod display;
 mod files;
+mod host_open;
 mod i18n;
 mod index_store;
 // Shared with the proxy binary through `#[path]`, like socket_addr: both ends have to agree on
@@ -23,14 +24,17 @@ mod ipc;
 mod lifetime;
 mod manifest;
 mod menu;
+mod navigation;
 // WebKitGTK has no WebRTC; see the module.
 #[cfg(target_os = "linux")]
 mod native_webrtc;
 mod net;
 mod oauth;
+mod os_session;
 #[cfg(target_os = "macos")]
 mod otpauth;
 mod pairing;
+mod path_grants;
 mod screen_capture;
 mod secure_store;
 mod security_key;
@@ -50,6 +54,9 @@ mod update_log;
 #[cfg(desktop)]
 mod updates;
 mod window_bounds;
+// RuntimeAuthority takes the unresolved ACL only in debug builds.
+#[cfg(all(test, debug_assertions))]
+mod window_permissions;
 
 use tauri::{Manager, RunEvent, WindowEvent};
 use tauri_plugin_global_shortcut::ShortcutState;
@@ -145,7 +152,13 @@ pub fn run() {
     let builder = builder
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_dialog::init())
-        .plugin(tauri_plugin_opener::init());
+        .plugin(navigation::plugin())
+        // Links go through host_open::open_link instead of the plugin's click handler (#341).
+        .plugin(
+            tauri_plugin_opener::Builder::new()
+                .open_js_links_on_click(false)
+                .build(),
+        );
 
     #[cfg(not(target_os = "macos"))]
     let builder = builder.plugin(autostart::plugin());
@@ -214,6 +227,14 @@ pub fn run() {
             // Both windows start protected (tauri.conf.json); this lifts it if Settings said so.
             screen_capture::apply(app.handle());
             display::watch(app.handle());
+            // After the portal read above, before any unlock: no same-user ptrace or
+            // /proc/<pid>/mem, no core dump. The WebKit processes are not covered.
+            #[cfg(target_os = "linux")]
+            if let Err(e) = rustix::process::set_dumpable_behavior(
+                rustix::process::DumpableBehavior::NotDumpable,
+            ) {
+                log::warn!("could not make the process non-dumpable: {e}");
+            }
             lifetime::install_tray(app.handle())?;
             // Logged, not fatal: another app holding the keys must not stop Bramble starting.
             if let Err(e) =
@@ -242,6 +263,7 @@ pub fn run() {
             // is usually hidden and a hidden webview's timers are throttled. See `backup`.
             backup::start_ticker(app.handle().clone());
             autolock::start(app.handle().clone());
+            biometric::start();
             #[cfg(target_os = "macos")]
             autofill_provider::watch_enabled(app.handle().clone());
             #[cfg(target_os = "macos")]
@@ -308,6 +330,7 @@ pub fn run() {
             tray_theme,
             hide_to_tray,
             quit_app,
+            host_open::open_link,
             #[cfg(target_os = "macos")]
             otpauth::totp_handoff_take,
             files::files_pick,
@@ -387,6 +410,7 @@ pub fn run() {
             storage::storage_get_meta,
             storage::storage_set_meta,
             storage::storage_remove_meta,
+            storage::shell_choose_save,
             storage::shell_export_bytes,
             spotlight::spotlight_hide,
             spotlight::spotlight_shortcut,
@@ -444,6 +468,8 @@ pub fn run() {
             backup::backup_send_raw,
             backup::backup_stream_open,
             backup::backup_oauth_connect,
+            backup::backup_oauth_approve,
+            backup::backup_oauth_drop,
             stream::shell_export_open,
             stream::stream_write,
             stream::stream_finish,
@@ -493,6 +519,9 @@ pub fn run() {
             sync_crypto::sync_pairing_pake_start,
             sync_crypto::sync_pairing_pake_finish,
             sync_crypto::sync_pairing_pake_verify,
+            sync_crypto::sync_short_code_kem_keypair,
+            sync_crypto::sync_short_code_kem_seal,
+            sync_crypto::sync_short_code_kem_open,
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")
