@@ -1,5 +1,5 @@
 {
-	"$schema": "../nostr-relay/cf-worker/node_modules/wrangler/config-schema.json",
+	"$schema": "node_modules/wrangler/config-schema.json",
 	"name": "bramble-site-router",
 	"main": "src/index.ts",
 	"compatibility_date": "2026-06-18",
@@ -11,6 +11,12 @@
 		{ "pattern": "bramble.sh", "custom_domain": true },
 		{ "pattern": "www.bramble.sh", "custom_domain": true }
 	],
+	// No Workers Logs, invocation logs or traces: nothing keeps a record of who asked for which page.
+	"observability": {
+		"enabled": false,
+		"logs": { "invocation_logs": false },
+		"traces": { "enabled": false }
+	},
 	"vars": {
 		"APP_ORIGIN": "https://bramble-website-chc.pages.dev",
 		"MARKETING_ORIGIN": "https://bramble-marketing.pages.dev"

@@ -2,7 +2,7 @@
 
 Status: done. Since 2026-12-16 00:25 UTC, `bramble.sh` and `www.bramble.sh` are answered by the
 router, the marketing pages by bramble-sh/website's `bramble-marketing` project, and `website/` here
-holds only the app side (step 5). Left open: the router isn't part of the hosted-service checks.
+holds only the app side (step 5). The router joined the hosted-service checks on 2026-12-16 (docs/hosted-service-transparency.md).
 
 ## Why
 
@@ -92,15 +92,11 @@ holds one list of app path prefixes and forwards each request to one of two `pag
 keeping the method, headers and body, and passing the response back unchanged. `www` is served the
 same as the apex, as today (its pages already declare the apex as canonical).
 
-It is deployed by hand with `wrangler deploy` from a checkout of `main`, logged in as the
-Flythenimbus account (owner's choice, 2026-12-15). So unlike the mailbox and the relay
-([hosted-service-transparency.md](hosted-service-transparency.md)), nothing checks that the live
-router is this repo's code. Two things weigh against that being urgent: the Pages projects behind it
-aren't checked either, and a desktop update installs only with Sigsum proofs
-([update-transparency.md](update-transparency.md)), so a changed manifest can hold an update back
-but not install an unlogged build. Joining the transparency setup later means `service-deploy.yml`,
-a `service-watch.yml` job and a row on /transparency. It can't share the website's Cloudflare
-token: the hourly check relies on only the deploy token being able to write to Workers.
+It was deployed by hand with `wrangler` through the switch (owner's choice then, to keep the scope
+small), and joined [hosted-service-transparency.md](hosted-service-transparency.md) the same day:
+it is deployed only by `service-deploy.yml` and checked hourly by `service-watch.yml`, like the
+mailbox and the relay. That check covers the router's code and settings, not what the two Pages
+projects behind it serve.
 
 Things the router must get right:
 - Pages Functions build absolute URLs from `request.url` (`/whats-new` sets `Location` from it).

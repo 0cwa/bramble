@@ -1,6 +1,7 @@
 name: Service deploy
-# Deploys a hosted service from main: the mailbox (services/mailbox, mailbox.bramble.sh) or the
-# signalling relay (services/nostr-relay/cf-worker, relay.bramble.sh). It is the only way either is
+# Deploys a hosted service from main: the mailbox (services/mailbox, mailbox.bramble.sh), the
+# signalling relay (services/nostr-relay/cf-worker, relay.bramble.sh) or the site router
+# (services/site-router, bramble.sh and www.bramble.sh). It is the only way any of them is
 # deployed, so the hourly check (service-watch.yml) can hold every change to them against this
 # repository (docs/hosted-service-transparency.md):
 #
@@ -27,7 +28,7 @@ on:
         description: "Which service"
         required: true
         type: choice
-        options: [mailbox, relay]
+        options: [mailbox, relay, site-router]
       dry_run:
         description: "Build, but deploy nothing"
         required: false

@@ -7,6 +7,7 @@ packages:
   - clients/desktop
   - website
   - services/nostr-relay/cf-worker
+  - services/site-router
   - services/mailbox
 
 # Build scripts the cf-worker's wrangler toolchain needs to fetch its platform

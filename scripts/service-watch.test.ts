@@ -21,6 +21,7 @@ import {
 
 const mailbox = SERVICES.mailbox as Service;
 const relay = SERVICES.relay as Service;
+const router = SERVICES["site-router"] as Service;
 
 const D1 = "3621c1aa-3235-49e2-9b4b-038e437bd486";
 const ACCOUNT = "0123456789abcdef0123456789abcdef";
@@ -289,6 +290,79 @@ describe("configFindings for the relay", () => {
 		assert.ok(re.test(`{"hostname":"bramble-relay.example.workers.dev"}`));
 		assert.ok(re.test("/accounts/x/workers/scripts/bramble-relay/secrets"));
 		assert.ok(!re.test("/accounts/x/workers/scripts/bramble-mailbox"));
+	});
+});
+
+describe("configFindings for the site router", () => {
+	const routerConfig = parseJsonc(
+		readFileSync(new URL("../services/site-router/wrangler.jsonc", import.meta.url), "utf8"),
+	) as WranglerConfig;
+	/** As the API answers for bramble-site-router once service-deploy.yml has deployed it. */
+	const routerLive = (): Live => ({
+		runtime: { compatibility_date: routerConfig.compatibility_date },
+		bindings: Object.entries(routerConfig.vars ?? {}).map(([name, text]) => ({
+			name,
+			type: "plain_text",
+			text,
+		})),
+		settings: {
+			logpush: false,
+			tail_consumers: [],
+			placement: {},
+			observability: {
+				enabled: false,
+				logs: { invocation_logs: false },
+				traces: { enabled: false },
+			},
+		},
+		crons: [],
+		domains: [
+			{ hostname: "bramble.sh", service: "bramble-site-router", environment: "production" },
+			{ hostname: "www.bramble.sh", service: "bramble-site-router", environment: "production" },
+			{ hostname: "mailbox.bramble.sh", service: "bramble-mailbox", environment: "production" },
+		],
+		routes: [],
+		subdomain: { enabled: false, previews_enabled: false },
+	});
+	const routerFailures = (l: Live) =>
+		configFindings(routerConfig, l, router)
+			.filter((x) => !x.ok)
+			.map((x) => x.text);
+
+	it("passes the router on bramble.sh and www.bramble.sh, with nothing logging its requests", () => {
+		assert.deepEqual(routerFailures(routerLive()), []);
+	});
+
+	it("fails www.bramble.sh given to another Worker, or a route over bramble.sh", () => {
+		const moved = routerLive();
+		moved.domains = moved.domains.map((d) =>
+			d.hostname === "www.bramble.sh" ? { ...d, service: "something-else" } : d,
+		);
+		assert.ok(routerFailures(moved).some((f) => f.includes("www.bramble.sh")));
+		const routed = routerLive();
+		routed.routes = [{ pattern: "bramble.sh/*", script: "something-else" }];
+		assert.ok(routerFailures(routed).some((f) => f.includes("route bramble.sh/*")));
+	});
+
+	it("fails Workers Logs switched on", () => {
+		const logged = routerLive();
+		logged.settings = { ...logged.settings, observability: { enabled: true } };
+		assert.ok(routerFailures(logged).some((f) => f.includes("Workers Logs")));
+	});
+
+	it("watches its script and both addresses, not the mailbox's or the website's Pages project", () => {
+		const re = watchedPattern(routerConfig, router);
+		for (const s of [
+			"/accounts/x/workers/scripts/bramble-site-router/deployments",
+			`{"hostname":"bramble.sh"}`,
+			`{"hostname":"www.bramble.sh"}`,
+		])
+			assert.ok(re.test(s), s);
+		for (const s of [
+			`{"hostname":"mailbox.bramble.sh"}`,
+			"/accounts/x/pages/projects/bramble-website",
+		])
+			assert.ok(!re.test(s), s);
 	});
 });
 

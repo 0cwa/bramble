@@ -8,7 +8,7 @@
 //   node scripts/service-watch.ts <service> --describe       its project, package and D1, as outputs
 //   node scripts/service-watch.ts --token-id                 the token's id; 0 if the deploy token
 //
-// <service> is mailbox or relay. CLOUDFLARE_API_TOKEN holds the token.
+// <service> is mailbox, relay or site-router. CLOUDFLARE_API_TOKEN holds the token.
 // Exits 1 on any finding. The report names no person, address or account id.
 
 import { execFileSync } from "node:child_process";
@@ -62,6 +62,13 @@ export const SERVICES: Record<string, Service> = {
 		package: "@vault/signaling-relay",
 		host: "relay.bramble.sh",
 		secrets: ["CF_ACCOUNT_ID", "TURN_ANALYTICS_TOKEN", "TURN_KEY_API_TOKEN", "TURN_KEY_TOKEN_ID"],
+	},
+	// bramble.sh itself, and www.bramble.sh from its wrangler.jsonc (docs/website-split.md).
+	"site-router": {
+		script: "bramble-site-router",
+		project: "services/site-router",
+		package: "@vault/site-router",
+		host: "bramble.sh",
 	},
 };
 

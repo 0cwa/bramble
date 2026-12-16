@@ -1,8 +1,9 @@
 # Hosted service transparency
 
-Bramble hosts two services on Cloudflare Workers: the mailbox (`mailbox.bramble.sh`,
-`services/mailbox`) and the signalling relay (`relay.bramble.sh` and its `workers.dev` address,
-`services/nostr-relay/cf-worker`). Nothing on Workers can prove to an outsider which code a Worker
+Bramble hosts three services on Cloudflare Workers: the mailbox (`mailbox.bramble.sh`,
+`services/mailbox`), the signalling relay (`relay.bramble.sh` and its `workers.dev` address,
+`services/nostr-relay/cf-worker`) and the site router (`bramble.sh` and `www.bramble.sh`,
+`services/site-router`, docs/website-split.md). Nothing on Workers can prove to an outsider which code a Worker
 runs: Cloudflare offers no attestation for it. So the claim that each runs this repository's code,
 and that nothing else sees its requests, is made checkable instead. Every deploy comes from one
 workflow, from `main`, with the commit on record. Once an hour a public check rebuilds each live
@@ -15,12 +16,15 @@ It detects; it does not prevent. And Cloudflare stays trusted: see "What it does
 **Status:** running since 2026-12-02. Both services were first deployed through the workflow from
 `dc235136`: the mailbox as version `241fbec6` (`index.js` SHA-256 `9108db3c…`), the relay as
 `99b2ac26` (`1bde7f19…`). Before that, each was deployed by hand, and checked by hand to be a build
-of this repository byte for byte: the mailbox of `86c3012d`, the relay of `72a8244f`.
+of this repository byte for byte: the mailbox of `86c3012d`, the relay of `72a8244f`. The site
+router joined on 2026-12-16; it had been deployed by hand since that night's switch of bramble.sh,
+so its hourly check starts once those changes are older than the audit log's 25-hour window.
 
 ## What is at stake
 
-Both services are built to be distrusted. Changed code still could not read a vault, an entry or a
-file, forge a message or add a device. What rests on trust is how each treats metadata.
+The services are built to be distrusted. Changed code still could not read a vault, an entry or a
+file, forge a message or add a device. What rests on trust is how each treats metadata, and for
+the router, what it hands out.
 
 - **The mailbox** (docs/mailbox-service.md, "Trust model") knows which mailboxes exist, the size
   and time of each message and which device collected what, and promises to store no IP address. A
@@ -30,11 +34,17 @@ file, forge a message or add a device. What rests on trust is how each treats me
   TURN guard keeps a requester only as an HMAC of its address under a salt that changes monthly,
   and for at most a day. A changed Worker could keep the messages, or log which addresses meet in
   which room.
+- **The site router** passes every request for bramble.sh to one of two Pages projects
+  (docs/website-split.md) and keeps nothing. That includes the desktop update channel
+  (`/desktop/latest.json`), the apps' update checks and the account page. A changed Worker could
+  log who visits or checks for updates, or answer one person differently: hold an update back
+  (it can't get an unlogged build installed, docs/update-transparency.md), or serve the
+  account page or any page with other code on the domain the apps use for passkeys and security keys.
 
 ## How a deploy works
 
-`.github/workflows/service-deploy.yml`, dispatched on `main` with `service=mailbox` or
-`service=relay`:
+`.github/workflows/service-deploy.yml`, dispatched on `main` with `service=mailbox`,
+`service=relay` or `service=site-router`:
 
 1. waits for CI to pass on the commit (`release-tested.yml`, as every release does);
 2. builds the Worker the way `wrangler deploy` does (`wrangler deploy --dry-run --outdir`);
@@ -148,6 +158,12 @@ built and attested exactly that file.
   database, bucket or anything else of it is reported.
 - **TURN** is Cloudflare's own service. The relay's code, checked here, decides who gets a
   credential; the TURN servers that carry the relayed traffic are Cloudflare's.
+- **The pages behind the router.** The router's code, checked here, decides which Pages project
+  answers each path; what those projects serve is not checked. The app side (`bramble-website`) is
+  built and deployed from this repository's `website/` by `deploy-website.yml`; the marketing pages
+  (`bramble-marketing`) from the private repository bramble-sh/website. Neither deploy is attested
+  the way the Workers' are. The desktop update channel the router hands out is covered on its own:
+  an update installs only if it is in the public Sigsum logs (docs/update-transparency.md).
 
 ## If the check fails
 
