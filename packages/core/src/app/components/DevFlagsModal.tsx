@@ -15,6 +15,7 @@ import {
 	BAKED,
 	clearOverrides,
 	DEV_FLAGS_KEY,
+	defaultValue,
 	flagValue,
 	hydrateOverrides,
 	OVERRIDABLE,
@@ -98,6 +99,8 @@ export function DevFlagsModal() {
 					<p className="text-xs text-muted-foreground mt-1">
 						Overrides for this device, kept until you clear them. For testing a build without
 						rebuilding it.
+						{import.meta.env.MODE === "development" &&
+							" A development build starts with all of them on."}
 					</p>
 				</div>
 
@@ -114,7 +117,7 @@ export function DevFlagsModal() {
 							/>
 							<span>
 								<span className="font-mono">{name}</span>
-								{flagValue(name) !== flags[name] && (
+								{flagValue(name) !== defaultValue(name) && (
 									<span className="ml-2 text-primary">overridden</span>
 								)}
 							</span>

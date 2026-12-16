@@ -1,7 +1,8 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	BAKED,
 	clearOverrides,
+	defaultValue,
 	flagValue,
 	hydrateOverrides,
 	OVERRIDABLE,
@@ -80,5 +81,24 @@ describe("hydrating stored overrides", () => {
 		hydrateOverrides(null);
 		hydrateOverrides("nonsense");
 		expect(flagValue("rotateVaultSecret")).toBe(flags.rotateVaultSecret);
+	});
+});
+
+describe("development builds", () => {
+	afterEach(() => vi.unstubAllEnvs());
+
+	it("start with every overridable flag on, and the panel can still turn one off", () => {
+		vi.stubEnv("MODE", "development");
+		for (const name of OVERRIDABLE) expect(flagValue(name), name).toBe(true);
+		expect(defaultValue("customFieldTypes")).toBe(true);
+		setOverride("customFieldTypes", false);
+		expect(flagValue("customFieldTypes")).toBe(false);
+	});
+
+	it("leave release builds and tests on flags.json", () => {
+		for (const mode of ["production", "test"]) {
+			vi.stubEnv("MODE", mode);
+			for (const name of OVERRIDABLE) expect(flagValue(name), `${mode} ${name}`).toBe(flags[name]);
+		}
 	});
 });

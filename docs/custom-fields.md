@@ -11,8 +11,8 @@ move them. What stays the same either way: a field that already has a type (made
 on) shows as that type in the details and in the editor, fills, syncs and combines as one, and
 survives an edit; the desktop opens the same link schemes; the combine rules stay at version 3.
 
-To try it, switch `customFieldTypes` on in the flags panel (Ctrl+Shift+Alt+F, Cmd+Shift+Option+F on
-a Mac). The e2e spec turns it on with `enableCustomFieldTypes`.
+A development build has it on (CONTRIBUTING.md). To try it in another build, switch
+`customFieldTypes` on in the flags panel (Ctrl+Shift+Alt+F, Cmd+Shift+Option+F on a Mac). The e2e spec turns it on with `enableCustomFieldTypes`.
 
 Turning it on for a release, in the same commit or right after it:
 

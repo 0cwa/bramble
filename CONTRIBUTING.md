@@ -39,6 +39,9 @@ pnpm run dev          # Chromium + Firefox extension and the website, together
 Individual dev targets: `pnpm run dev:chrome`, `pnpm run dev:firefox`,
 `pnpm run dev:website`, `pnpm run mobile:dev`. The iOS and Android apps
 additionally need Xcode or Android Studio; the browser extension does not.
+Dev builds start with every feature flag on (`packages/core/src/dev-flags.ts`), so work behind
+a flag is there to try; the flags panel (Ctrl+Shift+Alt+F, Cmd+Shift+Option+F on a Mac) turns
+one off. Release and e2e builds keep `packages/core/src/flags.json`.
 
 To try a built extension: `pnpm run:chromium` (Playwright's Chromium, loading
 `dist-chromium`, in a fresh profile thrown away when the browser closes) and

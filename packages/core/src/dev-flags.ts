@@ -39,9 +39,19 @@ function notify(): void {
 	for (const fn of listeners) fn();
 }
 
-/** The value in force: an override if one is set, else what the build baked in. */
+/**
+ * A flag's value with no override: on in a development build (a Vite dev server, or
+ * `vite build --mode development` as `pnpm dev:firefox` runs it), so what is behind a flag is there
+ * to try; else what flags.json says. Release builds, e2e builds and unit tests are never
+ * development builds.
+ */
+export function defaultValue(name: OverridableFlag): boolean {
+	return import.meta.env.MODE === "development" || flags[name];
+}
+
+/** The value in force: an override if one is set, else the default. */
 export function flagValue(name: OverridableFlag): boolean {
-	return overrides[name] ?? flags[name];
+	return overrides[name] ?? defaultValue(name);
 }
 
 export function setOverride(name: OverridableFlag, value: boolean): Overrides {
