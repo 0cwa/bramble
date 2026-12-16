@@ -1,7 +1,7 @@
 /// <reference types="chrome" />
 
 // This device's sync keys for each vault (the Noise static key and the roster-signing key), with
-// their private halves sealed under that vault's VEK.
+// their private halves sealed under that vault's VEK. See docs/sync-keys-at-rest.md.
 
 import { CRYPTO_PERSISTENCE_FAILED } from "@core/adapters/crypto";
 import { syncKeyFor } from "@core/sync/sync-keys";

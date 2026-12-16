@@ -32,7 +32,7 @@ function keyFor(flat: string, ctx: SyncVaultCtx): string {
 
 // The device's sync keypairs are generated in the offscreen (it has the wasm) and kept by the
 // background, sealed under the vault's key (background/device-keys.ts). Only the public keys leave
-// the extension (they go in the roster).
+// the extension (they go in the roster). See docs/sync-keys-at-rest.md.
 
 export interface DeviceKeypair {
 	privateKey: string;

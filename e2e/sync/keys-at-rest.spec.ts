@@ -18,8 +18,8 @@ import {
 } from "./fixtures";
 
 // A copy of a browser profile must not hold this device's sync private keys: they are sealed under
-// the vault's key. Searches every file of each profile, so a key left anywhere on disk counts, not
-// just in chrome.storage.
+// the vault's key (docs/sync-keys-at-rest.md). Searches every file of each profile, so a key left
+// anywhere on disk counts, not just in chrome.storage.
 
 const PKCS8_PREFIX = {
 	x25519: Buffer.from("302e020100300506032b656e04220420", "hex"),

@@ -471,8 +471,9 @@ vault's group + this device's membership in it); two are device-global endpoints
 
 The three identity keys are semantically per-vault (they authenticate this device in one
 vault's roster) but are stored flat today (extension: `chrome.storage.local`, the private
-halves now sealed under the vault's key; mobile: `deviceKeypair`/`signingKey` in the
-Keychain/Keystore secure store, the rest in Preferences). `sync.relay` / `sync.iceUrl` stay flat.
+halves now sealed under the vault's key, see [sync-keys-at-rest.md](sync-keys-at-rest.md);
+mobile: `deviceKeypair`/`signingKey` in the Keychain/Keystore secure store, the rest in
+Preferences). `sync.relay` / `sync.iceUrl` stay flat.
 
 ### Namespacing: every vault by id, one-time copy migration
 

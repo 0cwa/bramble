@@ -166,7 +166,7 @@ async function migrateNamespacing(): Promise<void> {
 		const flatId = typeof raw.legacyBlobVaultId === "string" ? raw.legacyBlobVaultId : null;
 		if (flatId == null) {
 			// Already uniform. A cutover cut short before its delete left the flat keys, and the sync
-			// keys among them are private keys in the clear.
+			// keys among them are private keys in the clear (docs/sync-keys-at-rest.md).
 			const left = Object.keys(await api.storage.local.get(FLAT_SYNC_KEY_RECORDS));
 			if (left.length > 0) await api.storage.local.remove(left);
 			return;
