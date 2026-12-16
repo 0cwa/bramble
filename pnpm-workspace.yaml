@@ -10,6 +10,12 @@ packages:
   - services/site-router
   - services/mailbox
 
+# Supply-chain guards, both on by default from pnpm 11. A version under a day old isn't resolved
+# (most hijacked releases are pulled within the hour), and only direct dependencies may come
+# from git or a tarball URL.
+minimumReleaseAge: 1440
+blockExoticSubdeps: true
+
 # Build scripts the cf-worker's wrangler toolchain needs to fetch its platform
 # binaries; pnpm blocks unapproved postinstall scripts by default.
 onlyBuiltDependencies:
