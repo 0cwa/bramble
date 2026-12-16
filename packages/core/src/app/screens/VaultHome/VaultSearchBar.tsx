@@ -158,6 +158,28 @@ export function VaultSearchBar({
 	const itemRefs = useRef<(HTMLButtonElement | null)[]>([]);
 	// Dismissal is per-query: typing again is a new intent, so the menu comes back.
 	const [dismissed, setDismissed] = useState(false);
+	// The field's own copy of the query. The route keeps it in the URL, which the router updates a
+	// moment after each keystroke, and React putting the old value back in the meantime ended a
+	// Korean IME's composition on every key (#369). `sent` holds what is on its way, so a late
+	// arrival of an older keystroke doesn't undo a newer one; anything else came from outside. The
+	// router can skip a keystroke that is already stale, so the list is let go once the user leaves
+	// the field: a tag picked beside the list or Back takes the focus first.
+	const [query, setQuery] = useState(search.q);
+	const sent = useRef<string[]>([]);
+	useEffect(() => {
+		const at = sent.current.indexOf(search.q);
+		if (at >= 0) {
+			sent.current.splice(0, at + 1);
+			return;
+		}
+		sent.current = [];
+		setQuery(search.q);
+	}, [search.q]);
+	const changeQuery = (q: string) => {
+		setQuery(q);
+		sent.current.push(q);
+		onChange({ q });
+	};
 
 	const typeOptions = useMemo<{ value: TypeFilter; label: string }[]>(
 		() => [
@@ -191,7 +213,7 @@ export function VaultSearchBar({
 
 	// Only while the caret is inside a `#` token, and only tags that extend it. A trailing
 	// space ends the token, so the list clears once the tag is committed.
-	const fragment = trailingTagFragment(search.q);
+	const fragment = trailingTagFragment(query);
 	const tagSuggestions = useMemo(
 		() =>
 			fragment === null ? [] : tags.filter((tag) => tagKey(tag).startsWith(fragment)).slice(0, 8),
@@ -211,7 +233,7 @@ export function VaultSearchBar({
 	}, [menuOpen]);
 
 	const pick = (tag: string) => {
-		onChange({ q: completeTagFragment(search.q, tag) });
+		changeQuery(completeTagFragment(query, tag));
 		inputRef.current?.focus();
 	};
 
@@ -257,21 +279,24 @@ export function VaultSearchBar({
 						ref={inputRef}
 						label={t`Search vault`}
 						type="text"
-						value={search.q}
+						value={query}
 						onChange={(e) => {
 							setDismissed(false);
-							onChange({ q: e.target.value });
+							changeQuery(e.target.value);
+						}}
+						onBlur={() => {
+							sent.current = [];
 						}}
 						onKeyDown={onSearchKeyDown}
 						size="search"
 						startAdornment={<Search className="w-4 h-4" />}
 						endAdornment={
-							search.q ? (
+							query ? (
 								<Button
 									variant="ghost"
 									size="none"
 									onClick={() => {
-										onChange({ q: "" });
+										changeQuery("");
 										inputRef.current?.focus();
 									}}
 									className="p-1"

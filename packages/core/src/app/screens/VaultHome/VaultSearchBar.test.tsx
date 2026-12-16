@@ -190,3 +190,82 @@ describe("VaultSearchBar clear button", () => {
 		expect(document.activeElement).toBe(screen.getByLabelText("Search vault"));
 	});
 });
+
+// #369: the query lives in the URL, and the router writes it back a moment after each keystroke.
+// Until then the field must keep what was typed: React putting the old value back mid-word ended
+// a Korean IME's composition on every key.
+describe("VaultSearchBar query while the URL catches up", () => {
+	function renderLagging(q = "") {
+		const onChange = vi.fn();
+		const bar = (query: string) => (
+			<I18nProvider i18n={i18n}>
+				<VaultSearchBar
+					search={{ ...DEFAULT_SEARCH, q: query }}
+					onChange={onChange}
+					archivedCount={0}
+					attachedCount={0}
+					tags={["work"]}
+				/>
+			</I18nProvider>
+		);
+		const { rerender } = render(bar(q));
+		return { onChange, arrive: (query: string) => rerender(bar(query)) };
+	}
+	const input = () => screen.getByLabelText<HTMLInputElement>("Search vault");
+
+	it("keeps what was typed before the query comes back", () => {
+		const { onChange } = renderLagging();
+		fireEvent.change(input(), { target: { value: "ㄴ" } });
+		expect(input().value).toBe("ㄴ");
+		expect(onChange).toHaveBeenCalledWith({ q: "ㄴ" });
+	});
+
+	it("doesn't step back to an older keystroke arriving late", () => {
+		const { arrive } = renderLagging();
+		fireEvent.change(input(), { target: { value: "n" } });
+		fireEvent.change(input(), { target: { value: "na" } });
+		arrive("n");
+		expect(input().value).toBe("na");
+		arrive("na");
+		expect(input().value).toBe("na");
+	});
+
+	// A tag picked in the entry beside the list, or Back, sets the query from outside.
+	it("takes a query set from outside", () => {
+		const { arrive } = renderLagging("bank");
+		arrive("#work");
+		expect(input().value).toBe("#work");
+	});
+
+	it("takes an outside query after typing", () => {
+		const { arrive } = renderLagging();
+		fireEvent.change(input(), { target: { value: "na" } });
+		arrive("na");
+		arrive("#work");
+		expect(input().value).toBe("#work");
+	});
+
+	// "#" typed and deleted before the URL caught up: the router may never send "#" back.
+	it("takes an outside query equal to a skipped keystroke once the field is left", () => {
+		const { arrive } = renderLagging();
+		fireEvent.change(input(), { target: { value: "#" } });
+		fireEvent.change(input(), { target: { value: "" } });
+		fireEvent.blur(input());
+		arrive("#");
+		expect(input().value).toBe("#");
+	});
+
+	it("shows the cleared field at once", () => {
+		const { onChange } = renderLagging("bank");
+		fireEvent.click(screen.getByRole("button", { name: "Clear search" }));
+		expect(input().value).toBe("");
+		expect(onChange).toHaveBeenCalledWith({ q: "" });
+	});
+
+	it("shows a picked tag at once", () => {
+		renderLagging();
+		fireEvent.change(input(), { target: { value: "#wo" } });
+		fireEvent.click(menuItems()[0] as Element);
+		expect(input().value).toBe("#work ");
+	});
+});
