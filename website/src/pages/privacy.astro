@@ -13,7 +13,7 @@ const vendors = [
 		name: "Cloudflare",
 		use: "Hosting bramble.sh, the apps' update checks, and the APT repository",
 		limits:
-			"It sees your network address, as any host does. The site has no analytics, tracking scripts, or cookies.",
+			"It sees your network address, as any host does. The site has no analytics or tracking scripts, and sets no cookies of its own.",
 		policy: CLOUDFLARE,
 	},
 	{
@@ -32,9 +32,9 @@ const vendors = [
 	},
 	{
 		name: "Stripe",
-		use: "Card payments for the mailbox, and working out sales tax",
+		use: "Card payments for the mailbox and for donations, and working out sales tax",
 		limits:
-			"It is never given your account number: a payment carries a random reference, deleted once the payment arrives. We never see your card, and don't keep your email. With auto-renew on, Stripe keeps your card until you turn it off. For a Bitcoin or Monero payment, it gets only your country (and province in Canada) and the amount.",
+			"It is never given your account number: a payment carries a random reference, deleted once the payment arrives. We never see your card, and don't keep your email. With auto-renew on, Stripe keeps your card until you turn it off. For a Bitcoin or Monero payment, it gets only your country (and province in Canada) and the amount. A monthly donation keeps your email and card at Stripe until you stop it.",
 		policy: "https://stripe.com/privacy",
 	},
 	{
@@ -68,7 +68,7 @@ const vendors = [
 	{
 		name: "Ko-fi",
 		use: "Donations by card or PayPal, if you give there",
-		limits: "You can give Bitcoin or Monero instead, with no third party.",
+		limits: "You can also give on bramble.sh/donate, where Bitcoin and Monero involve no third party.",
 		policy: "https://more.ko-fi.com/privacy",
 	},
 ];
@@ -115,7 +115,7 @@ const description = resolveGates(
 	gateStatus,
 );
 // The policy changes when a release switches text that waits for it, so the date moves then.
-const POSTED = new Date("2026-12-11T00:00:00Z");
+const POSTED = new Date("2026-12-16T00:00:00Z");
 const switched = changedOn(source, gateStatus, "privacy.astro");
 const effective = switched && switched > POSTED ? switched : POSTED;
 ---
@@ -138,8 +138,8 @@ const effective = switched && switched > POSTED ? switched : POSTED;
 		already use. The one exception is a check for updates in the desktop
 		and mobile apps; you can turn that off. None of these ever exposes your passwords or your
 		vault in a form that Bramble, a provider, or anyone else could read. The website, bramble.sh,
-		has no analytics or cookies, and keeps an email address only if you subscribe to the
-		newsletter. Details below.
+		has no analytics, sets no cookies of its own (the card form on its donate page is Stripe's, and
+		sets two), and keeps an email address only if you subscribe to the newsletter. Details below.
 	</p>
 
 	<h2>What data Bramble handles</h2>
@@ -720,9 +720,24 @@ const effective = switched && switched > POSTED ? switched : POSTED;
 	<h2>This website (bramble.sh)</h2>
 	<ul>
 		<li>
-			<strong>No analytics or cookies.</strong> bramble.sh runs no analytics or tracking scripts and
-			sets no cookies. It remembers your light or dark theme in your browser's own storage, and
-			sends it nowhere.
+			<strong>No analytics, and no cookies of its own.</strong> bramble.sh runs no analytics or
+			tracking scripts and sets no cookies. It remembers your light or dark theme in your browser's
+			own storage, and sends it nowhere. The one exception is the card form on the donate page,
+			which is Stripe's: once you choose to give by card, it loads from Stripe, sets two cookies
+			Stripe uses against fraud (<code>__stripe_mid</code> and <code>__stripe_sid</code>), and runs
+			Stripe's hidden check for bots. Nothing loads from Stripe before you choose a card.
+		</li>
+		<li>
+			<strong>Donations.</strong> On the donate page you can give by card through Stripe, once or
+			monthly, or in Bitcoin or Monero through our own payment server, pay.bramble.sh. A donation
+			needs no account and is never linked to a vault or a mailbox account. Choosing how to give asks
+			billing.bramble.sh for a small puzzle your browser solves, to keep bots out, rate-limited as
+			the mailbox's billing is, with no network address stored. A card donation stays at Stripe,
+			with your email if you give one: for the receipt, and for a monthly donation the link to
+			change the card or stop it. A Bitcoin or Monero donation is an invoice on our payment server
+			with the amount, the coin, a payment address made for it, and the transaction that paid it,
+			and no name, email, or address. For our accounts, Bramble keeps each donation's date, amount,
+			and currency, and nothing about who gave it.
 		</li>
 		<li>
 			<strong>Hosting.</strong> Cloudflare serves the site. Like any host, it sees your network
