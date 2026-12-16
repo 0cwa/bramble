@@ -45,13 +45,33 @@ describe("links in the vault window", () => {
 		expect(invoke).toHaveBeenCalledOnce();
 	});
 
-	it("leave other schemes, handled clicks and other buttons alone", () => {
+	it("open a Link field's other schemes in their app", () => {
 		click('<a href="mailto:support@bramble.sh" target="_blank">x</a>');
+		click('<a href="ssh://admin@10.0.0.2">x</a>');
+		expect(invoke.mock.calls).toEqual([
+			["open_link", { url: "mailto:support@bramble.sh" }],
+			["open_link", { url: "ssh://admin@10.0.0.2" }],
+		]);
+	});
+
+	it("leave other schemes, handled clicks and other buttons alone", () => {
+		click('<a href="file:///etc/passwd" target="_blank">x</a>');
+		click('<a href="javascript:void(0)" target="_blank">x</a>');
 		click('<a href="https://example.com/" target="_blank">x</a>', { button: 1 });
 		document.body.innerHTML = '<a href="https://example.com/" target="_blank">x</a>';
 		const link = document.querySelector("a");
 		link?.addEventListener("click", (e) => e.preventDefault());
 		link?.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
 		expect(invoke).not.toHaveBeenCalled();
+	});
+});
+
+describe("the schemes open_link opens", () => {
+	it("are the ones a Link field opens", async () => {
+		const { readFileSync } = await import("node:fs");
+		const { LINK_SCHEMES } = await import("@core/util/url");
+		const rust = readFileSync(`${__dirname}/../src-tauri/src/host_open.rs`, "utf8");
+		const list = /const LINK_SCHEMES: &\[&str\] = &\[([^\]]*)\]/.exec(rust)?.[1] ?? "";
+		expect([...list.matchAll(/"([a-z]+)"/g)].map((m) => m[1])).toEqual(LINK_SCHEMES);
 	});
 });

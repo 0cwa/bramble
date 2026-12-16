@@ -58,6 +58,11 @@ msgstr "{0, plural, one {# Anhang damit wiederhergestellt.} other {# Anhänge da
 msgid "{0, plural, one {# backup target couldn't be opened, so it wasn't brought over.} other {# backup targets couldn't be opened, so they weren't brought over.}}"
 msgstr "{0, plural, one {# Backup-Ziel konnte nicht geöffnet werden, daher wurde es nicht übernommen.} other {# Backup-Ziele konnten nicht geöffnet werden, daher wurden sie nicht übernommen.}}"
 
+#. placeholder {0}: found.codes.length
+#: packages/core/src/app/entry-modes/custom-fields.tsx
+msgid "{0, plural, one {# code found} other {# codes found}}"
+msgstr "{0, plural, one {# Code gefunden} other {# Codes gefunden}}"
+
 #. placeholder {0}: unsigned.length
 #: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
 #~ msgid "{0, plural, one {# device has not signed its roster entry yet. Each device signs itself the next time Bramble opens on it; until then the others cannot tell it from an impostor.} other {# devices have not signed their roster entries yet. Each device signs itself the next time Bramble opens on it; until then the others cannot tell them from an impostor.}}"
@@ -153,6 +158,17 @@ msgstr "{0} (Ihre Domain)"
 #: packages/core/src/app/screens/Import/ImportShell.tsx
 msgid "{0} more look like entries you already have."
 msgstr "{0} weitere sehen aus wie Einträge, die Sie bereits haben."
+
+#. placeholder {0}: unused.length
+#. placeholder {1}: codes.length
+#: packages/core/src/app/entry-modes/custom-fields.tsx
+msgid "{0} of {1} left"
+msgstr "{0} von {1} übrig"
+
+#. placeholder {0}: usedCodes.length
+#: packages/core/src/app/entry-modes/custom-fields.tsx
+msgid "{0} used"
+msgstr "{0} verwendet"
 
 #. placeholder {0}: current.caller
 #: packages/core/src/app/components/SshAgentRequests.tsx
@@ -334,6 +350,15 @@ msgstr "{held, plural, one {# Eintrag sieht so aus wie einer, den der Desktop-Tr
 #~ msgid "{held} entries looked like ones the desktop's vault already has, so they stayed in the old vault."
 #~ msgstr "{held} Einträge ähnelten Einträgen, die der Tresor der Desktop-App bereits enthält, und blieben daher im alten Tresor."
 
+#: packages/core/src/app/entry-modes/custom-fields.tsx
+msgid "{hidden} more"
+msgstr "{hidden} weitere"
+
+#. placeholder {0}: usedCodes.length
+#: packages/core/src/app/entry-modes/custom-fields.tsx
+msgid "{hidden} more, {0} used"
+msgstr "{hidden} weitere, {0} verwendet"
+
 #: packages/core/src/app/screens/VaultHome/SelectionBar.tsx
 msgid "{hiddenCount, plural, one {# hidden by the current filter} other {# hidden by the current filter}}"
 msgstr "{hiddenCount, plural, one {# vom aktuellen Filter ausgeblendet} other {# vom aktuellen Filter ausgeblendet}}"
@@ -391,6 +416,25 @@ msgstr "{n, plural, one {# Identität} other {# Identitäten}}"
 #: packages/core/src/app/screens/Settings/components/HiddenVaultRow.tsx
 #~ msgid "{name} is hidden on this browser. Its entries were copied into the desktop's vault."
 #~ msgstr "{name} ist in diesem Browser ausgeblendet. Die zugehörigen Einträge wurden in den Desktop-Tresor kopiert."
+
+#. placeholder {0}: held.at + 1
+#: packages/core/src/app/hooks/useDragReorder.tsx
+msgid "{name}, dropped at position {0} of {count}"
+msgstr "{name}, abgelegt an Position {0} von {count}"
+
+#. placeholder {0}: to + 1
+#: packages/core/src/app/hooks/useDragReorder.tsx
+msgid "{name}, moved to position {0} of {count}"
+msgstr "{name}, verschoben an Position {0} von {count}"
+
+#: packages/core/src/app/hooks/useDragReorder.tsx
+msgid "{name}, picked up. Use the arrow keys to move it."
+msgstr "{name}, aufgenommen. Verwenden Sie die Pfeiltasten, um das Element zu verschieben."
+
+#. placeholder {0}: held.from + 1
+#: packages/core/src/app/hooks/useDragReorder.tsx
+msgid "{name}, put back at position {0}"
+msgstr "{name}, zurückgelegt an Position {0}"
 
 #: packages/core/src/app/screens/Import/ImportShell.tsx
 msgid "{oversizedFiles, plural, one {# attachment in this file is over {ATTACHMENT_LIMIT_MB} MB, so it's left out.} other {# attachments in this file are over {ATTACHMENT_LIMIT_MB} MB, so they're left out.}}"
@@ -1832,6 +1876,12 @@ msgstr "Cloud-Backups"
 msgid "Code"
 msgstr "Code"
 
+#. placeholder {0}: codes.indexOf(code) + 1
+#. placeholder {0}: i + 1
+#: packages/core/src/app/entry-modes/custom-fields.tsx
+msgid "Code {0} used"
+msgstr "Code {0} verwendet"
+
 #: packages/core/src/app/screens/Settings/components/DesktopLinkSection.tsx
 #: packages/core/src/app/screens/VaultSetup/components/DesktopLinkCard.tsx
 #~ msgid "Code from the desktop app"
@@ -2085,6 +2135,11 @@ msgstr "Kopiert"
 msgid "Copied {copied}"
 msgstr "Kopiert {copied}"
 
+#. placeholder {0}: codes.indexOf(justCopied) + 1
+#: packages/core/src/app/entry-modes/custom-fields.tsx
+msgid "Copied code {0}"
+msgstr "Code {0} kopiert"
+
 #: packages/core/src/app/hooks/useVaultTransfer.tsx
 msgid "Copied to {into}"
 msgstr "Nach {into} kopiert"
@@ -2135,9 +2190,18 @@ msgstr "2FA-Codes beim Ausfüllen kopieren"
 msgid "Copy address"
 msgstr "Adresse kopieren"
 
+#. placeholder {0}: codes.indexOf(code) + 1
+#: packages/core/src/app/entry-modes/custom-fields.tsx
+msgid "Copy code {0}"
+msgstr "Code {0} kopieren"
+
 #: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
 msgid "Copy log"
 msgstr "Protokoll kopieren"
+
+#: packages/core/src/app/entry-modes/custom-fields.tsx
+msgid "Copy next"
+msgstr "Nächsten kopieren"
 
 #: packages/core/src/app/entry-modes/login.tsx
 msgid "Copy previous password"
@@ -3040,6 +3104,15 @@ msgstr "Ruft die neueste Versionsnummer von bramble.sh ab"
 #~ msgstr "Ruft die neueste Versionsnummer von bramble.sh ab. Es werden keine Daten aus Ihrem Tresor gesendet."
 
 #: packages/core/src/app/entry-modes/custom-fields.tsx
+msgid "Fewer"
+msgstr "Weniger"
+
+#. placeholder {0}: index + 1
+#: packages/core/src/app/entry-modes/custom-fields.tsx
+msgid "Field {0}"
+msgstr "Feld {0}"
+
+#: packages/core/src/app/entry-modes/custom-fields.tsx
 msgid "Field name"
 msgstr "Feldname"
 
@@ -3070,6 +3143,14 @@ msgstr "Dateien über {LIMIT_MB} MB können nicht angehängt werden."
 #: packages/core/src/app/screens/Settings/components/GeneralSection.tsx
 #~ msgid "Filling a login that has an authenticator key copies its code too, ready to paste on the next page. Cleared after your clipboard auto-clear time."
 #~ msgstr "Beim Ausfüllen eines Logins mit Authentifizierungsschlüssel wird auch dessen Code kopiert, bereit zum Einfügen auf der nächsten Seite. Wird nach Ablauf Ihrer automatischen Löschzeit der Zwischenablage gelöscht."
+
+#: packages/core/src/app/entry-modes/custom-fields.tsx
+msgid "Fills the username box"
+msgstr "Füllt das Benutzernamenfeld aus"
+
+#: packages/core/src/app/entry-modes/custom-fields.tsx
+msgid "Fills the username box instead of <0>{username}</0>"
+msgstr "Füllt das Benutzernamenfeld anstelle von <0>{username}</0> aus"
 
 #: packages/core/src/app/screens/VaultHome/VaultSearchBar.tsx
 msgid "Filter by type"
@@ -3165,6 +3246,10 @@ msgstr "Generator"
 msgid "Get an account number"
 msgstr "Kontonummer erhalten"
 
+#: packages/core/src/app/entry-modes/custom-fields.tsx
+msgid "Get new codes from the site"
+msgstr "Neue Codes von der Website abrufen"
+
 #: packages/core/src/app/screens/Settings/components/MailboxAccount.tsx
 msgid "Get one"
 msgstr "Nummer erhalten"
@@ -3230,8 +3315,8 @@ msgid "Heart"
 msgstr "Herz"
 
 #: packages/core/src/app/entry-modes/custom-fields.tsx
-msgid "Hidden"
-msgstr "Verborgen"
+#~ msgid "Hidden"
+#~ msgstr "Verborgen"
 
 #: packages/core/src/app/screens/EntryDetail/EntryDetail.tsx
 msgid "Hidden from the list and autofill."
@@ -3240,6 +3325,10 @@ msgstr "Erscheint weder in der Liste noch beim Autofill."
 #: packages/core/src/app/screens/Settings/components/MailboxAccount.tsx
 msgid "Hide"
 msgstr "Ausblenden"
+
+#: packages/core/src/app/entry-modes/custom-fields.tsx
+msgid "Hide all"
+msgstr "Alle ausblenden"
 
 #: packages/core/src/app/entry-modes/login.tsx
 msgid "Hide authenticator key"
@@ -3633,6 +3722,10 @@ msgstr "Lassen Sie die Desktop-App geöffnet, bis dieser Vorgang abgeschlossen i
 msgid "Keep the invite open on your other device while the vault transfers."
 msgstr "Halten Sie die Einladung auf Ihrem anderen Gerät offen, während der Tresor übertragen wird."
 
+#: packages/core/src/app/entry-modes/custom-fields.tsx
+msgid "Keep the saved codes"
+msgstr "Gespeicherte Codes behalten"
+
 #: packages/core/src/app/screens/Settings/components/TwoVaultsPrompt.tsx
 msgid "Keep them separate"
 msgstr "Getrennt behalten"
@@ -3820,6 +3913,11 @@ msgstr "Beschränken Sie den Schlüssel auf diesen Bucket und erteilen Sie kein 
 msgid "Link"
 msgstr "Verknüpfen"
 
+#: packages/core/src/app/entry-modes/custom-fields.tsx
+msgctxt "custom field type"
+msgid "Link"
+msgstr "Link"
+
 #: packages/core/src/app/screens/Settings/components/DesktopLinkSection.tsx
 #~ msgid "Link again"
 #~ msgstr "Erneut verknüpfen"
@@ -3924,6 +4022,10 @@ msgstr "Sperrt den Tresor, wenn Ihr Computer gesperrt wird, in den Ruhezustand w
 msgid "Login"
 msgstr "Login"
 
+#: packages/core/src/app/entry-modes/custom-fields.tsx
+msgid "Login ID"
+msgstr "Anmelde-ID"
+
 #. placeholder {0}: data.name
 #. placeholder {0}: info.hostname
 #: packages/core/src/app/components/CornerSavedToast.tsx
@@ -4008,6 +4110,10 @@ msgstr "Erscheinungsbild dieses Tresors verwalten"
 msgid "Manually control the text size shown in the app"
 msgstr "Textgröße in der App manuell steuern"
 
+#: packages/core/src/app/entry-modes/custom-fields.tsx
+msgid "Mark used"
+msgstr "Als verwendet markieren"
+
 #: packages/core/src/app/components/ReauthField.tsx
 #: packages/core/src/app/routes/PasskeyVerifyRoute.tsx
 #: packages/core/src/app/screens/Auth/Auth.tsx
@@ -4089,6 +4195,10 @@ msgstr "Weitere Optionen"
 #: packages/core/src/app/screens/EntryDetail/EntryDetail.tsx
 msgid "Move"
 msgstr "Verschieben"
+
+#: packages/core/src/app/entry-modes/custom-fields.tsx
+msgid "Move {name}"
+msgstr "{name} verschieben"
 
 #: packages/core/src/app/screens/Settings/components/SshAgentSection.tsx
 msgid "Move this line to the top of ~/.ssh/config"
@@ -4330,6 +4440,10 @@ msgstr "Nicht gesichert: Die Anhänge dieses Tresors können nicht aufgelistet w
 #: packages/core/src/app/entry-modes/login.tsx
 msgid "Not checked for breaches yet"
 msgstr "Noch nicht auf Datenlecks überprüft"
+
+#: packages/core/src/app/entry-modes/custom-fields.tsx
+#~ msgid "Not codes, left out:"
+#~ msgstr "Nicht als Codes erkannt, ausgelassen:"
 
 #: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
 msgid "Not confirmed"
@@ -4661,6 +4775,10 @@ msgstr "Website öffnen"
 msgid "Opening…"
 msgstr "Öffnen..."
 
+#: packages/core/src/app/entry-modes/custom-fields.tsx
+msgid "Opens <0>{target}</0>"
+msgstr "Öffnet <0>{target}</0>"
+
 #: packages/core/src/app/screens/Settings/components/QuickAccessShortcutRow.tsx
 msgid "Opens Quick Access from any app"
 msgstr "Öffnet den Schnellzugriff aus jeder App"
@@ -4817,6 +4935,7 @@ msgid "password"
 msgstr "Passwort"
 
 #: packages/core/src/app/components/PasswordGenerator.tsx
+#: packages/core/src/app/entry-modes/custom-fields.tsx
 #: packages/core/src/app/entry-modes/login.tsx
 #: packages/core/src/app/screens/Settings/components/BackupSection.tsx
 msgid "Password"
@@ -4878,6 +4997,10 @@ msgstr "Die Passwörter stimmen nicht überein"
 #: packages/core/src/app/screens/VaultSetup/components/JoinCard.tsx
 #~ msgid "Paste the pairing code from your other device."
 #~ msgstr "Fügen Sie den Pairing-Code von Ihrem anderen Gerät ein."
+
+#: packages/core/src/app/entry-modes/custom-fields.tsx
+msgid "Paste your codes"
+msgstr "Codes einfügen"
 
 #: packages/core/src/app/screens/Settings/components/BackupSection.tsx
 msgid "Path prefix (optional)"
@@ -5117,6 +5240,10 @@ msgstr "Erneut verbinden"
 #~ msgid "Recovery code is incorrect"
 #~ msgstr "Der Wiederherstellungscode ist falsch."
 
+#: packages/core/src/app/entry-modes/custom-fields.tsx
+msgid "Recovery codes"
+msgstr "Wiederherstellungscodes"
+
 #: packages/core/src/app/entry-modes/identity.tsx
 #: packages/core/src/app/screens/Settings/components/BackupSection.tsx
 msgid "Region"
@@ -5234,6 +5361,10 @@ msgstr "Auf einem anderen Gerät entfernt, aber hier als Ihre einzige Zugangsmö
 msgid "Removed tag {removed}. {0} tags."
 msgstr "Tag {removed} entfernt. {0} Tags."
 
+#: packages/core/src/app/entry-modes/custom-fields.tsx
+msgid "Removed:"
+msgstr "Entfernt:"
+
 #: packages/core/src/app/screens/Settings/components/AttachmentsSection.tsx
 msgid "Removes location, device and author details from files you attach."
 msgstr "Entfernt Standort-, Geräte- und Autorenangaben aus angehängten Dateien."
@@ -5283,6 +5414,10 @@ msgstr "Code ersetzen?"
 #: packages/core/src/app/screens/TotpSetup/TotpSetup.tsx
 msgid "Replace the 2FA code in {0}"
 msgstr "2FA-Code in {0} ersetzen"
+
+#: packages/core/src/app/entry-modes/custom-fields.tsx
+msgid "Replace with new codes"
+msgstr "Durch neue Codes ersetzen"
 
 #. placeholder {0}: formatDateTimeExact(change.changedAt)
 #: packages/core/src/app/entry-modes/login.tsx
@@ -5564,6 +5699,14 @@ msgstr "{0} in {1} gespeichert"
 #: packages/core/src/app/routes/TotpSetupRoute.tsx
 msgid "Saved {name} with its 2FA code"
 msgstr "{name} mit 2FA-Code gespeichert"
+
+#: packages/core/src/app/entry-modes/custom-fields.tsx
+msgid "Saved as text"
+msgstr "Als Text gespeichert"
+
+#: packages/core/src/app/entry-modes/custom-fields.tsx
+msgid "Saved as text. Bramble doesn't open {scheme}: links"
+msgstr "Als Text gespeichert. Bramble öffnet keine {scheme}:-Links"
 
 #: packages/core/src/app/screens/Settings/components/GeneralSection.tsx
 msgid "Saved logins open as soon as you click into a field."
@@ -5893,6 +6036,10 @@ msgstr "{0} in Großschrift anzeigen"
 #: packages/core/src/app/screens/Settings/components/GeneralSection.tsx
 msgid "Show a save/update card in the corner of the page when you sign in with unsaved credentials."
 msgstr "Eine Karte zum Speichern/Aktualisieren in der Ecke der Seite anzeigen, wenn Sie sich mit nicht gespeicherten Zugangsdaten anmelden."
+
+#: packages/core/src/app/entry-modes/custom-fields.tsx
+msgid "Show all"
+msgstr "Alle anzeigen"
 
 #: packages/core/src/app/screens/VaultHome/StatusBar.tsx
 #: packages/core/src/app/screens/VaultHome/VaultHome.tsx
@@ -6407,6 +6554,10 @@ msgstr "Nutzungsbedingungen"
 #: packages/core/src/app/screens/Settings/components/DesktopLinkSection.tsx
 #~ msgid "Test"
 #~ msgstr "Testen"
+
+#: packages/core/src/app/entry-modes/custom-fields.tsx
+msgid "Text"
+msgstr "Text"
 
 #: packages/core/src/app/screens/Settings/components/AppearanceSection.tsx
 msgid "Text size"
@@ -7887,8 +8038,8 @@ msgid "Very weak"
 msgstr "Sehr schwach"
 
 #: packages/core/src/app/entry-modes/custom-fields.tsx
-msgid "Visible"
-msgstr "Sichtbar"
+#~ msgid "Visible"
+#~ msgstr "Sichtbar"
 
 #. placeholder {0}: linkPending.label
 #: packages/core/src/app/screens/Settings/components/BrowserPairingSection.tsx

@@ -5,7 +5,8 @@
 // (combine.golden.test.ts pins the output of the current one).
 
 import { iconRank } from "../entry-icons/saved";
-import type { Entry, EntryData } from "../hooks/useVault";
+import type { CustomField, Entry, EntryData } from "../hooks/useVault";
+import { combineUsedMarks } from "../vault/custom-fields";
 import { normalizeEntryData } from "../vault/entry-normalize";
 import {
 	effectivePartStamps,
@@ -35,8 +36,9 @@ import { mergeEntriesPayload } from "./vault-merge";
 /** Whether combining runs (release B2). Off, siblings stay a conflict, as in Phase A. */
 export const COMBINE_CONCURRENT_EDITS = true;
 /** The combine rules' version; a newer one's result descends from an older one's. 2: an icon
- *  changed on both sides never conflicts (chooseIcon). */
-export const COMBINE_RULES_VERSION = 2;
+ *  changed on both sides never conflicts (chooseIcon). 3: custom fields that differ only in which
+ *  recovery codes are marked used combine (combineUsedMarks). */
+export const COMBINE_RULES_VERSION = 3;
 
 /** One version of an entry, sealed and decrypted. */
 export interface Sibling {
@@ -165,6 +167,16 @@ function combinePair(a: Side, b: Side): Side | null {
 		const pick =
 			choosePart(a, b, name, aParts.get(name), bParts.get(name)) ??
 			(name === "icon" ? chooseIcon(a, b) : null);
+		if (!pick && name === "customFields") {
+			const marked = combineUsedMarks(
+				a.data.customFields as CustomField[] | undefined,
+				b.data.customFields as CustomField[] | undefined,
+			);
+			if (!marked) return null;
+			out.customFields = marked;
+			parts[name] = later(partStamp(a, name) as Hlc, partStamp(b, name) as Hlc);
+			continue;
+		}
 		if (!pick) return null;
 		const from = pick === "a" ? a : b;
 		if (name === "credential") credentialFrom = from;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { launchableUrl } from "./url";
+import { LINK_SCHEMES, launchableUrl, linkTarget } from "./url";
 
 describe("launchableUrl", () => {
 	it("opens a bare host over https", () => {
@@ -23,5 +23,50 @@ describe("launchableUrl", () => {
 	it("gives up on what doesn't parse", () => {
 		expect(launchableUrl("")).toBeNull();
 		expect(launchableUrl("not a url")).toBeNull();
+	});
+});
+
+describe("linkTarget", () => {
+	it("reads an address the way it would be said", () => {
+		expect(linkTarget("aeinstein@example.org")).toBe("mailto:aeinstein@example.org");
+		expect(linkTarget("+1 (555) 010-0199")).toBe("tel:+1(555)010-0199");
+		expect(linkTarget("www.example.net")).toBe("https://www.example.net/");
+		expect(linkTarget("nas.local:5000")).toBe("https://nas.local:5000/");
+	});
+
+	it("keeps a scheme it opens as typed", () => {
+		expect(linkTarget("gopher://pappogeomys.example.net")).toBe("gopher://pappogeomys.example.net");
+		expect(linkTarget("MAILTO:a@example.org")).toBe("mailto:a@example.org");
+		expect(linkTarget("ssh://admin@10.0.0.2:2222")).toBe("ssh://admin@10.0.0.2:2222");
+		expect(linkTarget("geo:37.786971,-122.399677")).toBe("geo:37.786971,-122.399677");
+	});
+
+	it("never opens a scheme off the list", () => {
+		for (const value of [
+			"javascript:alert(1)",
+			"JavaScript:alert(1)",
+			" javascript:alert(1)",
+			"java\tscript:alert(1)",
+			"file:///Volumes/team/keys",
+			"smb://server/share",
+			"data:text/html,<b>x</b>",
+			"ms-msdt:/id PCWDiagnostic",
+			"chrome://settings",
+			"intent://scan#Intent;scheme=zxing;end",
+			"bramble://pair",
+		]) {
+			expect(linkTarget(value), value).toBeNull();
+		}
+	});
+
+	it("opens nothing for text that isn't an address", () => {
+		expect(linkTarget("")).toBeNull();
+		expect(linkTarget("not a url")).toBeNull();
+		expect(linkTarget("+12")).toBeNull();
+	});
+
+	it("lists only schemes that hand off to another app", () => {
+		expect(LINK_SCHEMES).not.toContain("file");
+		expect(LINK_SCHEMES).not.toContain("javascript");
 	});
 });

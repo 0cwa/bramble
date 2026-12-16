@@ -273,6 +273,47 @@ describe("combineSiblings", () => {
 		expect(await combineSiblings([x, y])).toBeNull();
 	});
 
+	// docs/custom-fields.md, "Sync": a used mark is never lost to a conflict.
+	it("both mark recovery codes used: every mark is kept", async () => {
+		const field = { key: "Codes", value: "a1\nb2\nc3", hidden: true, type: "codes" };
+		const withCodes = edit(base, { customFields: [field] }, at(15, "a"));
+		const x = edit(withCodes, { customFields: [{ ...field, used: ["a1"] }] }, at(20, "a"));
+		const y = edit(
+			withCodes,
+			{ customFields: [{ ...field, used: ["c3"] }], notes: "ny" },
+			at(30, "b"),
+		);
+		expect(as(await combineSiblings([x, y]))).toMatchObject({
+			customFields: [{ ...field, used: ["a1", "c3"] }],
+			notes: "ny",
+		});
+	});
+
+	it("marks used on one side, another field edited on the other: no combine", async () => {
+		const field = { key: "Codes", value: "a1\nb2", hidden: true, type: "codes" };
+		const withCodes = edit(
+			base,
+			{ customFields: [field, { key: "PIN", value: "1" }] },
+			at(15, "a"),
+		);
+		const x = edit(
+			withCodes,
+			{
+				customFields: [
+					{ ...field, used: ["a1"] },
+					{ key: "PIN", value: "1" },
+				],
+			},
+			at(20, "a"),
+		);
+		const y = edit(withCodes, { customFields: [field, { key: "PIN", value: "2" }] }, at(30, "b"));
+		expect(await combineSiblings([x, y])).toBeNull();
+	});
+
+	it("bumped the rules version for used marks, since older builds leave them a conflict", () => {
+		expect(COMBINE_RULES_VERSION).toBeGreaterThanOrEqual(3);
+	});
+
 	// The builder-check scenario: an older build's notes edit, stamped later, can't count as having
 	// seen a passkey a newer build added.
 	it("an older build's edit can't drop a passkey a newer build added", async () => {
@@ -604,6 +645,6 @@ describe("icons", () => {
 	});
 
 	it("bumped the rules version, since older builds leave these a conflict", () => {
-		expect(COMBINE_RULES_VERSION).toBe(2);
+		expect(COMBINE_RULES_VERSION).toBeGreaterThanOrEqual(2);
 	});
 });

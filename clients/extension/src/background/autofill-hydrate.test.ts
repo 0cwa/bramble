@@ -215,6 +215,50 @@ describe("autofill query with no pushed index (rebuild from disk)", () => {
 		expect(bg.state.tabMessages.find((m) => m.message.type === "AUTOFILL_MATCHES")).toBeUndefined();
 	});
 
+	it("fills a login's Login ID as its username, and never its recovery codes (docs/custom-fields.md)", async () => {
+		const bg = await loadBackground({
+			sessionSeed: { [TEST_VEK_KEY]: "SEED" },
+			offscreen: (msg) =>
+				msg.type === "CRYPTO_DECRYPT_INDEX"
+					? {
+							ok: true,
+							data: [
+								{
+									id: "login1",
+									plaintext: JSON.stringify({
+										type: "login",
+										name: "Example",
+										urls: ["https://example.com"],
+										username: "alice",
+										password: "pw1",
+										customFields: [
+											{ key: "Codes", value: "a1\nb2", hidden: true, type: "codes" },
+											{ key: "Mail", value: "a@example.org", type: "login-id" },
+											{ key: "PIN", value: "1234", hidden: true },
+										],
+									}),
+								},
+							],
+						}
+					: diskOffscreen(msg),
+		});
+		const { resp } = await bg.send(
+			{ type: "AUTOFILL_QUERY", hasLogin: true },
+			pageSender("example.com", 4),
+		);
+		await bg.flush();
+		expect(resp.data.logins).toMatchObject([{ id: "login1", secondary: "a@example.org" }]);
+		const fill = await bg.send(
+			{ type: "AUTOFILL_SELECT", payload: { entryId: "login1" } },
+			pageSender("example.com", 4),
+		);
+		expect(fill.resp.data.payload).toMatchObject({
+			kind: "login",
+			username: "a@example.org",
+			customFields: [{ key: "PIN", value: "1234" }],
+		});
+	});
+
 	it("reports locked when the vault really is locked", async () => {
 		const bg = await loadBackground({ offscreen: diskOffscreen });
 		const { resp } = await bg.send(

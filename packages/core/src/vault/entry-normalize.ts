@@ -12,6 +12,8 @@ const customFieldSchema = z.object({
 	key: z.string(),
 	value: z.string(),
 	hidden: z.boolean().optional(),
+	type: z.string().optional(),
+	used: z.array(z.string()).optional(),
 });
 
 const baseEntryFields = {

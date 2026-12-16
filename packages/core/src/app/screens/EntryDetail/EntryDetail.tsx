@@ -10,7 +10,7 @@ import {
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { usePlatform } from "../../../context/PlatformContext";
-import type { ConflictChoice, ConflictVersion, Entry } from "../../../hooks/useVault";
+import type { ConflictChoice, ConflictVersion, CustomField, Entry } from "../../../hooks/useVault";
 import type { EntryConflict } from "../../../sync";
 import { formatDateTime } from "../../../util/format-date";
 import { EntryTile } from "../../components/EntryTile";
@@ -38,6 +38,8 @@ interface EntryDetailProps {
 	onSelectTag: (tag: string) => void;
 	/** Called after a successful field copy, to record the entry as recently used. */
 	onUse?: () => void;
+	/** Save the custom fields straight away (a recovery code marked used). */
+	onSetCustomFields?: (fields: CustomField[]) => Promise<void>;
 	/** Sync kept other versions of this entry, or a concurrent delete (docs/sync-conflicts.md). */
 	conflict?: EntryConflict;
 	onReadConflictVersions?: () => Promise<ConflictVersion[]>;
@@ -60,6 +62,7 @@ export function EntryDetail({
 	onMove,
 	onSelectTag,
 	onUse,
+	onSetCustomFields,
 	conflict,
 	onReadConflictVersions,
 	onResolveConflict,
@@ -211,7 +214,12 @@ export function EntryDetail({
 				<Detail entry={entry} copied={copied} copy={copy} passwordReport={passwordReport} />
 
 				{entry.customFields && entry.customFields.length > 0 && (
-					<CustomFieldsDetail fields={entry.customFields} copied={copied} copy={copy} />
+					<CustomFieldsDetail
+						fields={entry.customFields}
+						copied={copied}
+						copy={copy}
+						onChange={mode.readOnly ? undefined : onSetCustomFields}
+					/>
 				)}
 
 				<AttachmentsDetail entryId={entry.id} />

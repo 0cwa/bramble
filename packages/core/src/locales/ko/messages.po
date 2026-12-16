@@ -58,6 +58,11 @@ msgstr "{0, plural, one {첨부 파일 #개가 함께 복원되었습니다.} ot
 msgid "{0, plural, one {# backup target couldn't be opened, so it wasn't brought over.} other {# backup targets couldn't be opened, so they weren't brought over.}}"
 msgstr "{0, plural, one {백업 대상 #개를 열 수 없어 가져오지 못했습니다.} other {백업 대상 #개를 열 수 없어 가져오지 못했습니다.}}"
 
+#. placeholder {0}: found.codes.length
+#: packages/core/src/app/entry-modes/custom-fields.tsx
+msgid "{0, plural, one {# code found} other {# codes found}}"
+msgstr "{0, plural, one {코드 #개 발견} other {코드 #개 발견}}"
+
 #. placeholder {0}: unsigned.length
 #: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
 #~ msgid "{0, plural, one {# device has not signed its roster entry yet. Each device signs itself the next time Bramble opens on it; until then the others cannot tell it from an impostor.} other {# devices have not signed their roster entries yet. Each device signs itself the next time Bramble opens on it; until then the others cannot tell them from an impostor.}}"
@@ -138,6 +143,17 @@ msgstr "{0} (내 도메인)"
 #: packages/core/src/app/screens/Import/ImportShell.tsx
 msgid "{0} more look like entries you already have."
 msgstr "이미 보유한 항목과 비슷한 항목이 {0}개 더 있습니다."
+
+#. placeholder {0}: unused.length
+#. placeholder {1}: codes.length
+#: packages/core/src/app/entry-modes/custom-fields.tsx
+msgid "{0} of {1} left"
+msgstr "{1}개 중 {0}개 남음"
+
+#. placeholder {0}: usedCodes.length
+#: packages/core/src/app/entry-modes/custom-fields.tsx
+msgid "{0} used"
+msgstr "{0}개 사용됨"
 
 #. placeholder {0}: current.caller
 #: packages/core/src/app/components/SshAgentRequests.tsx
@@ -287,6 +303,15 @@ msgstr "{held, plural, one {데스크톱의 보관함에 이미 있는 항목과
 msgid "{held, plural, one {# entry looks like one the desktop's vault already has, so it wasn't copied.} other {# entries look like ones the desktop's vault already has, so they weren't copied.}}"
 msgstr "{held, plural, one {데스크톱의 보관함에 이미 있는 항목과 비슷한 항목 #개는 복사되지 않았습니다.} other {데스크톱의 보관함에 이미 있는 항목과 비슷한 항목 #개는 복사되지 않았습니다.}}"
 
+#: packages/core/src/app/entry-modes/custom-fields.tsx
+msgid "{hidden} more"
+msgstr "{hidden}개 더"
+
+#. placeholder {0}: usedCodes.length
+#: packages/core/src/app/entry-modes/custom-fields.tsx
+msgid "{hidden} more, {0} used"
+msgstr "{hidden}개 더, {0}개 사용됨"
+
 #: packages/core/src/app/screens/VaultHome/SelectionBar.tsx
 msgid "{hiddenCount, plural, one {# hidden by the current filter} other {# hidden by the current filter}}"
 msgstr "{hiddenCount, plural, one {현재 필터로 숨김 #개} other {현재 필터로 숨김 #개}}"
@@ -332,6 +357,25 @@ msgstr "{moving, plural, one {항목 #개 복원?} other {항목 #개 복원?}}"
 #: packages/core/src/app/screens/Import/util/count-line.tsx
 msgid "{n, plural, one {# Identity} other {# Identities}}"
 msgstr "{n, plural, one {#개 신원} other {#개 신원}}"
+
+#. placeholder {0}: held.at + 1
+#: packages/core/src/app/hooks/useDragReorder.tsx
+msgid "{name}, dropped at position {0} of {count}"
+msgstr "{name} 항목을 {count}개 중 {0}번째 위치에 놓았습니다."
+
+#. placeholder {0}: to + 1
+#: packages/core/src/app/hooks/useDragReorder.tsx
+msgid "{name}, moved to position {0} of {count}"
+msgstr "{name} 항목을 {count}개 중 {0}번째 위치로 이동했습니다."
+
+#: packages/core/src/app/hooks/useDragReorder.tsx
+msgid "{name}, picked up. Use the arrow keys to move it."
+msgstr "{name} 항목을 잡았습니다. 이동하려면 화살표 키를 사용하십시오."
+
+#. placeholder {0}: held.from + 1
+#: packages/core/src/app/hooks/useDragReorder.tsx
+msgid "{name}, put back at position {0}"
+msgstr "{name} 항목을 {0}번째 위치에 다시 놓았습니다."
 
 #: packages/core/src/app/screens/Import/ImportShell.tsx
 msgid "{oversizedFiles, plural, one {# attachment in this file is over {ATTACHMENT_LIMIT_MB} MB, so it's left out.} other {# attachments in this file are over {ATTACHMENT_LIMIT_MB} MB, so they're left out.}}"
@@ -1724,6 +1768,12 @@ msgstr "클라우드 백업"
 msgid "Code"
 msgstr "코드"
 
+#. placeholder {0}: codes.indexOf(code) + 1
+#. placeholder {0}: i + 1
+#: packages/core/src/app/entry-modes/custom-fields.tsx
+msgid "Code {0} used"
+msgstr "코드 {0} 사용됨"
+
 #: packages/core/src/app/screens/Settings/components/DesktopLinkSection.tsx
 #: packages/core/src/app/screens/VaultSetup/components/DesktopLinkCard.tsx
 #~ msgid "Code from the desktop app"
@@ -1973,6 +2023,11 @@ msgstr "복사됨"
 msgid "Copied {copied}"
 msgstr "{copied} 복사됨"
 
+#. placeholder {0}: codes.indexOf(justCopied) + 1
+#: packages/core/src/app/entry-modes/custom-fields.tsx
+msgid "Copied code {0}"
+msgstr "코드 {0} 복사됨"
+
 #: packages/core/src/app/hooks/useVaultTransfer.tsx
 msgid "Copied to {into}"
 msgstr "{into}에 복사됨"
@@ -2019,9 +2074,18 @@ msgstr "자동 완성 시 2FA 코드 복사"
 msgid "Copy address"
 msgstr "주소 복사"
 
+#. placeholder {0}: codes.indexOf(code) + 1
+#: packages/core/src/app/entry-modes/custom-fields.tsx
+msgid "Copy code {0}"
+msgstr "코드 {0} 복사"
+
 #: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
 msgid "Copy log"
 msgstr "로그 복사"
+
+#: packages/core/src/app/entry-modes/custom-fields.tsx
+msgid "Copy next"
+msgstr "다음 코드 복사"
 
 #: packages/core/src/app/entry-modes/login.tsx
 msgid "Copy previous password"
@@ -2880,6 +2944,15 @@ msgstr "bramble.sh에서 최신 버전 번호 가져오기"
 #~ msgstr "bramble.sh에서 최신 버전 번호를 가져옵니다. 보관함의 내용은 전송되지 않습니다."
 
 #: packages/core/src/app/entry-modes/custom-fields.tsx
+msgid "Fewer"
+msgstr "접기"
+
+#. placeholder {0}: index + 1
+#: packages/core/src/app/entry-modes/custom-fields.tsx
+msgid "Field {0}"
+msgstr "필드 {0}"
+
+#: packages/core/src/app/entry-modes/custom-fields.tsx
 msgid "Field name"
 msgstr "필드 이름"
 
@@ -2906,6 +2979,14 @@ msgstr "{LIMIT_MB}MB를 초과하는 파일은 첨부할 수 없습니다."
 #: packages/core/src/app/screens/Settings/components/GeneralSection.tsx
 #~ msgid "Filling a login that has an authenticator key copies its code too, ready to paste on the next page. Cleared after your clipboard auto-clear time."
 #~ msgstr "인증기 키가 있는 로그인을 채우면 해당 코드도 복사되어 다음 페이지에 붙여넣을 수 있습니다. 클립보드 자동 삭제 시간이 지나면 삭제됩니다."
+
+#: packages/core/src/app/entry-modes/custom-fields.tsx
+msgid "Fills the username box"
+msgstr "사용자 이름 입력란을 채웁니다."
+
+#: packages/core/src/app/entry-modes/custom-fields.tsx
+msgid "Fills the username box instead of <0>{username}</0>"
+msgstr "사용자 이름 입력란에 <0>{username}</0> 대신 입력됩니다"
 
 #: packages/core/src/app/screens/VaultHome/VaultSearchBar.tsx
 msgid "Filter by type"
@@ -3001,6 +3082,10 @@ msgstr "생성기"
 msgid "Get an account number"
 msgstr "계정 번호 받기"
 
+#: packages/core/src/app/entry-modes/custom-fields.tsx
+msgid "Get new codes from the site"
+msgstr "사이트에서 새 코드 받기"
+
 #: packages/core/src/app/screens/Settings/components/MailboxAccount.tsx
 msgid "Get one"
 msgstr "번호 받기"
@@ -3062,8 +3147,8 @@ msgid "Heart"
 msgstr "하트"
 
 #: packages/core/src/app/entry-modes/custom-fields.tsx
-msgid "Hidden"
-msgstr "숨김"
+#~ msgid "Hidden"
+#~ msgstr "숨김"
 
 #: packages/core/src/app/screens/EntryDetail/EntryDetail.tsx
 msgid "Hidden from the list and autofill."
@@ -3072,6 +3157,10 @@ msgstr "목록과 자동 완성에 표시되지 않습니다."
 #: packages/core/src/app/screens/Settings/components/MailboxAccount.tsx
 msgid "Hide"
 msgstr "숨기기"
+
+#: packages/core/src/app/entry-modes/custom-fields.tsx
+msgid "Hide all"
+msgstr "모두 숨기기"
 
 #: packages/core/src/app/entry-modes/login.tsx
 msgid "Hide authenticator key"
@@ -3436,6 +3525,10 @@ msgstr "이 작업이 끝날 때까지 데스크톱 앱을 열어 두세요."
 msgid "Keep the invite open on your other device while the vault transfers."
 msgstr "보관함이 전송되는 동안 다른 기기에서 초대를 열어 두세요."
 
+#: packages/core/src/app/entry-modes/custom-fields.tsx
+msgid "Keep the saved codes"
+msgstr "저장된 코드 유지"
+
 #: packages/core/src/app/screens/Settings/components/TwoVaultsPrompt.tsx
 msgid "Keep them separate"
 msgstr "별도로 유지"
@@ -3611,6 +3704,11 @@ msgstr "키를 이 버킷으로 제한하고 삭제 권한은 제외하세요."
 msgid "Link"
 msgstr "연결"
 
+#: packages/core/src/app/entry-modes/custom-fields.tsx
+msgctxt "custom field type"
+msgid "Link"
+msgstr "링크"
+
 #: packages/core/src/hooks/useVault.tsx
 #~ msgid "Link Bramble Desktop first."
 #~ msgstr "먼저 Bramble Desktop을 연결하십시오."
@@ -3703,6 +3801,10 @@ msgstr "컴퓨터가 잠기거나 절전 모드로 전환되거나 사용자가 
 msgid "Login"
 msgstr "로그인"
 
+#: packages/core/src/app/entry-modes/custom-fields.tsx
+msgid "Login ID"
+msgstr "로그인 ID"
+
 #. placeholder {0}: data.name
 #. placeholder {0}: info.hostname
 #: packages/core/src/app/components/CornerSavedToast.tsx
@@ -3778,6 +3880,10 @@ msgstr "이 보관함의 모양과 느낌 관리"
 #: packages/core/src/app/screens/Settings/components/AppearanceSection.tsx
 msgid "Manually control the text size shown in the app"
 msgstr "앱에 표시되는 텍스트 크기 수동 조정"
+
+#: packages/core/src/app/entry-modes/custom-fields.tsx
+msgid "Mark used"
+msgstr "사용한 것으로 표시"
 
 #: packages/core/src/app/components/ReauthField.tsx
 #: packages/core/src/app/routes/PasskeyVerifyRoute.tsx
@@ -3860,6 +3966,10 @@ msgstr "추가 옵션"
 #: packages/core/src/app/screens/EntryDetail/EntryDetail.tsx
 msgid "Move"
 msgstr "이동"
+
+#: packages/core/src/app/entry-modes/custom-fields.tsx
+msgid "Move {name}"
+msgstr "{name} 이동"
 
 #: packages/core/src/app/screens/Settings/components/SshAgentSection.tsx
 msgid "Move this line to the top of ~/.ssh/config"
@@ -4085,6 +4195,10 @@ msgstr "백업되지 않음: 이 볼트가 잠겨 있는 동안에는 첨부 파
 #: packages/core/src/app/entry-modes/login.tsx
 msgid "Not checked for breaches yet"
 msgstr "아직 유출 검사하지 않음"
+
+#: packages/core/src/app/entry-modes/custom-fields.tsx
+#~ msgid "Not codes, left out:"
+#~ msgstr "코드가 아닌 항목은 제외:"
 
 #: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
 msgid "Not confirmed"
@@ -4392,6 +4506,10 @@ msgstr "웹사이트 열기"
 msgid "Opening…"
 msgstr "여는 중…"
 
+#: packages/core/src/app/entry-modes/custom-fields.tsx
+msgid "Opens <0>{target}</0>"
+msgstr "<0>{target}</0>(으)로 열림"
+
 #: packages/core/src/app/screens/Settings/components/QuickAccessShortcutRow.tsx
 msgid "Opens Quick Access from any app"
 msgstr "모든 앱에서 빠른 접근 열기"
@@ -4540,6 +4658,7 @@ msgid "password"
 msgstr "비밀번호"
 
 #: packages/core/src/app/components/PasswordGenerator.tsx
+#: packages/core/src/app/entry-modes/custom-fields.tsx
 #: packages/core/src/app/entry-modes/login.tsx
 #: packages/core/src/app/screens/Settings/components/BackupSection.tsx
 msgid "Password"
@@ -4597,6 +4716,10 @@ msgstr "비밀번호가 일치하지 않습니다"
 #: packages/core/src/app/screens/VaultSetup/components/JoinCard.tsx
 #~ msgid "Paste the pairing code from your other device."
 #~ msgstr "다른 기기의 페어링 코드를 붙여넣으세요"
+
+#: packages/core/src/app/entry-modes/custom-fields.tsx
+msgid "Paste your codes"
+msgstr "코드 붙여넣기"
 
 #: packages/core/src/app/screens/Settings/components/BackupSection.tsx
 msgid "Path prefix (optional)"
@@ -4832,6 +4955,10 @@ msgstr "다시 연결"
 #~ msgid "Recovery code is incorrect"
 #~ msgstr "복구 코드가 올바르지 않습니다."
 
+#: packages/core/src/app/entry-modes/custom-fields.tsx
+msgid "Recovery codes"
+msgstr "복구 코드"
+
 #: packages/core/src/app/entry-modes/identity.tsx
 #: packages/core/src/app/screens/Settings/components/BackupSection.tsx
 msgid "Region"
@@ -4937,6 +5064,10 @@ msgstr "다른 기기에서 제거되었지만 여기에 유일한 로그인 방
 msgid "Removed tag {removed}. {0} tags."
 msgstr "{removed} 태그를 제거했습니다. {0}개 태그."
 
+#: packages/core/src/app/entry-modes/custom-fields.tsx
+msgid "Removed:"
+msgstr "제거됨:"
+
 #: packages/core/src/app/screens/Settings/components/AttachmentsSection.tsx
 msgid "Removes location, device and author details from files you attach."
 msgstr "첨부하는 파일에서 위치, 기기 및 작성자 정보를 제거합니다."
@@ -4986,6 +5117,10 @@ msgstr "코드를 교체하시겠습니까?"
 #: packages/core/src/app/screens/TotpSetup/TotpSetup.tsx
 msgid "Replace the 2FA code in {0}"
 msgstr "{0}의 2FA 코드 교체"
+
+#: packages/core/src/app/entry-modes/custom-fields.tsx
+msgid "Replace with new codes"
+msgstr "새 코드로 교체"
 
 #. placeholder {0}: formatDateTimeExact(change.changedAt)
 #: packages/core/src/app/entry-modes/login.tsx
@@ -5259,6 +5394,14 @@ msgstr "{0}을(를) {1}에 저장했습니다."
 #: packages/core/src/app/routes/TotpSetupRoute.tsx
 msgid "Saved {name} with its 2FA code"
 msgstr "{name}을(를) 2FA 코드와 함께 저장했습니다."
+
+#: packages/core/src/app/entry-modes/custom-fields.tsx
+msgid "Saved as text"
+msgstr "텍스트로 저장됨"
+
+#: packages/core/src/app/entry-modes/custom-fields.tsx
+msgid "Saved as text. Bramble doesn't open {scheme}: links"
+msgstr "텍스트로 저장됨. Bramble은 {scheme}: 링크를 열지 않습니다."
 
 #: packages/core/src/app/screens/Settings/components/GeneralSection.tsx
 msgid "Saved logins open as soon as you click into a field."
@@ -5576,6 +5719,10 @@ msgstr "{0} 크게 보기"
 #: packages/core/src/app/screens/Settings/components/GeneralSection.tsx
 msgid "Show a save/update card in the corner of the page when you sign in with unsaved credentials."
 msgstr "저장되지 않은 로그인 정보로 로그인하면 페이지 모서리에 저장/업데이트 카드를 표시합니다."
+
+#: packages/core/src/app/entry-modes/custom-fields.tsx
+msgid "Show all"
+msgstr "모두 표시"
 
 #: packages/core/src/app/screens/VaultHome/StatusBar.tsx
 #: packages/core/src/app/screens/VaultHome/VaultHome.tsx
@@ -6078,6 +6225,10 @@ msgstr "전화"
 #: packages/core/src/app/screens/Settings/components/MailboxAppStore.tsx
 msgid "Terms of Use"
 msgstr "이용 약관"
+
+#: packages/core/src/app/entry-modes/custom-fields.tsx
+msgid "Text"
+msgstr "텍스트"
 
 #: packages/core/src/app/screens/Settings/components/AppearanceSection.tsx
 msgid "Text size"
@@ -7461,8 +7612,8 @@ msgid "Very weak"
 msgstr "매우 약함"
 
 #: packages/core/src/app/entry-modes/custom-fields.tsx
-msgid "Visible"
-msgstr "표시"
+#~ msgid "Visible"
+#~ msgstr "표시"
 
 #. placeholder {0}: linkPending.label
 #: packages/core/src/app/screens/Settings/components/BrowserPairingSection.tsx

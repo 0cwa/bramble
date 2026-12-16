@@ -89,6 +89,8 @@ export function LargeTypeButton({ label, value }: { label: string; value: string
 interface DetailFieldProps {
 	// Shown above a standalone field; inside a Group it only names the copy button.
 	label: string;
+	/** A word beside a standalone field's label (a custom field's "Login ID"). */
+	badge?: string;
 	children: ReactNode;
 	// Label of the most recently copied field; when it equals `copyName` the
 	// copy button shows its ✓ confirmation state.
@@ -142,10 +144,25 @@ function DetailFieldItem({
 
 /** One small label over its DetailField.Items: a row of the detail view, which draws the lines
  * between rows. */
-function DetailFieldGroup({ label, children }: { label: string; children: ReactNode }) {
+function DetailFieldGroup({
+	label,
+	badge,
+	children,
+}: {
+	label: string;
+	badge?: string;
+	children: ReactNode;
+}) {
 	return (
 		<div>
-			<p className="text-xs text-muted-foreground">{label}</p>
+			<p className="text-xs text-muted-foreground">
+				{label}
+				{badge && (
+					<span className="ml-1.5 rounded-full bg-tint/15 px-1.5 py-px text-2xs font-semibold text-tint-ink">
+						{badge}
+					</span>
+				)}
+			</p>
 			<div>{children}</div>
 		</div>
 	);
@@ -155,7 +172,7 @@ function DetailFieldGroup({ label, children }: { label: string; children: ReactN
 export const DetailField = Object.assign(
 	function DetailField(props: DetailFieldProps) {
 		return (
-			<DetailFieldGroup label={props.label}>
+			<DetailFieldGroup label={props.label} badge={props.badge}>
 				<DetailFieldItem {...props} />
 			</DetailFieldGroup>
 		);

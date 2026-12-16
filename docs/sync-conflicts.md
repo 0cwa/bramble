@@ -262,7 +262,8 @@ and `lastUsedAt` (take the latest), `breach` (follows whichever credential is ke
 `withSupersededPasswords`, still capped; a superseded password is dated when the password that won
 replaced it, not when the versions combined). A different `type` on the two sides is a conflict.
 `customFields` has no item ids, so it is one part: both devices editing custom fields is a
-conflict.
+conflict, unless the two differ only in which recovery codes are marked used; then every mark is
+kept (rules version 3, [custom-fields.md](custom-fields.md)).
 
 ### Part stamps
 
@@ -440,7 +441,7 @@ combining at sync time, not at display time, is what gets the combined password 
 - **One adds a URL, the other removes a different one.** Item rules: both happen.
 - **One removes a URL the other never had seen added.** The add stamp isn't in the remover's
   history, so it is kept: a removal can't cancel an addition it never saw.
-- **Both edit custom fields.** One part: conflict.
+- **Both edit custom fields.** One part: conflict. Both marking recovery codes used combines.
 - **Passkey created on one device, notes edited on the other.** Combines; the passkey is an item.
 - **The same passkey on both with different `signCount` or `lastUsedAt`.** Same item: the
   higher-stamp side's copy (counters never go backwards between versions in practice; both are

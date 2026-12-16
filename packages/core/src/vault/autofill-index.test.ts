@@ -66,6 +66,30 @@ describe("toAutofillIndex", () => {
 		]);
 	});
 
+	it("fills a login's Login ID as its username, and never fills recovery codes by name", () => {
+		const login = {
+			type: "login",
+			id: "l1",
+			name: "Example",
+			urls: ["https://example.com"],
+			username: "albert",
+			password: "pw",
+			customFields: [
+				{ key: "Codes", value: "a1\nb2", hidden: true, type: "codes" },
+				{ key: "Private mail", value: "a@example.org", type: "login-id" },
+				{ key: "Account", value: "4471", type: "link" },
+				{ key: "PIN", value: "1234", hidden: true },
+			],
+		} as unknown as Entry;
+		expect(toAutofillIndex([login])[0]).toMatchObject({
+			username: "a@example.org",
+			customFields: [
+				{ key: "Account", value: "4471" },
+				{ key: "PIN", value: "1234" },
+			],
+		});
+	});
+
 	it("carries a login's ports into its index entry", () => {
 		const login = {
 			type: "login",

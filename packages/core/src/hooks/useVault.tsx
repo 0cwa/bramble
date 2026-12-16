@@ -71,11 +71,15 @@ export type EntryType = "login" | "card" | "note" | "ssh-key" | "identity" | "un
 /** The kinds a person ever sees; `unlock-key` is never listed, opened or offered. */
 export type VisibleEntryType = Exclude<EntryType, "unlock-key">;
 
-/** A user-defined extra field, available on every entry type. */
+/** A user-defined extra field, available on every entry type. See docs/custom-fields.md. */
 export interface CustomField {
 	key: string;
 	value: string;
 	hidden?: boolean;
+	/** "link", "codes" or "login-id"; absent for Text and Password. */
+	type?: string;
+	/** Recovery codes only: the codes marked used. */
+	used?: string[];
 }
 
 /**

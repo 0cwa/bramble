@@ -12,6 +12,7 @@ import type {
 	LoginEntry,
 } from "../hooks/useVault";
 import { withScheme } from "../util/url";
+import { fieldKind, fillUsername } from "./custom-fields";
 import { isReservedRpId } from "./reserved-rp";
 
 // Schemes that identify a mobile app, not a website. Bramble never writes these,
@@ -85,9 +86,13 @@ function urlPort(url: string): string {
 	}
 }
 
-function autofillCustomFields(fields: CustomField[] | undefined) {
+/** The custom fields a fill matches to page inputs by name: never recovery codes, and not the
+ *  Login ID, which fills the username box. Shared with the extension background's projection. */
+export function autofillCustomFields(fields: readonly CustomField[] | undefined) {
 	if (!fields) return undefined;
-	const out = fields.filter((f) => f.value).map((f) => ({ key: f.key, value: f.value }));
+	const out = fields
+		.filter((f) => f.value && fieldKind(f) !== "codes" && fieldKind(f) !== "login-id")
+		.map((f) => ({ key: f.key, value: f.value }));
 	return out.length > 0 ? out : undefined;
 }
 
@@ -99,7 +104,7 @@ function loginIndexEntry(entry: LoginEntry): IndexEntry {
 		hostnames,
 		ports,
 		name: entry.name,
-		username: entry.username,
+		username: fillUsername(entry),
 		password: entry.password,
 		totp: entry.totp,
 		customFields: autofillCustomFields(entry.customFields),

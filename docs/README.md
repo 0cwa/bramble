@@ -26,6 +26,7 @@ comments point here instead of repeating it.
 | [group-key-rotation.md](group-key-rotation.md) | Design: handing a rotated key to every remaining device over sync and the mailbox, sealed to each device, including offline ones |
 | [vault-format.md](vault-format.md) | The VLT1 v2 on-disk binary layout and TLV slots |
 | [password-changelog.md](password-changelog.md) | Superseded passwords kept on a login for propagation lag: the cap, who may write the field, and where it must not leak |
+| [custom-fields.md](custom-fields.md) | Custom field types (Text, Password, Link, Recovery codes, Login ID), their order, how a paste of codes is read, which links open, and how used codes sync |
 | [autofill.md](autofill.md) | Index, matching, the fetch-on-pick fill model, corner prompt, password generation |
 | [launch-and-fill.md](launch-and-fill.md) | Plan: opening a login's website from the extension fills that login once, in that tab, on a matching host (#141, #156) |
 | [default-password-manager.md](default-password-manager.md) | Extension: switching the browser's own password saving and card autofill off (#135); the optional `privacy` permission as the stored choice |

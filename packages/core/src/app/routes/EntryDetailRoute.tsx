@@ -29,6 +29,8 @@ export function EntryDetailRoute() {
 		setEntriesBreach,
 		readConflictVersions,
 		resolveConflict,
+		updateEntry,
+		openVersion,
 	} = useVault();
 	const { prefs, loaded: prefsLoaded } = usePrefs();
 	const { vaults } = useVaultRegistry();
@@ -89,6 +91,10 @@ export function EntryDetailRoute() {
 				// truth, and the resulting URL is the same one typing `#tag` would produce.
 				onSelectTag={(tag) => navigate({ to: "/vault", search: { q: `#${tag}` } })}
 				onUse={() => void touchEntry(entryId)}
+				onSetCustomFields={async (customFields) => {
+					const { id: _id, ...data } = entry;
+					await updateEntry(entryId, { ...data, customFields }, openVersion(entryId));
+				}}
 				conflict={conflicts.get(entryId)}
 				onReadConflictVersions={() => readConflictVersions(entryId)}
 				onResolveConflict={(choice) => resolveConflict(entryId, choice)}

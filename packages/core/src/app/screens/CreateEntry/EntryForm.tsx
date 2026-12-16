@@ -192,7 +192,7 @@ export function EntryForm({
 							<Fields initialBreach={initialBreach} />
 						</IconSlotProvider>
 						<TagsEditor suggestions={tagSuggestions} />
-						<CustomFieldsEditor />
+						<CustomFieldsEditor entryType={type} />
 					</div>
 				</form>
 			</FormProvider>

@@ -9,12 +9,19 @@ use std::ffi::OsString;
 use tauri::AppHandle;
 use tauri_plugin_opener::OpenerExt;
 
-/// A link clicked in the vault window. Web links only, as the opener plugin's scope allowed.
+/// The schemes a link in the vault window opens: web links and a Link field's apps. The same list
+/// as core's `LINK_SCHEMES` (open-links.test.ts checks); see docs/custom-fields.md.
+const LINK_SCHEMES: &[&str] = &[
+    "http", "https", "mailto", "tel", "sms", "ssh", "sftp", "ftp", "gopher", "geo", "matrix",
+    "xmpp", "irc", "ircs",
+];
+
+/// A link clicked in the vault window.
 #[tauri::command]
 pub fn open_link(app: AppHandle, url: String) -> Result<(), String> {
     let url = tauri::Url::parse(&url).map_err(|e| format!("link: {e}"))?;
-    if !matches!(url.scheme(), "http" | "https") {
-        return Err(format!("not a web link: {}", url.scheme()));
+    if !LINK_SCHEMES.contains(&url.scheme()) {
+        return Err(format!("not a link Bramble opens: {}", url.scheme()));
     }
     open_url(&app, url.as_str())
 }

@@ -292,6 +292,48 @@ describe("commit: update an existing login (password rotation)", () => {
 		expect(written[0]).not.toHaveProperty("breach");
 	});
 
+	it("keeps the Username of a login filled from its Login ID (docs/custom-fields.md)", async () => {
+		const written: Record<string, unknown>[] = [];
+		const bg = await loadBackground({
+			sessionSeed: { [TEST_VEK_KEY]: "SEED" },
+			offscreen: (msg) => {
+				if (msg.type === "CRYPTO_DECRYPT") {
+					return {
+						ok: true,
+						data: JSON.stringify({
+							type: "login",
+							name: "Example",
+							urls: ["https://example.com"],
+							username: "alice",
+							password: "pw1",
+							customFields: [{ key: "Mail", value: "a@example.org", type: "login-id" }],
+						}),
+					};
+				}
+				if (msg.type === "CRYPTO_ENCRYPT") written.push(JSON.parse(msg.payload.plaintextJson));
+				return commitOffscreen(msg);
+			},
+		});
+		await setAutofillIndex(bg, [{ ...LOGIN, username: "a@example.org" }]);
+		const cap = await bg.send(
+			{
+				type: "CORNER_PROMPT_CAPTURE",
+				payload: { username: "a@example.org", password: "ROTATED" },
+			},
+			pageSender("example.com", 5),
+		);
+		expect(cap.resp.data.kind).toBe("update-login");
+		await bg.send(
+			{
+				type: "CORNER_PROMPT_RESPONSE",
+				payload: { promptId: cap.resp.data.promptId, action: "update", chosenEntryId: "login1" },
+			},
+			pageSender("example.com", 5),
+		);
+		expect(written).toHaveLength(1);
+		expect(written[0]).toMatchObject({ username: "alice", password: "ROTATED" });
+	});
+
 	it("rejects an explicit update action with no chosenEntryId", async () => {
 		const bg = await unlocked();
 		const cap = await bg.send(

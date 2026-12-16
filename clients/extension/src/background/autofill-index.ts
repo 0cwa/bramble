@@ -26,7 +26,8 @@ import { decodeEntriesPayload } from "@core/sync";
 import { type AutofillDensity, isAutofillDensity } from "@core/util/autofill-density";
 import { type AutofillTrigger, isAutofillTrigger } from "@core/util/autofill-trigger";
 import { parseTotp, totpAt } from "@core/util/totp";
-import { identityIndexEntry, loginHosts } from "@core/vault/autofill-index";
+import { autofillCustomFields, identityIndexEntry, loginHosts } from "@core/vault/autofill-index";
+import { fillUsername } from "@core/vault/custom-fields";
 import { normalizeEntryData } from "@core/vault/entry-normalize";
 import { IDENTITY_AUTOFILL_SEEN, reconcileDefaultPasswordManager } from "../browser-saving";
 import { CryptoDecryptIndexResultSchema } from "../crypto/messages";
@@ -735,11 +736,7 @@ async function hydrateIndexForOwner(
 			// toAutofillIndex rather than sharing it, because this path projects the
 			// decrypted entry itself instead of consuming that index.
 			if (data.archivedAt !== undefined) continue;
-			const customFields =
-				data.customFields?.filter((f) => f.value).map((f) => ({ key: f.key, value: f.value })) ??
-				undefined;
-			const projectedCustomFields =
-				customFields && customFields.length > 0 ? customFields : undefined;
+			const projectedCustomFields = autofillCustomFields(data.customFields);
 			if (data.type === "login") {
 				// Shares loginHosts with the popup's projection so the two can't
 				// drift; in particular both must drop app URIs rather than index a
@@ -751,7 +748,7 @@ async function hydrateIndexForOwner(
 					hostnames,
 					ports,
 					name: data.name,
-					username: data.username,
+					username: fillUsername(data),
 					password: data.password,
 					totp: data.totp,
 					customFields: projectedCustomFields,

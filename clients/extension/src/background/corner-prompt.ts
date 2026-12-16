@@ -10,6 +10,7 @@ import type {
 import { queueIconFetch, savedWantsIcon } from "@core/entry-icons/fetch-queue";
 import type { Entry, EntryData } from "@core/hooks/useVault";
 import { heldVersions, nextCausal, nextVersion } from "@core/sync";
+import { loginIdOf } from "@core/vault/custom-fields";
 import { normalizeEntryData } from "@core/vault/entry-normalize";
 import { stampedPlaintext } from "@core/vault/parts";
 import { withPasswordChangelog } from "@core/vault/password-changelog";
@@ -262,7 +263,11 @@ async function commitCornerUpdate(capture: PendingCapture, chosenEntryId: string
 				{
 					...prev,
 					id: enc.id,
-					username,
+					// A login filled from its Login ID keeps its Username (docs/custom-fields.md).
+					username:
+						prev.type === "login" && loginIdOf(prev.customFields) === username
+							? prev.username
+							: username,
 					password: capture.password,
 					// The old password's result; the detail view re-checks the new one when opened.
 					breach: undefined,
