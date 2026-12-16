@@ -19,7 +19,7 @@ export default defineConfig({
 		// started to the background, and Playwright would see the foreground one exit.
 		command: "pnpm --filter @vault/website exec astro dev --port 4399 --strictPort --ignore-lock",
 		// The home page, so the server counts as up before the account page exists.
-		url: "http://localhost:4399/",
+		url: "http://localhost:4399/docs",
 		// Its own port and never reused, so a spec cannot reach some other server listening there.
 		reuseExistingServer: false,
 		stdout: "ignore",

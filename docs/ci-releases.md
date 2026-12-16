@@ -35,7 +35,7 @@ things that keep it defensible:
 | Control | Why |
 |---|---|
 | Required reviewer on every environment | Repository write is not enough. A run waits for a person |
-| The release commit is made by an app, not by `GITHUB_TOKEN` | The ruleset on `main` requires a pull request, CodeQL and a green `CI`, which a commit that does not exist yet can never satisfy. `GITHUB_TOKEN` should not be exempted: a ruleset evaluates it as the GitHub Actions app, so the exemption would cover every workflow (adding `github-actions[bot]` as a *user* was measured and does nothing). So a `bramble-release-bot` app, owned by the organization and installed only on this repository with **contents:write and nothing else**, is on the bypass list, and workflows mint a short-lived token per run. It may commit; it may not dispatch a workflow, read a secret, or touch anything else |
+| The release commit is made by an app, not by `GITHUB_TOKEN` | The ruleset on `main` requires a pull request, CodeQL and a green `CI`, which a commit that does not exist yet can never satisfy. `GITHUB_TOKEN` should not be exempted: a ruleset evaluates it as the GitHub Actions app, so the exemption would cover every workflow (adding `github-actions[bot]` as a *user* was measured and does nothing). So a `bramble-release-bot` app, owned by the organization and installed on this repository with **contents:write and nothing else**, is on the bypass list, and workflows mint a short-lived token per run. It may commit; it may not dispatch a workflow, read a secret, or touch anything else. It is also installed on bramble-sh/website, the marketing pages' repository (docs/website-split.md), with the same single permission: it commits the release-notes post there and starts that repository's deploy with a `repository_dispatch`, which contents:write allows. So any workflow here that can read `RELEASE_APP_PRIVATE_KEY` can also change what the marketing pages on bramble.sh serve |
 | One environment per target | A Firefox release cannot read the Android keystore |
 | No third-party actions in a job holding a permanent key | Their supply chain becomes ours the moment they run beside a key |
 | Every action pinned by commit, never a tag | A moved tag is a supply chain compromise with a signing key attached |
@@ -234,8 +234,8 @@ drafts once for every such release published that week: "General updates" for wh
 got, then Desktop, Browser extensions and Mobile, merged by DeepSeek (without it each platform
 lists its own notes). The draft is in that run's summary, and the publish job waits for an approval
 in the `release-notes` environment. Approving it emails Buttondown subscribers and posts the same
-text on the blog (`website/src/content/blog/whats-new-<date>.md`, committed to main by the release
-app, which deploys the site). The post's `releases:` lists the tags it covers, which is where the
+text on the blog (`src/content/blog/whats-new-<date>.md` in bramble-sh/website, the marketing
+pages' repository, committed to its main by the release app, which deploys them). The post's `releases:` lists the tags it covers, which is where the
 apps' "Read more" lands (`/whats-new/<target>/<version>`, website/functions/whats-new). At most one email goes out every seven days, checked when drafting
 and again when publishing; hand-written emails count. iOS never takes part, since it publishes
 after App Store review. To draft again after rejecting one: `gh workflow run

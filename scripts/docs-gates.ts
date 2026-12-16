@@ -1,7 +1,9 @@
-// node scripts/docs-gates.ts [--fix | --pre-push]
+// node scripts/docs-gates.ts [--fix | --pre-push [--site <dir>]]
 //
-// Help-article and blog text that waits for a release (website/README.md, "Text that waits for a
-// release").
+// Help-article, page and blog text that waits for a release (website/README.md, "Text that waits
+// for a release"). The marketing pages and the blog are built from another repository,
+// bramble-sh/website; when it's checked out next to this one as ../bramble-website, the status and
+// --fix cover its gates too (docs/website-split.md).
 //
 // - No flag: where each gate stands. Still waiting, out on some targets, or out everywhere, which
 //   means the gate can go: keep the Since text and delete the Until and Rollout. The deploy prints
@@ -10,11 +12,14 @@
 //   commit a new hash but keeps its subject and author date, which is how the new one is found.
 // - --pre-push: the .githooks/pre-push check. Refuses a push whose articles name a commit the
 //   pushed history doesn't contain, because the website deploy would fail on it.
+// - --pre-push --site <dir>: the same check for the marketing pages' repository at <dir>, run by
+//   its own pre-push hook. Its gates name this repository's commits, so each has to be on
+//   origin/main here, which its deploy checks out.
 //
 // Exits 1 on a gate the website build would refuse.
 
 import { execFileSync } from "node:child_process";
-import { readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
@@ -32,13 +37,11 @@ const DOCS = "website/src/content/docs";
  * components (the download box offers an install only once a release has it), and its pages (the
  * privacy policy describes a feature once a release has it).
  */
-const GATED = [
-	DOCS,
-	"website/src/content/blog",
-	"website/src/components",
-	"website/src/pages",
-	"packages/site/src/components",
-];
+const GATED = [DOCS, "website/src/components", "website/src/pages", "packages/site/src/components"];
+/** The marketing pages' repository, next to this one, and where text in it can wait. */
+const SITE = resolve(ROOT, "../bramble-website");
+const SITE_GATED = ["src/content/blog", "src/components", "src/pages"];
+const SITE_NAME = "bramble-website";
 /** A file's name in what this prints: help articles keep their bare name, the rest say where. */
 const label = (dir: string, name: string) => {
 	const where = /(?:^|\/)(blog|components|pages)$/.exec(dir)?.[1];
@@ -175,17 +178,21 @@ function filesIn(dir: string, cwd: string): Article[] {
 		.map((name) => ({ name: label(dir, name), mdx: readFileSync(join(cwd, dir, name), "utf8") }));
 }
 
-/** Point the working tree's gates at the commits a rebase rewrote theirs as. */
+/**
+ * Point the working tree's gates at the commits a rebase rewrote theirs as. The files are read from
+ * `files` (the marketing pages' checkout), the history from `cwd`.
+ */
 export function fixGates(
 	dirs: string | string[] = GATED,
 	cwd = ROOT,
+	files = cwd,
 ): { fixed: Unreachable[]; left: Unreachable[] } {
 	const found: Unreachable[] = [];
 	for (const dir of [dirs].flat()) {
-		const inDir = unreachableGates(filesIn(dir, cwd), "HEAD", cwd);
+		const inDir = unreachableGates(filesIn(dir, files), "HEAD", cwd);
 		for (const { file, commit, rewrittenAs: next } of inDir) {
 			if (!next) continue;
-			const path = join(cwd, dir, file.slice(file.lastIndexOf("/") + 1));
+			const path = join(files, dir, file.slice(file.lastIndexOf("/") + 1));
 			const text = readFileSync(path, "utf8")
 				.replaceAll(`commit="${commit}"`, `commit="${next}"`)
 				.replace(new RegExp(`^(since:\\s*["']?)${commit}(["']?\\s*)$`, "m"), `$1${next}$2`);
@@ -227,16 +234,70 @@ export function prePush(stdin: string, dirs: string | string[] = GATED, cwd = RO
 	return 1;
 }
 
+/**
+ * The marketing pages' pre-push check: a pushed branch's gates, read from `site`'s history, must
+ * name commits on `published` here, the branch its deploy checks out. Returns the exit code.
+ */
+export function sitePrePush(
+	stdin: string,
+	site: string,
+	dirs: string | string[] = SITE_GATED,
+	cwd = ROOT,
+	published = "origin/main",
+): number {
+	const blocked: Unreachable[] = [];
+	for (const line of stdin.split("\n").filter(Boolean)) {
+		const [localRef = "", localSha = ""] = line.split(" ");
+		if (!localRef.startsWith("refs/heads/") || /^0+$/.test(localSha)) continue;
+		for (const dir of [dirs].flat()) {
+			const files = filesAt(localSha, dir, site).map((f) => ({ ...f, name: label(dir, f.name) }));
+			blocked.push(...unreachableGates(files, published, cwd));
+		}
+	}
+	if (blocked.length === 0) return 0;
+	console.error(
+		[
+			`Push blocked: text here waits for commits that bramble-sh/bramble's ${published} doesn't have, so the deploy would fail.`,
+			...blocked.map(describeUnreachable),
+			"Push bramble-sh/bramble first (and fetch it), or after a rebase there run its `pnpm docs:gates --fix`.",
+		].join("\n"),
+	);
+	return 1;
+}
+
+/** The marketing pages' checkout next to this one, if there is one. */
+const siteHere = () => existsSync(join(SITE, ".git"));
+const siteFiles = (dir: string) =>
+	filesIn(dir, SITE).map((f) => ({ ...f, name: `${SITE_NAME}/${f.name}` }));
+
 function main(): number {
-	if (process.argv.includes("--pre-push")) return prePush(readFileSync(0, "utf8"));
+	const site = process.argv.indexOf("--site");
+	if (process.argv.includes("--pre-push")) {
+		const stdin = readFileSync(0, "utf8");
+		return site === -1
+			? prePush(stdin)
+			: sitePrePush(stdin, resolve(process.argv[site + 1] ?? "."));
+	}
 	if (process.argv.includes("--fix")) {
-		const { fixed, left } = fixGates();
+		const here = fixGates();
+		const there = siteHere() ? fixGates(SITE_GATED, ROOT, SITE) : { fixed: [], left: [] };
+		const fixed = [
+			...here.fixed,
+			...there.fixed.map((g) => ({ ...g, file: `${SITE_NAME}/${g.file}` })),
+		];
+		const left = [
+			...here.left,
+			...there.left.map((g) => ({ ...g, file: `${SITE_NAME}/${g.file}` })),
+		];
 		for (const g of fixed) console.log(`${g.file}  ${g.commit} -> ${g.rewrittenAs}`);
 		for (const g of left) console.error(describeUnreachable(g).trim());
 		if (!fixed.length && !left.length) console.log("Every gate names a commit in this history.");
 		return left.length ? 1 : 0;
 	}
-	const files = GATED.flatMap((dir) => filesIn(dir, ROOT));
+	const files = [
+		...GATED.flatMap((dir) => filesIn(dir, ROOT)),
+		...(siteHere() ? SITE_GATED.flatMap(siteFiles) : []),
+	];
 	const lines = describeGates(files, gateStatus);
 	console.log(lines.length ? lines.join("\n") : "No help article waits for a release.");
 	return 0;

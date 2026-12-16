@@ -14,25 +14,6 @@ const since = z
 /** The targets `since` waits for: `all` (the default), or a comma-separated list. */
 const sinceOn = z.string().optional();
 
-const blog = defineCollection({
-	loader: glob({ pattern: "**/*.{md,mdx}", base: "./src/content/blog" }),
-	schema: z.object({
-		title: z.string(),
-		/** Meta description and the excerpt on the index. */
-		description: z.string(),
-		pubDate: z.coerce.date(),
-		/** Set when a post is edited after publishing, so a reader knows it still holds. */
-		updatedDate: z.coerce.date().optional(),
-		/** Shown by `astro dev` only, left out of the build. */
-		draft: z.boolean().default(false),
-		/** The release tags a "What's new" post covers, for /whats-new/<target>/<version>. */
-		releases: z.array(z.string()).default([]),
-		/** A post about a change waits for its release, then takes that release's date. */
-		since,
-		sinceOn,
-	}),
-});
-
 const docs = defineCollection({
 	loader: glob({ pattern: "**/*.{md,mdx}", base: "./src/content/docs" }),
 	schema: z.object({
@@ -53,4 +34,4 @@ const docs = defineCollection({
 	}),
 });
 
-export const collections = { blog, docs };
+export const collections = { docs };

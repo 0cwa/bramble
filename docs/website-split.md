@@ -1,8 +1,8 @@
 # Splitting the website: app side here, marketing pages private
 
-Status: steps 1 to 4 done. Since 2026-12-16 00:25 UTC, `bramble.sh` and `www.bramble.sh` are
-answered by the router, the marketing pages by the private repo's `bramble-marketing` project. Step
-5, the marketing pages leaving `website/`, is next.
+Status: done. Since 2026-12-16 00:25 UTC, `bramble.sh` and `www.bramble.sh` are answered by the
+router, the marketing pages by bramble-sh/website's `bramble-marketing` project, and `website/` here
+holds only the app side (step 5). Left open: the router isn't part of the hosted-service checks.
 
 ## Why
 

@@ -18,7 +18,7 @@ test.beforeEach(async ({ context, page }) => {
 	services = await mockServices(context, NUMBER);
 	services.status = () => ({ code: 200, body: PAID });
 	// The Bitcoin and Monero buttons are behind a website flag until they launch.
-	await page.goto("/?ff=crypto");
+	await page.goto("/privacy?ff=crypto");
 });
 test.afterEach(() => {
 	// The fragment never reaches a server, and nothing else may carry the number in a URL.
@@ -52,6 +52,14 @@ async function otherMonths(page: Page, value: string) {
 	await page.getByRole("radio", { name: /^Other/ }).check();
 	await page.getByLabel("Months", { exact: true }).fill(value);
 }
+
+test("links back to what the mailbox does", async ({ page }) => {
+	await page.goto("/account/");
+	await expect(page.getByRole("link", { name: "What the mailbox does" })).toHaveAttribute(
+		"href",
+		"/mailbox",
+	);
+});
 
 test("a new account is created behind the check, shown once, and bought", async ({ page }) => {
 	await page.goto("/account/");

@@ -51,7 +51,7 @@ test("the flag shows the flagged parts, and the tab keeps it", async ({ page }) 
 });
 
 test("any page takes the flag", async ({ page }) => {
-	await page.goto("/?ff=crypto");
+	await page.goto("/privacy?ff=crypto");
 	await openAccount(page);
 	await cryptoShown(page);
 });
@@ -66,7 +66,7 @@ test("another tab doesn't have it", async ({ context, page }) => {
 
 test("an empty value turns it off, and an unknown name does nothing", async ({ page }) => {
 	await openAccount(page, "?ff=crypto");
-	await page.goto("/?ff=");
+	await page.goto("/privacy?ff=");
 	await openAccount(page);
 	await cryptoHidden(page);
 	await openAccount(page, "?ff=nope");
@@ -76,7 +76,7 @@ test("an empty value turns it off, and an unknown name does nothing", async ({ p
 test("a name this site doesn't know is kept, for pages built from the other repository", async ({
 	page,
 }) => {
-	await page.goto("/?ff=crypto,elsewhere");
+	await page.goto("/privacy?ff=crypto,elsewhere");
 	await openAccount(page);
 	await cryptoShown(page);
 	await expect(page.locator("html")).toHaveAttribute("data-ff-on", "crypto elsewhere");

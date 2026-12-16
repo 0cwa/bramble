@@ -11,18 +11,23 @@
 
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 
 const MUTATION = `mutation($input: CreateCommitOnBranchInput!) {
   createCommitOnBranch(input: $input) { commit { oid } }
 }`;
 
-/** Commit `files` (repo-relative paths, read from the working tree) onto `branch`. Returns the oid. */
+/**
+ * Commit `files` (repo-relative paths, read from the working tree, or from `from` when the files
+ * are laid out there instead) onto `branch`. Returns the oid.
+ */
 export function commitFiles(opts: {
 	repo: string;
 	branch: string;
 	expectedHeadOid: string;
 	headline: string;
 	files: string[];
+	from?: string;
 }): string {
 	const body = JSON.stringify({
 		query: MUTATION,
@@ -34,7 +39,7 @@ export function commitFiles(opts: {
 				fileChanges: {
 					additions: opts.files.map((path) => ({
 						path,
-						contents: readFileSync(path).toString("base64"),
+						contents: readFileSync(resolve(opts.from ?? ".", path)).toString("base64"),
 					})),
 				},
 			},

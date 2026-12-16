@@ -1,8 +1,9 @@
 name: Deploy website (Cloudflare Pages)
 
-# Builds the static Astro site and deploys website/dist to Cloudflare Pages with
-# `wrangler pages deploy` (Cloudflare's GitHub integration is not used). Needs two
-# repo secrets:
+# Builds the app side of bramble.sh (help, account, legal pages and what the apps call; the
+# marketing pages are built from bramble-sh/website, docs/website-split.md) and deploys
+# website/dist to Cloudflare Pages with `wrangler pages deploy` (Cloudflare's GitHub integration is
+# not used). Needs two repo secrets:
 #   CLOUDFLARE_API_TOKEN   - token with "Account > Cloudflare Pages > Edit"
 #   CLOUDFLARE_ACCOUNT_ID  - the target account's ID
 # The Pages project (name from website/wrangler.jsonc: bramble-website) must exist.
@@ -50,6 +51,20 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      # The marketing pages read this repo's release tags, desktop version and packages/site when they
+      # build (docs/website-split.md), so every deploy here starts theirs.
+      - name: Token for the marketing pages' repository
+        id: marketing-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          app-id: ${{ secrets.RELEASE_APP_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          owner: bramble-sh
+          repositories: website
+      - name: Start the marketing pages' deploy
+        run: gh api repos/bramble-sh/website/dispatches -f event_type=app-website-deployed
+        env:
+          GH_TOKEN: ${{ steps.marketing-token.outputs.token }}
       - name: Where gated help text stands
         run: |
           { echo '```'; node scripts/docs-gates.ts; echo '```'; } >> "$GITHUB_STEP_SUMMARY"

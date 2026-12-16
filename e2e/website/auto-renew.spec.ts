@@ -87,7 +87,7 @@ test("with Renew automatically on, the purchase saves the card", async ({ page }
 });
 
 test("a coin hides it, and a card brings it back", async ({ page }) => {
-	await page.goto("/?ff=crypto");
+	await page.goto("/privacy?ff=crypto");
 	await open(page);
 	await expect(renewWithCard(page)).toBeVisible();
 	await page.getByRole("radio", { name: "Bitcoin" }).check();

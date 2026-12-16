@@ -26,9 +26,9 @@
 // GITHUB_OUTPUT.
 
 import { execFileSync } from "node:child_process";
-import { appendFileSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { commitFiles } from "./github-commit.ts";
 import { chat } from "./i18n/ollama.mjs";
@@ -310,7 +310,7 @@ export function blogPost(
 		names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : (names[0] ?? "");
 	// JSON strings are valid YAML double-quoted scalars, so quoting is JSON.stringify.
 	return {
-		path: `website/src/content/blog/whats-new-${day}.md`,
+		path: `src/content/blog/whats-new-${day}.md`,
 		content:
 			`---\ntitle: ${JSON.stringify(email.subject)}\n` +
 			`description: ${JSON.stringify(`What changed in ${list}.`)}\n` +
@@ -355,6 +355,8 @@ async function recentEmails(now: number): Promise<Email[]> {
 
 // Locally, gh fills {owner}/{repo} from the checkout's remote.
 const repo = () => process.env.GITHUB_REPOSITORY ?? "{owner}/{repo}";
+/** The blog is built from the marketing pages' repository (docs/website-split.md). */
+export const BLOG_REPO = "bramble-sh/website";
 // A page of 100 releases with their notes is well past the default 1 MB of output.
 const gh = (args: string[]) =>
 	execFileSync("gh", args, { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
@@ -405,27 +407,32 @@ function publishedReleases(): Published[] {
 
 const notice = (msg: string) => console.log(`::notice::${msg}`);
 
-/** Commit the post to main, unless it is already there. */
+/** Commit the post to the blog's repository, unless it is already there. */
 function publishPost(post: Post, title: string): void {
 	try {
-		gh(["api", `repos/${repo()}/contents/${post.path}?ref=main`, "--jq", ".sha"]);
-		notice(`${post.path} is already on main; not committing it again`);
+		gh(["api", `repos/${BLOG_REPO}/contents/${post.path}?ref=main`, "--jq", ".sha"]);
+		notice(`${post.path} is already in ${BLOG_REPO}; not committing it again`);
 		return;
 	} catch {
 		// Not there yet.
 	}
-	writeFileSync(post.path, post.content);
+	// commitFiles reads the file from disk; this checkout isn't the blog's repository, so it goes in
+	// a scratch folder laid out like it.
+	const root = mkdtempSync(join(tmpdir(), "blog-post-"));
+	mkdirSync(join(root, dirname(post.path)), { recursive: true });
+	writeFileSync(join(root, post.path), post.content);
 	for (let attempt = 1; ; attempt++) {
-		const head = gh(["api", `repos/${repo()}/git/ref/heads/main`, "--jq", ".object.sha"]).trim();
+		const head = gh(["api", `repos/${BLOG_REPO}/git/ref/heads/main`, "--jq", ".object.sha"]).trim();
 		try {
 			commitFiles({
-				repo: repo(),
+				repo: BLOG_REPO,
 				branch: "main",
 				expectedHeadOid: head,
 				headline: `docs(blog): ${title}`,
 				files: [post.path],
+				from: root,
 			});
-			notice(`Committed ${post.path}; the website deploys from that push`);
+			notice(`Committed ${post.path} to ${BLOG_REPO}; its deploy runs from that push`);
 			return;
 		} catch (e) {
 			// Main moved between the read and the commit; the post touches nothing else, so retry.
@@ -461,7 +468,7 @@ async function draft(out: string): Promise<void> {
 	const email = render(await merge(releases), releases, now);
 	const post = blogPost(email, releases, now);
 	writeFileSync(out, JSON.stringify({ ...email, tags: releases.map((r) => r.tag), post }));
-	const url = post.path.replace(/^website\/src\/content(\/blog\/.+)\.md$/, "https://bramble.sh$1");
+	const url = post.path.replace(/^src\/content(\/blog\/.+)\.md$/, "https://bramble.sh$1");
 	const summary = process.env.GITHUB_STEP_SUMMARY;
 	if (summary)
 		appendFileSync(
@@ -503,8 +510,8 @@ async function preview(tags: string[]): Promise<void> {
 	writeFileSync(join(dir, "email.md"), `# ${email.subject}\n\n${email.body}`);
 	writeFileSync(postFile, post.content);
 	console.log(`${email.subject}\n\n${email.body}\nSaved to ${dir}: email.md and the blog post.`);
-	console.log(`To see the post on the site: cp ${postFile} ${post.path}`);
-	console.log("then `pnpm --dir website dev`, and delete the copy after.");
+	console.log(`To see the post on the site: cp ${postFile} ../bramble-website/${post.path}`);
+	console.log("then `pnpm --dir ../bramble-website dev`, and delete the copy after.");
 }
 
 async function publish(file: string): Promise<void> {

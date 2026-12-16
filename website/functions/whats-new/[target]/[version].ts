@@ -1,25 +1,25 @@
 import { type PagesContext, RELEASES_URL } from "../../api/_github";
 import { whatsNewLocation } from "../_location";
 
-type Context = PagesContext & {
-	env: PagesContext["env"] & { ASSETS: { fetch(input: URL): Promise<Response> } };
-};
+// The blog is built from the marketing pages' repository, so its index is fetched from bramble.sh,
+// whose router serves /blog from there (docs/website-split.md).
+const BLOG_INDEX = "https://bramble.sh/blog/releases.json";
 
 /** The blog's tag-to-post index, or none: a missing index still has somewhere to send people. */
-async function posts(context: Context): Promise<Record<string, string>> {
+async function posts(): Promise<Record<string, string>> {
 	try {
-		const res = await context.env.ASSETS.fetch(new URL("/blog/releases.json", context.request.url));
+		const res = await fetch(BLOG_INDEX);
 		return res.ok ? ((await res.json()) as Record<string, string>) : {};
 	} catch {
 		return {};
 	}
 }
 
-export const onRequest = async (context: Context): Promise<Response> => {
+export const onRequest = async (context: PagesContext): Promise<Response> => {
 	const location = whatsNewLocation(
 		String(context.params.target ?? ""),
 		String(context.params.version ?? ""),
-		await posts(context),
+		await posts(),
 		RELEASES_URL,
 	);
 	return new Response(null, {

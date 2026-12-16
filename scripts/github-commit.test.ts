@@ -5,11 +5,11 @@
 // run, not re-implemented in a mock.
 
 import assert from "node:assert/strict";
-import { chmodSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { beforeEach, describe, it } from "node:test";
-import { commitOverReleases, overReleasesRefusal } from "./github-commit.ts";
+import { commitFiles, commitOverReleases, overReleasesRefusal } from "./github-commit.ts";
 
 const RELEASE = new Set([
 	"packages/manifests/chromium/manifest.json",
@@ -245,5 +245,46 @@ if (args[1] === "graphql") {
 				.map((l) => l.expected),
 			[CHROME_BUMP, DESKTOP_BUMP],
 		);
+	});
+});
+
+describe("commitFiles", () => {
+	it("reads a file laid out under `from`, and commits it at its path in the repository", () => {
+		const dir = mkdtempSync(join(tmpdir(), "fake-gh-files-"));
+		const fake = join(dir, "gh");
+		writeFileSync(
+			fake,
+			`#!/usr/bin/env node
+const fs = require("node:fs");
+const body = JSON.parse(fs.readFileSync(0, "utf8"));
+const added = body.variables.input.fileChanges.additions.map((a) => ({ path: a.path, text: Buffer.from(a.contents, "base64").toString() }));
+fs.writeFileSync(${JSON.stringify(join(dir, "added.json"))}, JSON.stringify({ repo: body.variables.input.branch.repositoryNameWithOwner, added }));
+process.stdout.write(JSON.stringify({ data: { createCommitOnBranch: { commit: { oid: "new" } } } }));
+`,
+		);
+		chmodSync(fake, 0o755);
+		const root = mkdtempSync(join(tmpdir(), "laid-out-"));
+		mkdirSync(join(root, "src/content/blog"), { recursive: true });
+		writeFileSync(join(root, "src/content/blog/post.md"), "the post");
+		const path = process.env.PATH;
+		process.env.PATH = `${dir}:${path}`;
+		delete process.env.BRAMBLE_COMMIT_TOKEN;
+		try {
+			const oid = commitFiles({
+				repo: "o/blog",
+				branch: "main",
+				expectedHeadOid: "1".repeat(40),
+				headline: "docs(blog): a post",
+				files: ["src/content/blog/post.md"],
+				from: root,
+			});
+			assert.equal(oid, "new");
+		} finally {
+			process.env.PATH = path;
+		}
+		assert.deepEqual(JSON.parse(readFileSync(join(dir, "added.json"), "utf8")), {
+			repo: "o/blog",
+			added: [{ path: "src/content/blog/post.md", text: "the post" }],
+		});
 	});
 });

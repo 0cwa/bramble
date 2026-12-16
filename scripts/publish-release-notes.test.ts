@@ -273,7 +273,7 @@ describe("blogPost", () => {
 			releases,
 			NOW,
 		);
-		assert.equal(post.path, "website/src/content/blog/whats-new-2026-11-11.md");
+		assert.equal(post.path, "src/content/blog/whats-new-2026-11-11.md");
 		assert.equal(
 			post.content,
 			'---\ntitle: "What\'s new in Bramble, November 11"\n' +

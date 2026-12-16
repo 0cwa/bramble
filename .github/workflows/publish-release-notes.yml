@@ -14,8 +14,8 @@ name: Publish release notes
 # - release-notes-draft (no reviewer): BUTTONDOWN_API_KEY with read-only email access,
 #   DEEPSEEK_API_KEY
 # - release-notes (required reviewer): BUTTONDOWN_API_KEY with email write and sending access
-# The blog post is committed by the release app (RELEASE_APP_ID, RELEASE_APP_PRIVATE_KEY), whose
-# push to main deploys the website.
+# The blog post is committed to bramble-sh/website, the marketing pages' repository, by the release
+# app (RELEASE_APP_ID, RELEASE_APP_PRIVATE_KEY); that push deploys the blog (docs/website-split.md).
 
 on:
   workflow_run:
@@ -88,12 +88,14 @@ jobs:
           name: release-notes
       # The ruleset on main refuses GITHUB_TOKEN; this app is on its bypass list and holds
       # contents:write and nothing else. docs/ci-releases.md.
-      - name: Token that may commit to main
+      - name: Token that may commit to the blog's repository
         id: commit-token
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
           app-id: ${{ secrets.RELEASE_APP_ID }}
           private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          owner: bramble-sh
+          repositories: website
       - name: Post to the blog, then email, unless an email went out since the draft
         env:
           BUTTONDOWN_API_KEY: ${{ secrets.BUTTONDOWN_API_KEY }}

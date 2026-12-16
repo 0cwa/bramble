@@ -27,7 +27,14 @@ import {
 	type TaggedRelease,
 	type Target,
 } from "../packages/site/src/doc-gates.ts";
-import { describeGates, filesAt, fixGates, prePush, unreachableGates } from "./docs-gates.ts";
+import {
+	describeGates,
+	filesAt,
+	fixGates,
+	prePush,
+	sitePrePush,
+	unreachableGates,
+} from "./docs-gates.ts";
 
 const COMMIT = "8edb1d72";
 
@@ -480,6 +487,21 @@ describe("after a rebase", () => {
 		assert.equal(readFileSync(join(repo, COMPONENTS, "Box.astro"), "utf8"), box(rebased));
 	});
 
+	it("fixes gates in another checkout, against this history", () => {
+		const site = mkdtempSync(join(tmpdir(), "docs-gates-site-files-"));
+		mkdirSync(join(site, BLOG));
+		writeFileSync(join(site, BLOG, "news.mdx"), `---\nsince: "${feature}"\n---\n\nNews.`);
+		const { fixed } = fixGates([BLOG], repo, site);
+		assert.deepEqual(
+			fixed.map((g) => g.file),
+			["blog/news.mdx"],
+		);
+		assert.equal(
+			readFileSync(join(site, BLOG, "news.mdx"), "utf8"),
+			`---\nsince: "${rebased}"\n---\n\nNews.`,
+		);
+	});
+
 	it("covers a page that waits for a release, named as one", () => {
 		const head = git(repo, "rev-parse", "HEAD");
 		const push = `refs/heads/main ${head} refs/heads/main ${"0".repeat(40)}\n`;
@@ -490,5 +512,44 @@ describe("after a rebase", () => {
 			["pages/policy.astro"],
 		);
 		assert.equal(readFileSync(join(repo, PAGES, "policy.astro"), "utf8"), page(rebased));
+	});
+});
+
+describe("the marketing pages' repository", () => {
+	let app: string;
+	let site: string;
+	let published: string;
+	let local: string;
+	const push = () =>
+		`refs/heads/main ${git(site, "rev-parse", "HEAD")} refs/heads/main ${"0".repeat(40)}\n`;
+
+	before(() => {
+		app = mkdtempSync(join(tmpdir(), "docs-gates-app-"));
+		git(app, "init", "-q", "-b", "main");
+		writeFileSync(join(app, "app"), "1");
+		git(app, "add", "app");
+		git(app, "commit", "-q", "-m", "feat: pushed");
+		published = git(app, "rev-parse", "--short=8", "HEAD");
+		git(app, "update-ref", "refs/remotes/origin/main", "HEAD");
+		writeFileSync(join(app, "app"), "2");
+		git(app, "commit", "-q", "-am", "feat: not pushed yet");
+		local = git(app, "rev-parse", "--short=8", "HEAD");
+		site = mkdtempSync(join(tmpdir(), "docs-gates-site-"));
+		git(site, "init", "-q", "-b", "main");
+		mkdirSync(join(site, "blog"));
+		writeFileSync(join(site, "blog", "a.mdx"), `<Since commit="${published}">out</Since>`);
+		git(site, "add", "blog");
+		git(site, "commit", "-q", "-m", "a post");
+	});
+
+	it("lets a push through whose gates name commits on bramble-sh/bramble's main", () => {
+		assert.equal(sitePrePush(push(), site, ["blog"], app), 0);
+	});
+
+	it("refuses one that waits for a commit main doesn't have yet", () => {
+		writeFileSync(join(site, "blog", "b.mdx"), `<Since commit="${local}">soon</Since>`);
+		git(site, "add", "blog");
+		git(site, "commit", "-q", "-m", "another post");
+		assert.equal(sitePrePush(push(), site, ["blog"], app), 1);
 	});
 });
