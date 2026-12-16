@@ -418,7 +418,7 @@ pub fn install_all(root: &Path, proxy: &Path) -> Vec<&'static str> {
 
 /// Firefox-family installs on Linux that read their host manifests from `~/.mozilla` (#218):
 /// Snap and Flatpak builds through the native messaging portal, which looks there on the host,
-/// and Zen, Floorp and Waterfox installed natively. Relative to the home directory.
+/// and Zen, Floorp, Waterfox and LibreWolf installed natively. Relative to the home directory.
 #[cfg(target_os = "linux")]
 const FIREFOX_FAMILY: &[&str] = &[
     FIREFOX_PROFILES,
@@ -431,17 +431,19 @@ const FIREFOX_FAMILY: &[&str] = &[
     ".waterfox",
     ".zen",
     ".floorp",
+    ".librewolf",
 ];
 
 /// Browsers on macOS that read Firefox's host manifests from `Mozilla/NativeMessagingHosts`: Firefox
-/// and the forks that keep its path, Zen and Floorp among them, and Orion, which reads Chrome's and
-/// Mozilla's as well as its own (#244). Relative to the home directory.
+/// and the forks that keep its path, Zen, Floorp and LibreWolf among them, and Orion, which reads
+/// Chrome's and Mozilla's as well as its own (#244). Relative to the home directory.
 #[cfg(target_os = "macos")]
 const FIREFOX_FAMILY: &[&str] = &[
     FIREFOX_PROFILES,
     "Library/Application Support/zen",
     "Library/Application Support/Floorp",
     "Library/Application Support/Waterfox",
+    "Library/Application Support/librewolf",
     ORION,
 ];
 
@@ -449,8 +451,8 @@ const FIREFOX_FAMILY: &[&str] = &[
 #[cfg(target_os = "macos")]
 const ORION: &str = "Library/Application Support/Orion";
 
-/// Whether Firefox is installed: any of `FIREFOX_FAMILY`, and on Linux also `mozilla/firefox`
-/// under XDG_CONFIG_HOME for a profile Firefox created there.
+/// Whether Firefox is installed: any of `FIREFOX_FAMILY`, and on Linux also `mozilla/firefox` or
+/// `librewolf` under XDG_CONFIG_HOME for a profile created there.
 #[cfg(target_os = "macos")]
 fn firefox_present(home: &Path, _config: &Path) -> bool {
     FIREFOX_FAMILY.iter().any(|dir| home.join(dir).is_dir())
@@ -483,7 +485,9 @@ pub fn install_orion(home: &Path, proxy: &Path) -> bool {
 #[cfg(target_os = "linux")]
 fn firefox_present(home: &Path, config: &Path) -> bool {
     FIREFOX_FAMILY.iter().any(|dir| home.join(dir).is_dir())
-        || config.join("mozilla/firefox").is_dir()
+        || ["mozilla/firefox", "librewolf"]
+            .iter()
+            .any(|dir| config.join(dir).is_dir())
 }
 
 /// Install Firefox's manifest if Firefox is present, returning whether it was written.
@@ -1096,22 +1100,23 @@ mod tests {
     #[cfg(target_os = "linux")]
     fn firefox_profiles_under_xdg_still_read_their_hosts_from_dot_mozilla() {
         // Firefox's XDG support moved new profiles under XDG_CONFIG_HOME, but its native
-        // manifests stay forced to ~/.mozilla (nsXREDirProvider.cpp).
-        let home = tempfile::tempdir().unwrap();
-        let config = root_with(&["mozilla/firefox"]);
-        assert!(install_firefox(
-            home.path(),
-            config.path(),
-            Path::new("/tmp/bramble-proxy")
-        ));
-        assert_eq!(
-            read_firefox_manifest(home.path())["path"],
-            "/tmp/bramble-proxy"
-        );
-        assert!(!config
-            .path()
-            .join("mozilla/native-messaging-hosts")
-            .exists());
+        // manifests stay forced to ~/.mozilla (nsXREDirProvider.cpp). LibreWolf's too.
+        for dir in ["mozilla/firefox", "librewolf"] {
+            let home = tempfile::tempdir().unwrap();
+            let config = root_with(&[dir]);
+            assert!(
+                install_firefox(home.path(), config.path(), Path::new("/tmp/bramble-proxy")),
+                "{dir}"
+            );
+            assert_eq!(
+                read_firefox_manifest(home.path())["path"],
+                "/tmp/bramble-proxy"
+            );
+            assert!(!config
+                .path()
+                .join("mozilla/native-messaging-hosts")
+                .exists());
+        }
     }
 
     #[test]
@@ -1122,6 +1127,7 @@ mod tests {
             ".var/app/app.zen_browser.zen",
             ".zen",
             ".waterfox",
+            ".librewolf",
         ] {
             let home = root_with(&[dir]);
             assert!(
@@ -1141,6 +1147,7 @@ mod tests {
         for dir in [
             "Library/Application Support/zen",
             "Library/Application Support/Floorp",
+            "Library/Application Support/librewolf",
             ORION,
         ] {
             let home = root_with(&[dir]);
