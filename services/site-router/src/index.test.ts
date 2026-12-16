@@ -173,12 +173,10 @@ describe("site router", () => {
 		assert.equal(seen.length, 1);
 	});
 
-	it("claims no address until the cutover, and the rehearsal only its spare hostname", () => {
+	it("answers bramble.sh and www.bramble.sh, and no other address", () => {
 		const config = readFileSync(new URL("../wrangler.jsonc", import.meta.url), "utf8");
-		const top = config.slice(0, config.indexOf('"env"'));
-		assert.doesNotMatch(top, /"routes"/);
 		assert.match(config, /"workers_dev": false/);
 		const patterns = [...config.matchAll(/"pattern":\s*"([^"]+)"/g)].map((m) => m[1]);
-		assert.deepEqual(patterns, ["site-test.bramble.sh"]);
+		assert.deepEqual(patterns, ["bramble.sh", "www.bramble.sh"]);
 	});
 });

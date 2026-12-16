@@ -8,12 +8,18 @@ was. Why, and the order of the cutover: docs/website-split.md.
 
 It's deployed by hand from a checkout of `main`, logged in to wrangler as the Flythenimbus account.
 Unlike the mailbox and the relay, it isn't part of docs/hosted-service-transparency.md yet (the
-design doc says why that's acceptable for now). Until the cutover its `wrangler.jsonc` claims no
-address, so a deploy can't touch the live site. The `test` environment answers only
-`site-test.bramble.sh`, for the rehearsal.
+design doc says why that's acceptable for now).
 
 ```sh
-pnpm --filter @vault/signaling-relay exec wrangler deploy --config ../../site-router/wrangler.jsonc --env test
+pnpm --filter @vault/signaling-relay exec wrangler deploy --config ../../site-router/wrangler.jsonc
+```
+
+To undo the split in seconds, send every path to the app side's Pages project, which still has
+every page until the marketing pages leave `website/`:
+
+```sh
+pnpm --filter @vault/signaling-relay exec wrangler deploy --config ../../site-router/wrangler.jsonc \
+  --var MARKETING_ORIGIN:https://bramble-website-chc.pages.dev
 ```
 
 Tests: `node --test services/site-router/src/*.test.ts` (part of `pnpm test:scripts`).

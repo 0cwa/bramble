@@ -1,6 +1,8 @@
 # Splitting the website: app side here, marketing pages private
 
-Status: design, nothing built.
+Status: steps 1 to 4 done. Since 2026-12-16 00:25 UTC, `bramble.sh` and `www.bramble.sh` are
+answered by the router, the marketing pages by the private repo's `bramble-marketing` project. Step
+5, the marketing pages leaving `website/`, is next.
 
 ## Why
 
@@ -185,6 +187,14 @@ Each step leaves bramble.sh fully working.
    be done without a gap, the owner picks the time. Then run a real update check on desktop, iOS
    and Android, and open what's new and the account page. Rollback: move the domains back to the
    Pages project, which still serves the full site until step 5.
+   How it went: Cloudflare won't let a Worker take over a hostname whose DNS record Pages manages,
+   even with wrangler's override, so each domain is removed from the Pages project's Custom
+   domains page first, which deletes its record. A script watching the Pages project's domain list
+   attached each hostname to the router through the Workers domains API within a second. Each
+   hostname gave about one second of 522s, and Cloudflare's nameserver was never seen without an
+   address. The rehearsal, attaching with `wrangler deploy` instead, took 5 seconds and left about
+   5 seconds without a DNS record (cached by resolvers for up to 30 minutes, the zone's SOA
+   minimum). Rollback: `services/site-router/README.md`.
 5. **Prune this repo:** delete the private pages from `website/`, point the release-notes publish
    at the private repo, add the dispatch to `deploy-website.yml`. Safe now: `bramble-website` only
    receives app paths.
