@@ -132,10 +132,20 @@ mod imp {
     );
     type GtkClipboardClearFunc = extern "C" fn(clipboard: *mut c_void, user_data: *mut c_void);
 
+    #[link(name = "gobject-2.0")]
+    extern "C" {
+        fn g_type_from_name(name: *const c_char) -> usize;
+        fn g_type_check_instance_is_a(instance: *mut c_void, iface_type: usize) -> c_int;
+    }
+
     #[link(name = "gdk-3")]
     extern "C" {
         fn gdk_display_get_default() -> *mut c_void;
         fn gdk_atom_intern_static_string(atom_name: *const c_char) -> *mut c_void;
+        fn gdk_selection_owner_get_for_display(
+            display: *mut c_void,
+            selection: *mut c_void,
+        ) -> *mut c_void;
     }
 
     #[link(name = "gtk-3")]
@@ -168,7 +178,7 @@ mod imp {
         let _ = MAIN_THREAD.set(std::thread::current().id());
     }
 
-    fn default_clipboard() -> Result<*mut c_void, String> {
+    fn default_display_and_clipboard() -> Result<(*mut c_void, *mut c_void), String> {
         let display = unsafe { gdk_display_get_default() };
         if display.is_null() {
             return Err("no default GDK display".into());
@@ -177,7 +187,21 @@ mod imp {
         if clipboard.is_null() {
             return Err("no default GTK clipboard".into());
         }
-        Ok(clipboard)
+        Ok((display, clipboard))
+    }
+
+    fn is_x11_display(display: *mut c_void) -> bool {
+        let x11_type = unsafe { g_type_from_name(c"GdkX11Display".as_ptr()) };
+        x11_type != 0 && unsafe { g_type_check_instance_is_a(display, x11_type) != 0 }
+    }
+
+    /// On X11, query the server so a queued `SelectionClear` cannot let us wipe another app's copy.
+    fn x11_still_owns_clipboard(display: *mut c_void) -> bool {
+        if !is_x11_display(display) {
+            return true;
+        }
+        let atom = unsafe { gdk_atom_intern_static_string(c"CLIPBOARD".as_ptr()) };
+        !unsafe { gdk_selection_owner_get_for_display(display, atom) }.is_null()
     }
 
     fn is_main_thread() -> bool {
@@ -274,10 +298,12 @@ mod imp {
         app: &AppHandle,
         mut text: Zeroizing<String>,
         generation: u64,
+        clear_after: Option<Duration>,
     ) -> Result<(), String> {
         let bytes = Zeroizing::new(std::mem::take(&mut *text).into_bytes());
+        let handle = app.clone();
         run_on_gtk_main(app, move || {
-            let clipboard = default_clipboard()?;
+            let (_, clipboard) = default_display_and_clipboard()?;
             let payload = Box::into_raw(Box::new(OwnedSelection { generation, bytes }));
             // Omit `gtk_clipboard_set_can_store` so clipboard managers do not persist secrets.
             let ok = unsafe {
@@ -297,6 +323,7 @@ mod imp {
                 return Err("failed to set GTK clipboard".into());
             }
             mark_written(generation);
+            super::schedule_clear(&handle, generation, clear_after);
             Ok(())
         })
     }
@@ -310,7 +337,11 @@ mod imp {
             if !should_clear(generation) {
                 return;
             }
-            if let Ok(clipboard) = default_clipboard() {
+            if let Ok((display, clipboard)) = default_display_and_clipboard() {
+                if !x11_still_owns_clipboard(display) {
+                    mark_lost(generation);
+                    return;
+                }
                 unsafe {
                     gtk_clipboard_clear(clipboard);
                 }
@@ -321,11 +352,13 @@ mod imp {
 
 #[cfg(not(target_os = "linux"))]
 mod imp {
+    use std::time::Duration;
+
     use tauri::AppHandle;
     use tauri_plugin_clipboard_manager::ClipboardExt;
     use zeroize::Zeroizing;
 
-    use super::{mark_written, should_clear};
+    use super::{mark_written, schedule_clear, should_clear};
 
     pub fn init() {}
 
@@ -333,11 +366,13 @@ mod imp {
         app: &AppHandle,
         text: Zeroizing<String>,
         generation: u64,
+        clear_after: Option<Duration>,
     ) -> Result<(), String> {
         app.clipboard()
             .write_text(text.as_str())
             .map_err(|e| e.to_string())?;
         mark_written(generation);
+        schedule_clear(app, generation, clear_after);
         Ok(())
     }
 
@@ -345,6 +380,18 @@ mod imp {
         if should_clear(generation) {
             let _ = app.clipboard().clear();
         }
+    }
+}
+
+fn schedule_clear(app: &AppHandle, generation: u64, clear_after: Option<Duration>) {
+    if let Some(delay) = clear_after.filter(|d| !d.is_zero()) {
+        let handle = app.clone();
+        thread::spawn(move || {
+            thread::sleep(delay);
+            if should_clear(generation) {
+                imp::clear_if_owned(&handle, generation);
+            }
+        });
     }
 }
 
@@ -361,18 +408,7 @@ pub fn write_text(
     let text = Zeroizing::new(text);
     validate_text(&text)?;
     let generation = next_generation();
-    imp::write_text(app, text, generation)?;
-
-    if let Some(delay) = clear_after.filter(|d| !d.is_zero()) {
-        let handle = app.clone();
-        thread::spawn(move || {
-            thread::sleep(delay);
-            if should_clear(generation) {
-                imp::clear_if_owned(&handle, generation);
-            }
-        });
-    }
-    Ok(())
+    imp::write_text(app, text, generation, clear_after)
 }
 
 #[tauri::command]
