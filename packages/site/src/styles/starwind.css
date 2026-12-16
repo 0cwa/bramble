@@ -177,7 +177,7 @@ h2 {
   text-decoration-color: currentColor;
 }
 
-/* A page that takes the tint at the top and fades into the background (/account, /audit). */
+/* A page that takes the tint at the top and fades into the background (/account, /audit, /donate). */
 .wash {
   background: linear-gradient(
     color-mix(in oklab, var(--tint) 30%, var(--background)),
@@ -198,6 +198,40 @@ h2 {
 .dark .tint-card {
   background: color-mix(in oklab, var(--tint) 16%, var(--background));
   border-color: color-mix(in oklab, var(--tint) 22%, transparent);
+}
+
+/* A radio drawn as a tile (/account, /donate); the chosen one takes the tint. */
+.choice {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  border: 1px solid var(--border);
+  border-radius: 1.1rem;
+  background: var(--background);
+  cursor: pointer;
+  line-height: 1.3;
+}
+.choice:hover {
+  background: var(--muted);
+}
+.choice:has(:checked) {
+  background: color-mix(in oklab, var(--tint) 55%, var(--background));
+  border-color: var(--tint-ink);
+  box-shadow: inset 0 0 0 1px var(--tint-ink);
+}
+.dark .choice:has(:checked) {
+  background: color-mix(in oklab, var(--tint) 28%, var(--background));
+}
+.choice:has(:checked) svg {
+  color: var(--tint-ink);
+}
+.choice:has(:focus-visible) {
+  outline: 2px solid var(--tint-ink);
+  outline-offset: 2px;
+}
+.choice:has(:checked) .text-muted-foreground {
+  color: inherit;
 }
 
 /* /audit: donations, beside Bramble's own share in --tint-ink. Dark mode's tint-ink is the tint
