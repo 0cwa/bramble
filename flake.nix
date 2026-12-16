@@ -38,14 +38,18 @@
           src = self;
         };
         default = bramble;
+        bramble-relay = pkgs.callPackage ./services/nostr-relay/node/package.nix { src = self; };
+        bramble-mailbox = pkgs.callPackage ./services/mailbox/package.nix { src = self; };
       });
 
       overlays.default = final: _prev: {
         bramble = final.callPackage ./clients/desktop/nix/package.nix { src = self; };
       };
 
-      # `nix flake check` builds the package, which is the only check worth having here: the
-      # failure this guards against is the derivation drifting away from the repository.
-      checks = forEachSystem (pkgs: { bramble = self.packages.${pkgs.system}.bramble; });
+      # `nix flake check` builds the packages, which is the only check worth having here: the
+      # failure this guards against is a derivation drifting away from the repository.
+      checks = forEachSystem (pkgs: {
+        inherit (self.packages.${pkgs.system}) bramble bramble-relay bramble-mailbox;
+      });
     };
 }
