@@ -23,7 +23,7 @@ list (docs/website-split.md).
 The names are in `src/flags.ts`, separate from `packages/core/src/flags.ts`, which is baked into the
 apps. `flag="name"` on a page's `Layout` hides that page: without the flag a visitor lands on the home
 page, as they do for any unknown URL, and it asks not to be indexed. `data-ff="name"` on an element
-hides just that part of a page (the account page's Bitcoin and Monero buttons, behind `crypto`), and
+hides just that part of a page, and
 `data-ff-not="name"` on the part it replaces hides that one while the flag is on. To launch, remove
 the prop or attribute, the part marked `data-ff-not`, and the name.
 

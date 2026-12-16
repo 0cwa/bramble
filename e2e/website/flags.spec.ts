@@ -1,6 +1,7 @@
-// Website feature flags (website/src/flags.ts): a flagged part of a page stays out of sight on the
-// live site unless this tab asked for it with `?ff=`. The account page's choice of Card, Bitcoin
-// or Monero is behind `crypto`: without it, a card is the only way to pay.
+// Website feature flags (website/src/flags.ts): `?ff=` turns names on for one browser tab, which
+// the page marks on <html> as data-ff-on, and CSS hides the parts flagged with a name not on. None
+// is in use on this site now, so these follow the marking. Bitcoin and Monero launched on the
+// account page from behind `crypto`: they show for everyone.
 
 import { expect, type Page, test } from "@playwright/test";
 import { mockServices } from "./mocks";
@@ -31,55 +32,46 @@ async function openAccount(page: Page, query = "") {
 	await expect(pay(page)).toBeVisible();
 }
 
-const cryptoHidden = async (page: Page) => {
-	for (const part of coins(page)) await expect(part).toBeHidden();
-};
-const cryptoShown = async (page: Page) => {
-	for (const part of coins(page)) await expect(part).toBeVisible();
-};
+const html = (page: Page) => page.locator("html");
 
-test("the account page is public, and pays by card without the flag", async ({ page }) => {
+test("the account page pays by card, Bitcoin or Monero, with no flag", async ({ page }) => {
 	await openAccount(page);
-	await cryptoHidden(page);
-});
-
-test("the flag shows the flagged parts, and the tab keeps it", async ({ page }) => {
+	await expect(page.getByRole("radio", { name: "Card", exact: true })).toBeVisible();
+	for (const coin of coins(page)) await expect(coin).toBeVisible();
+	// The old flag's name changes nothing.
 	await openAccount(page, "?ff=crypto");
-	await cryptoShown(page);
-	await openAccount(page);
-	await cryptoShown(page);
+	for (const coin of coins(page)) await expect(coin).toBeVisible();
 });
 
-test("any page takes the flag", async ({ page }) => {
-	await page.goto("/privacy?ff=crypto");
+test("a flag is on for the tab that asked, which keeps it, and no other", async ({
+	context,
+	page,
+}) => {
+	await page.goto("/privacy?ff=trial");
+	await expect(html(page)).toHaveAttribute("data-ff-on", "trial");
 	await openAccount(page);
-	await cryptoShown(page);
-});
-
-test("another tab doesn't have it", async ({ context, page }) => {
-	await openAccount(page, "?ff=crypto");
-	await cryptoShown(page);
+	await expect(html(page)).toHaveAttribute("data-ff-on", "trial");
 	const other = await context.newPage();
-	await openAccount(other);
-	await cryptoHidden(other);
+	await other.goto("/privacy");
+	await expect(html(other)).toHaveAttribute("data-ff-on", "");
 });
 
-test("an empty value turns it off, and an unknown name does nothing", async ({ page }) => {
-	await openAccount(page, "?ff=crypto");
+test("an empty value turns them off, and a name must be lowercase letters, digits or dashes", async ({
+	page,
+}) => {
+	await page.goto("/privacy?ff=trial");
 	await page.goto("/privacy?ff=");
-	await openAccount(page);
-	await cryptoHidden(page);
-	await openAccount(page, "?ff=nope");
-	await cryptoHidden(page);
+	await expect(html(page)).toHaveAttribute("data-ff-on", "");
+	await page.goto("/privacy?ff=Bad!,good-1");
+	await expect(html(page)).toHaveAttribute("data-ff-on", "good-1");
 });
 
 test("a name this site doesn't know is kept, for pages built from the other repository", async ({
 	page,
 }) => {
-	await page.goto("/privacy?ff=crypto,elsewhere");
+	await page.goto("/privacy?ff=trial,elsewhere");
 	await openAccount(page);
-	await cryptoShown(page);
-	await expect(page.locator("html")).toHaveAttribute("data-ff-on", "crypto elsewhere");
+	await expect(html(page)).toHaveAttribute("data-ff-on", "trial elsewhere");
 });
 
 test("a page with no flag is left alone, and asks to be indexed", async ({ page }) => {
