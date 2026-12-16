@@ -9,7 +9,6 @@ import type { CryptoAdapter } from "../../adapters/crypto";
 import type { HttpTransport } from "../../adapters/http";
 import type { StorageAdapter } from "../../adapters/storage";
 import type { BlobStore } from "../../vault/blob-store";
-import { findVault, parseRegistry, VAULT_REGISTRY_KEY } from "../../vault/vault-registry";
 import type { VaultSyncPort } from "../apply-remote";
 import type { EntriesPayload } from "../entries-payload";
 import type { RosterPayload } from "../roster";
@@ -69,28 +68,6 @@ export interface InProcessMailbox {
 	/** The app is moving to `next` (or none): stop before the process-global key can move, as
 	 * P2P does. Re-reporting the vault already followed changes nothing. */
 	vaultSwitching(next: string | null): void;
-}
-
-const KEY_HOME = "mailbox.keyVault";
-
-/** The vault this device's one signing key is active for, kept in device meta. A claim held by a
- * vault no longer on the device is free, so deleting a vault never strands the mailbox. */
-export function deviceKeyHome(storage: Pick<StorageAdapter, "getMeta" | "setMeta" | "removeMeta">) {
-	return {
-		async claim(vaultId: string): Promise<boolean> {
-			const held = await storage.getMeta<string>(KEY_HOME);
-			if (held === vaultId) return true;
-			if (held) {
-				const registry = parseRegistry(await storage.getMeta(VAULT_REGISTRY_KEY));
-				if (findVault(registry, held)) return false;
-			}
-			await storage.setMeta(KEY_HOME, vaultId);
-			return true;
-		},
-		async release(vaultId: string): Promise<void> {
-			if ((await storage.getMeta<string>(KEY_HOME)) === vaultId) await storage.removeMeta(KEY_HOME);
-		},
-	};
 }
 
 export function createInProcessMailbox(platform: InProcessMailboxPlatform): InProcessMailbox {
@@ -183,7 +160,6 @@ export function createInProcessMailbox(platform: InProcessMailboxPlatform): InPr
 		keepAlive: (run) => run(),
 		now: Date.now,
 		hosted: platform.hosted,
-		keyHome: deviceKeyHome(platform.storage),
 	});
 
 	return {

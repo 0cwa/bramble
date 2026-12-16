@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { VAULT_REGISTRY_KEY } from "../../vault/vault-registry";
 import { mailboxStatusKey } from "./config";
-import { createInProcessMailbox, deviceKeyHome, type InProcessMailboxPlatform } from "./in-process";
+import { createInProcessMailbox, type InProcessMailboxPlatform } from "./in-process";
 
 // The mailbox as mobile and desktop run it: what starts and stops a round, and which vault a
 // round may still judge messages for. The driver is the real one; the engine is a fake, and the
@@ -422,41 +422,42 @@ describe("a window that opens onto a vault already unlocked", () => {
 	});
 });
 
-describe("the device-wide key's claim", () => {
-	const store = (entries: [string, unknown][]) => {
-		const meta = new Map<string, unknown>(entries);
-		return {
-			meta,
-			storage: {
-				getMeta: async (k: string) => meta.get(k),
-				setMeta: async (k: string, v: unknown) => void meta.set(k, v),
-				removeMeta: async (k: string) => void meta.delete(k),
-			} as unknown as Parameters<typeof deviceKeyHome>[0],
-		};
+describe("a device with the mailbox in two vaults", () => {
+	/** Both vaults on this device, each in a group with a mailbox. */
+	const twoVaults = (t: ReturnType<typeof setup>, configB: unknown = SERVER) => {
+		t.meta.set(VAULT_REGISTRY_KEY, {
+			vaults: [A, B].map((id) => ({ id, label: "", createdAt: 1 })),
+		});
+		t.ready(A);
+		t.ready(B, configB);
 	};
-	const registry = (...ids: string[]) => ({
-		vaults: ids.map((id) => ({ id, label: "", createdAt: 1 })),
+	/** Lock, then unlock onto `id`, as switching vaults does. */
+	const switchTo = (t: ReturnType<typeof setup>, id: string) => {
+		t.cues.state?.(true);
+		t.platform.active = id;
+		t.cues.state?.(false);
+	};
+
+	it("syncs each vault while it's the one unlocked, and stays on in the other", async () => {
+		const t = setup();
+		twoVaults(t, { kind: "custom", url: "https://other.example" });
+		t.cues.state?.(false);
+		await vi.waitFor(() => expect(t.status(A)).toBe("synced"));
+		switchTo(t, B);
+		await vi.waitFor(() => expect(t.status(B)).toBe("synced"));
+		switchTo(t, A);
+		await vi.waitFor(() => expect(h.rounds).toEqual([A, B, A]));
+		expect(h.switchedOff).toBe(0);
 	});
 
-	it("a claim held by a deleted vault is free", async () => {
-		const { meta, storage } = store([
-			["mailbox.keyVault", "gone"],
-			[VAULT_REGISTRY_KEY, registry("v2")],
-		]);
-		expect(await deviceKeyHome(storage).claim("v2")).toBe(true);
-		expect(meta.get("mailbox.keyVault")).toBe("v2");
-	});
-
-	it("a claim held by a vault still here is refused, and released only by it", async () => {
-		const { meta, storage } = store([
-			["mailbox.keyVault", "v1"],
-			[VAULT_REGISTRY_KEY, registry("v1", "v2")],
-		]);
-		const home = deviceKeyHome(storage);
-		expect(await home.claim("v2")).toBe(false);
-		await home.release("v2");
-		expect(meta.get("mailbox.keyVault")).toBe("v1");
-		await home.release("v1");
-		expect(await home.claim("v2")).toBe(true);
+	it("an older version's claim and status for the first vault don't hold the second back", async () => {
+		const t = setup();
+		twoVaults(t);
+		t.meta.set("mailbox.keyVault", A);
+		t.meta.set(mailboxStatusKey(B), { status: "other_vault", at: 1 });
+		t.platform.active = B;
+		t.cues.state?.(false);
+		await vi.waitFor(() => expect(t.status(B)).toBe("synced"));
+		expect(h.rounds).toEqual([B]);
 	});
 });

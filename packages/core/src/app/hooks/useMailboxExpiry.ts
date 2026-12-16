@@ -65,11 +65,7 @@ export function useMailboxExpiry(): MailboxExpiry | null {
 	}, [storage, activeId]);
 
 	const applies =
-		loaded &&
-		prefs.mailbox?.kind === "hosted" &&
-		!prefs.mailboxOff &&
-		status?.status !== "off" &&
-		status?.status !== "other_vault";
+		loaded && prefs.mailbox?.kind === "hosted" && !prefs.mailboxOff && status?.status !== "off";
 	if (!applies || !activeId || !number || !account || "unknown" in account || account.frozen)
 		return null;
 	if (closed === null) return null;

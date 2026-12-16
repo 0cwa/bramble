@@ -6966,8 +6966,8 @@ msgid "This device still uses your old master password. Change it here first."
 msgstr "Cet appareil utilise encore votre ancien mot de passe principal. Modifiez-le d'abord ici."
 
 #: packages/core/src/app/screens/Settings/sync/mailbox-status.tsx
-msgid "This device uses the mailbox for another vault. Turn it off there to use it here."
-msgstr "Cet appareil utilise la boîte aux lettres pour un autre coffre. Désactivez-la là-bas pour l’utiliser ici."
+#~ msgid "This device uses the mailbox for another vault. Turn it off there to use it here."
+#~ msgstr "Cet appareil utilise la boîte aux lettres pour un autre coffre. Désactivez-la là-bas pour l’utiliser ici."
 
 #: packages/core/src/app/entry-modes/login.tsx
 msgid "This domain and its subdomains"

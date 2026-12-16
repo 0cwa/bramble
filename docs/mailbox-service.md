@@ -151,7 +151,8 @@ costs bytes and nothing else.
 
 One mailbox per sync group, and a sync group is one vault (vault-scoped, per
 [CONTEXT.md](../CONTEXT.md), "Vault scoping"). A user with three synced vaults has three
-mailboxes, unlinkable to each other by identifier.
+mailboxes, unlinkable to each other by identifier, except by the key of a desktop or mobile device
+in more than one of them (see "Keys and identity").
 
 The server knows each device only by its roster Ed25519 `sigKey` (`core/sync/roster.ts`, "Item
 A" in [p2p-sync-revocation-hardening.md](p2p-sync-revocation-hardening.md)). It holds no roster,
@@ -439,16 +440,22 @@ quarantine with everything else refused, which keeps a lost phone's last edits r
 without trusting them now. Edits that any honest member merged before the revocation still
 spread, because that member's own deltas carry them.
 
-**One signing key per vault, per device.** If one key were a member of two mailboxes, the server
-could link them. The extension already stores the signing key per vault
+**The signing key, per vault on the extension, per device on mobile and desktop.** A key that is a
+member of two mailboxes lets the server link them. The extension stores the signing key per vault
 (`clients/extension/src/background/device-keys.ts`); mobile and desktop store one per device
 (`sync.signingKey` in `clients/mobile/src/sync/sync-manager.ts` and
-`clients/desktop/src/sync/keys.ts`). Both sync one vault at a time today (`perVaultSync` in
-`core/flags.ts`), but a user can still switch the mailbox on in two vaults. So on mobile and
-desktop a shared key may activate in **one** mailbox; a second needs that vault's key made
-per-vault first. Changing a device's `sigKey` has to get past the roster's id-to-key binding,
-which is likely a fresh device id, as `rotateDeviceId` does for a re-add. The builder should
-settle that migration before the second vault is allowed.
+`clients/desktop/src/sync/keys.ts`), and use it in the mailbox of every vault that has one. So a
+phone or a desktop with the mailbox on in two vaults lets the server tell that the two mailboxes
+share a device. The server could already guess that from both being reached from one address at
+the same times, and one account paying for both says so outright; the key adds a certain link kept
+in the mailbox's own tables. They used to allow the key in one mailbox only (a claim in device
+meta, status `other_vault`), which left a second vault with no mailbox at all (#372). Every request
+is signed over its path, which names the mailbox, so a request for one mailbox can't be replayed
+against another.
+
+Per-vault keys on mobile and desktop would end the link, and are left for later. Changing a
+device's `sigKey` has to get past the roster's id-to-key binding, which is likely a fresh device id,
+as `rotateDeviceId` does for a re-add.
 
 **No link to the relay by identifier.** The relay's room id derives from the group key alone and
 the mailbox id needs the VEK as well, so the two services cannot be joined by any id. They can be
@@ -1108,8 +1115,9 @@ no account numbers and no ALTCHA (the token or a private network is the gate).
 
 Later: unlinkable payment tokens (blind signatures, RFC 9474, with the Privacy Pass architecture,
 RFC 9576 to 9578) dropped in behind the entitlement interface, which would cut even the
-account-to-mailbox link; skipping mailbox copies for peers that are live on P2P; per-device
-selective file sync on mobile.
+account-to-mailbox link; per-vault signing keys on mobile and desktop, so their vaults' mailboxes
+can't be linked by key (see "Keys and identity"); skipping mailbox copies for peers that are live
+on P2P; per-device selective file sync on mobile.
 
 ## Open questions
 

@@ -46,11 +46,6 @@ export interface MailboxDriverDeps {
 	now(): number;
 	/** Whether Bramble's hosted mailbox is on for this target. */
 	hosted: boolean;
-	/**
-	 * Where one signing key serves every vault (mobile, desktop): the vault it is active for.
-	 * `claim` answers false while another vault holds it. Absent where each vault has its own key.
-	 */
-	keyHome?: { claim(vaultId: string): Promise<boolean>; release(vaultId: string): Promise<void> };
 }
 
 export interface MailboxDriver {
@@ -137,7 +132,7 @@ export function createMailboxDriver(deps: MailboxDriverDeps): MailboxDriver {
 		if (!current(vaultId)) return "off";
 		// Left the group, or joined another: the old engine must never run a round again, or it would
 		// reconcile the old mailbox against a roster that is not its own. It only switches off there,
-		// so the server doesn't keep this key active in two mailboxes.
+		// so the old mailbox stops holding changes for it.
 		if (engine && engine.identity !== identity) {
 			const retired = engine.built;
 			engine = null;
@@ -145,7 +140,6 @@ export function createMailboxDriver(deps: MailboxDriverDeps): MailboxDriver {
 		}
 		if (!identity) {
 			deps.alarms.clear(MAILBOX_ALARM);
-			await deps.keyHome?.release(vaultId);
 			return record(vaultId, "waiting");
 		}
 		const server = mailboxServer(await deps.readSettings(vaultId), deps.hosted);
@@ -161,16 +155,9 @@ export function createMailboxDriver(deps: MailboxDriverDeps): MailboxDriver {
 		}
 		if (!server || !key) {
 			deps.alarms.clear(MAILBOX_ALARM);
-			await deps.keyHome?.release(vaultId);
 			return record(vaultId, "off");
 		}
 		const offHere = await deps.offHere(vaultId);
-		// A shared key active in two mailboxes would let the server link them (docs/mailbox-service.md,
-		// "Keys and identity"); a device that opted out here only switches off, so it claims nothing.
-		if (deps.keyHome && !offHere && !(await deps.keyHome.claim(vaultId))) {
-			deps.alarms.clear(MAILBOX_ALARM);
-			return record(vaultId, "other_vault");
-		}
 		if (!engine) {
 			const built = await deps.build(vaultId, server, () => current(vaultId));
 			if (!current(vaultId)) return "off";
@@ -187,7 +174,6 @@ export function createMailboxDriver(deps: MailboxDriverDeps): MailboxDriver {
 				try {
 					await live.sync.switchOff();
 					switchedOff = key;
-					await deps.keyHome?.release(vaultId);
 				} catch (err) {
 					// Off is this device's choice either way; the next trigger tries to tell the server.
 					console.warn("[mailbox] could not deactivate on the server yet:", err);

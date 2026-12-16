@@ -360,15 +360,6 @@ describe("the hosted mailbox's account", () => {
 		expect(link.getAttribute("href")).toBe(accountPageUrl(A));
 	});
 
-	it("other_vault reads plainly", async () => {
-		mount({ config: HOSTED, meta: { "mailbox.status:vault-a": { status: "other_vault", at: 1 } } });
-		expect(
-			await screen.findByText(
-				"This device uses the mailbox for another vault. Turn it off there to use it here.",
-			),
-		).toBeTruthy();
-	});
-
 	it("the new statuses read plainly", async () => {
 		mount({
 			config: HOSTED,

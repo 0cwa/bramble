@@ -186,7 +186,6 @@ describe("useMailboxExpiry", () => {
 			{ mailbox: { kind: "custom", url: "https://mailbox.example.com" } },
 			{ frozen: true },
 			{ readFor: "9999999999999999999999999" },
-			{ status: "other_vault" },
 			{ status: "off" },
 		];
 		for (const setup of cases) {

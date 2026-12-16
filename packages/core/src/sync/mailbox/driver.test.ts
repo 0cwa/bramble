@@ -13,7 +13,6 @@ function setup(
 		status?: string;
 		account?: string;
 		hosted?: boolean;
-		keyHome?: MailboxDriverDeps["keyHome"];
 	} = {},
 ) {
 	const state = {
@@ -63,7 +62,6 @@ function setup(
 		keepAlive: (run) => run(),
 		now: () => clock.now,
 		hosted: over.hosted ?? false,
-		...(over.keyHome ? { keyHome: over.keyHome } : {}),
 	};
 	return { deps, state, sync, api, statuses, records, clock, alarms, members, calls };
 }
@@ -447,64 +445,5 @@ describe("the account behind a hosted mailbox", () => {
 		await opened(s);
 		expect(s.api.accountStatus).not.toHaveBeenCalled();
 		expect(s.records.at(-1)).not.toHaveProperty("account");
-	});
-});
-
-describe("one mailbox per device-wide key", () => {
-	/** A key claim held in memory: `vault` is the vault the key is active for, or null. */
-	const home = (vault: string | null) => {
-		const held = { vault };
-		const keyHome = {
-			claim: vi.fn(async (v: string) => {
-				if (held.vault && held.vault !== v) return false;
-				held.vault = v;
-				return true;
-			}),
-			release: vi.fn(async (v: string) => {
-				if (held.vault === v) held.vault = null;
-			}),
-		};
-		return { held, keyHome };
-	};
-
-	it("a vault claims the key and runs", async () => {
-		const { held, keyHome } = home(null);
-		const s = setup({ keyHome });
-		createMailboxDriver(s.deps).retarget("v1");
-		await vi.waitFor(() => expect(s.statuses).toEqual([["v1", "synced"]]));
-		expect(held.vault).toBe("v1");
-	});
-
-	it("a second vault waits while the key is active for the first", async () => {
-		const { keyHome } = home("v0");
-		const s = setup({ keyHome });
-		createMailboxDriver(s.deps).retarget("v1");
-		await vi.waitFor(() => expect(s.statuses).toEqual([["v1", "other_vault"]]));
-		expect(s.deps.build).not.toHaveBeenCalled();
-	});
-
-	it("switching the first off lets the second in", async () => {
-		const { held, keyHome } = home("v1");
-		const s = setup({ keyHome, off: true });
-		createMailboxDriver(s.deps).retarget("v1");
-		await vi.waitFor(() => expect(s.statuses).toEqual([["v1", "off"]]));
-		expect(held.vault).toBeNull();
-	});
-
-	it("stopping the mailbox for the first vault's group lets the second in", async () => {
-		const { held, keyHome } = home("v1");
-		const s = setup({ keyHome, config: null });
-		createMailboxDriver(s.deps).retarget("v1");
-		await vi.waitFor(() => expect(s.statuses).toEqual([["v1", "off"]]));
-		expect(held.vault).toBeNull();
-	});
-
-	it("the first vault leaving its group lets the second in", async () => {
-		const { held, keyHome } = home("v1");
-		const s = setup({ keyHome });
-		s.state.identity = null;
-		createMailboxDriver(s.deps).retarget("v1");
-		await vi.waitFor(() => expect(s.statuses).toEqual([["v1", "waiting"]]));
-		expect(held.vault).toBeNull();
 	});
 });
