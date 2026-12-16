@@ -91,10 +91,11 @@ const FIREFOX_KEY: &str = r"Software\Mozilla";
 const FIREFOX_PROFILES: &str = r"Mozilla\Firefox";
 
 /// Firefox and the forks that read its key, by their profile directories under `%APPDATA%`.
-/// Waterfox keeps Firefox's `Software\Mozilla` (its NativeManifests.sys.mjs), so with only
-/// Waterfox installed the key was never written and the link got no answer.
+/// Zen, Floorp, Waterfox and LibreWolf keep Firefox's `Software\Mozilla` (its
+/// NativeManifests.sys.mjs), so with only one of them installed the key was never written and the
+/// link got no answer.
 #[cfg(windows)]
-const FIREFOX_FAMILY: &[&str] = &[FIREFOX_PROFILES, "Waterfox"];
+const FIREFOX_FAMILY: &[&str] = &[FIREFOX_PROFILES, "zen", "Floorp", "Waterfox", "librewolf"];
 
 /// Whether Firefox, or a fork that reads its key, is installed.
 #[cfg(windows)]
@@ -889,11 +890,13 @@ mod tests_windows {
     }
 
     #[test]
-    fn waterfox_alone_counts_as_firefox() {
-        let roaming = tempfile::tempdir().unwrap();
-        assert!(!firefox_present(roaming.path()));
-        fs::create_dir_all(roaming.path().join("Waterfox")).unwrap();
-        assert!(firefox_present(roaming.path()));
+    fn a_fork_alone_counts_as_firefox() {
+        for dir in ["zen", "Floorp", "Waterfox", "librewolf"] {
+            let roaming = tempfile::tempdir().unwrap();
+            assert!(!firefox_present(roaming.path()));
+            fs::create_dir_all(roaming.path().join(dir)).unwrap();
+            assert!(firefox_present(roaming.path()), "{dir}");
+        }
     }
 
     #[test]
