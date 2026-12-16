@@ -12,6 +12,7 @@ on:
     paths:
       - "website/**"
       - "packages/theme/**"
+      - "packages/site/**"
       - ".github/workflows/deploy-website.yml"
   # A release switches help text that was waiting for it: the build reads which release tags
   # contain each gated commit (website/README.md, "Text that waits for a release").
