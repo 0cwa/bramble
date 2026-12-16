@@ -4,5 +4,6 @@
 	"rotateVaultSecret": true,
 	"identityEntries": false,
 	"entryIcons": false,
-	"securityKeySync": false
+	"securityKeySync": false,
+	"customFieldTypes": false
 }

@@ -4,7 +4,8 @@ import { I18nProvider } from "@lingui/react";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { type FieldValues, FormProvider, useForm } from "react-hook-form";
-import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { setOverride } from "../../dev-flags";
 import type { CustomField, EntryType } from "../../hooks/useVault";
 import {
 	CUSTOM_FIELDS_NAME,
@@ -101,7 +102,36 @@ const save = async () => {
 };
 const renderIn = (ui: ReactNode) => render(ui);
 
+describe("CustomFieldsEditor, with the customFieldTypes flag off", () => {
+	beforeEach(() => setOverride("customFieldTypes", false));
+
+	it("offers Visible and Hidden only, and no handle to move a field", () => {
+		renderIn(<Editor fields={[{ key: "A", value: "1" }]} />);
+		expect(
+			within(typeSelects()[0]!)
+				.getAllByRole("option")
+				.map((o) => o.textContent),
+		).toEqual(["Visible", "Hidden"]);
+		expect(screen.queryByRole("button", { name: "Move A" })).toBeNull();
+	});
+
+	it("keeps a type a field already has, and saves it as it was", async () => {
+		renderIn(
+			<Editor
+				fields={[codesField("a1\nb2", ["a1"]), { key: "Mail", value: "m", type: "login-id" }]}
+			/>,
+		);
+		expect((typeSelects()[0] as HTMLSelectElement).value).toBe("codes");
+		expect((typeSelects()[1] as HTMLSelectElement).value).toBe("login-id");
+		expect(await save()).toEqual([
+			codesField("a1\nb2", ["a1"]),
+			{ key: "Mail", value: "m", type: "login-id" },
+		]);
+	});
+});
+
 describe("CustomFieldsEditor", () => {
+	beforeEach(() => setOverride("customFieldTypes", true));
 	it("offers Login ID on logins only", () => {
 		renderIn(<Editor fields={[{ key: "A", value: "1" }]} />);
 		expect(within(typeSelects()[0]!).queryByRole("option", { name: "Login ID" })).toBeTruthy();
