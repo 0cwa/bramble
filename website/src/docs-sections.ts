@@ -51,6 +51,11 @@ export const DOC_SECTIONS = [
 		title: "Self hosting",
 		description: "Run the servers Bramble uses yourself.",
 	},
+	{
+		id: "contributing",
+		title: "Contributing",
+		description: "Ways to help make Bramble better.",
+	},
 ] as const;
 
 export type DocSection = (typeof DOC_SECTIONS)[number];
