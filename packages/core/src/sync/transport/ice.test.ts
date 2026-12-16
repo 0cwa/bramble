@@ -5,6 +5,7 @@ import {
 	hasTurn,
 	ICE_FETCH_TIMEOUT_MS,
 	type IceAnswer,
+	iceUrlForRelay,
 	sameHost,
 } from "./ice";
 
@@ -28,6 +29,30 @@ describe("deriveIceUrl", () => {
 	});
 	it("returns '' for an unparseable URL", () => {
 		expect(deriveIceUrl("not a url")).toBe("");
+	});
+});
+
+describe("iceUrlForRelay", () => {
+	const hosted = "wss://bramble-relay.flythenimbus.workers.dev";
+	it("moves an endpoint derived from the old relay to the new one", () => {
+		expect(iceUrlForRelay(deriveIceUrl(hosted), hosted, "ws://[200::1]:7400/?token=t")).toBe(
+			"http://[200::1]:7400/ice-servers?token=t",
+		);
+	});
+	it("keeps an endpoint set by hand", () => {
+		expect(
+			iceUrlForRelay("https://ice.other.example/ice-servers", hosted, "ws://[200::1]:7400"),
+		).toBe("https://ice.other.example/ice-servers");
+	});
+	it("keeps following while the relay is typed through addresses that don't parse", () => {
+		const typing = ["w", "ws://[", "ws://[200::1]", "ws://[200::1]:7400"];
+		let prev = hosted;
+		let ice = deriveIceUrl(hosted);
+		for (const next of typing) {
+			ice = iceUrlForRelay(ice, prev, next);
+			prev = next;
+		}
+		expect(ice).toBe("http://[200::1]:7400/ice-servers");
 	});
 });
 

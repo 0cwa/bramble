@@ -16,6 +16,12 @@ export function deriveIceUrl(relayUrl: string): string {
 	}
 }
 
+/** The ICE URL once the relay moves from `prevRelay` to `nextRelay`: one still derived from the old
+ * relay follows it, one set by hand stays. */
+export function iceUrlForRelay(iceUrl: string, prevRelay: string, nextRelay: string): string {
+	return iceUrl === deriveIceUrl(prevRelay) ? deriveIceUrl(nextRelay) : iceUrl;
+}
+
 /** Whether `iceUrl` is served by the relay at `relayUrl`, so it can check that relay's tickets. */
 export function sameHost(iceUrl: string, relayUrl: string): boolean {
 	try {

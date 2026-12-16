@@ -25,7 +25,7 @@ import {
 	waitingReason,
 } from "../../../../sync/admission-store";
 import { leaveGroup, readSyncStopped, type SyncStopped } from "../../../../sync/sync-keys";
-import { deriveIceUrl } from "../../../../sync/transport/ice";
+import { deriveIceUrl, iceUrlForRelay } from "../../../../sync/transport/ice";
 import { DEFAULT_RELAY, relayOrDefault } from "../../../../sync/transport/relay-url";
 import { formatAgo, formatDate } from "../../../../util/format-date";
 import { SasDisplay } from "../../../components/SasDisplay";
@@ -234,6 +234,8 @@ export function SyncConnectSection() {
 		setRelayUrl(v);
 		const url = v.trim();
 		void (url ? storage.setMeta("sync.relay", url) : storage.removeMeta("sync.relay")); // blank = hosted
+		const ice = iceUrlForRelay(iceUrl, relayOrDefault(relayUrl.trim()), relayOrDefault(url));
+		if (ice !== iceUrl) onIceChange(ice);
 	};
 	const onIceChange = (v: string) => {
 		setIceUrl(v);
