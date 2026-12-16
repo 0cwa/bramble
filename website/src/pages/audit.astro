@@ -4,16 +4,17 @@ import Header from "@site/components/Header.astro";
 import { Button } from "@site/components/starwind/button";
 import { SITE } from "@site/consts";
 import Layout from "@site/layouts/Layout.astro";
+import { day, eur, fetchKept, pct } from "@/scripts/audit";
 
-// Updated by hand. Amounts in euros, the currency of Cure53's quote. Bramble's pledge is
-// US$10,000, converted at 0.927 on 2026-12-12. Raised so far: US$630 from users, same rate.
+// Amounts in euros, the currency of Cure53's quote. The goal and Bramble's pledge are set by hand:
+// the pledge is US$10,000, converted at 0.927 on 2026-12-12. What came from users is what Bramble
+// kept from donations and the mailbox, published once a day (src/scripts/audit.ts): read when the
+// site is built, and again by the browser. A dev server leaves it to the browser, so the tests
+// can give it one.
 const GOAL = 27_300;
 const PLEDGE = 9_270;
-const RAISED = 584;
-const UPDATED = "13 December 2026";
-
-const eur = (n: number) => `€${n.toLocaleString("en")}`;
-const pct = (n: number) => `${Math.min(100, (n / GOAL) * 100).toFixed(1)}%`;
+const kept = import.meta.env.PROD ? await fetchKept() : null;
+const raised = kept?.eur ?? 0;
 
 const SCOPE = [
 	{ name: "The encryption core and your vault file", days: 7 },
@@ -44,28 +45,40 @@ const label = "text-xs font-semibold tracking-[0.07em] text-tint-ink uppercase";
 					</p>
 				</div>
 
-				<div class="tint-card p-7">
+				<div
+					class="tint-card p-7"
+					data-audit="card"
+					data-goal={GOAL}
+					data-pledge={PLEDGE}
+					data-updated={kept?.updated ?? ""}
+				>
 					<h2 class="sr-only">So far</h2>
 					<p class="text-4xl font-semibold tracking-tight">
-						{eur(PLEDGE + RAISED)}
+						<span data-audit="total">{eur(PLEDGE + raised)}</span>
 						<span class="text-lg font-normal text-muted-foreground">of {eur(GOAL)}</span>
 					</p>
 					<div class="mt-4 flex h-2.5 overflow-hidden rounded-full bg-tint-ink/15" aria-hidden="true">
-						<div class="h-full bg-tint-ink" style={`width:${pct(PLEDGE)}`}></div>
-						<div class="h-full bg-(--audit-raised)" style={`width:${pct(RAISED)}`}></div>
+						<div class="h-full bg-tint-ink" style={`width:${pct(PLEDGE, GOAL)}`}></div>
+						<div
+							data-audit="raised-bar"
+							class="h-full bg-(--audit-raised)"
+							style={`width:${pct(raised, GOAL)}`}
+						></div>
 					</div>
 					<ul class="mt-4 grid gap-1.5 text-sm text-muted-foreground">
 						<li class="flex items-center gap-2">
 							<span class="size-2.5 rounded-full bg-tint-ink" aria-hidden="true"></span>
 							Bramble pledges US$10,000 (about {eur(PLEDGE)})
 						</li>
-						<li class="flex items-center gap-2">
+						<li data-audit="raised-line" hidden={!kept} class="flex items-center gap-2">
 							<span class="size-2.5 rounded-full bg-(--audit-raised) ring-1 ring-tint-ink/40" aria-hidden="true"
 							></span>
-							{eur(RAISED)} from you
+							<span><span data-audit="raised">{eur(raised)}</span> from you</span>
 						</li>
 					</ul>
-					<p class="mt-3 text-xs text-muted-foreground">Updated {UPDATED}</p>
+					<p data-audit="updated-line" hidden={!kept} class="mt-3 text-xs text-muted-foreground">
+						Updated <span data-audit="updated">{kept ? day(kept.updated) : ""}</span>
+					</p>
 					<div class="mt-6 flex flex-wrap gap-3">
 						<Button href="/donate" class={tint}>Donate</Button>
 						<Button href="/mailbox" variant="outline">Get the Mailbox</Button>
@@ -120,3 +133,7 @@ const label = "text-xs font-semibold tracking-[0.07em] text-tint-ink uppercase";
 	<Footer />
 </Layout>
 
+<script>
+	import { start } from "@/scripts/audit";
+	void start();
+</script>
